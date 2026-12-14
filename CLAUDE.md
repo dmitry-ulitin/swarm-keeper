@@ -98,7 +98,9 @@ pnpm db:seed           create the first owner and family (SEED_OWNER_EMAIL, SEED
 - Better Auth runs inside the API at `/api/auth/*`; every other route needs a session unless marked `@AllowAnonymous()`. Its settings (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `PASSKEY_RP_ID`) have dev defaults only when `NODE_ENV` is `development` or `test` (Vitest sets `test` when `NODE_ENV` is unset); run the API and `pnpm db:seed` locally with `NODE_ENV=development`. The API listens on `127.0.0.1` unless `HOST` is set.
 - API tests drop and recreate `swarm_keeper_test` and migrate it, the email tests read Mailpit, and the upload tests use Garage, so the infrastructure must be up (`pnpm infra:up`).
 - `pnpm s3:cors` (run by `infra:up`) lets browsers on the web dev and e2e origins upload straight to the dev bucket. Upload settings: `S3_PUBLIC_ENDPOINT` (host in presigned URLs, default `S3_ENDPOINT`) and `UPLOAD_MAX_BYTES` (default 20 GiB).
-- The queue is pg-boss in the `pgboss` schema, created by a migration; the API only sends jobs, `apps/worker` works them (run it to see uploads reach `done`).
+- The queue is pg-boss in the `pgboss` schema, created by a migration; the API only sends jobs, `apps/worker` works them (run it to see uploads reach `done` and assets get previews).
+- The worker reads metadata with `exiftool-vendored`, which needs **perl** on the host; previews use the prebuilt `sharp`, and HEIC goes through `libheif-js` (WebAssembly), so no other OS packages are needed. Media test fixtures live in `apps/api/test/fixtures`; `make-fixtures.sh` regenerates them in a throwaway Alpine container.
+- `pnpm db:types` leaves out the `pgboss` schema and maps `timestamp` (without zone) to `string`: `taken_at_local` is read as text, never shifted by the process's zone.
 - Auth emails go over SMTP (`SMTP_URL`, `MAIL_FROM`); in development they land in Mailpit at http://127.0.0.1:8025.
 - Every setting has a dev default (`compose.yaml`, `infra/dev/env.sh`). Copy `.env.example` to `.env` only to override one.
 - `pnpm --filter @swarm-keeper/web start` serves the web app on 4200 and proxies `/api` to the API on 3000, so both share one origin.
