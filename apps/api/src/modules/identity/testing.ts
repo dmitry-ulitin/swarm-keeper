@@ -1,6 +1,6 @@
 // Test helpers: build families, people and invitations straight in the database.
 import 'reflect-metadata';
-import type { INestApplication, Type } from '@nestjs/common';
+import type { DynamicModule, INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AuthService } from '@thallesp/nestjs-better-auth';
 import {
@@ -41,10 +41,10 @@ export function ownerDatabase(): Database {
 
 export async function startAuthApp(
   controllers: Type[] = [],
-  options: { mailer?: Mailer } = {},
+  options: { mailer?: Mailer; imports?: (Type | DynamicModule)[] } = {},
 ): Promise<{ app: INestApplication; db: Database; auth: Auth }> {
   let builder = Test.createTestingModule({
-    imports: [DatabaseModule, IdentityModule],
+    imports: [DatabaseModule, IdentityModule, ...(options.imports ?? [])],
     controllers,
   });
   if (options.mailer) {
