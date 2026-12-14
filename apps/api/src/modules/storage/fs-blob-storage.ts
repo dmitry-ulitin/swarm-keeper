@@ -5,20 +5,22 @@ import type { Readable } from 'node:stream';
 import type { BlobStorage } from './blob-storage.js';
 
 /**
- * Local-filesystem storage for unit tests: reading, checking and deleting objects. It cannot
- * issue presigned URLs, so anything a client uploads is tested against S3 (Garage).
+ * Local-filesystem storage for unit tests: writing, reading, checking and deleting objects. It
+ * cannot issue presigned URLs, so anything a client uploads is tested against S3 (Garage).
  */
 export class FsBlobStorage implements BlobStorage {
   constructor(private readonly root: string) {}
 
-  /** Test helper: puts bytes at a key, as a client upload would. */
-  async write(key: string, bytes: Uint8Array): Promise<void> {
+  async put(key: string, bytes: Uint8Array): Promise<void> {
     const path = this.path(key);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, bytes);
   }
 
   presignPut(): Promise<string> {
+    return notSupported();
+  }
+  presignGet(): Promise<string> {
     return notSupported();
   }
   createMultipart(): Promise<string> {
