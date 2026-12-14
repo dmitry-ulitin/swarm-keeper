@@ -47,13 +47,16 @@ Files go from the client straight to storage via presigned URLs; the API only re
 1. The client tells the API: "I want to upload a file; here are its size, MIME type and SHA-256."
 2. The API answers "this file already exists" (among the user's own or the family's shared files) or issues a presigned URL. Large files use multipart upload: parts upload independently and resume after a dropped connection.
 3. The client uploads the file **directly to storage**, so the API never streams gigabytes through itself.
-4. The client calls `complete`. The API verifies the object, moves the asset to `processing` and enqueues jobs.
+4. The client calls `complete`. The API checks the object's size, marks the upload `verifying` and, in the same transaction, enqueues the verification job.
+5. The worker reads the object back and computes its SHA-256 itself: the client's hash is never trusted to link anyone to existing bytes. A mismatch fails the upload. Otherwise the bytes become a `blob` (or, if the family already has them, the new `asset` points to that blob and the uploaded copy is deleted) and the `asset` is created with an `audit_event`. The answer is the same whether or not someone else's private file had the same bytes. The worker also re-checks that the uploader may still upload.
+
+Routes (A1): `POST /uploads` (init; `exists` or presigned URLs, one per part), `POST /uploads/:id/parts` (fresh URLs for a resumed upload), `POST /uploads/:id/complete`, `GET /uploads/:id` (status, then `assetId`). The object goes straight to its final key, `families/{familyId}/blobs/{blobId}/original`, with the blob id reserved at init, so nothing is ever copied inside the bucket. A nightly job expires uploads idle for 24 hours or pending for 7 days and removes their bytes. Presigned URLs carry `S3_PUBLIC_ENDPOINT` (default `S3_ENDPOINT`); files over `UPLOAD_MAX_BYTES` (default 20 GiB) are refused.
 
 Design for mobile auto-upload from day one: an endpoint "here is a batch of hashes, which ones don't you have?" and a sync endpoint "everything that changed after cursor X".
 
 ## 4. Worker processing
 
-- **Queue** — pg-boss, right inside PostgreSQL: one component fewer, and jobs are enqueued in the same transaction as the asset record. You can move to BullMQ with Redis later if performance requires it.
+- **Queue** — pg-boss, right inside PostgreSQL: one component fewer, and jobs are enqueued in the same transaction as the asset record. You can move to BullMQ with Redis later if performance requires it. Its schema (`pgboss`) is created by our migration, as the owner, and the API and worker start pg-boss with `migrate: false`, since the application role has no DDL rights; a pg-boss upgrade that changes the schema comes with a migration of ours. The API only sends jobs; the worker works and schedules them.
 - **Pipeline:** EXIF and metadata (exiftool), 256, 512 and 1440 px previews (sharp/libvips), HEIC conversion, video (ffmpeg), OCR for documents (ocrmypdf/tesseract, languages rus+eng) and a first-page preview for PDFs. Derived files are computed once per `blob`.
 - **Jobs are idempotent:** re-running one breaks nothing, and after a failure the state is visible in the asset status.
 - ML (faces, CLIP semantic search) can later move to a separate Python service that takes jobs from the same queue.
@@ -71,12 +74,13 @@ Columns are snake_case in the database; code sees them as camelCase through Kyse
 | `blob` | `sha256`, `size`, `mime`, `width`, `height`, `duration` | File bytes, stored once per family; width and height drive the timeline layout |
 | `blob_derivative` | type (`thumb_256`, `thumb_512`, `preview_1440`, `video_720`), storage key, `size`, dimensions | Previews and transcodes |
 | `asset` | `owner_id`, `blob_id`, `kind` (photo / video / document), `original_name`, `taken_at_local`, `taken_at_offset`, `status`, `visibility` (private / family), `updated_at`, `deleted_at` | One owner's record of a file |
-| `photo_meta` | camera, GPS, orientation | Photo metadata |
+| `upload` | `owner_id`, reserved `blob_id`, `size`, `mime`, `claimed_sha256`, `multipart_upload_id`, `status` (pending / verifying / done / failed), `error_code`, `asset_id`, `last_activity_at` | One upload attempt; a working table, not synced |
+| `photo_meta` | camera, GPS, orientation | Photo metadata (archive step A2) |
 | `document_meta` | `type` (code from a fixed list: `passport`, `birth_certificate`…), number, issued by, expiry date, extracted text | Document metadata and OCR search; clients translate the type name |
 | `album`, `album_asset`, `tag`, `asset_tag`, `asset_person` | many-to-many links | Albums, tags, people in photos and documents |
 | `favorite` | `user_id`, `asset_id` | Personal favorites: each member has their own |
 | `audit_event` | `family_id`, `actor_id`, `action`, `target_type`, `target_id`, `params`, `at` | Activity log: written from v1, the viewing screen comes later |
-| `tombstone` | `family_id`, `entity`, `entity_id`, `deleted_at` | Permanent deletions, for native client sync |
+| `tombstone` | `family_id`, `entity`, `entity_id`, `deleted_at` | Permanent deletions, for native client sync (archive step A6, with the first deletions) |
 
 Synced tables (`asset`, `album`, `album_asset`, `person`, `favorite`…) carry `updated_at`, and a permanent deletion leaves a row in `tombstone`. `taken_at_local` and `taken_at_offset` are stored separately because EXIF often has no time zone (section 7).
 

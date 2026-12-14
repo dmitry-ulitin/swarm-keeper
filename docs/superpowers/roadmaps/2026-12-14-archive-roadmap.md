@@ -12,8 +12,8 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 
 | # | Step | Depends on | Done when |
 | --- | --- | --- | --- |
-| A1 | Archive core (API) | 7a | A file is uploaded through the API (single PUT and multipart) into Garage, an `asset` and `blob` exist under RLS, and the upload writes an `audit_event` |
-| A2 | Worker processing | A1 | After `complete`, the worker extracts metadata and builds previews; `/assets/:id/thumb` redirects to them |
+| A1 | Archive core (API) | 7a | A file is uploaded through the API (single PUT and multipart) into Garage; pg-boss queues a verification job that re-hashes it; an `asset` and `blob` exist under RLS, and the upload writes an `audit_event` |
+| A2 | Worker processing | A1 | After verification, the worker extracts metadata and builds previews; `/assets/:id/thumb` redirects to them |
 | A3 | Web upload and timeline | A2 | In the browser, a member drops photos, watches the upload queue, and sees them in the timeline in en and ru |
 | A4 | Viewer and video | A3 | Full-screen viewer, original download, videos transcoded and playable |
 | A5 | Deployment and launch | A4 | The archive runs on the chosen server with backups, 7b is closed, and the first family is created there |
@@ -35,11 +35,11 @@ A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes fi
 - The security tests "a viewer can't upload" and "another family's data is inaccessible" move from the placeholder endpoint to the real upload routes and tables.
 - **Decided (Claude's call):** multipart is part of A1, because video before launch needs large files.
 - **Decided (Claude's call):** until A6 every upload gets `visibility = family` and there is no delete. Nothing can be lost by mistake, but an unwanted upload can only be removed by the operator by hand.
-- **Open:** whether `complete` already enqueues a job (it can't until pg-boss exists in A2; the asset may stay `uploaded` until then).
+- **Decided (owner):** the server re-hashes every upload in a background job before deduplicating, so pg-boss arrives in A1 (`docs/superpowers/specs/2026-12-14-archive-core-design.md`).
 
 ### A2. Worker processing
 
-- pg-boss inside PostgreSQL; jobs enqueued in the same transaction as `complete`. The worker runs jobs inside `FamilyDb.run` with the context from the job.
+- pg-boss already runs since A1 (verification and cleanup jobs); A2 adds processing jobs queued when verification creates an asset. The worker runs jobs inside `FamilyDb.run` with the context from the job.
 - exiftool for metadata (`taken_at_local` and `taken_at_offset` stored separately), sharp for `thumb_256`, `thumb_512`, `preview_1440` in WebP, HEIC conversion. Derivatives are computed once per `blob`; jobs are idempotent; failures show in the asset status.
 - `GET /api/v1/assets/:id/thumb?size=256|512` and `/preview`: permission check, 302 to a short-lived presigned URL.
 - **Open:** how the worker image gets exiftool and libheif (host packages in dev, the deployment image later).
