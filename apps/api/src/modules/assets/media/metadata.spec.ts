@@ -75,6 +75,11 @@ describe('readMetadata', () => {
     expect(meta.durationMs).toBeLessThanOrEqual(1100);
   });
 
+  it('names the file type from the bytes', async () => {
+    expect((await readMetadata(exiftool, fixture('raw.dng'), 'photo')).fileType).toBe('DNG');
+    expect((await readMetadata(exiftool, fixture('photo.heic'), 'photo')).fileType).toBe('HEIC');
+  });
+
   it('extracts the JPEG a RAW file embeds, and reports when there is none', async () => {
     const out = join(dir, 'preview.jpg');
     expect(await extractEmbeddedJpeg(exiftool, fixture('raw.dng'), out)).toBe(true);

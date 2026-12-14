@@ -1,15 +1,26 @@
 import { Module } from '@nestjs/common';
 import { StorageModule } from '../storage/index.js';
 import { CleanupUploads } from './cleanup-uploads.js';
+import { ExifToolHost } from './media/exiftool.provider.js';
+import { HEIF_DECODER, LibheifWasmDecoder } from './media/heif-decoder.js';
+import { ProcessBlob } from './process-blob.js';
 import { UploadJobs } from './upload-jobs.js';
 import { UploadsController } from './uploads.controller.js';
 import { UploadsService } from './uploads.service.js';
 import { VerifyUpload } from './verify-upload.js';
 
-/** Files of the archive: uploads, verification and (later) assets. Needs JobsModule.forRoot. */
+/** Files of the archive: uploads, verification and processing. Needs JobsModule.forRoot. */
 @Module({
   imports: [StorageModule],
   controllers: [UploadsController],
-  providers: [UploadsService, VerifyUpload, CleanupUploads, UploadJobs],
+  providers: [
+    UploadsService,
+    VerifyUpload,
+    CleanupUploads,
+    ProcessBlob,
+    ExifToolHost,
+    { provide: HEIF_DECODER, useClass: LibheifWasmDecoder },
+    UploadJobs,
+  ],
 })
 export class AssetsModule {}

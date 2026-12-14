@@ -13,6 +13,8 @@ import {
 
 const byKind = (all: Derivative[]) =>
   Object.fromEntries(all.map((d) => [d.kind, d])) as Record<DerivativeKind, Derivative>;
+const rendered = async (input: Parameters<typeof renderDerivatives>[0]) =>
+  (await renderDerivatives(input)).derivatives;
 const isWebp = (bytes: Uint8Array) =>
   Buffer.from(bytes.subarray(0, 4)).toString('latin1') === 'RIFF' &&
   Buffer.from(bytes.subarray(8, 12)).toString('latin1') === 'WEBP';
@@ -25,7 +27,9 @@ describe('renderDerivatives', () => {
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
   it('rotates by EXIF orientation', async () => {
-    const all = byKind(await renderDerivatives({ path: fixture('exif-orient6.jpg') }));
+    const out = await renderDerivatives({ path: fixture('exif-orient6.jpg') });
+    expect([out.width, out.height]).toEqual([480, 640]);
+    const all = byKind(out.derivatives);
     expect(all.thumb_256).toMatchObject({ width: 192, height: 256 });
     expect(all.thumb_512).toMatchObject({ width: 384, height: 512 });
     expect(all.preview_1440).toMatchObject({ width: 480, height: 640 });
@@ -40,7 +44,7 @@ describe('renderDerivatives', () => {
     })
       .png()
       .toFile(path);
-    const all = byKind(await renderDerivatives({ path }));
+    const all = byKind(await rendered({ path }));
     expect(all.thumb_256).toMatchObject({ width: 1024, height: 256 });
     expect(all.thumb_512).toMatchObject({ width: 2000, height: 500 });
     expect(all.preview_1440).toMatchObject({ width: 1440, height: 180 });
@@ -51,7 +55,7 @@ describe('renderDerivatives', () => {
     await sharp({ create: { width: 100, height: 100, channels: 4, background: '#fff8' } })
       .png()
       .toFile(path);
-    const all = await renderDerivatives({ path });
+    const all = (await renderDerivatives({ path })).derivatives;
     expect(all.map((d) => [d.kind, d.width, d.height])).toEqual([
       ['thumb_256', 100, 100],
       ['thumb_512', 100, 100],
@@ -64,13 +68,13 @@ describe('renderDerivatives', () => {
     const width = 800;
     const height = 600;
     const data = new Uint8Array(width * height * 4).fill(200);
-    const all = byKind(await renderDerivatives({ raw: { width, height, data } }));
+    const all = byKind(await rendered({ raw: { width, height, data } }));
     expect(all.thumb_256).toMatchObject({ width: 341, height: 256 });
     expect(all.preview_1440).toMatchObject({ width: 800, height: 600 });
   });
 
   it('keeps no metadata in a derivative', async () => {
-    const all = byKind(await renderDerivatives({ path: fixture('exif-orient6.jpg') }));
+    const all = byKind(await rendered({ path: fixture('exif-orient6.jpg') }));
     const meta = await sharp(all.preview_1440.bytes).metadata();
     expect(meta.exif).toBeUndefined();
     expect(meta.orientation).toBeUndefined();

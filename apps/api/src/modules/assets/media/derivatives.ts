@@ -24,6 +24,13 @@ export interface RawImage {
   data: Uint8Array;
 }
 
+/** The derivatives and the source's size as displayed (upright). */
+export interface Rendered {
+  width: number;
+  height: number;
+  derivatives: Derivative[];
+}
+
 /** A 48 MP iPhone frame is about 190 MB of RGBA; bigger ones would exhaust memory. */
 export const MAX_PIXELS = 100_000_000;
 /** A panorama's thumbnail is at most this many times as wide as it is high (centre crop). */
@@ -38,7 +45,7 @@ const WEBP_QUALITY = 80;
  */
 export async function renderDerivatives(
   input: { path: string } | { raw: RawImage },
-): Promise<Derivative[]> {
+): Promise<Rendered> {
   const source = await decode(input);
   const { width, height } = source.info;
   const fromSource = () =>
@@ -49,7 +56,7 @@ export async function renderDerivatives(
     const w = Math.min(Math.max(1, Math.round((width * h) / height)), h * MAX_THUMB_ASPECT);
     return encode(kind, fromSource().resize({ width: w, height: h, fit: 'cover' }));
   };
-  return [
+  const derivatives = [
     await thumb('thumb_256', 256),
     await thumb('thumb_512', 512),
     await encode(
@@ -62,6 +69,7 @@ export async function renderDerivatives(
       }),
     ),
   ];
+  return { width, height, derivatives };
 }
 
 async function decode(input: { path: string } | { raw: RawImage }) {

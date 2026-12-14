@@ -3,6 +3,8 @@ import { ExifDateTime, type ExifTool, type Tags } from 'exiftool-vendored';
 
 /** What a file's bytes say about it. */
 export interface MediaMeta {
+  /** exiftool's name for the format, from the bytes (JPEG, HEIC, DNG, MP4…). */
+  fileType: string | null;
   /** Capture time as written in the file, `YYYY-MM-DDTHH:mm:ss[.SSS]`, no zone. */
   takenAtLocal: string | null;
   /** Minutes east of UTC, only when the file states it. */
@@ -59,6 +61,7 @@ export async function readMetadata(
   }
   const duration = num(tags.Duration);
   return {
+    fileType: str(tags.FileType),
     ...captureTime(tags, kind),
     width,
     height,

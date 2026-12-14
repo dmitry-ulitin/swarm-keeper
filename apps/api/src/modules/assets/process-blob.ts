@@ -1,0 +1,218 @@
+import { createWriteStream } from 'node:fs';
+import { mkdtemp, open, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
+import { BLOB_STORAGE, type BlobStorage, derivativeKey } from '../storage/index.js';
+import type { ProcessBlobJob } from './jobs.js';
+import { type Rendered, MediaError, renderDerivatives } from './media/derivatives.js';
+import { ExifToolHost } from './media/exiftool.provider.js';
+import { HEIF_DECODER, type HeifDecoder, isHeif } from './media/heif-decoder.js';
+import { type MediaMeta, extractEmbeddedJpeg, readMetadata } from './media/metadata.js';
+
+/** exiftool's FileType for camera RAW: previews come from the JPEG the file embeds. */
+const RAW_TYPES = new Set([
+  'DNG',
+  'CR2',
+  'CR3',
+  'NEF',
+  'NRW',
+  'ARW',
+  'SR2',
+  'RAF',
+  'ORF',
+  'RW2',
+  'PEF',
+]);
+const DERIVATIVE_MIME = 'image/webp';
+
+/**
+ * Processing per blob (the bytes, shared by every asset on them): metadata, previews, and the
+ * blob and its assets settled in one transaction. Runs as the system actor. Idempotent: only a
+ * `pending` blob is processed, and derivative keys are fixed, so a retry overwrites. A file that
+ * can never be decoded fails at once (MediaError) and is not retried; anything else throws.
+ */
+@Injectable()
+export class ProcessBlob {
+  private readonly logger = new Logger('ProcessBlob');
+
+  constructor(
+    private readonly familyDb: FamilyDb,
+    @Inject(BLOB_STORAGE) private readonly storage: BlobStorage,
+    private readonly exif: ExifToolHost,
+    @Inject(HEIF_DECODER) private readonly heif: HeifDecoder,
+  ) {}
+
+  async run(job: ProcessBlobJob): Promise<void> {
+    const ctx = { familyId: job.familyId, userId: SYSTEM_ACTOR };
+    const blob = await this.familyDb.run(ctx, (trx) =>
+      trx
+        .selectFrom('blob')
+        .select(['id', 'mime', 'storageKey', 'processingStatus'])
+        .where('id', '=', job.blobId)
+        .executeTakeFirst(),
+    );
+    if (blob?.processingStatus !== 'pending') {
+      return;
+    }
+    const kind = blob.mime.startsWith('video/') ? 'video' : 'photo';
+    const dir = await mkdtemp(join(tmpdir(), 'swarm-keeper-process-'));
+    try {
+      const original = join(dir, 'original');
+      await pipeline(await this.storage.read(blob.storageKey), createWriteStream(original));
+      const meta = await readMetadata(this.exif.exiftool, original, kind);
+      let rendered: Rendered | null = null;
+      if (kind === 'photo') {
+        try {
+          rendered = await this.render(original, blob.mime, meta, dir);
+        } catch (error) {
+          if (error instanceof MediaError) {
+            this.logger.warn(`Blob ${blob.id}: ${error.code}`);
+            return await this.fail(ctx, blob.id, error.code);
+          }
+          throw error;
+        }
+        for (const d of rendered.derivatives) {
+          await this.storage.put(
+            derivativeKey(job.familyId, blob.id, d.kind),
+            d.bytes,
+            DERIVATIVE_MIME,
+          );
+        }
+      }
+      await this.settle(ctx, blob.id, meta, rendered);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  private async render(
+    path: string,
+    mime: string,
+    meta: MediaMeta,
+    dir: string,
+  ): Promise<Rendered> {
+    if (isHeif(mime, await head(path))) {
+      return renderDerivatives({ raw: await this.heif.decode(await readFile(path)) });
+    }
+    if (meta.fileType !== null && RAW_TYPES.has(meta.fileType)) {
+      const jpeg = join(dir, 'embedded.jpg');
+      if (!(await extractEmbeddedJpeg(this.exif.exiftool, path, jpeg))) {
+        throw new MediaError('UNSUPPORTED_FORMAT');
+      }
+      return renderDerivatives({ path: jpeg });
+    }
+    return renderDerivatives({ path });
+  }
+
+  private async settle(
+    ctx: { familyId: string; userId: string },
+    blobId: string,
+    meta: MediaMeta,
+    rendered: Rendered | null,
+  ): Promise<void> {
+    await this.familyDb.run(ctx, async (trx) => {
+      const current = await trx
+        .selectFrom('blob')
+        .select('processingStatus')
+        .where('id', '=', blobId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (current?.processingStatus !== 'pending') {
+        return; // Settled by a concurrent run.
+      }
+      const photoMeta = {
+        cameraMake: meta.cameraMake,
+        cameraModel: meta.cameraModel,
+        lens: meta.lens,
+        latitude: meta.latitude,
+        longitude: meta.longitude,
+        altitude: meta.altitude,
+        orientation: meta.orientation,
+        takenAtLocal: meta.takenAtLocal,
+        takenAtOffset: meta.takenAtOffset,
+        raw: JSON.stringify(meta.raw),
+      };
+      await trx
+        .insertInto('photoMeta')
+        .values({ blobId, familyId: ctx.familyId, ...photoMeta })
+        .onConflict((oc) => oc.column('blobId').doUpdateSet(photoMeta))
+        .execute();
+      for (const d of rendered?.derivatives ?? []) {
+        const row = {
+          storageKey: derivativeKey(ctx.familyId, blobId, d.kind),
+          mime: DERIVATIVE_MIME,
+          size: d.bytes.length,
+          width: d.width,
+          height: d.height,
+        };
+        await trx
+          .insertInto('blobDerivative')
+          .values({ familyId: ctx.familyId, blobId, kind: d.kind, ...row })
+          .onConflict((oc) => oc.columns(['blobId', 'kind']).doUpdateSet(row))
+          .execute();
+      }
+      await trx
+        .updateTable('blob')
+        .set({
+          // Photos: the decoded image as displayed; the tags miss container transforms (HEIF irot).
+          width: rendered?.width ?? meta.width,
+          height: rendered?.height ?? meta.height,
+          durationMs: meta.durationMs,
+          processingStatus: 'ready',
+          processingError: null,
+        })
+        .where('id', '=', blobId)
+        .execute();
+      await trx
+        .updateTable('asset')
+        .set({
+          status: 'ready',
+          takenAtLocal: meta.takenAtLocal,
+          takenAtOffset: meta.takenAtOffset,
+          updatedAt: new Date(),
+        })
+        .where('blobId', '=', blobId)
+        .where('status', '=', 'processing')
+        .execute();
+    });
+  }
+
+  private async fail(
+    ctx: { familyId: string; userId: string },
+    blobId: string,
+    code: MediaError['code'],
+  ): Promise<void> {
+    await this.familyDb.run(ctx, async (trx) => {
+      const failed = await trx
+        .updateTable('blob')
+        .set({ processingStatus: 'failed', processingError: code })
+        .where('id', '=', blobId)
+        .where('processingStatus', '=', 'pending')
+        .returning('id')
+        .executeTakeFirst();
+      if (failed) {
+        await trx
+          .updateTable('asset')
+          .set({ status: 'failed', updatedAt: new Date() })
+          .where('blobId', '=', blobId)
+          .where('status', '=', 'processing')
+          .execute();
+      }
+    });
+  }
+}
+
+/** The first bytes of a file, for format sniffing. */
+async function head(path: string): Promise<Uint8Array> {
+  const file = await open(path, 'r');
+  try {
+    const buffer = new Uint8Array(16);
+    const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await file.close();
+  }
+}
