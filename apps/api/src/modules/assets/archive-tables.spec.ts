@@ -13,7 +13,14 @@ import {
 import { createFamily } from '../identity/testing.js';
 
 const sha = () => randomBytes(32).toString('hex');
-const ARCHIVE_TABLES = ['upload', 'blob', 'asset', 'audit_event'] as const;
+const ARCHIVE_TABLES = [
+  'upload',
+  'blob',
+  'asset',
+  'audit_event',
+  'blob_derivative',
+  'photo_meta',
+] as const;
 
 describe('archive tables under the family policy', () => {
   const db: Database = createDatabase(databaseUrl());
@@ -67,6 +74,23 @@ describe('archive tables under the family policy', () => {
           targetType: 'asset',
           targetId: asset.id,
         })
+        .execute();
+      await trx
+        .insertInto('blobDerivative')
+        .values({
+          familyId: ctx.familyId,
+          blobId: blob.id,
+          kind: 'thumb_256',
+          storageKey: 'k',
+          mime: 'image/webp',
+          size: 5,
+          width: 256,
+          height: 256,
+        })
+        .execute();
+      await trx
+        .insertInto('photoMeta')
+        .values({ familyId: ctx.familyId, blobId: blob.id })
         .execute();
       return { blobId: blob.id, assetId: asset.id };
     });
@@ -164,6 +188,39 @@ describe('archive tables under the family policy', () => {
         .executeTakeFirstOrThrow(),
     );
     expect(row).toEqual({ visibility: 'family', status: 'processing' });
+  });
+
+  it('keeps one derivative per blob and kind', async () => {
+    const { blobId } = await seed(a);
+    await expect(
+      familyDb.run(a, (trx) =>
+        trx
+          .insertInto('blobDerivative')
+          .values({
+            familyId: a.familyId,
+            blobId,
+            kind: 'thumb_256',
+            storageKey: 'k2',
+            mime: 'image/webp',
+            size: 5,
+            width: 256,
+            height: 256,
+          })
+          .execute(),
+      ),
+    ).rejects.toThrow(/duplicate key/);
+  });
+
+  it('defaults a new blob to pending processing', async () => {
+    const { blobId } = await seed(a);
+    const row = await familyDb.run(a, (trx) =>
+      trx
+        .selectFrom('blob')
+        .select(['processingStatus', 'processingError'])
+        .where('id', '=', blobId)
+        .executeTakeFirstOrThrow(),
+    );
+    expect(row).toEqual({ processingStatus: 'pending', processingError: null });
   });
 
   it('rejects a malformed hash', async () => {
