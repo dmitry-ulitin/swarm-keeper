@@ -62,15 +62,22 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     await this.boss.send(name, data, { ...options, db: fromKysely(trx) });
   }
 
-  /** Worker only: handles each job's data; a throw fails the attempt and pg-boss retries. */
-  async work<T>(name: string, handler: (data: T) => Promise<void>): Promise<void> {
+  /**
+   * Worker only: handles each job's data; a throw fails the attempt and pg-boss retries.
+   * `concurrency` bounds this queue's jobs in flight per worker process (default 4).
+   */
+  async work<T>(
+    name: string,
+    handler: (data: T) => Promise<void>,
+    options: { concurrency?: number } = {},
+  ): Promise<void> {
     this.assertWorker('work');
     await this.ensureQueue(name);
-    // One job per fetch keeps failures per job; four in parallel and a short poll drain a
+    // One job per fetch keeps failures per job; several in parallel and a short poll drain a
     // backlog (a large import, a worker restart) instead of taking one job every 2 s.
     await this.boss.work<T>(
       name,
-      { pollingIntervalSeconds: 0.5, localConcurrency: 4 },
+      { pollingIntervalSeconds: 0.5, localConcurrency: options.concurrency ?? 4 },
       async (jobs) => {
         for (const job of jobs) {
           await handler(job.data);

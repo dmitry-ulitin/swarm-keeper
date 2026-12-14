@@ -123,6 +123,7 @@ export class UploadsService {
           mime: input.mime,
           claimedSha256: input.sha256,
           originalName: input.originalName,
+          fileModifiedAt: input.fileModifiedAt ?? null,
           multipartUploadId,
           partSize,
         })

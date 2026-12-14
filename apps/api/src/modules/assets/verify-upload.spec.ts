@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
@@ -41,10 +42,11 @@ describe('VerifyUpload', () => {
     bytes: Uint8Array,
     claimed = sha256(bytes),
     mime = 'image/jpeg',
+    extra: Record<string, unknown> = {},
   ) {
     const answer = (
       await who.client
-        .init({ size: bytes.length, mime, sha256: claimed, originalName: 'IMG_1.JPG' })
+        .init({ size: bytes.length, mime, sha256: claimed, originalName: 'IMG_1.JPG', ...extra })
         .expect(201)
     ).body as InitAnswer;
     await who.client.complete(answer.uploadId!, await putParts(bytes, answer)).expect(202);
@@ -115,6 +117,94 @@ describe('VerifyUpload', () => {
       }),
     ]);
     expect(await storage.head(up.key)).toEqual({ size: 100 });
+  });
+
+  const processJobsFor = async (blobId: string) =>
+    (
+      await sql<{ data: unknown }>`select data from pgboss.job
+        where name = 'asset.process-blob' and data->>'blobId' = ${blobId}`.execute(db)
+    ).rows.map((r) => r.data);
+
+  /** A's copy goes private, so init cannot answer "exists" to the next uploader. */
+  const hide = (ctx: FamilyContext, blobId: string) =>
+    familyDb.run(ctx, (trx) =>
+      trx
+        .updateTable('asset')
+        .set({ visibility: 'private' })
+        .where('blobId', '=', blobId)
+        .where('ownerId', '=', ctx.userId)
+        .execute(),
+    );
+
+  it('queues processing once for fresh bytes and not for a dedup', async () => {
+    const a = await person();
+    const b = await person();
+    const bytes = randomBytes(80);
+    const first = await uploaded(a, bytes);
+    await verify.run(first.job);
+    expect(await processJobsFor(first.blobId)).toEqual([{ familyId, blobId: first.blobId }]);
+    await hide(a.ctx, first.blobId);
+    const second = await uploaded(b, bytes);
+    await verify.run(second.job);
+    expect(await processJobsFor(first.blobId)).toHaveLength(1);
+    expect(await processJobsFor(second.blobId)).toHaveLength(0);
+  });
+
+  it('gives an asset on an already processed blob its state at once', async () => {
+    const a = await person();
+    const b = await person();
+    const c = await person();
+    const ready = randomBytes(81);
+    const first = await uploaded(a, ready);
+    await verify.run(first.job);
+    await familyDb.run(a.ctx, async (trx) => {
+      await trx
+        .updateTable('blob')
+        .set({ processingStatus: 'ready' })
+        .where('id', '=', first.blobId)
+        .execute();
+      await trx
+        .insertInto('photoMeta')
+        .values({
+          familyId,
+          blobId: first.blobId,
+          takenAtLocal: '2023-07-14 18:05:09',
+          takenAtOffset: 180,
+        })
+        .execute();
+    });
+    await hide(a.ctx, first.blobId);
+    const second = await uploaded(b, ready);
+    await verify.run(second.job);
+    const [onReady] = (await assetsOn(b.ctx, first.blobId)).filter((x) => x.ownerId === b.user.id);
+    expect(onReady).toMatchObject({ status: 'ready', takenAtOffset: 180 });
+    expect(String(onReady?.takenAtLocal)).toMatch(/2023/);
+
+    const broken = randomBytes(82);
+    const third = await uploaded(a, broken);
+    await verify.run(third.job);
+    await familyDb.run(a.ctx, (trx) =>
+      trx
+        .updateTable('blob')
+        .set({ processingStatus: 'failed', processingError: 'CORRUPT_FILE' })
+        .where('id', '=', third.blobId)
+        .execute(),
+    );
+    await hide(a.ctx, third.blobId);
+    const fourth = await uploaded(c, broken);
+    await verify.run(fourth.job);
+    const [onFailed] = (await assetsOn(c.ctx, third.blobId)).filter((x) => x.ownerId === c.user.id);
+    expect(onFailed?.status).toBe('failed');
+  });
+
+  it('keeps the file modification date on the asset', async () => {
+    const who = await person();
+    const up = await uploaded(who, randomBytes(83), undefined, 'image/png', {
+      fileModifiedAt: '2021-03-04T05:06:07Z',
+    });
+    await verify.run(up.job);
+    const [asset] = await assetsOn(who.ctx, up.blobId);
+    expect(asset?.fileModifiedAt).toEqual(new Date('2021-03-04T05:06:07Z'));
   });
 
   it('marks a video as a video', async () => {
