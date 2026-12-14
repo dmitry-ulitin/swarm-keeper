@@ -70,7 +70,7 @@ Migration `photo_processing`; both new tables are archive tables (`family_id` an
   - `kind` (`thumb_256` | `thumb_512` | `preview_1440`; A4 adds video kinds);
   - `storage_key`, `mime` (`image/webp`), `size`, `width`, `height`, `created_at`;
   - unique `(blob_id, kind)`, index on `family_id`.
-- **`photo_meta`**, one row per blob, describing the bytes (an owner's later edits go on the asset, not here):
+- **`photo_meta`**, one row per processed blob, photo or video (the name follows `backend.md`; Claude's call to use it for videos too rather than add a second table), describing the bytes (an owner's later edits go on the asset, not here):
   - `blob_id` (PK, FK), `family_id`;
   - `camera_make`, `camera_model`, `lens`;
   - `latitude`, `longitude`, `altitude`;
@@ -99,8 +99,17 @@ Migration `photo_processing`; both new tables are archive tables (`family_id` an
 3. **Metadata** via `exiftool-vendored` (bundles exiftool, runs on the system perl; one process pool per worker, ended on shutdown).
    - **Capture time**, in order: `SubSecDateTimeOriginal`/`DateTimeOriginal` with `OffsetTimeOriginal`; then `CreateDate`; for videos the QuickTime `CreationDate` (which carries a zone) or `CreateDate` (UTC by the QuickTime spec).
    - The local time is stored as written. The offset is set only when the file states it; a time with no offset keeps `taken_at_offset` null. The server's time zone never enters.
+   - A QuickTime `CreateDate` without a zone is UTC by the QuickTime spec: it is stored as that UTC time with offset `0`. A known offset means the instant is known, and clients may show it in the viewer's zone. Inferring a zone from GPS is not done (it needs a time-zone database; a later step may add it). Claude's call.
+   - No capture time at all (screenshots, PNGs, files whose EXIF was stripped): `taken_at_local` stays null. As a fallback the upload init gains an optional `fileModifiedAt` (ISO 8601, the browser's `File.lastModified` or the phone's file date). The change to the A1 contract is additive. It is stored on `upload` and copied to a new nullable `asset.file_modified_at`. The timeline (A3) sorts by `coalesce(taken_at_local, file_modified_at, created_at)`. A2 adds the column and validation; A3 adds the index it needs. Claude's call.
    - **Dimensions and duration**: `ImageWidth`/`ImageHeight`, swapped for orientations 5–8; video `Duration`.
-4. **Photos** (`kind = photo`):
+4. **Formats** (Claude's call):
+   - **sharp directly**: JPEG, PNG, WebP, AVIF, TIFF and GIF. Only the first frame of a GIF is used.
+   - **HEIC/HEIF**: through the `HeifDecoder`.
+   - **Camera RAW** (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2): previews come from the largest embedded JPEG, which exiftool extracts (`JpgFromRaw`, else `PreviewImage`). It is a cheap and good-enough preview, and the RAW original stays untouched. A RAW with no embedded JPEG fails with `UNSUPPORTED_FORMAT`.
+   - **SVG** is refused at upload (`UNSUPPORTED_MEDIA_TYPE`): rasterising user SVG is attack surface, and an SVG is not a photo.
+   - **Anything else** sharp cannot read (BMP, PSD…) fails with `UNSUPPORTED_FORMAT`.
+   - A failed blob stays failed, and a re-upload of the same bytes dedups onto it. A reprocess command (a later step) will retry failed blobs once the decoders improve.
+5. **Photos** (`kind = photo`):
    - decode, HEIC/HEIF (by MIME or by the file's `ftyp` brand) through the `HeifDecoder`, everything else straight with sharp;
    - apply orientation (sharp's `rotate()` for EXIF; libheif already applies HEIF transforms);
    - resize and encode three WebP derivatives;
@@ -110,14 +119,14 @@ Migration `photo_processing`; both new tables are archive tables (`family_id` an
    - `thumb_256` and `thumb_512` are **height** 256 and 512, because the justified timeline lays out rows by height. Width follows the aspect ratio, capped at 4× the height so a panorama does not make a huge thumbnail (the cap crops the centre).
    - `preview_1440` fits the longest side into 1440.
    - Never upscale. WebP quality around 80, builder's call. Metadata is stripped from derivatives.
-5. **Videos**: metadata only; no derivatives until A4.
-6. In one transaction:
+6. **Videos**: metadata only; no derivatives until A4.
+7. In one transaction:
    - upsert `photo_meta` and the `blob_derivative` rows;
    - set blob `width`/`height`/`duration_ms` and `processing_status = ready`;
    - for every asset on the blob that is `processing`, set `status = ready`, its capture time and `updated_at`.
 
    On a permanent failure, the blob and its `processing` assets become `failed`.
-7. Derivative objects are written before the transaction and overwritten on a retry. Their keys are deterministic, so nothing leaks.
+8. Derivative objects are written before the transaction and overwritten on a retry. Their keys are deterministic, so nothing leaks.
 
 ### HEIC decoder
 
@@ -151,6 +160,7 @@ Migration `photo_processing`; both new tables are archive tables (`family_id` an
 - **Fixtures** (committed, small, under `apps/api/test/fixtures/`):
   - a JPEG with EXIF date, offset, GPS and orientation 6;
   - a JPEG without EXIF;
+  - a DNG (or other RAW) with an embedded JPEG;
   - an iPhone-style HEIC;
   - a PNG;
   - a short MP4 with a creation date;
