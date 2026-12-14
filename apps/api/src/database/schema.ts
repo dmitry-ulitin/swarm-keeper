@@ -52,7 +52,7 @@ export interface Asset {
   originalName: string;
   ownerId: string | null;
   status: Generated<string>;
-  takenAtLocal: Timestamp | null;
+  takenAtLocal: string | null;
   takenAtOffset: number | null;
   updatedAt: Generated<Timestamp>;
   visibility: Generated<string>;
@@ -153,7 +153,7 @@ export interface PhotoMeta {
   longitude: number | null;
   orientation: number | null;
   raw: Generated<Json>;
-  takenAtLocal: Timestamp | null;
+  takenAtLocal: string | null;
   takenAtOffset: number | null;
 }
 

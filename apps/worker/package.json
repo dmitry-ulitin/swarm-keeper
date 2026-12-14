@@ -19,6 +19,7 @@
     "@swarm-keeper/permissions": "workspace:*",
     "@thallesp/nestjs-better-auth": "2.8.0",
     "better-auth": "catalog:",
+    "exiftool-vendored": "catalog:",
     "kysely": "catalog:",
     "nodemailer": "10.6.1",
     "pg": "catalog:",
