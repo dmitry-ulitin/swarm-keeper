@@ -19,4 +19,4 @@ export {
 export { createMigrator } from './migrator.js';
 export type { DB } from './schema.js';
 export { checkDatabaseRole, watchDatabaseRole } from './check-database-role.js';
-export { type FamilyContext, FamilyDb } from './family-db.js';
+export { type FamilyContext, FamilyDb, SYSTEM_ACTOR } from './family-db.js';

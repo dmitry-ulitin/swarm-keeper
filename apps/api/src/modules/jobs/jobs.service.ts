@@ -1,0 +1,91 @@
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
+import type { Transaction } from 'kysely';
+import { PgBoss, fromKysely } from 'pg-boss';
+import type { DB } from '../../database/index.js';
+import { JOBS_OPTIONS, type JobsOptions } from './jobs-options.js';
+
+export const JOBS_DATABASE_URL = Symbol('JOBS_DATABASE_URL');
+const SCHEMA = 'pgboss';
+
+/**
+ * The pg-boss queue inside PostgreSQL. Its schema comes from a migration; this service never
+ * runs DDL (`migrate: false`), since it connects as the application role.
+ */
+@Injectable()
+export class JobsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger('Jobs');
+  private readonly boss: PgBoss;
+  private readonly queues = new Set<string>();
+
+  constructor(
+    @Inject(JOBS_OPTIONS) private readonly options: JobsOptions,
+    @Inject(JOBS_DATABASE_URL) connectionString: string,
+  ) {
+    this.boss = new PgBoss({
+      connectionString,
+      schema: SCHEMA,
+      migrate: false,
+      createSchema: false,
+      supervise: options.worker,
+      schedule: options.worker,
+      max: 4,
+    });
+    this.boss.on('error', (error) => this.logger.error(error.stack ?? error.message));
+  }
+
+  get isWorker(): boolean {
+    return this.options.worker;
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.boss.start();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.boss.stop({ graceful: true });
+  }
+
+  /** Enqueues a job in `trx`: it is committed or rolled back with the caller's changes. */
+  async send(trx: Transaction<DB>, name: string, data: object): Promise<void> {
+    await this.ensureQueue(name);
+    await this.boss.send(name, data, { db: fromKysely(trx) });
+  }
+
+  /** Worker only: handles each job's data; a throw fails the attempt and pg-boss retries. */
+  async work<T>(name: string, handler: (data: T) => Promise<void>): Promise<void> {
+    this.assertWorker('work');
+    await this.ensureQueue(name);
+    await this.boss.work<T>(name, async (jobs) => {
+      for (const job of jobs) {
+        await handler(job.data);
+      }
+    });
+  }
+
+  /** Worker only: sends a job on a cron schedule (UTC). */
+  async schedule(name: string, cron: string): Promise<void> {
+    this.assertWorker('schedule');
+    await this.ensureQueue(name);
+    await this.boss.schedule(name, cron);
+  }
+
+  /** Queues are rows (create_queue inserts; no DDL without partitioning); idempotent. */
+  private async ensureQueue(name: string): Promise<void> {
+    if (!this.queues.has(name)) {
+      await this.boss.createQueue(name);
+      this.queues.add(name);
+    }
+  }
+
+  private assertWorker(what: string): void {
+    if (!this.options.worker) {
+      throw new Error(`Jobs: ${what} runs only in the worker process`);
+    }
+  }
+}

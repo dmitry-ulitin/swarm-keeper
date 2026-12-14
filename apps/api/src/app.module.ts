@@ -20,7 +20,7 @@ import { SearchModule } from './modules/search/index.js';
     DocumentsModule,
     SearchModule,
     AuditModule,
-    JobsModule,
+    JobsModule.forRoot({ worker: false }),
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: ErrorFilter }],

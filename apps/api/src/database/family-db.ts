@@ -9,6 +9,12 @@ export interface FamilyContext {
   userId: string;
 }
 
+/**
+ * The userId for family work no person started, such as the nightly cleanup. The nil UUID never
+ * matches a user, so app.user_id still names nobody real.
+ */
+export const SYSTEM_ACTOR = '00000000-0000-0000-0000-000000000000';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**

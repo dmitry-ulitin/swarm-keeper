@@ -44,3 +44,4 @@ catalog:
   '@better-auth/passkey': 1.7.27
   '@aws-sdk/client-s3': 3.1189.0
   '@aws-sdk/s3-request-presigner': 3.1189.0
+  pg-boss: 12.41.0

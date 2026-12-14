@@ -3,6 +3,6 @@ import { AssetsModule, DatabaseModule, DocumentsModule, JobsModule } from '@swar
 
 /** The API codebase in worker mode: job processing modules only, no HTTP. */
 @Module({
-  imports: [DatabaseModule, JobsModule, AssetsModule, DocumentsModule],
+  imports: [DatabaseModule, JobsModule.forRoot({ worker: true }), AssetsModule, DocumentsModule],
 })
 export class WorkerModule {}

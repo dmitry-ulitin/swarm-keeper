@@ -22,6 +22,7 @@
     "kysely": "catalog:",
     "nodemailer": "10.6.1",
     "pg": "catalog:",
+    "pg-boss": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:"
   },
