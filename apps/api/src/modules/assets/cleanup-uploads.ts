@@ -1,0 +1,93 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { DATABASE, type Database, FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
+import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
+
+const HOUR = 60 * 60 * 1000;
+/** A pending upload with no activity (init, new part URLs, complete) for this long is abandoned. */
+export const IDLE_LIMIT = 24 * HOUR;
+/** No upload stays pending longer than this, however active. */
+export const AGE_LIMIT = 7 * 24 * HOUR;
+/** How far back settled uploads are checked for a reserved object left behind. */
+const ORPHAN_WINDOW = 8 * 24 * HOUR;
+
+interface Leftover {
+  key: string;
+  multipartUploadId: string | null;
+}
+
+/**
+ * The nightly cleanup: abandoned uploads expire and their bytes go; reserved objects that a
+ * settled upload left without a blob (a delete that failed after verification) are swept.
+ * Runs family by family, as no one in particular (SYSTEM_ACTOR).
+ */
+@Injectable()
+export class CleanupUploads {
+  private readonly logger = new Logger('CleanupUploads');
+
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly familyDb: FamilyDb,
+    @Inject(BLOB_STORAGE) private readonly storage: BlobStorage,
+  ) {}
+
+  /** Returns the number of uploads expired. */
+  async run(now: Date = new Date()): Promise<number> {
+    const families = await this.db.selectFrom('organization').select('id').execute();
+    let expired = 0;
+    for (const { id: familyId } of families) {
+      const leftovers = await this.familyDb.run({ familyId, userId: SYSTEM_ACTOR }, async (trx) => {
+        const gone = await trx
+          .updateTable('upload')
+          .set({ status: 'failed', errorCode: 'UPLOAD_EXPIRED', updatedAt: now })
+          .where('status', '=', 'pending')
+          .where((eb) =>
+            eb.or([
+              eb('lastActivityAt', '<', new Date(now.getTime() - IDLE_LIMIT)),
+              eb('createdAt', '<', new Date(now.getTime() - AGE_LIMIT)),
+            ]),
+          )
+          .returning(['blobId', 'multipartUploadId'])
+          .execute();
+        const orphans = await trx
+          .selectFrom('upload')
+          .select(['blobId'])
+          .where('status', 'in', ['done', 'failed'])
+          .where('updatedAt', '>', new Date(now.getTime() - ORPHAN_WINDOW))
+          .where((eb) =>
+            eb.not(
+              eb.exists(
+                eb.selectFrom('blob').select('blob.id').whereRef('blob.id', '=', 'upload.blobId'),
+              ),
+            ),
+          )
+          .execute();
+        expired += gone.length;
+        return [
+          ...gone.map((u) => ({
+            key: blobKey(familyId, u.blobId),
+            multipartUploadId: u.multipartUploadId,
+          })),
+          ...orphans.map((u) => ({ key: blobKey(familyId, u.blobId), multipartUploadId: null })),
+        ];
+      });
+      await this.remove(leftovers);
+    }
+    if (expired > 0) {
+      this.logger.log(`Expired ${expired} abandoned uploads`);
+    }
+    return expired;
+  }
+
+  private async remove(leftovers: Leftover[]): Promise<void> {
+    for (const { key, multipartUploadId } of leftovers) {
+      try {
+        if (multipartUploadId) {
+          await this.storage.abortMultipart(key, multipartUploadId).catch(() => undefined);
+        }
+        await this.storage.delete(key);
+      } catch (error) {
+        this.logger.warn(`Could not remove ${key}: ${(error as Error).message}`);
+      }
+    }
+  }
+}
