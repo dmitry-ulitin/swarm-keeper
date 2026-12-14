@@ -16,7 +16,7 @@ The spec targets Better Auth 1.6; the current release is 1.7.27. Every step chec
 | 4 | Email (done) | 3 | Invitation, verification and reset emails in en/ru land in a dev mailbox |
 | 5 | Web foundations (done) | — | Transloco, Material theme and generated design tokens in the web app |
 | 6 | Web sign-in and invitation screens (done) | 3, 4, 5 | `/login`, `/invite/:token`, `/settings/security` work end to end |
-| 7 | Hardening (7a done; 7b waits for deployment) | 3, archive tables, deployment | RLS per request, Caddy rate-limit layer, CI gate on the security tests |
+| 7 | Hardening (7a done; 7b moved to archive roadmap step A5) | 3, archive tables, deployment | RLS per request, Caddy rate-limit layer, CI gate on the security tests |
 
 Steps 1, 2 and 5 are independent and can be done in any order. The proposed order is 1 → 2 → 3 → 4 → 5 → 6.
 
@@ -96,7 +96,7 @@ Done: `docs/superpowers/specs/2026-11-24-web-foundations-design.md` (Style Dicti
 
 The first archive tables only need to call `enable_family_rls` and use `FamilyDb.run`.
 
-7b, waiting for a deployment stack, which is undecided:
+7b, waiting for a deployment stack, moved to step A5 of `2026-12-14-archive-roadmap.md`:
 - a second rate-limit layer for `/api/auth/*` in Caddy (or whatever proxy is chosen); it must overwrite `x-forwarded-for`, as the dev proxy now does;
 - `/.well-known/*` for native passkeys.
 

@@ -1,0 +1,92 @@
+# Archive roadmap
+
+December 14, 2026. Status: approved by the owner (December 14, 2026).
+
+The Better Auth roadmap (`2026-11-23-better-auth-roadmap.md`) is done through step 7a. Sign-in, invitations, members, roles, RLS and CI work, but the archive itself does not exist yet: the `assets`, `albums`, `documents`, `search`, `audit` and `jobs` modules and the `gallery`, `upload`, `trash` web features are empty, and there are no `blob`, `asset` or `audit_event` tables.
+
+**Goal: the family starts using the archive as early as possible.** The owner decided what has to exist before launch: photo upload, a timeline with previews, a full-screen viewer and video. Everything else (trash, privacy, albums, documents) comes after launch, in an order adjusted to the family's feedback.
+
+Each step gets its own design, plan, branch and PR, and ends with something that runs and is tested. The architecture is fixed in `docs/architecture/backend.md` and `frontend.md`; each step's design settles the details.
+
+## Steps
+
+| # | Step | Depends on | Done when |
+| --- | --- | --- | --- |
+| A1 | Archive core (API) | 7a | A file is uploaded through the API (single PUT and multipart) into Garage, an `asset` and `blob` exist under RLS, and the upload writes an `audit_event` |
+| A2 | Worker processing | A1 | After `complete`, the worker extracts metadata and builds previews; `/assets/:id/thumb` redirects to them |
+| A3 | Web upload and timeline | A2 | In the browser, a member drops photos, watches the upload queue, and sees them in the timeline in en and ru |
+| A4 | Viewer and video | A3 | Full-screen viewer, original download, videos transcoded and playable |
+| A5 | Deployment and launch | A4 | The archive runs on the chosen server with backups, 7b is closed, and the first family is created there |
+| A6 | Trash, privacy, member lifecycle | A5 | Delete and restore within 30 days, private / family toggle, working "Change role" and "Remove member" |
+| A7 | Albums | A5 | Albums with covers; photos added and removed |
+| A8 | Documents, OCR, search | A5 | Typed documents, PDF previews, OCR, full-text search |
+| A9 | Native sync | A6 | `/sync` with cursor and tombstones, batch hash check |
+
+A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise.
+
+## Before launch
+
+### A1. Archive core (API)
+
+- Migrations for `blob`, `asset`, `photo_meta`, `audit_event`, `tombstone`; each calls `enable_family_rls` and grants to `swarm_keeper_app`. All work on them goes through `FamilyDb.run`.
+- `BlobStorage` interface: S3-compatible implementation (Garage in dev), filesystem implementation for tests. Keys per `backend.md` section 2.
+- Upload protocol (`backend.md` section 3): init with size, MIME and SHA-256 → "already exists" (considering only the user's own assets and the family's shared assets) or a presigned PUT / multipart upload → `complete` verifies the object and creates the `asset`. Bytes duplicating someone else's private file are linked to the existing `blob` after `complete`, never revealed.
+- Uploads write an `audit_event` in the same transaction.
+- The security tests "a viewer can't upload" and "another family's data is inaccessible" move from the placeholder endpoint to the real upload routes and tables.
+- **Decided (Claude's call):** multipart is part of A1, because video before launch needs large files.
+- **Decided (Claude's call):** until A6 every upload gets `visibility = family` and there is no delete. Nothing can be lost by mistake, but an unwanted upload can only be removed by the operator by hand.
+- **Open:** whether `complete` already enqueues a job (it can't until pg-boss exists in A2; the asset may stay `uploaded` until then).
+
+### A2. Worker processing
+
+- pg-boss inside PostgreSQL; jobs enqueued in the same transaction as `complete`. The worker runs jobs inside `FamilyDb.run` with the context from the job.
+- exiftool for metadata (`taken_at_local` and `taken_at_offset` stored separately), sharp for `thumb_256`, `thumb_512`, `preview_1440` in WebP, HEIC conversion. Derivatives are computed once per `blob`; jobs are idempotent; failures show in the asset status.
+- `GET /api/v1/assets/:id/thumb?size=256|512` and `/preview`: permission check, 302 to a short-lived presigned URL.
+- **Open:** how the worker image gets exiftool and libheif (host packages in dev, the deployment image later).
+
+### A3. Web upload and timeline
+
+- OpenAPI spec built from Nest and `libs/web/api-client` generated from it (not set up yet); `oasdiff` in CI.
+- Upload feature: drag-and-drop and file picker, SHA-256 in the browser, the upload queue as an RxJS stream with `UploadItem`, resuming multipart parts.
+- Gallery feature: the timeline grouped by month with `PhotoTile`, `GET /api/v1/timeline/summary` for the year scrubber, paging.
+- Playwright: upload and see it in the timeline, in en and ru.
+- **Open:** the timeline layout (justified rows or a square grid); settled in the step's design with the mockups in `docs/design/mockups`.
+
+### A4. Viewer and video
+
+- Full-screen viewer with keyboard and swipe navigation, original download.
+- `video_720` transcoded with ffmpeg in the worker; playback through a presigned URL or an API proxy with Range support.
+- **Open:** presigned URL or Range proxy for video.
+
+### A5. Deployment and launch
+
+- Choose the deployment stack (an open question since the start; decided in this step's design).
+- Production configuration: environment variables, the email provider (still open in `CLAUDE.md`), S3 provider, TLS.
+- Backups: PostgreSQL via pgBackRest, the bucket replicated to another provider, a tested restore.
+- Step 7b of the Better Auth roadmap: a second rate-limit layer for `/api/auth/*` in the proxy (overwriting `x-forwarded-for`), `/.well-known/*` for native passkeys.
+- Launch checklist: `pnpm db:roles`, migrations, operator account, `family:create`, the first owner signs up.
+
+## After launch
+
+### A6. Trash, privacy, member lifecycle
+
+- Soft delete with `deleted_at`, the trash screen, restore, a purge job after 30 days that removes unreferenced blobs and writes tombstones.
+- The private / family toggle; private assets visible only to their owner.
+- "Change role" and "Remove member" replace the stubs on `/family/members`; a leaving member's private files are deleted after 30 days.
+- The deferred 6b minors (sessions list after 2FA changes, empty IP, resend dropping `uiSize`, `TOTP_ALREADY_ENABLED`, backup-code download) are fixed here, since this step reworks the same screens.
+
+### A7. Albums
+
+- `album`, `album_asset`, covers, adding and removing photos, the albums screen.
+
+### A8. Documents, OCR, search
+
+- `document_meta` with a fixed list of types, a PDF first-page preview, ocrmypdf (rus+eng), PostgreSQL full-text search with `pg_trgm`.
+
+### A9. Native sync
+
+- `GET /api/v1/sync?cursor=…` over the synced tables, tombstones, and "which of these hashes don't you have?" for auto-upload.
+
+## Carried items
+
+The deferred minors of the Better Auth steps (listed in their designs and PRs) go into whichever step touches their code. Those of steps 4 and 7a that touch deployment (SMTP timeouts, the role-check window at start-up) go into A5.
