@@ -1,0 +1,164 @@
+import { createHash } from 'node:crypto';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { Transaction } from 'kysely';
+import { type DB, FamilyDb } from '../../database/index.js';
+import { recordAuditEvent } from '../audit/index.js';
+import { memberCan } from '../identity/index.js';
+import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
+import type { VerifyUploadJob } from './jobs.js';
+
+type Failure = 'HASH_MISMATCH' | 'FORBIDDEN' | 'UPLOAD_MISSING';
+
+/**
+ * Turns a completed upload into an asset, trusting only bytes the server hashed itself: the
+ * claimed hash never links anyone to existing bytes. Same bytes in the family share one blob;
+ * the uploader's answer is the same whether or not someone else (privately) had them.
+ * Idempotent: anything but a `verifying` upload is left alone.
+ */
+@Injectable()
+export class VerifyUpload {
+  private readonly logger = new Logger('VerifyUpload');
+
+  constructor(
+    private readonly familyDb: FamilyDb,
+    @Inject(BLOB_STORAGE) private readonly storage: BlobStorage,
+  ) {}
+
+  async run(job: VerifyUploadJob): Promise<void> {
+    const ctx = { familyId: job.familyId, userId: job.userId };
+    const upload = await this.familyDb.run(ctx, (trx) =>
+      trx
+        .selectFrom('upload')
+        .select(['blobId', 'status'])
+        .where('id', '=', job.uploadId)
+        .executeTakeFirst(),
+    );
+    if (upload?.status !== 'verifying') {
+      return;
+    }
+    const key = blobKey(job.familyId, upload.blobId);
+    // Hashing reads the whole object: no transaction stays open meanwhile.
+    const actual = await this.hash(key);
+
+    const keep = await this.familyDb.run(ctx, (trx) => this.settle(trx, job, key, actual));
+    if (!keep) {
+      try {
+        await this.storage.delete(key);
+      } catch (error) {
+        // The cleanup job sweeps reserved objects left without a blob.
+        this.logger.warn(`Could not delete ${key}: ${(error as Error).message}`);
+      }
+    }
+  }
+
+  /** Returns whether the reserved object is the blob's object and must be kept. */
+  private async settle(
+    trx: Transaction<DB>,
+    job: VerifyUploadJob,
+    key: string,
+    actual: string | null,
+  ): Promise<boolean> {
+    const upload = await trx
+      .selectFrom('upload')
+      .selectAll()
+      .where('id', '=', job.uploadId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (upload?.status !== 'verifying') {
+      // Settled by a concurrent run; its outcome decides the object, so leave it alone.
+      return true;
+    }
+    const fail = async (code: Failure) => {
+      await trx
+        .updateTable('upload')
+        .set({ status: 'failed', errorCode: code, updatedAt: new Date() })
+        .where('id', '=', upload.id)
+        .execute();
+      return false;
+    };
+    if (actual === null) {
+      return fail('UPLOAD_MISSING');
+    }
+    if (!(await memberCan(trx, job.familyId, job.userId, 'asset', 'create'))) {
+      return fail('FORBIDDEN');
+    }
+    if (actual !== upload.claimedSha256) {
+      return fail('HASH_MISMATCH');
+    }
+
+    // A concurrent insert of the same bytes waits on the unique index, then finds the winner.
+    await trx
+      .insertInto('blob')
+      .values({
+        id: upload.blobId,
+        familyId: job.familyId,
+        sha256: actual,
+        size: upload.size,
+        mime: upload.mime,
+        storageKey: key,
+      })
+      .onConflict((oc) => oc.columns(['familyId', 'sha256']).doNothing())
+      .execute();
+    const blob = await trx
+      .selectFrom('blob')
+      .select('id')
+      .where('sha256', '=', actual)
+      .executeTakeFirstOrThrow();
+
+    const ownAsset = () =>
+      trx
+        .selectFrom('asset')
+        .select('id')
+        .where('blobId', '=', blob.id)
+        .where('ownerId', '=', job.userId)
+        .where('deletedAt', 'is', null)
+        .executeTakeFirst();
+    let assetId = (await ownAsset())?.id;
+    if (!assetId) {
+      const inserted = await trx
+        .insertInto('asset')
+        .values({
+          familyId: job.familyId,
+          ownerId: job.userId,
+          blobId: blob.id,
+          kind: upload.mime.startsWith('video/') ? 'video' : 'photo',
+          originalName: upload.originalName,
+        })
+        .onConflict((oc) =>
+          oc.columns(['familyId', 'ownerId', 'blobId']).where('deletedAt', 'is', null).doNothing(),
+        )
+        .returning('id')
+        .executeTakeFirst();
+      if (inserted) {
+        assetId = inserted.id;
+        await recordAuditEvent(trx, {
+          familyId: job.familyId,
+          actorId: job.userId,
+          action: 'asset.upload',
+          targetType: 'asset',
+          targetId: assetId,
+        });
+      } else {
+        assetId = (await ownAsset())?.id;
+      }
+    }
+    await trx
+      .updateTable('upload')
+      .set({ status: 'done', assetId, updatedAt: new Date() })
+      .where('id', '=', upload.id)
+      .execute();
+    return blob.id === upload.blobId;
+  }
+
+  /** SHA-256 of the stored object, or null when it is gone. */
+  private async hash(key: string): Promise<string | null> {
+    if (!(await this.storage.head(key))) {
+      return null;
+    }
+    const digest = createHash('sha256');
+    for await (const chunk of await this.storage.read(key)) {
+      digest.update(chunk as Buffer);
+    }
+    return digest.digest('hex');
+  }
+}

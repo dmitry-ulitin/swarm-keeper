@@ -61,11 +61,17 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   async work<T>(name: string, handler: (data: T) => Promise<void>): Promise<void> {
     this.assertWorker('work');
     await this.ensureQueue(name);
-    await this.boss.work<T>(name, async (jobs) => {
-      for (const job of jobs) {
-        await handler(job.data);
-      }
-    });
+    // One job per fetch keeps failures per job; four in parallel and a short poll drain a
+    // backlog (a large import, a worker restart) instead of taking one job every 2 s.
+    await this.boss.work<T>(
+      name,
+      { pollingIntervalSeconds: 0.5, localConcurrency: 4 },
+      async (jobs) => {
+        for (const job of jobs) {
+          await handler(job.data);
+        }
+      },
+    );
   }
 
   /** Worker only: sends a job on a cron schedule (UTC). */
