@@ -84,16 +84,16 @@ describe('preview routes', () => {
     const id = await asset(owner, 'exif-orient6.jpg', 'image/jpeg');
     const res = await owner.get(`/assets/${id}/thumb?size=512`).expect(302);
     expect(res.headers['cache-control']).toBe('private, max-age=3000');
-    expect(res.headers.location).toContain('thumb_512.webp');
-    const image = await fetch(res.headers.location!);
+    expect(res.headers['location']).toContain('thumb_512.webp');
+    const image = await fetch(res.headers['location']!);
     expect(image.status).toBe(200);
     expect(image.headers.get('content-type')).toBe('image/webp');
     expect(image.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
 
     const small = await owner.get(`/assets/${id}/thumb`).expect(302);
-    expect(small.headers.location).toContain('thumb_256.webp');
+    expect(small.headers['location']).toContain('thumb_256.webp');
     const preview = await owner.get(`/assets/${id}/preview`).expect(302);
-    expect(preview.headers.location).toContain('preview_1440.webp');
+    expect(preview.headers['location']).toContain('preview_1440.webp');
   });
 
   it('lets a viewer see previews', async () => {
