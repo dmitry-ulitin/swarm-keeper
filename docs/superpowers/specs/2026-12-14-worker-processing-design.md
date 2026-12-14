@@ -29,7 +29,7 @@ Today:
 - The asset status moves from `processing` to `ready` (or `failed`), for every asset on the blob.
 
 **Non-goals:**
-- Video posters and transcoding, and therefore ffmpeg (A4). Videos get metadata only, and their preview routes answer `PREVIEW_NOT_READY` until A4.
+- Video posters and transcoding, and therefore ffmpeg (A4). Videos get metadata only, and their preview routes answer `PREVIEW_UNAVAILABLE` until A4 (clients must not treat it as permanent for videos then).
 - The web timeline (A3).
 - Editing metadata.
 - Reprocessing commands.

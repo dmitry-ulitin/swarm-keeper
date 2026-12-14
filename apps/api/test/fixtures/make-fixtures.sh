@@ -42,6 +42,12 @@ head -c 400 no-exif.jpg > corrupt.jpg
 magick -size 320x240 gradient:orange-navy -quality 85 "$tmp/preview.jpg"
 python3 make_dng.py "$tmp/preview.jpg" raw.dng 320 240
 
+# The same, shot in portrait: Orientation 6 on the DNG, none on the preview it embeds.
+python3 make_dng.py "$tmp/preview.jpg" raw-portrait.dng 320 240 6
+
+# A phone video held upright: stored 160x120, displayed rotated by 90 degrees.
+ffmpeg -loglevel error -y -display_rotation 90 -i clip.mp4 -c copy clip-portrait.mp4
+
 chown -R '"$(id -u):$(id -g)"' .
 '
 ls -l *.jpg *.png *.heic *.mp4 *.dng

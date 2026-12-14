@@ -29,5 +29,9 @@ describe('isHeif', () => {
     expect(isHeif('application/octet-stream', heic)).toBe(true);
     expect(isHeif('image/jpeg', jpeg)).toBe(false);
     expect(isHeif('image/jpeg', new Uint8Array(3))).toBe(false);
+    // AVIF may carry the generic mif1 brand: sharp reads it, libheif-js cannot.
+    const avif = new Uint8Array(Buffer.from('\0\0\0\x1cftypmif1\0\0\0\0avif', 'latin1'));
+    expect(isHeif('image/avif', avif)).toBe(false);
+    expect(isHeif('application/octet-stream', avif)).toBe(false);
   });
 });

@@ -56,7 +56,13 @@ export async function readMetadata(
   const orientation = int(tags.Orientation);
   let width = int(tags.ImageWidth);
   let height = int(tags.ImageHeight);
-  if (orientation !== null && orientation >= 5 && orientation <= 8) {
+  // Photos turn by EXIF orientation; videos by the track's rotation (a phone held upright).
+  const rotation = kind === 'video' ? int(tags.Rotation) : null;
+  if (
+    (orientation !== null && orientation >= 5 && orientation <= 8) ||
+    rotation === 90 ||
+    rotation === 270
+  ) {
     [width, height] = [height, width];
   }
   const duration = num(tags.Duration);

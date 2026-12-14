@@ -75,6 +75,11 @@ describe('readMetadata', () => {
     expect(meta.durationMs).toBeLessThanOrEqual(1100);
   });
 
+  it('gives a video held upright its displayed, portrait dimensions', async () => {
+    const meta = await readMetadata(exiftool, fixture('clip-portrait.mp4'), 'video');
+    expect(meta).toMatchObject({ width: 120, height: 160 });
+  });
+
   it('names the file type from the bytes', async () => {
     expect((await readMetadata(exiftool, fixture('raw.dng'), 'photo')).fileType).toBe('DNG');
     expect((await readMetadata(exiftool, fixture('photo.heic'), 'photo')).fileType).toBe('HEIC');

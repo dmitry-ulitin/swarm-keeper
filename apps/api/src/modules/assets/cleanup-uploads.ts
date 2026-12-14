@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { sql } from 'kysely';
 import { DATABASE, type Database, FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
@@ -15,6 +16,8 @@ export const VERIFY_LIMIT = 24 * HOUR;
 const ORPHAN_WINDOW = 8 * 24 * HOUR;
 /** A blob still unprocessed this long after it was stored lost its job (or predates A2). */
 export const PROCESS_LIMIT = 24 * HOUR;
+/** Unprocessed after this many days of attempts (a worker killed by the file, say): it fails. */
+export const PROCESS_GIVE_UP = 3 * 24 * HOUR;
 
 interface Leftover {
   key: string;
@@ -76,11 +79,40 @@ export class CleanupUploads {
             ),
           )
           .execute();
+        const hopeless = await trx
+          .updateTable('blob')
+          .set({ processingStatus: 'failed', processingError: 'PROCESSING_FAILED' })
+          .where('processingStatus', '=', 'pending')
+          .where('createdAt', '<', new Date(now.getTime() - PROCESS_GIVE_UP))
+          .returning('id')
+          .execute();
+        if (hopeless.length > 0) {
+          await trx
+            .updateTable('asset')
+            .set({ status: 'failed', updatedAt: now })
+            .where(
+              'blobId',
+              'in',
+              hopeless.map((b) => b.id),
+            )
+            .where('status', '=', 'processing')
+            .execute();
+        }
+        // Queued again unless a job for it still waits or runs: a long backlog stays one job each.
         const unprocessed = await trx
           .selectFrom('blob')
           .select('id')
           .where('processingStatus', '=', 'pending')
           .where('createdAt', '<', new Date(now.getTime() - PROCESS_LIMIT))
+          .where(({ not, exists }) =>
+            not(
+              exists(
+                sql`(select 1 from pgboss.job where name = ${PROCESS_BLOB}
+                  and state in ('created', 'retry', 'active')
+                  and data->>'blobId' = blob.id::text)`,
+              ),
+            ),
+          )
           .execute();
         for (const { id: blobId } of unprocessed) {
           await this.jobs.send(trx, PROCESS_BLOB, { familyId, blobId }, PROCESS_RETRY);

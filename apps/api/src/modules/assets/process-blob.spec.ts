@@ -165,6 +165,26 @@ describe('ProcessBlob', () => {
     ]);
   });
 
+  it('turns a portrait RAW upright when only the RAW carries the orientation', async () => {
+    const s = await stored('raw-portrait.dng', 'image/x-adobe-dng');
+    await process.run(s.job);
+    const { blob, derivatives } = await state(s.ctx, s.blobId, s.assetId);
+    // The RAW's own size, as displayed; the previews from the smaller embedded JPEG.
+    expect(blob).toMatchObject({ processingStatus: 'ready', width: 24, height: 32 });
+    expect(derivatives.map((d) => [d.kind, d.width, d.height])).toEqual([
+      ['preview_1440', 240, 320],
+      ['thumb_256', 192, 256],
+      ['thumb_512', 240, 320],
+    ]);
+  });
+
+  it('gives a portrait video its displayed dimensions', async () => {
+    const s = await stored('clip-portrait.mp4', 'video/mp4');
+    await process.run(s.job);
+    const { blob } = await state(s.ctx, s.blobId, s.assetId);
+    expect(blob).toMatchObject({ processingStatus: 'ready', width: 120, height: 160 });
+  });
+
   it('gives a video its duration and date but no previews', async () => {
     const s = await stored('clip.mp4', 'video/mp4');
     await process.run(s.job);
@@ -216,6 +236,21 @@ describe('ProcessBlob', () => {
     const after = await state(s.ctx, s.blobId, s.assetId);
     expect(after.derivatives).toEqual(before.derivatives);
     expect(await storage.head(before.derivatives[0]!.storageKey)).toBeNull();
+  });
+
+  it('retries an error it cannot classify, and fails the blob on the last attempt', async () => {
+    const s = await stored('no-exif.jpg', 'image/jpeg');
+    const original = (await state(s.ctx, s.blobId, s.assetId)).blob.storageKey;
+    await storage.delete(original);
+    await expect(process.run(s.job, { retryCount: 0, retryLimit: 5 })).rejects.toThrow();
+    expect((await state(s.ctx, s.blobId, s.assetId)).blob.processingStatus).toBe('pending');
+    await expect(process.run(s.job, { retryCount: 5, retryLimit: 5 })).resolves.toBeUndefined();
+    const { blob, asset } = await state(s.ctx, s.blobId, s.assetId);
+    expect(blob).toMatchObject({
+      processingStatus: 'failed',
+      processingError: 'PROCESSING_FAILED',
+    });
+    expect(asset.status).toBe('failed');
   });
 
   it('ignores a job for a blob that does not exist', async () => {

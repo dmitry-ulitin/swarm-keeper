@@ -1,8 +1,12 @@
-"""Writes a minimal DNG: IFD0 holds a JPEG preview (reduced resolution), SubIFD a tiny raw CFA."""
+"""Writes a minimal DNG: IFD0 holds a JPEG preview (reduced resolution), SubIFD a tiny raw CFA.
+
+Usage: make_dng.py preview.jpg out.dng WIDTH HEIGHT [ORIENTATION]
+"""
 import struct, sys
 
 jpeg = open(sys.argv[1], 'rb').read()
 pw, ph = int(sys.argv[3]), int(sys.argv[4])
+orientation = int(sys.argv[5]) if len(sys.argv) > 5 else None
 RW, RH = 32, 24
 raw = b''.join(struct.pack('<H', (x * 257 + y * 13) & 0xFFF) for y in range(RH) for x in range(RW))
 
@@ -47,6 +51,7 @@ def build(ifd0_len, sub_len):
         (259, SHORT, [7]),                # JPEG
         (262, SHORT, [6]),                # YCbCr
         (271, ASCII, 'Swarm Keeper'), (272, ASCII, 'Fixture DNG'),
+        *([(274, SHORT, [orientation])] if orientation else []),  # Orientation, as the camera held it
         (273, LONG, [jpeg_at]), (277, SHORT, [3]), (278, LONG, [ph]), (279, LONG, [len(jpeg)]),
         (330, LONG, [sub_at]),            # SubIFDs
         (50706, BYTE, [1, 4, 0, 0]),      # DNGVersion

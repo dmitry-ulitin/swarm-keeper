@@ -110,24 +110,29 @@ export class VerifyUpload {
         PROCESS_RETRY,
       );
     }
+    // FOR SHARE until commit: processing settles the blob under FOR UPDATE, so it either has
+    // settled already (seen here as ready) or waits and then also settles this new asset.
     const blob = await trx
       .selectFrom('blob')
-      .leftJoin('photoMeta', 'photoMeta.blobId', 'blob.id')
-      .select([
-        'blob.id',
-        'blob.processingStatus',
-        'photoMeta.takenAtLocal',
-        'photoMeta.takenAtOffset',
-      ])
-      .where('blob.sha256', '=', actual)
+      .select(['id', 'processingStatus'])
+      .where('sha256', '=', actual)
+      .forShare()
       .executeTakeFirstOrThrow();
+    const meta =
+      blob.processingStatus === 'ready'
+        ? await trx
+            .selectFrom('photoMeta')
+            .select(['takenAtLocal', 'takenAtOffset'])
+            .where('blobId', '=', blob.id)
+            .executeTakeFirst()
+        : undefined;
     // A new asset on bytes already processed takes their state at once.
     const state =
       blob.processingStatus === 'ready'
         ? {
             status: 'ready',
-            takenAtLocal: blob.takenAtLocal,
-            takenAtOffset: blob.takenAtOffset,
+            takenAtLocal: meta?.takenAtLocal ?? null,
+            takenAtOffset: meta?.takenAtOffset ?? null,
           }
         : blob.processingStatus === 'failed'
           ? { status: 'failed' }

@@ -14,9 +14,16 @@ export interface HeifDecoder {
 }
 
 const HEIF_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1']);
+/** AVIF shares the HEIF container (and may carry mif1), but sharp reads it and libheif-js not. */
+const AVIF_BRANDS = new Set(['avif', 'avis']);
+/** Enough of the file to read the `ftyp` box with its compatible brands. */
+export const SNIFF_BYTES = 64;
 
-/** By MIME type, or by the `ftyp` brand when the client sent a generic type. */
+/** By MIME type, or by the `ftyp` brands when the client sent a generic type. */
 export function isHeif(mime: string, head: Uint8Array): boolean {
+  if (mime === 'image/avif') {
+    return false;
+  }
   if (mime === 'image/heic' || mime === 'image/heif') {
     return true;
   }
@@ -25,7 +32,15 @@ export function isHeif(mime: string, head: Uint8Array): boolean {
   }
   const text = (from: number, to: number) =>
     Buffer.from(head.subarray(from, to)).toString('latin1');
-  return text(4, 8) === 'ftyp' && HEIF_BRANDS.has(text(8, 12));
+  if (text(4, 8) !== 'ftyp') {
+    return false;
+  }
+  const boxEnd = Math.min(head.length, Buffer.from(head).readUInt32BE(0));
+  const brands = [text(8, 12)];
+  for (let at = 16; at + 4 <= boxEnd; at += 4) {
+    brands.push(text(at, at + 4));
+  }
+  return HEIF_BRANDS.has(brands[0]!) && !brands.some((b) => AVIF_BRANDS.has(b));
 }
 
 interface LibheifImage {

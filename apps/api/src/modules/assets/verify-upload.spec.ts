@@ -6,7 +6,7 @@ import { type Database, type FamilyContext, FamilyDb } from '../../database/inde
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
-import { createFamily, createMember, sessionFor } from '../identity/testing.js';
+import { createFamily, createMember, ownerDatabase, sessionFor } from '../identity/testing.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
 import { type InitAnswer, putParts, sha256, startArchiveApp, uploadClient } from './testing.js';
 import { VerifyUpload } from './verify-upload.js';
@@ -196,6 +196,61 @@ describe('VerifyUpload', () => {
     const [onFailed] = (await assetsOn(c.ctx, third.blobId)).filter((x) => x.ownerId === c.user.id);
     expect(onFailed?.status).toBe('failed');
   });
+
+  it('never leaves a dedup stuck in processing when the blob settles meanwhile', async () => {
+    const a = await person();
+    const b = await person();
+    const bytes = randomBytes(84);
+    const first = await uploaded(a, bytes);
+    await verify.run(first.job);
+    await hide(a.ctx, first.blobId);
+    const second = await uploaded(b, bytes);
+
+    // Verification pauses right after inserting B's asset, its transaction still open: a run
+    // of processing settles the blob in that window.
+    const owner = ownerDatabase();
+    await sql`create or replace function test_pause_asset_insert() returns trigger
+      language plpgsql as $$ begin perform pg_sleep(1.5); return new; end $$`.execute(owner);
+    await sql`create trigger test_pause_asset_insert before insert on asset for each row
+      when (new.blob_id = ${sql.lit(first.blobId)}::uuid)
+      execute function test_pause_asset_insert()`.execute(owner);
+    try {
+      const verifying = verify.run(second.job);
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const { rows } = await sql<{ n: string }>`select count(*) as n from pg_stat_activity
+          where wait_event = 'PgSleep' and query like 'insert into "asset"%'`.execute(owner);
+        if (Number(rows[0]?.n) > 0 || Date.now() > deadline) break;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      // What ProcessBlob.settle does, as a run that finished processing now.
+      await familyDb.run(a.ctx, async (trx) => {
+        await trx
+          .selectFrom('blob')
+          .select('id')
+          .where('id', '=', first.blobId)
+          .forUpdate()
+          .execute();
+        await trx
+          .updateTable('blob')
+          .set({ processingStatus: 'ready' })
+          .where('id', '=', first.blobId)
+          .execute();
+        await trx
+          .updateTable('asset')
+          .set({ status: 'ready' })
+          .where('blobId', '=', first.blobId)
+          .where('status', '=', 'processing')
+          .execute();
+      });
+      await verifying;
+    } finally {
+      await sql`drop trigger if exists test_pause_asset_insert on asset`.execute(owner);
+      await owner.destroy();
+    }
+    const mine = (await assetsOn(b.ctx, first.blobId)).filter((x) => x.ownerId === b.user.id);
+    expect(mine.map((x) => x.status)).toEqual(['ready']);
+  }, 20_000);
 
   it('keeps the file modification date on the asset', async () => {
     const who = await person();

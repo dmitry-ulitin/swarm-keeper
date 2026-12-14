@@ -27,9 +27,13 @@ export class UploadJobs implements OnApplicationBootstrap {
     }
     await this.jobs.work<VerifyUploadJob>(VERIFY_UPLOAD, (job) => this.verify.run(job));
     // Decoding holds a whole image in memory (a large HEIC: hundreds of MB): two at a time.
-    await this.jobs.work<ProcessBlobJob>(PROCESS_BLOB, (job) => this.process.run(job), {
-      concurrency: 2,
-    });
+    await this.jobs.work<ProcessBlobJob>(
+      PROCESS_BLOB,
+      (job, attempt) => this.process.run(job, attempt),
+      {
+        concurrency: 2,
+      },
+    );
     await this.jobs.work(CLEANUP_UPLOADS, async () => {
       await this.cleanup.run();
     });

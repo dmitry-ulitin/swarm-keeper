@@ -5,11 +5,12 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
+import type { JobAttempt } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, derivativeKey } from '../storage/index.js';
 import type { ProcessBlobJob } from './jobs.js';
 import { type Rendered, MediaError, renderDerivatives } from './media/derivatives.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
-import { HEIF_DECODER, type HeifDecoder, isHeif } from './media/heif-decoder.js';
+import { HEIF_DECODER, type HeifDecoder, SNIFF_BYTES, isHeif } from './media/heif-decoder.js';
 import { type MediaMeta, extractEmbeddedJpeg, readMetadata } from './media/metadata.js';
 
 /** exiftool's FileType for camera RAW: previews come from the JPEG the file embeds. */
@@ -32,7 +33,8 @@ const DERIVATIVE_MIME = 'image/webp';
  * Processing per blob (the bytes, shared by every asset on them): metadata, previews, and the
  * blob and its assets settled in one transaction. Runs as the system actor. Idempotent: only a
  * `pending` blob is processed, and derivative keys are fixed, so a retry overwrites. A file that
- * can never be decoded fails at once (MediaError) and is not retried; anything else throws.
+ * can never be decoded fails at once (MediaError) and is not retried; anything else throws,
+ * so pg-boss retries it, until the last attempt fails the blob (PROCESSING_FAILED).
  */
 @Injectable()
 export class ProcessBlob {
@@ -45,7 +47,23 @@ export class ProcessBlob {
     @Inject(HEIF_DECODER) private readonly heif: HeifDecoder,
   ) {}
 
-  async run(job: ProcessBlobJob): Promise<void> {
+  async run(job: ProcessBlobJob, attempt?: JobAttempt): Promise<void> {
+    try {
+      await this.process(job);
+    } catch (error) {
+      if (!attempt || attempt.retryCount < attempt.retryLimit) {
+        throw error;
+      }
+      this.logger.error(`Blob ${job.blobId}: giving up: ${(error as Error).message}`);
+      await this.fail(
+        { familyId: job.familyId, userId: SYSTEM_ACTOR },
+        job.blobId,
+        'PROCESSING_FAILED',
+      );
+    }
+  }
+
+  private async process(job: ProcessBlobJob): Promise<void> {
     const ctx = { familyId: job.familyId, userId: SYSTEM_ACTOR };
     const blob = await this.familyDb.run(ctx, (trx) =>
       trx
@@ -102,9 +120,31 @@ export class ProcessBlob {
       if (!(await extractEmbeddedJpeg(this.exif.exiftool, path, jpeg))) {
         throw new MediaError('UNSUPPORTED_FORMAT');
       }
-      return renderDerivatives({ path: jpeg });
+      await this.orientLike(jpeg, meta.orientation);
+      const rendered = await renderDerivatives({ path: jpeg });
+      // The embedded JPEG is smaller than the RAW: the blob keeps the RAW's displayed size.
+      return meta.width && meta.height
+        ? { ...rendered, width: meta.width, height: meta.height }
+        : rendered;
     }
     return renderDerivatives({ path });
+  }
+
+  /**
+   * Cameras tag the RAW with how it was held and usually leave its embedded JPEG untagged:
+   * the RAW's orientation goes onto the JPEG unless the JPEG states its own.
+   */
+  private async orientLike(jpeg: string, orientation: number | null): Promise<void> {
+    if (orientation === null || orientation === 1) {
+      return;
+    }
+    const own = (await this.exif.exiftool.read(jpeg)).Orientation;
+    if (typeof own === 'number' && own !== 1) {
+      return;
+    }
+    await this.exif.exiftool.write(jpeg, { Orientation: orientation } as never, {
+      writeArgs: ['-overwrite_original', '-n'],
+    });
   }
 
   private async settle(
@@ -183,7 +223,7 @@ export class ProcessBlob {
   private async fail(
     ctx: { familyId: string; userId: string },
     blobId: string,
-    code: MediaError['code'],
+    code: MediaError['code'] | 'PROCESSING_FAILED',
   ): Promise<void> {
     await this.familyDb.run(ctx, async (trx) => {
       const failed = await trx
@@ -209,7 +249,7 @@ export class ProcessBlob {
 async function head(path: string): Promise<Uint8Array> {
   const file = await open(path, 'r');
   try {
-    const buffer = new Uint8Array(16);
+    const buffer = new Uint8Array(SNIFF_BYTES);
     const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
     return buffer.subarray(0, bytesRead);
   } finally {

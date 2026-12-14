@@ -87,6 +87,15 @@ describe('JobsService', () => {
     expect(overlapped).toBe(false);
   }, 20_000);
 
+  it('tells the handler which attempt it is', async () => {
+    const name = `test.attempt-${randomUUID()}`;
+    const seen = new Promise<unknown>((resolve) => {
+      void worker.work(name, async (_data, attempt) => resolve(attempt));
+    });
+    await familyDb.run(ctx, (trx) => api.send(trx, name, { n: 1 }, { retryLimit: 3 }));
+    await expect(seen).resolves.toEqual({ retryCount: 0, retryLimit: 3 });
+  });
+
   it('works and schedules only in the worker process', async () => {
     expect(api.isWorker).toBe(false);
     await expect(api.work('test.nope', async () => {})).rejects.toThrow(/worker/);

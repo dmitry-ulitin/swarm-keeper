@@ -8,6 +8,8 @@ Small files for the worker processing tests (`apps/api/src/modules/assets/media`
 | `exif-orient6.jpg` | 640×480 as stored, EXIF orientation 6 (shown 480×640); `DateTimeOriginal 2023:07:14 18:05:09`, `OffsetTimeOriginal +03:00`, GPS 55.75 N 37.62 E, altitude 150 m, Apple iPhone 15 |
 | `no-offset.jpg` | 320×240, `DateTimeOriginal 2020:01:02 03:04:05` with no offset |
 | `no-exif.jpg` | 300×200, no metadata |
+| `raw-portrait.dng` | the same DNG with Orientation 6 on the DNG and none on its preview, as cameras write a portrait shot |
+| `clip-portrait.mp4` | `clip.mp4` with a 90° display rotation (exiftool `Rotation 270`): a phone video held upright |
 | `screenshot.png` | 400×300, no capture time |
 | `photo.heic` | 800×600 HEVC HEIC (`heif-enc`), `DateTimeOriginal 2024:08:01 12:00:00 +02:00`, Apple iPhone 15 |
 | `clip.mp4` | 1 s of 160×120 H.264, QuickTime `CreateDate 2022:01:02 03:04:05` (UTC) |

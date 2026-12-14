@@ -208,6 +208,25 @@ describe('CleanupUploads', () => {
     const stuck = await blob(2 * DAY);
     const fresh = await blob(HOUR);
     const done = await blob(2 * DAY);
+    const queued = await blob(2 * DAY);
+    const hopeless = await blob(4 * DAY);
+    await familyDb.run(a, (trx) =>
+      trx
+        .insertInto('asset')
+        .values({
+          familyId: a.familyId,
+          ownerId: a.userId,
+          blobId: hopeless.id,
+          kind: 'photo',
+          originalName: 'x.jpg',
+        })
+        .execute(),
+    );
+    // A job already waiting for this blob: no second one.
+    await sql`insert into pgboss.job (name, data)
+      values ('asset.process-blob', ${JSON.stringify({ familyId: a.familyId, blobId: queued.id })}::jsonb)`.execute(
+      db,
+    );
     await familyDb.run(a, (trx) =>
       trx
         .updateTable('blob')
@@ -224,5 +243,24 @@ describe('CleanupUploads', () => {
     expect(await jobsFor(stuck.id)).toEqual([{ familyId: a.familyId, blobId: stuck.id }]);
     expect(await jobsFor(fresh.id)).toEqual([]);
     expect(await jobsFor(done.id)).toEqual([]);
+    expect(await jobsFor(queued.id)).toHaveLength(1);
+    // Three days of attempts: it fails, with its assets, instead of being queued forever.
+    expect(await jobsFor(hopeless.id)).toEqual([]);
+    const settled = await familyDb.run(a, async (trx) => ({
+      blob: await trx
+        .selectFrom('blob')
+        .select(['processingStatus', 'processingError'])
+        .where('id', '=', hopeless.id)
+        .executeTakeFirstOrThrow(),
+      assets: await trx
+        .selectFrom('asset')
+        .select('status')
+        .where('blobId', '=', hopeless.id)
+        .execute(),
+    }));
+    expect(settled).toEqual({
+      blob: { processingStatus: 'failed', processingError: 'PROCESSING_FAILED' },
+      assets: [{ status: 'failed' }],
+    });
   });
 });
