@@ -22,10 +22,11 @@
     "db:types": "pnpm --filter @swarm-keeper/api db:types",
     "db:seed": "pnpm --filter @swarm-keeper/api db:seed",
     "db:roles": "pnpm --filter @swarm-keeper/api db:roles",
+    "s3:cors": "pnpm --filter @swarm-keeper/api s3:cors",
     "family:create": "pnpm --filter @swarm-keeper/api family create",
     "family:invite-owner": "pnpm --filter @swarm-keeper/api family invite-owner",
     "family:list": "pnpm --filter @swarm-keeper/api family list",
-    "infra:up": "docker compose up -d --wait --wait-timeout 60 && sh infra/dev/garage-init.sh && pnpm db:roles --dev-login",
+    "infra:up": "docker compose up -d --wait --wait-timeout 60 && sh infra/dev/garage-init.sh && pnpm db:roles --dev-login && pnpm s3:cors",
     "infra:down": "docker compose down",
     "infra:reset": "docker compose down -v",
     "infra:logs": "docker compose logs -f",
@@ -44,5 +45,8 @@
     "prettier": "3.10.1",
     "typescript": "catalog:",
     "typescript-eslint": "8.73.0"
+  },
+  "dependencies": {
+    "pg-boss": "catalog:"
   }
 }

@@ -73,7 +73,7 @@ Development only: `compose.yaml` runs the infrastructure, and the apps run on th
 | Service | Image | Port (127.0.0.1) |
 | --- | --- | --- |
 | PostgreSQL, database `swarm_keeper` | `postgres:18.7-alpine` | 5432 |
-| Garage (S3), bucket `swarm-keeper`, region `garage` | `dxflrs/garage:v2.5.0` | 3900 |
+| Garage (S3), bucket `swarm-keeper`, region `garage`, CORS for the web dev and e2e origins | `dxflrs/garage:v2.5.0` | 3900 |
 | Mailpit (SMTP + web UI) | `axllent/mailpit:v1.34.0` | 1025, 8025 |
 
 ```
@@ -96,7 +96,9 @@ pnpm db:seed           create the first owner and family (SEED_OWNER_EMAIL, SEED
 - Run `pnpm db:types` after every migration and commit `schema.ts`; never edit it by hand.
 - Two database roles: migrations, codegen and test resets run as the schema owner (`DATABASE_OWNER_URL`, the compose superuser `swarm` in dev); the API, worker, `db:seed` and `family:*` connect as `swarm_app`, a login in `swarm_keeper_app`, which is not a superuser and does not bypass RLS (`DATABASE_URL`). `pnpm infra:up` creates the roles. Migrations never create roles, and import nothing from `src` (Node loads them as plain `.ts`). Tests that run DDL use `ownerDatabase()` from the identity testing helpers.
 - Better Auth runs inside the API at `/api/auth/*`; every other route needs a session unless marked `@AllowAnonymous()`. Its settings (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `PASSKEY_RP_ID`) have dev defaults only when `NODE_ENV` is `development` or `test` (Vitest sets `test` when `NODE_ENV` is unset); run the API and `pnpm db:seed` locally with `NODE_ENV=development`. The API listens on `127.0.0.1` unless `HOST` is set.
-- API tests drop and recreate `swarm_keeper_test` and migrate it, and the email tests read Mailpit, so the infrastructure must be up (`pnpm infra:up`).
+- API tests drop and recreate `swarm_keeper_test` and migrate it, the email tests read Mailpit, and the upload tests use Garage, so the infrastructure must be up (`pnpm infra:up`).
+- `pnpm s3:cors` (run by `infra:up`) lets browsers on the web dev and e2e origins upload straight to the dev bucket. Upload settings: `S3_PUBLIC_ENDPOINT` (host in presigned URLs, default `S3_ENDPOINT`) and `UPLOAD_MAX_BYTES` (default 20 GiB).
+- The queue is pg-boss in the `pgboss` schema, created by a migration; the API only sends jobs, `apps/worker` works them (run it to see uploads reach `done`).
 - Auth emails go over SMTP (`SMTP_URL`, `MAIL_FROM`); in development they land in Mailpit at http://127.0.0.1:8025.
 - Every setting has a dev default (`compose.yaml`, `infra/dev/env.sh`). Copy `.env.example` to `.env` only to override one.
 - `pnpm --filter @swarm-keeper/web start` serves the web app on 4200 and proxies `/api` to the API on 3000, so both share one origin.
@@ -115,6 +117,7 @@ pnpm family:list                                                          famili
 
 **Tenancy and access**
 - Every archive table has `family_id` (= Better Auth `organization.id`) and a PostgreSQL RLS policy: its migration calls `select enable_family_rls('<table>')` right after `create table` (policy `family_isolation`, forced RLS, grants to `swarm_keeper_app`).
+- A non-archive table (no `family_id`, e.g. the `pgboss` schema) grants to `swarm_keeper_app` explicitly in its own migration; there are no default privileges.
 - Family work runs in `FamilyDb.run(ctx, trx => …)` (`apps/api/src/database`), which sets `app.family_id` and `app.user_id` with `set_config(…, true)` for that transaction. `ctx` comes from `@Family()` on a `@RequirePermission` route (the verified `member` row) or, in the worker, from the job. Outside `run` an archive table shows no rows.
 - Authorization lives in the service layer and uses `libs/shared/permissions`. The UI hides actions using the permission list from `GET /me`, but the server always checks again.
 - Private assets (`visibility = private`) are visible only to their owner, whatever the role.

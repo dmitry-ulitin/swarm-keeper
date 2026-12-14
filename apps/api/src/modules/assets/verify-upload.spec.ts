@@ -1,0 +1,274 @@
+import { randomBytes } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import type { Auth } from '../identity/create-auth.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { createFamily, createMember, sessionFor } from '../identity/testing.js';
+import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
+import { type InitAnswer, putParts, sha256, startArchiveApp, uploadClient } from './testing.js';
+import { VerifyUpload } from './verify-upload.js';
+
+// The verification job against real Postgres and Garage; the handler is called directly.
+describe('VerifyUpload', () => {
+  let app: INestApplication;
+  let db: Database;
+  let auth: Auth;
+  let familyDb: FamilyDb;
+  let storage: BlobStorage;
+  let verify: VerifyUpload;
+  let familyId: string;
+
+  beforeAll(async () => {
+    ({ app, db, auth } = await startArchiveApp());
+    familyDb = app.get(FamilyDb);
+    storage = app.get(BLOB_STORAGE);
+    verify = app.get(VerifyUpload);
+    ({ familyId } = await createFamily(db));
+  });
+  afterAll(() => app.close());
+
+  async function person(role = 'member') {
+    const user = await createMember(db, familyId, role);
+    const ctx: FamilyContext = { familyId, userId: user.id };
+    return { user, ctx, client: uploadClient(app, await sessionFor(auth, db, user.id, familyId)) };
+  }
+
+  /** Uploads `bytes` (claiming `claimed`, default their real hash) up to `verifying`. */
+  async function uploaded(
+    who: Awaited<ReturnType<typeof person>>,
+    bytes: Uint8Array,
+    claimed = sha256(bytes),
+    mime = 'image/jpeg',
+  ) {
+    const answer = (
+      await who.client
+        .init({ size: bytes.length, mime, sha256: claimed, originalName: 'IMG_1.JPG' })
+        .expect(201)
+    ).body as InitAnswer;
+    await who.client.complete(answer.uploadId!, await putParts(bytes, answer)).expect(202);
+    const row = await familyDb.run(who.ctx, (trx) =>
+      trx
+        .selectFrom('upload')
+        .select(['blobId'])
+        .where('id', '=', answer.uploadId!)
+        .executeTakeFirstOrThrow(),
+    );
+    return {
+      uploadId: answer.uploadId!,
+      key: blobKey(familyId, row.blobId),
+      blobId: row.blobId,
+      job: { familyId, userId: who.user.id, uploadId: answer.uploadId! },
+    };
+  }
+
+  const uploadOf = (ctx: FamilyContext, id: string) =>
+    familyDb.run(ctx, (trx) =>
+      trx.selectFrom('upload').selectAll().where('id', '=', id).executeTakeFirstOrThrow(),
+    );
+  const assetsOn = (ctx: FamilyContext, blobId: string) =>
+    familyDb.run(ctx, (trx) =>
+      trx.selectFrom('asset').selectAll().where('blobId', '=', blobId).execute(),
+    );
+  const blobsWith = (ctx: FamilyContext, hash: string) =>
+    familyDb.run(ctx, (trx) =>
+      trx.selectFrom('blob').selectAll().where('sha256', '=', hash).execute(),
+    );
+  const auditFor = (ctx: FamilyContext, assetId: string) =>
+    familyDb.run(ctx, (trx) =>
+      trx.selectFrom('auditEvent').selectAll().where('targetId', '=', assetId).execute(),
+    );
+
+  it('turns fresh bytes into a blob, an asset and an audit event', async () => {
+    const who = await person();
+    const bytes = randomBytes(100);
+    const up = await uploaded(who, bytes);
+    await verify.run(up.job);
+
+    const upload = await uploadOf(who.ctx, up.uploadId);
+    expect(upload).toMatchObject({ status: 'done', errorCode: null });
+    const blobs = await blobsWith(who.ctx, sha256(bytes));
+    expect(blobs).toHaveLength(1);
+    expect(blobs[0]).toMatchObject({
+      id: up.blobId,
+      size: '100',
+      mime: 'image/jpeg',
+      storageKey: up.key,
+    });
+    const assets = await assetsOn(who.ctx, up.blobId);
+    expect(assets).toHaveLength(1);
+    expect(assets[0]).toMatchObject({
+      id: upload.assetId,
+      ownerId: who.user.id,
+      kind: 'photo',
+      visibility: 'family',
+      status: 'processing',
+      originalName: 'IMG_1.JPG',
+    });
+    expect(await auditFor(who.ctx, upload.assetId!)).toEqual([
+      expect.objectContaining({
+        actorId: who.user.id,
+        action: 'asset.upload',
+        targetType: 'asset',
+        targetId: upload.assetId,
+      }),
+    ]);
+    expect(await storage.head(up.key)).toEqual({ size: 100 });
+  });
+
+  it('marks a video as a video', async () => {
+    const who = await person();
+    const up = await uploaded(who, randomBytes(10), undefined, 'video/mp4');
+    await verify.run(up.job);
+    const { assetId } = await uploadOf(who.ctx, up.uploadId);
+    const [asset] = await familyDb.run(who.ctx, (trx) =>
+      trx.selectFrom('asset').select('kind').where('id', '=', assetId!).execute(),
+    );
+    expect(asset?.kind).toBe('video');
+  });
+
+  it('dedup answers like a fresh upload', async () => {
+    const a = await person();
+    const b = await person();
+    const bytes = randomBytes(64);
+    const first = await uploaded(a, bytes);
+    await verify.run(first.job);
+    // A's copy is private, so init cannot answer "exists" to B: only the worker sees the match.
+    await familyDb.run(a.ctx, (trx) =>
+      trx
+        .updateTable('asset')
+        .set({ visibility: 'private' })
+        .where('blobId', '=', first.blobId)
+        .execute(),
+    );
+
+    const fresh = await uploaded(b, randomBytes(64));
+    await verify.run(fresh.job);
+    const dup = await uploaded(b, bytes);
+    await verify.run(dup.job);
+
+    const shape = (body: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(body).map(([k, v]) => [k, typeof v]));
+    const freshBody = (await b.client.status(fresh.uploadId).expect(200)).body;
+    const dupBody = (await b.client.status(dup.uploadId).expect(200)).body;
+    expect(shape(dupBody)).toEqual(shape(freshBody));
+    expect(dupBody.status).toBe('done');
+
+    const assets = await assetsOn(a.ctx, first.blobId);
+    expect(assets.map((x) => x.ownerId).sort()).toEqual([a.user.id, b.user.id].sort());
+    expect(await blobsWith(a.ctx, sha256(bytes))).toHaveLength(1);
+    expect(await storage.head(dup.key)).toBeNull();
+    expect(await storage.head(first.key)).toEqual({ size: 64 });
+  });
+
+  it('gives one asset to the same person uploading the same bytes twice', async () => {
+    const who = await person();
+    const bytes = randomBytes(32);
+    // Two pending uploads before either is verified: init's "exists" cannot catch the second.
+    const one = await uploaded(who, bytes);
+    const two = await uploaded(who, bytes);
+    await verify.run(one.job);
+    await verify.run(two.job);
+    const u1 = await uploadOf(who.ctx, one.uploadId);
+    const u2 = await uploadOf(who.ctx, two.uploadId);
+    expect(u1.status).toBe('done');
+    expect(u2.status).toBe('done');
+    expect(u2.assetId).toBe(u1.assetId);
+    expect(await auditFor(who.ctx, u1.assetId!)).toHaveLength(1);
+    expect(await storage.head(two.key)).toBeNull();
+  });
+
+  it('ends concurrent uploads of the same new bytes by two members with one blob', async () => {
+    const a = await person();
+    const b = await person();
+    const bytes = randomBytes(48);
+    const ua = await uploaded(a, bytes);
+    const ub = await uploaded(b, bytes);
+    await Promise.all([verify.run(ua.job), verify.run(ub.job)]);
+    const blobs = await blobsWith(a.ctx, sha256(bytes));
+    expect(blobs).toHaveLength(1);
+    expect(await assetsOn(a.ctx, blobs[0]!.id)).toHaveLength(2);
+    const loser = blobs[0]!.id === ua.blobId ? ub : ua;
+    expect(await storage.head(loser.key)).toBeNull();
+  });
+
+  it('fails an upload whose bytes do not match the claimed hash', async () => {
+    const who = await person();
+    const victim = randomBytes(20);
+    const up = await uploaded(who, randomBytes(20), sha256(victim));
+    await verify.run(up.job);
+    expect(await uploadOf(who.ctx, up.uploadId)).toMatchObject({
+      status: 'failed',
+      errorCode: 'HASH_MISMATCH',
+      assetId: null,
+    });
+    expect(await blobsWith(who.ctx, sha256(victim))).toHaveLength(0);
+    expect(await storage.head(up.key)).toBeNull();
+  });
+
+  it('fails an upload whose uploader became a viewer before the job', async () => {
+    const who = await person();
+    const up = await uploaded(who, randomBytes(20));
+    await db
+      .updateTable('member')
+      .set({ role: 'viewer' })
+      .where('userId', '=', who.user.id)
+      .execute();
+    await verify.run(up.job);
+    expect(await uploadOf(who.ctx, up.uploadId)).toMatchObject({
+      status: 'failed',
+      errorCode: 'FORBIDDEN',
+    });
+    expect(await storage.head(up.key)).toBeNull();
+  });
+
+  it('fails an upload whose object disappeared', async () => {
+    const who = await person();
+    const up = await uploaded(who, randomBytes(20));
+    await storage.delete(up.key);
+    await verify.run(up.job);
+    expect(await uploadOf(who.ctx, up.uploadId)).toMatchObject({
+      status: 'failed',
+      errorCode: 'UPLOAD_MISSING',
+    });
+  });
+
+  it('does nothing when run again', async () => {
+    const who = await person();
+    const bytes = randomBytes(20);
+    const up = await uploaded(who, bytes);
+    await verify.run(up.job);
+    const before = await uploadOf(who.ctx, up.uploadId);
+    await verify.run(up.job);
+    expect(await uploadOf(who.ctx, up.uploadId)).toEqual(before);
+    expect(await assetsOn(who.ctx, up.blobId)).toHaveLength(1);
+    expect(await auditFor(who.ctx, before.assetId!)).toHaveLength(1);
+  });
+});
+
+describe('verification through the queue', () => {
+  it('reaches done in a worker-mode app', async () => {
+    const { app, db, auth } = await startArchiveApp({ worker: true });
+    try {
+      const { familyId } = await createFamily(db);
+      const user = await createMember(db, familyId, 'member');
+      const client = uploadClient(app, await sessionFor(auth, db, user.id, familyId));
+      const bytes = randomBytes(30);
+      const answer = (
+        await client
+          .init({ size: 30, mime: 'image/png', sha256: sha256(bytes), originalName: 'a.png' })
+          .expect(201)
+      ).body as InitAnswer;
+      await client.complete(answer.uploadId!, await putParts(bytes, answer)).expect(202);
+      let body: { status?: string; assetId?: string } = {};
+      for (let i = 0; i < 50 && body.status !== 'done'; i++) {
+        await new Promise((r) => setTimeout(r, 200));
+        body = (await client.status(answer.uploadId!).expect(200)).body;
+      }
+      expect(body).toEqual({ status: 'done', assetId: expect.any(String) });
+    } finally {
+      await app.close();
+    }
+  }, 30_000);
+});

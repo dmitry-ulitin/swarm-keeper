@@ -60,6 +60,16 @@ check_garage() {
     " || fail "S3 round trip through bucket $S3_BUCKET"
   cmp -s "$tmp/in.txt" "$tmp/out.txt" || fail "S3 object content differs after round trip"
   ok "S3 round trip through bucket $S3_BUCKET at $endpoint"
+  check_cors "$endpoint"
+}
+
+check_cors() { # endpoint
+  headers=$(curl -s -o /dev/null -D - --max-time 5 -X OPTIONS "$1/$S3_BUCKET/check/cors" \
+    -H 'Origin: http://localhost:4200' -H 'Access-Control-Request-Method: PUT') ||
+    fail "CORS preflight to bucket $S3_BUCKET"
+  echo "$headers" | grep -qi '^access-control-allow-origin: http://localhost:4200' ||
+    fail "bucket $S3_BUCKET has no CORS rule for the web dev server (run pnpm s3:cors)"
+  ok "bucket $S3_BUCKET accepts browser uploads from the web dev server"
 }
 
 check_mailpit() {

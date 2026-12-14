@@ -1,0 +1,190 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { createFamily } from '../identity/testing.js';
+import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
+import { CleanupUploads } from './cleanup-uploads.js';
+import { sha256, startArchiveApp } from './testing.js';
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+describe('CleanupUploads', () => {
+  let app: INestApplication;
+  let db: Database;
+  let familyDb: FamilyDb;
+  let storage: BlobStorage;
+  let cleanup: CleanupUploads;
+  let a: FamilyContext;
+  let b: FamilyContext;
+  const now = new Date();
+
+  beforeAll(async () => {
+    ({ app, db } = await startArchiveApp());
+    familyDb = app.get(FamilyDb);
+    storage = app.get(BLOB_STORAGE);
+    cleanup = app.get(CleanupUploads);
+    const fa = await createFamily(db);
+    const fb = await createFamily(db);
+    a = { familyId: fa.familyId, userId: fa.ownerId };
+    b = { familyId: fb.familyId, userId: fb.ownerId };
+  });
+  afterAll(() => app.close());
+
+  /** An upload row with its object already in storage (single PUT) or a started multipart. */
+  async function upload(
+    ctx: FamilyContext,
+    o: { createdAgo: number; activeAgo: number; status?: string; multipart?: boolean },
+  ) {
+    const blobId = randomUUID();
+    const key = blobKey(ctx.familyId, blobId);
+    const bytes = randomBytes(10);
+    let multipartUploadId: string | null = null;
+    if (o.multipart) {
+      multipartUploadId = await storage.createMultipart(key, 'video/mp4');
+      await fetch(await storage.presignPart(key, multipartUploadId, 1, 60), {
+        method: 'PUT',
+        body: bytes,
+      });
+    } else {
+      const url = await storage.presignPut(key, {
+        contentLength: 10,
+        contentType: 'image/jpeg',
+        expiresIn: 60,
+      });
+      await fetch(url, { method: 'PUT', body: bytes, headers: { 'content-type': 'image/jpeg' } });
+    }
+    const row = await familyDb.run(ctx, (trx) =>
+      trx
+        .insertInto('upload')
+        .values({
+          familyId: ctx.familyId,
+          ownerId: ctx.userId,
+          blobId,
+          size: 10,
+          mime: 'image/jpeg',
+          claimedSha256: sha256(bytes),
+          originalName: 'a.jpg',
+          multipartUploadId,
+          partSize: 16 * 1024 * 1024,
+          status: o.status ?? 'pending',
+          createdAt: new Date(now.getTime() - o.createdAgo),
+          updatedAt: new Date(now.getTime() - o.activeAgo),
+          lastActivityAt: new Date(now.getTime() - o.activeAgo),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow(),
+    );
+    return { id: row.id, key, blobId, multipartUploadId };
+  }
+
+  const statusOf = (ctx: FamilyContext, id: string) =>
+    familyDb.run(ctx, (trx) =>
+      trx
+        .selectFrom('upload')
+        .select(['status', 'errorCode'])
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow(),
+    );
+
+  it('expires idle and too old pending uploads, in every family, and leaves the rest', async () => {
+    const idle = await upload(a, { createdAgo: 2 * DAY, activeAgo: 25 * HOUR });
+    const capped = await upload(a, { createdAgo: 8 * DAY, activeAgo: HOUR });
+    const slow = await upload(a, { createdAgo: 3 * DAY, activeAgo: HOUR });
+    const verifying = await upload(a, {
+      createdAgo: 3 * DAY,
+      activeAgo: HOUR,
+      status: 'verifying',
+    });
+    const multipart = await upload(b, {
+      createdAgo: 2 * DAY,
+      activeAgo: 30 * HOUR,
+      multipart: true,
+    });
+
+    const expired = await cleanup.run(now);
+    expect(expired).toBeGreaterThanOrEqual(3);
+
+    for (const [ctx, u] of [
+      [a, idle],
+      [a, capped],
+      [b, multipart],
+    ] as const) {
+      expect(await statusOf(ctx, u.id)).toEqual({ status: 'failed', errorCode: 'UPLOAD_EXPIRED' });
+      expect(await storage.head(u.key)).toBeNull();
+    }
+    expect(await statusOf(a, slow.id)).toEqual({ status: 'pending', errorCode: null });
+    expect(await storage.head(slow.key)).toEqual({ size: 10 });
+    expect(await statusOf(a, verifying.id)).toEqual({ status: 'verifying', errorCode: null });
+    expect(await storage.head(verifying.key)).toEqual({ size: 10 });
+    // The aborted multipart upload no longer accepts parts.
+    await expect(
+      storage.completeMultipart(multipart.key, multipart.multipartUploadId!, [
+        { partNumber: 1, etag: '"x"' },
+      ]),
+    ).rejects.toThrow();
+  });
+
+  it('sweeps the reserved object of a deduplicated upload, never the blob it points to', async () => {
+    // The blob that a deduplicated upload ended on, with its own object.
+    const kept = await upload(a, { createdAgo: HOUR, activeAgo: HOUR, status: 'done' });
+    await familyDb.run(a, (trx) =>
+      trx
+        .insertInto('blob')
+        .values({
+          id: kept.blobId,
+          familyId: a.familyId,
+          sha256: sha256(randomBytes(8)),
+          size: 10,
+          mime: 'image/jpeg',
+          storageKey: kept.key,
+        })
+        .execute(),
+    );
+    // A done upload whose reserved object survived a failed delete: no blob has its id.
+    const orphan = await upload(a, { createdAgo: HOUR, activeAgo: HOUR, status: 'done' });
+
+    await cleanup.run(now);
+    expect(await storage.head(orphan.key)).toBeNull();
+    expect(await storage.head(kept.key)).toEqual({ size: 10 });
+  });
+
+  it('fails uploads stuck in verifying and frees their bytes unless a blob owns them', async () => {
+    const stuck = await upload(a, {
+      createdAgo: 2 * DAY,
+      activeAgo: 25 * HOUR,
+      status: 'verifying',
+    });
+    const settledBlob = await upload(a, {
+      createdAgo: 2 * DAY,
+      activeAgo: 25 * HOUR,
+      status: 'verifying',
+    });
+    await familyDb.run(a, (trx) =>
+      trx
+        .insertInto('blob')
+        .values({
+          id: settledBlob.blobId,
+          familyId: a.familyId,
+          sha256: sha256(randomBytes(8)),
+          size: 10,
+          mime: 'image/jpeg',
+          storageKey: settledBlob.key,
+        })
+        .execute(),
+    );
+    const recent = await upload(a, { createdAgo: HOUR, activeAgo: HOUR, status: 'verifying' });
+
+    await cleanup.run(now);
+    expect(await statusOf(a, stuck.id)).toEqual({ status: 'failed', errorCode: 'VERIFY_FAILED' });
+    expect(await storage.head(stuck.key)).toBeNull();
+    expect(await statusOf(a, settledBlob.id)).toEqual({
+      status: 'failed',
+      errorCode: 'VERIFY_FAILED',
+    });
+    expect(await storage.head(settledBlob.key)).toEqual({ size: 10 });
+    expect(await statusOf(a, recent.id)).toEqual({ status: 'verifying', errorCode: null });
+  });
+});

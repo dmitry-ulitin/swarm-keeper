@@ -17,9 +17,12 @@
     "db:types": "kysely-codegen --dialect postgres --camel-case --url \"${DATABASE_OWNER_URL:-postgres://swarm:swarm@127.0.0.1:5432/swarm_keeper}\" --out-file src/database/schema.ts",
     "db:roles": "pnpm build && node dist/apps/api/src/db-roles.js",
     "db:seed": "pnpm build && node dist/apps/api/src/seed.js",
-    "family": "pnpm build && node dist/apps/api/src/family.js"
+    "family": "pnpm build && node dist/apps/api/src/family.js",
+    "s3:cors": "pnpm build && node dist/apps/api/src/s3-cors.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "catalog:",
+    "@aws-sdk/s3-request-presigner": "catalog:",
     "@better-auth/passkey": "catalog:",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
@@ -30,6 +33,7 @@
     "kysely": "catalog:",
     "nodemailer": "10.6.1",
     "pg": "catalog:",
+    "pg-boss": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:"
   },

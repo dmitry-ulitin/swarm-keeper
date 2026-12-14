@@ -1,0 +1,185 @@
+import { randomBytes } from 'node:crypto';
+import { sql } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  type Database,
+  type FamilyContext,
+  FamilyDb,
+  createDatabase,
+  databaseUrl,
+} from '../../database/index.js';
+// Test helpers of another module: tests only.
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { createFamily } from '../identity/testing.js';
+
+const sha = () => randomBytes(32).toString('hex');
+const ARCHIVE_TABLES = ['upload', 'blob', 'asset', 'audit_event'] as const;
+
+describe('archive tables under the family policy', () => {
+  const db: Database = createDatabase(databaseUrl());
+  const familyDb = new FamilyDb(db);
+  let a: FamilyContext;
+  let b: FamilyContext;
+
+  async function seed(ctx: FamilyContext) {
+    return familyDb.run(ctx, async (trx) => {
+      const blob = await trx
+        .insertInto('blob')
+        .values({
+          familyId: ctx.familyId,
+          sha256: sha(),
+          size: 5,
+          mime: 'image/jpeg',
+          storageKey: 'k',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const asset = await trx
+        .insertInto('asset')
+        .values({
+          familyId: ctx.familyId,
+          ownerId: ctx.userId,
+          blobId: blob.id,
+          kind: 'photo',
+          originalName: 'a.jpg',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await trx
+        .insertInto('upload')
+        .values({
+          familyId: ctx.familyId,
+          ownerId: ctx.userId,
+          blobId: blob.id,
+          size: 5,
+          mime: 'image/jpeg',
+          claimedSha256: sha(),
+          originalName: 'a.jpg',
+          partSize: 5,
+        })
+        .execute();
+      await trx
+        .insertInto('auditEvent')
+        .values({
+          familyId: ctx.familyId,
+          actorId: ctx.userId,
+          action: 'asset.upload',
+          targetType: 'asset',
+          targetId: asset.id,
+        })
+        .execute();
+      return { blobId: blob.id, assetId: asset.id };
+    });
+  }
+
+  const count = (ctx: FamilyContext | null, table: string) => {
+    const q = (exec: Database | Parameters<Parameters<FamilyDb['run']>[1]>[0]) =>
+      sql<{ n: string }>`select count(*) as n from ${sql.table(table)}`
+        .execute(exec)
+        .then((r) => Number(r.rows[0]?.n));
+    return ctx ? familyDb.run(ctx, (trx) => q(trx)) : q(db);
+  };
+
+  beforeAll(async () => {
+    const fa = await createFamily(db);
+    const fb = await createFamily(db);
+    a = { familyId: fa.familyId, userId: fa.ownerId };
+    b = { familyId: fb.familyId, userId: fb.ownerId };
+    await seed(a);
+  });
+  afterAll(() => db.destroy());
+
+  it.each(ARCHIVE_TABLES)('%s rows are visible only inside run of their family', async (table) => {
+    expect(await count(a, table)).toBe(1);
+    expect(await count(b, table)).toBe(0);
+    expect(await count(null, table)).toBe(0);
+  });
+
+  it('rejects a row for another family inside run', async () => {
+    await expect(
+      familyDb.run(a, (trx) =>
+        trx
+          .insertInto('blob')
+          .values({
+            familyId: b.familyId,
+            sha256: sha(),
+            size: 1,
+            mime: 'image/png',
+            storageKey: 'k',
+          })
+          .execute(),
+      ),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it('keeps one blob per family and hash', async () => {
+    const hash = sha();
+    const insert = (ctx: FamilyContext) =>
+      familyDb.run(ctx, (trx) =>
+        trx
+          .insertInto('blob')
+          .values({
+            familyId: ctx.familyId,
+            sha256: hash,
+            size: 1,
+            mime: 'image/png',
+            storageKey: 'k',
+          })
+          .execute(),
+      );
+    await insert(a);
+    await expect(insert(a)).rejects.toThrow(/duplicate key/);
+    await insert(b);
+  });
+
+  it('keeps one live asset per owner and blob', async () => {
+    const { blobId, assetId } = await seed(a);
+    const again = () =>
+      familyDb.run(a, (trx) =>
+        trx
+          .insertInto('asset')
+          .values({
+            familyId: a.familyId,
+            ownerId: a.userId,
+            blobId,
+            kind: 'photo',
+            originalName: 'b.jpg',
+          })
+          .execute(),
+      );
+    await expect(again()).rejects.toThrow(/duplicate key/);
+    await familyDb.run(a, (trx) =>
+      trx.updateTable('asset').set({ deletedAt: new Date() }).where('id', '=', assetId).execute(),
+    );
+    await again();
+  });
+
+  it('defaults a new asset to family visibility and processing', async () => {
+    const { assetId } = await seed(a);
+    const row = await familyDb.run(a, (trx) =>
+      trx
+        .selectFrom('asset')
+        .select(['visibility', 'status'])
+        .where('id', '=', assetId)
+        .executeTakeFirstOrThrow(),
+    );
+    expect(row).toEqual({ visibility: 'family', status: 'processing' });
+  });
+
+  it('rejects a malformed hash', async () => {
+    await expect(
+      familyDb.run(a, (trx) =>
+        trx
+          .insertInto('blob')
+          .values({
+            familyId: a.familyId,
+            sha256: 'ABC',
+            size: 1,
+            mime: 'image/png',
+            storageKey: 'k',
+          })
+          .execute(),
+      ),
+    ).rejects.toThrow(/check constraint/);
+  });
+});

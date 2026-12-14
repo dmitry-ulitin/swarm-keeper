@@ -47,6 +47,13 @@ jobs:
       - run: pnpm build
       # The test setup creates the roles too; this checks the operator command on a fresh cluster.
       - run: pnpm db:roles --dev-login
+      # Upload tests run against the same S3 server as development: Garage from compose.yaml,
+      # bootstrapped like `pnpm infra:up` does (layout, key, bucket, CORS).
+      - run: docker compose up -d --wait --wait-timeout 60 garage
+      - run: sh infra/dev/garage-init.sh
+      - run: pnpm s3:cors
+        env:
+          NODE_ENV: development
       # NODE_ENV stays unset: Vitest then sets it to test.
       - run: pnpm test
 

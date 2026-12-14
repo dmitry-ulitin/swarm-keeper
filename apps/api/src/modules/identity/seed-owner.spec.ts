@@ -1,10 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
+import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Database } from '../../database/index.js';
 import type { Auth } from './create-auth.js';
 import { seedOwner } from './seed-owner.js';
-import { clientIp, startAuthApp, uniqueEmail } from './testing.js';
+import { clientIp, ownerDatabase, startAuthApp, uniqueEmail } from './testing.js';
 
 describe('seedOwner', () => {
   let app: INestApplication;
@@ -13,7 +14,16 @@ describe('seedOwner', () => {
 
   beforeAll(async () => {
     ({ app, db, auth } = await startAuthApp());
-    // The seed is once per installation: start from an installation without families.
+    // The seed is once per installation: start from an installation without families. Archive
+    // rows block deleting their family and hide under RLS, so the owner clears them first.
+    const owner = ownerDatabase();
+    try {
+      for (const table of ['audit_event', 'upload', 'asset', 'blob'] as const) {
+        await sql`delete from ${sql.table(table)}`.execute(owner);
+      }
+    } finally {
+      await owner.destroy();
+    }
     await db.deleteFrom('organization').execute();
   });
 

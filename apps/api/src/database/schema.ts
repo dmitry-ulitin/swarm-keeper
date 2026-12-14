@@ -3,14 +3,25 @@
  * Please do not edit it manually.
  */
 
-import type { ColumnType } from 'kysely';
+import type { ColumnType } from "kysely";
 
-export type Generated<T> =
-  T extends ColumnType<infer S, infer I, infer U>
-    ? ColumnType<S, I | undefined, U>
-    : ColumnType<T, T | undefined, T>;
+export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
+  ? ColumnType<S, I | undefined, U>
+  : ColumnType<T, T | undefined, T>;
 
 export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
+
+export type Json = JsonValue;
+
+export type JsonArray = JsonValue[];
+
+export type JsonObject = {
+  [x: string]: JsonValue | undefined;
+};
+
+export type JsonPrimitive = boolean | number | string | null;
+
+export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
@@ -28,6 +39,46 @@ export interface Account {
   scope: string | null;
   updatedAt: Timestamp;
   userId: string;
+}
+
+export interface Asset {
+  blobId: string;
+  createdAt: Generated<Timestamp>;
+  deletedAt: Timestamp | null;
+  familyId: string;
+  id: Generated<string>;
+  kind: string;
+  originalName: string;
+  ownerId: string | null;
+  status: Generated<string>;
+  takenAtLocal: Timestamp | null;
+  takenAtOffset: number | null;
+  updatedAt: Generated<Timestamp>;
+  visibility: Generated<string>;
+}
+
+export interface AuditEvent {
+  action: string;
+  actorId: string | null;
+  at: Generated<Timestamp>;
+  familyId: string;
+  id: Generated<string>;
+  params: Generated<Json>;
+  targetId: string | null;
+  targetType: string;
+}
+
+export interface Blob {
+  createdAt: Generated<Timestamp>;
+  durationMs: number | null;
+  familyId: string;
+  height: number | null;
+  id: Generated<string>;
+  mime: string;
+  sha256: string;
+  size: Int8;
+  storageKey: string;
+  width: number | null;
 }
 
 export interface Invitation {
@@ -103,6 +154,25 @@ export interface TwoFactor {
   verified: boolean | null;
 }
 
+export interface Upload {
+  assetId: string | null;
+  blobId: string;
+  claimedSha256: string;
+  createdAt: Generated<Timestamp>;
+  errorCode: string | null;
+  familyId: string;
+  id: Generated<string>;
+  lastActivityAt: Generated<Timestamp>;
+  mime: string;
+  multipartUploadId: string | null;
+  originalName: string;
+  ownerId: string;
+  partSize: Int8;
+  size: Int8;
+  status: Generated<string>;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface User {
   createdAt: Generated<Timestamp>;
   email: string;
@@ -127,6 +197,9 @@ export interface Verification {
 
 export interface DB {
   account: Account;
+  asset: Asset;
+  auditEvent: AuditEvent;
+  blob: Blob;
   invitation: Invitation;
   member: Member;
   organization: Organization;
@@ -134,6 +207,7 @@ export interface DB {
   rateLimit: RateLimit;
   session: Session;
   twoFactor: TwoFactor;
+  upload: Upload;
   user: User;
   verification: Verification;
 }

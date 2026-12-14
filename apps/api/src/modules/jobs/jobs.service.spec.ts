@@ -1,0 +1,70 @@
+import { randomUUID } from 'node:crypto';
+import { sql } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  type Database,
+  type FamilyContext,
+  FamilyDb,
+  createDatabase,
+  databaseUrl,
+} from '../../database/index.js';
+// Test helpers of another module: tests only.
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { createFamily } from '../identity/testing.js';
+import { JobsService } from './jobs.service.js';
+
+// Real pg-boss against the test database, connected as the application role (no DDL rights).
+describe('JobsService', () => {
+  const db: Database = createDatabase(databaseUrl());
+  const familyDb = new FamilyDb(db);
+  const worker = new JobsService({ worker: true }, databaseUrl());
+  const api = new JobsService({ worker: false }, databaseUrl());
+  let ctx: FamilyContext;
+
+  beforeAll(async () => {
+    const f = await createFamily(db);
+    ctx = { familyId: f.familyId, userId: f.ownerId };
+    await worker.onModuleInit();
+    await api.onModuleInit();
+  });
+  afterAll(async () => {
+    await api.onModuleDestroy();
+    await worker.onModuleDestroy();
+    await db.destroy();
+  });
+
+  const queued = async (name: string) =>
+    Number(
+      (
+        await sql<{ n: string }>`select count(*) as n from pgboss.job where name = ${name}`.execute(
+          db,
+        )
+      ).rows[0]?.n,
+    );
+
+  it('enqueues nothing when the surrounding transaction rolls back', async () => {
+    const name = `test.rollback-${randomUUID()}`;
+    await expect(
+      familyDb.run(ctx, async (trx) => {
+        await api.send(trx, name, { n: 1 });
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+    expect(await queued(name)).toBe(0);
+  });
+
+  it('delivers a job sent in a committed transaction to a worker handler', async () => {
+    const name = `test.commit-${randomUUID()}`;
+    const received = new Promise<unknown>((resolve) => {
+      void worker.work<{ n: number }>(name, async (data) => resolve(data));
+    });
+    await familyDb.run(ctx, (trx) => api.send(trx, name, { n: 2 }));
+    await expect(received).resolves.toEqual({ n: 2 });
+  });
+
+  it('works and schedules only in the worker process', async () => {
+    expect(api.isWorker).toBe(false);
+    await expect(api.work('test.nope', async () => {})).rejects.toThrow(/worker/);
+    await expect(api.schedule('test.nope', '0 3 * * *')).rejects.toThrow(/worker/);
+  });
+});
