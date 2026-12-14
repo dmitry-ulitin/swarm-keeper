@@ -51,21 +51,22 @@ describe('upload routes', () => {
       )
     ).rows.map((r) => r.data);
 
-  it('takes a small file in a single PUT and queues its verification', async () => {
+  it('takes a small file as a one-part upload and queues its verification', async () => {
     const bytes = randomBytes(1000);
     const init = await client.init(photo(bytes)).expect(201);
     const answer = init.body as InitAnswer;
     expect(answer).toMatchObject({ status: 'upload', partSize: 16 * MiB });
     expect(answer.parts).toHaveLength(1);
-    await putParts(bytes, answer, 'image/jpeg');
+    const parts = await putParts(bytes, answer);
 
-    const done = await client.complete(answer.uploadId!).expect(202);
+    const done = await client.complete(answer.uploadId!, parts).expect(202);
     expect(done.body).toEqual({ status: 'verifying' });
     expect(await jobsFor(answer.uploadId!)).toEqual([
       { familyId, userId: member.id, uploadId: answer.uploadId },
     ]);
     const row = await uploadRow(answer.uploadId!);
-    expect(row).toMatchObject({ status: 'verifying', multipartUploadId: null, ownerId: member.id });
+    expect(row).toMatchObject({ status: 'verifying', ownerId: member.id });
+    expect(row.multipartUploadId).toEqual(expect.any(String));
   });
 
   it('takes a larger file in parts', async () => {
@@ -73,7 +74,7 @@ describe('upload routes', () => {
     const answer = (await client.init({ ...photo(bytes), mime: 'video/mp4' }).expect(201))
       .body as InitAnswer;
     expect(answer.parts?.map((p) => p.partNumber)).toEqual([1, 2]);
-    const parts = await putParts(bytes, answer, 'video/mp4');
+    const parts = await putParts(bytes, answer);
     await client.complete(answer.uploadId!, parts).expect(202);
     expect((await uploadRow(answer.uploadId!)).status).toBe('verifying');
   });
@@ -81,9 +82,9 @@ describe('upload routes', () => {
   it('answers a second complete with the current status and queues one job', async () => {
     const bytes = randomBytes(10);
     const answer = (await client.init(photo(bytes)).expect(201)).body as InitAnswer;
-    await putParts(bytes, answer, 'image/jpeg');
-    await client.complete(answer.uploadId!).expect(202);
-    const again = await client.complete(answer.uploadId!).expect(200);
+    const parts = await putParts(bytes, answer);
+    await client.complete(answer.uploadId!, parts).expect(202);
+    const again = await client.complete(answer.uploadId!, parts).expect(200);
     expect(again.body).toEqual({ status: 'verifying' });
     expect(await jobsFor(answer.uploadId!)).toHaveLength(1);
   });
@@ -91,7 +92,9 @@ describe('upload routes', () => {
   it('refuses complete before the bytes arrived, and keeps the upload pending', async () => {
     const bytes = randomBytes(10);
     const answer = (await client.init(photo(bytes)).expect(201)).body as InitAnswer;
-    const res = await client.complete(answer.uploadId!).expect(409);
+    const res = await client
+      .complete(answer.uploadId!, [{ partNumber: 1, etag: '"never-uploaded"' }])
+      .expect(409);
     expect(res.body).toEqual({ code: 'UPLOAD_INCOMPLETE', params: {} });
     expect((await uploadRow(answer.uploadId!)).status).toBe('pending');
   });
@@ -99,7 +102,7 @@ describe('upload routes', () => {
   it('refuses complete with a wrong ETag', async () => {
     const bytes = randomBytes(17 * MiB);
     const answer = (await client.init(photo(bytes)).expect(201)).body as InitAnswer;
-    const parts = await putParts(bytes, answer, 'image/jpeg');
+    const parts = await putParts(bytes, answer);
     const res = await client
       .complete(answer.uploadId!, [parts[0]!, { partNumber: 2, etag: '"0000"' }])
       .expect(409);
@@ -188,5 +191,39 @@ describe('upload routes', () => {
       .init({ ...photo(randomBytes(1)), mime: 'application/pdf' })
       .expect(415);
     expect(res.body).toEqual({ code: 'UNSUPPORTED_MEDIA_TYPE', params: {} });
+  });
+
+  it('kills the upload URL once the upload is complete, so an original cannot be overwritten', async () => {
+    const bytes = randomBytes(1000);
+    const answer = (await client.init(photo(bytes)).expect(201)).body as InitAnswer;
+    const parts = await putParts(bytes, answer);
+    await client.complete(answer.uploadId!, parts).expect(202);
+    const again = await fetch(answer.parts![0]!.url, { method: 'PUT', body: randomBytes(1000) });
+    expect(again.ok).toBe(false);
+  });
+
+  it('refuses a parts list that is not every part exactly once, keeping the upload usable', async () => {
+    const bytes = randomBytes(17 * MiB);
+    const answer = (await client.init(photo(bytes)).expect(201)).body as InitAnswer;
+    const parts = await putParts(bytes, answer);
+    for (const list of [[parts[0]!], [parts[0]!, parts[0]!], [parts[1]!, parts[0]!, parts[1]!]]) {
+      const res = await client.complete(answer.uploadId!, list).expect(400);
+      expect(res.body).toEqual({ code: 'INVALID_REQUEST', params: { field: 'parts' } });
+    }
+    await client.complete(answer.uploadId!, parts).expect(202);
+  });
+
+  it('queues verification with retries, backoff and an expiry sized for large files', async () => {
+    const bytes = randomBytes(10);
+    const answer = (await client.init(photo(bytes)).expect(201)).body as InitAnswer;
+    await client.complete(answer.uploadId!, await putParts(bytes, answer)).expect(202);
+    const { rows } = await sql<{
+      retryLimit: number;
+      retryBackoff: boolean;
+      expireSeconds: number;
+    }>`select retry_limit, retry_backoff, expire_seconds from pgboss.job where name = ${VERIFY_UPLOAD} and data->>'uploadId' = ${answer.uploadId!}`.execute(
+      db,
+    );
+    expect(rows).toEqual([{ retryLimit: 8, retryBackoff: true, expireSeconds: 2 * 60 * 60 }]);
   });
 });

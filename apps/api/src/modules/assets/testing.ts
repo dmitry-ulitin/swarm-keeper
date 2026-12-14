@@ -50,21 +50,18 @@ export function uploadClient(app: INestApplication, authorization: string) {
 
 /**
  * PUTs each slice of `bytes` to its presigned part URL; returns the ETags for complete.
- * A single-part upload is a plain PUT signed with the file's content type.
+ * The content type was given at init; parts carry none.
  */
 export async function putParts(
   bytes: Uint8Array,
   answer: InitAnswer,
-  contentType: string,
 ): Promise<{ partNumber: number; etag: string }[]> {
   const out = [];
-  const single = answer.parts?.length === 1;
   for (const part of answer.parts ?? []) {
     const start = (part.partNumber - 1) * (answer.partSize ?? 0);
     const res = await fetch(part.url, {
       method: 'PUT',
       body: bytes.subarray(start, start + (answer.partSize ?? 0)),
-      headers: single ? { 'content-type': contentType } : {},
     });
     if (!res.ok) {
       throw new Error(`PUT part ${part.partNumber}: ${res.status} ${await res.text()}`);

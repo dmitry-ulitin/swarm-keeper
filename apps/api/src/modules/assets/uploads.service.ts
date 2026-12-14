@@ -20,6 +20,12 @@ import { VERIFY_UPLOAD, type VerifyUploadJob } from './jobs.js';
 import { partPlan } from './part-plan.js';
 import type { UploadInput } from './upload-input.js';
 
+/**
+ * Verification reads the whole object: give a 20 GiB file on slow storage time, and ride out a
+ * storage outage with backed-off retries. Cleanup fails what is still verifying after a day.
+ */
+const VERIFY_RETRY = { retryLimit: 8, retryBackoff: true, expireInSeconds: 2 * 60 * 60 };
+
 /** Presigned URLs last hours, not minutes: a part must finish over a slow connection. */
 export const PRESIGN_SECONDS = 6 * 60 * 60;
 
@@ -102,8 +108,9 @@ export class UploadsService {
     const blobId = rows[0]!.id;
     const key = blobKey(ctx.familyId, blobId);
     const { partSize, partCount } = partPlan(input.size);
-    const multipartUploadId =
-      partCount > 1 ? await this.storage.createMultipart(key, input.mime) : null;
+    // Always multipart, even for one part: completing it kills every part URL, so nobody can
+    // overwrite the original after verification. A presigned PUT would stay valid for hours.
+    const multipartUploadId = await this.storage.createMultipart(key, input.mime);
 
     const upload = await this.familyDb.run(ctx, (trx) =>
       trx
@@ -127,10 +134,7 @@ export class UploadsService {
       status: 'upload',
       uploadId: upload.id,
       partSize,
-      parts: await this.presign(
-        { familyId: ctx.familyId, blobId, size: input.size, mime: input.mime, multipartUploadId },
-        numbers,
-      ),
+      parts: await this.presign({ familyId: ctx.familyId, blobId, multipartUploadId }, numbers),
     };
   }
 
@@ -140,7 +144,7 @@ export class UploadsService {
     if (upload.status !== 'pending') {
       throw notFound();
     }
-    const count = Math.max(1, Math.ceil(upload.size / upload.partSize));
+    const count = partCount(upload);
     if (
       !Array.isArray(partNumbers) ||
       partNumbers.length === 0 ||
@@ -168,17 +172,31 @@ export class UploadsService {
       return { queued: false, result: statusOf(upload) };
     }
     const key = blobKey(upload.familyId, upload.blobId);
+    let assembled = false;
     if (upload.multipartUploadId) {
-      const list = parseParts(parts);
+      const list = parseParts(parts, partCount(upload));
       try {
         await this.storage.completeMultipart(key, upload.multipartUploadId, list);
+        assembled = true;
       } catch {
-        // Wrong ETags or missing parts; or a previous complete already assembled the object,
-        // which the size check below accepts.
+        // Wrong ETags or parts not uploaded yet; or a previous complete already assembled the
+        // object, which the size check below accepts.
       }
     }
     const head = await this.storage.head(key);
     if (!head || head.size !== upload.size) {
+      if (assembled) {
+        // The multipart upload is used up: no retry can fix it, so it ends here.
+        await this.familyDb.run(ctx, (trx) =>
+          trx
+            .updateTable('upload')
+            .set({ status: 'failed', errorCode: 'UPLOAD_INCOMPLETE', updatedAt: new Date() })
+            .where('id', '=', id)
+            .where('status', '=', 'pending')
+            .execute(),
+        );
+        await this.storage.delete(key);
+      }
       throw incomplete();
     }
     const queued = await this.familyDb.run(ctx, async (trx) => {
@@ -191,7 +209,7 @@ export class UploadsService {
         .executeTakeFirst();
       if (moved) {
         const job: VerifyUploadJob = { familyId: ctx.familyId, userId: ctx.userId, uploadId: id };
-        await this.jobs.send(trx, VERIFY_UPLOAD, job);
+        await this.jobs.send(trx, VERIFY_UPLOAD, job, VERIFY_RETRY);
       }
       return moved !== undefined;
     });
@@ -251,21 +269,18 @@ export class UploadsService {
   }
 
   private presign(
-    upload: Pick<UploadRow, 'familyId' | 'blobId' | 'size' | 'mime' | 'multipartUploadId'>,
+    upload: Pick<UploadRow, 'familyId' | 'blobId' | 'multipartUploadId'>,
     partNumbers: number[],
   ): Promise<PartUrl[]> {
     const key = blobKey(upload.familyId, upload.blobId);
     const uploadId = upload.multipartUploadId;
+    if (!uploadId) {
+      throw new Error('Upload has no multipart upload id');
+    }
     return Promise.all(
       partNumbers.map(async (partNumber) => ({
         partNumber,
-        url: uploadId
-          ? await this.storage.presignPart(key, uploadId, partNumber, PRESIGN_SECONDS)
-          : await this.storage.presignPut(key, {
-              contentLength: upload.size,
-              contentType: upload.mime,
-              expiresIn: PRESIGN_SECONDS,
-            }),
+        url: await this.storage.presignPart(key, uploadId, partNumber, PRESIGN_SECONDS),
       })),
     );
   }
@@ -279,10 +294,15 @@ function statusOf(upload: Pick<UploadRow, 'status' | 'assetId' | 'errorCode'>): 
   };
 }
 
-function parseParts(parts: unknown): CompletedPart[] {
+function partCount(upload: Pick<UploadRow, 'size' | 'partSize'>): number {
+  return Math.max(1, Math.ceil(upload.size / upload.partSize));
+}
+
+/** Every part 1..count exactly once: S3 would otherwise assemble a subset and use up the upload. */
+function parseParts(parts: unknown, count: number): CompletedPart[] {
   if (
     !Array.isArray(parts) ||
-    parts.length === 0 ||
+    parts.length !== count ||
     !parts.every(
       (p) =>
         p &&
@@ -293,5 +313,11 @@ function parseParts(parts: unknown): CompletedPart[] {
   ) {
     throw invalid('parts');
   }
-  return (parts as CompletedPart[]).map(({ partNumber, etag }) => ({ partNumber, etag }));
+  const list = (parts as CompletedPart[])
+    .map(({ partNumber, etag }) => ({ partNumber, etag }))
+    .sort((x, y) => x.partNumber - y.partNumber);
+  if (!list.every((p, i) => p.partNumber === i + 1)) {
+    throw invalid('parts');
+  }
+  return list;
 }

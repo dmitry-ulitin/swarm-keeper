@@ -7,6 +7,8 @@ const HOUR = 60 * 60 * 1000;
 export const IDLE_LIMIT = 24 * HOUR;
 /** No upload stays pending longer than this, however active. */
 export const AGE_LIMIT = 7 * 24 * HOUR;
+/** Verification retries with backoff for hours; still verifying after this, it gave up. */
+export const VERIFY_LIMIT = 24 * HOUR;
 /** How far back settled uploads are checked for a reserved object left behind. */
 const ORPHAN_WINDOW = 8 * 24 * HOUR;
 
@@ -16,7 +18,8 @@ interface Leftover {
 }
 
 /**
- * The nightly cleanup: abandoned uploads expire and their bytes go; reserved objects that a
+ * The nightly cleanup: abandoned uploads expire and their bytes go; uploads whose verification
+ * gave up fail; reserved objects that a
  * settled upload left without a blob (a delete that failed after verification) are swept.
  * Runs family by family, as no one in particular (SYSTEM_ACTOR).
  */
@@ -47,6 +50,13 @@ export class CleanupUploads {
             ]),
           )
           .returning(['blobId', 'multipartUploadId'])
+          .execute();
+        // Out of retries: fail it. Its object goes with the orphans below unless a blob owns it.
+        await trx
+          .updateTable('upload')
+          .set({ status: 'failed', errorCode: 'VERIFY_FAILED', updatedAt: now })
+          .where('status', '=', 'verifying')
+          .where('lastActivityAt', '<', new Date(now.getTime() - VERIFY_LIMIT))
           .execute();
         const orphans = await trx
           .selectFrom('upload')

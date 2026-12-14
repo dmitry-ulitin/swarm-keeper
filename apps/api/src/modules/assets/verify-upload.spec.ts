@@ -47,8 +47,7 @@ describe('VerifyUpload', () => {
         .init({ size: bytes.length, mime, sha256: claimed, originalName: 'IMG_1.JPG' })
         .expect(201)
     ).body as InitAnswer;
-    await putParts(bytes, answer, mime);
-    await who.client.complete(answer.uploadId!).expect(202);
+    await who.client.complete(answer.uploadId!, await putParts(bytes, answer)).expect(202);
     const row = await familyDb.run(who.ctx, (trx) =>
       trx
         .selectFrom('upload')
@@ -261,8 +260,7 @@ describe('verification through the queue', () => {
           .init({ size: 30, mime: 'image/png', sha256: sha256(bytes), originalName: 'a.png' })
           .expect(201)
       ).body as InitAnswer;
-      await putParts(bytes, answer, 'image/png');
-      await client.complete(answer.uploadId!).expect(202);
+      await client.complete(answer.uploadId!, await putParts(bytes, answer)).expect(202);
       let body: { status?: string; assetId?: string } = {};
       for (let i = 0; i < 50 && body.status !== 'done'; i++) {
         await new Promise((r) => setTimeout(r, 200));

@@ -52,9 +52,14 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Enqueues a job in `trx`: it is committed or rolled back with the caller's changes. */
-  async send(trx: Transaction<DB>, name: string, data: object): Promise<void> {
+  async send(
+    trx: Transaction<DB>,
+    name: string,
+    data: object,
+    options: { retryLimit?: number; retryBackoff?: boolean; expireInSeconds?: number } = {},
+  ): Promise<void> {
     await this.ensureQueue(name);
-    await this.boss.send(name, data, { db: fromKysely(trx) });
+    await this.boss.send(name, data, { ...options, db: fromKysely(trx) });
   }
 
   /** Worker only: handles each job's data; a throw fails the attempt and pg-boss retries. */

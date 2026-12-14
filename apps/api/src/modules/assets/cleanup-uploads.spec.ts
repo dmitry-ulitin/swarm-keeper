@@ -95,7 +95,7 @@ describe('CleanupUploads', () => {
     const slow = await upload(a, { createdAgo: 3 * DAY, activeAgo: HOUR });
     const verifying = await upload(a, {
       createdAgo: 3 * DAY,
-      activeAgo: 3 * DAY,
+      activeAgo: HOUR,
       status: 'verifying',
     });
     const multipart = await upload(b, {
@@ -149,5 +149,42 @@ describe('CleanupUploads', () => {
     await cleanup.run(now);
     expect(await storage.head(orphan.key)).toBeNull();
     expect(await storage.head(kept.key)).toEqual({ size: 10 });
+  });
+
+  it('fails uploads stuck in verifying and frees their bytes unless a blob owns them', async () => {
+    const stuck = await upload(a, {
+      createdAgo: 2 * DAY,
+      activeAgo: 25 * HOUR,
+      status: 'verifying',
+    });
+    const settledBlob = await upload(a, {
+      createdAgo: 2 * DAY,
+      activeAgo: 25 * HOUR,
+      status: 'verifying',
+    });
+    await familyDb.run(a, (trx) =>
+      trx
+        .insertInto('blob')
+        .values({
+          id: settledBlob.blobId,
+          familyId: a.familyId,
+          sha256: sha256(randomBytes(8)),
+          size: 10,
+          mime: 'image/jpeg',
+          storageKey: settledBlob.key,
+        })
+        .execute(),
+    );
+    const recent = await upload(a, { createdAgo: HOUR, activeAgo: HOUR, status: 'verifying' });
+
+    await cleanup.run(now);
+    expect(await statusOf(a, stuck.id)).toEqual({ status: 'failed', errorCode: 'VERIFY_FAILED' });
+    expect(await storage.head(stuck.key)).toBeNull();
+    expect(await statusOf(a, settledBlob.id)).toEqual({
+      status: 'failed',
+      errorCode: 'VERIFY_FAILED',
+    });
+    expect(await storage.head(settledBlob.key)).toEqual({ size: 10 });
+    expect(await statusOf(a, recent.id)).toEqual({ status: 'verifying', errorCode: null });
   });
 });
