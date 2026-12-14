@@ -18,7 +18,14 @@ describe('seedOwner', () => {
     // rows block deleting their family and hide under RLS, so the owner clears them first.
     const owner = ownerDatabase();
     try {
-      for (const table of ['audit_event', 'upload', 'asset', 'blob'] as const) {
+      for (const table of [
+        'audit_event',
+        'upload',
+        'asset',
+        'photo_meta',
+        'blob_derivative',
+        'blob',
+      ] as const) {
         await sql`delete from ${sql.table(table)}`.execute(owner);
       }
     } finally {
