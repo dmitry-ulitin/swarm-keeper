@@ -29,6 +29,7 @@ function fakeAuth(me: MeResponse) {
   return {
     user: () => state()?.user ?? null,
     permissions: () => state()?.permissions ?? [],
+    activeFamily: () => state()?.families.find((f) => f.id === state()?.activeFamilyId) ?? null,
     signOut: vi.fn(async () => undefined),
   };
 }

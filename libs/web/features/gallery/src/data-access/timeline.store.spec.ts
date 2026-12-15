@@ -136,4 +136,38 @@ describe('TimelineStore', () => {
     await settle();
     expect(api.page).toHaveBeenCalledTimes(3);
   });
+  it('drops a page that was loading when the timeline reloaded from the top', async () => {
+    let releaseMore!: () => void;
+    const { store } = setup();
+    await store.load();
+    api.page.mockImplementationOnce(
+      (cursor) =>
+        new Promise((resolve) => (releaseMore = () => resolve(api.pages[cursor ?? 'first']!))),
+    );
+    const more = store.loadMore();
+    const reload = store.load();
+    await reload;
+    expect(store.loading()).toBe(false);
+    releaseMore();
+    await more;
+    expect(store.items().map((i) => i.id)).toEqual(['a', 'b']);
+    expect(store.done()).toBe(false);
+    await store.loadMore();
+    expect(store.items().map((i) => i.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('keeps loading set while a reload is in flight, so no page loads with a stale cursor', async () => {
+    let releaseFirst!: () => void;
+    const { store } = setup();
+    await store.load();
+    api.page.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseFirst = () => resolve(api.pages['first']!))),
+    );
+    const reload = store.load();
+    expect(store.loading()).toBe(true);
+    await store.loadMore();
+    expect(api.page).toHaveBeenCalledTimes(2);
+    releaseFirst();
+    await reload;
+  });
 });

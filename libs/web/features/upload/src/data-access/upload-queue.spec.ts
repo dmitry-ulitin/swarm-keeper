@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type {
   PartUrl,
@@ -6,7 +7,7 @@ import type {
   UploadInitResult,
   UploadStatus,
 } from '@swarm-keeper/api-client';
-import { UploadHub } from '@swarm-keeper/web-core';
+import { AuthService, UploadHub } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HASHER, type Hasher } from './hasher';
 import { UPLOAD_API, type UploadApi } from './upload-api';
@@ -67,12 +68,17 @@ async function finish() {
 describe('UploadQueue', () => {
   let api: FakeApi;
   let hash: ReturnType<typeof hasher>;
+  const user = signal<{ id: string } | null>({ id: 'user-a' });
+  const family = signal<{ id: string } | null>({ id: 'family-1' });
 
   function setup() {
+    user.set({ id: 'user-a' });
+    family.set({ id: 'family-1' });
     TestBed.configureTestingModule({
       providers: [
         { provide: UPLOAD_API, useValue: api },
         { provide: HASHER, useValue: hash },
+        { provide: AuthService, useValue: { user, activeFamily: family } },
       ],
     });
     return { queue: TestBed.inject(UploadQueue), hub: TestBed.inject(UploadHub) };
@@ -299,5 +305,61 @@ describe('UploadQueue', () => {
     hub.enqueue([file('a.jpg', 3)]);
     await finish();
     expect(queue.items()[0]).toMatchObject({ name: 'a.jpg', step: 'done' });
+  });
+  it('refreshes part URLs once when storage rejects an expired URL with 400 (Garage)', async () => {
+    api.putPart.mockRejectedValueOnce(httpError(400));
+    const { queue } = setup();
+    queue.add([file('a.jpg', 4)]);
+    await finish();
+    expect(api.parts).toHaveBeenCalledWith('u-a.jpg', [1]);
+    expect(api.putPart).toHaveBeenLastCalledWith('fresh/1', expect.anything(), expect.anything());
+    expect(queue.items()[0]!.step).toBe('done');
+  });
+
+  it('frees the upload slot while a completed file is verified', async () => {
+    api.status.mockResolvedValue({ status: 'verifying' });
+    const { queue } = setup();
+    queue.add([file('a.jpg', 4), file('b.jpg', 4), file('c.jpg', 4)]);
+    await settle();
+    expect(api.init).toHaveBeenCalledTimes(3);
+    expect(api.complete).toHaveBeenCalledTimes(3);
+    expect(queue.items().map((item) => item.step)).toEqual(['verifying', 'verifying', 'verifying']);
+  });
+
+  it('drops the queue and stops the uploads when the account changes', async () => {
+    let releaseHash!: () => void;
+    hash.hash.mockImplementationOnce(
+      () => new Promise<string>((resolve) => (releaseHash = () => resolve(SHA))),
+    );
+    const { queue } = setup();
+    queue.add([file('a.jpg', 4), file('b.jpg', 4), file('c.jpg', 4)]);
+    await settle();
+    user.set(null);
+    TestBed.tick();
+    expect(queue.items()).toEqual([]);
+    expect(queue.summary()).toMatchObject({ total: 0, active: 0, skipped: 0 });
+    user.set({ id: 'user-b' });
+    TestBed.tick();
+    releaseHash();
+    await finish();
+    expect(api.init).not.toHaveBeenCalled();
+    expect(queue.items()).toEqual([]);
+  });
+
+  it('stops a file mid-upload when the account changes, before it completes', async () => {
+    let releasePut!: () => void;
+    api.putPart.mockImplementationOnce(
+      () => new Promise<string>((resolve) => (releasePut = () => resolve('etag'))),
+    );
+    const { queue } = setup();
+    queue.add([file('a.jpg', 4)]);
+    await settle();
+    expect(api.putPart).toHaveBeenCalledTimes(1);
+    family.set({ id: 'family-2' });
+    TestBed.tick();
+    releasePut();
+    await finish();
+    expect(api.complete).not.toHaveBeenCalled();
+    expect(queue.items()).toEqual([]);
   });
 });

@@ -69,11 +69,15 @@ export const TimelineStore = signalStore(
   withMethods((store, api = inject(TimelineApi)) => {
     let lastRefresh = Number.NEGATIVE_INFINITY;
     let trailing: ReturnType<typeof setTimeout> | null = null;
+    /** Bumped by every load from the top: a page requested before it is stale and dropped. */
+    let generation = 0;
 
     async function load(): Promise<void> {
+      const mine = ++generation;
       patchState(store, { loading: true, error: false });
       try {
         const [summary, page] = await Promise.all([api.summary(), api.page(null)]);
+        if (mine !== generation) return;
         patchState(store, {
           items: page.items,
           nextCursor: page.nextCursor,
@@ -82,7 +86,7 @@ export const TimelineStore = signalStore(
           loading: false,
         });
       } catch {
-        patchState(store, { loading: false, error: true });
+        if (mine === generation) patchState(store, { loading: false, error: true });
       }
     }
 
@@ -92,9 +96,11 @@ export const TimelineStore = signalStore(
       async loadMore(): Promise<void> {
         const cursor = store.nextCursor();
         if (store.loading() || store.done() || !cursor) return;
+        const mine = generation;
         patchState(store, { loading: true });
         try {
           const page = await api.page(cursor);
+          if (mine !== generation) return;
           patchState(store, {
             items: [...store.items(), ...page.items],
             nextCursor: page.nextCursor,
@@ -102,7 +108,7 @@ export const TimelineStore = signalStore(
             loading: false,
           });
         } catch {
-          patchState(store, { loading: false, error: true });
+          if (mine === generation) patchState(store, { loading: false, error: true });
         }
       },
 

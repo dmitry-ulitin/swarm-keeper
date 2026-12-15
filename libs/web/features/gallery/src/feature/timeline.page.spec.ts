@@ -8,7 +8,7 @@ import { AppearanceService, AuthService, UploadHub, provideWebCore } from '@swar
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { TimelineStore } from '../data-access';
+import { TimelineApi, TimelineStore } from '../data-access';
 import { FEATURE, fileLoader, literalText, tile } from './testing';
 import { TimelinePage } from './timeline.page';
 
@@ -157,5 +157,43 @@ describe('TimelinePage', () => {
 
   it('has no literal text in its templates', () => {
     expect(literalText(`${FEATURE}/timeline.page.html`)).toBe('');
+  });
+  it('owns its store: leaving the page stops polling, and the next visit starts empty', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = {
+        page: vi.fn(async () => ({
+          items: [tile('p', '2024-03-02T10:00:00.000', { status: 'processing' })],
+          nextCursor: null,
+        })),
+        summary: vi.fn(async () => ({ months: [] })),
+        asset: vi.fn(async (id: string) =>
+          tile(id, '2024-03-02T10:00:00.000', { status: 'processing' }),
+        ),
+      };
+      TestBed.configureTestingModule({
+        providers: [
+          provideWebCore(),
+          provideRouter([]),
+          provideIcons(),
+          fileLoader,
+          provideTranslocoScope('gallery'),
+          { provide: AuthService, useValue: fakeAuth(['asset:read']) },
+          { provide: TimelineApi, useValue: api },
+        ],
+      });
+      const first = TestBed.createComponent(TimelinePage);
+      await vi.advanceTimersByTimeAsync(0);
+      const store = first.componentRef.injector.get(TimelineStore);
+      expect(store.items()).toHaveLength(1);
+      first.destroy();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(api.asset).not.toHaveBeenCalled();
+      const second = TestBed.createComponent(TimelinePage);
+      expect(second.componentRef.injector.get(TimelineStore)).not.toBe(store);
+      second.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

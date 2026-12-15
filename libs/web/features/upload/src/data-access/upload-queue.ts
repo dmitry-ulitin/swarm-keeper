@@ -1,8 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { PartUrl, UploadInitStarted } from '@swarm-keeper/api-client';
-import { UploadHub } from '@swarm-keeper/web-core';
+import type { PartUrl, UploadInitStarted, UploadStatus } from '@swarm-keeper/api-client';
+import { AuthService, UploadHub } from '@swarm-keeper/web-core';
 import {
   EMPTY,
   Subject,
@@ -85,6 +85,7 @@ export class UploadQueue {
   private readonly api = inject(UPLOAD_API);
   private readonly hasher = inject(HASHER);
   private readonly hub = inject(UploadHub);
+  private readonly auth = inject(AuthService);
 
   private readonly state = signal<readonly UploadItemState[]>([]);
   private readonly skipped = signal(0);
@@ -129,6 +130,14 @@ export class UploadQueue {
       )
       .subscribe();
     this.hub.requests.pipe(takeUntilDestroyed()).subscribe((files) => this.add(files));
+    // Files belong to the account and family that picked them: another session never uploads
+    // them. Sign-out or a switch drops the queue; work in flight stops at its next step.
+    let owner: string | null = null;
+    effect(() => {
+      const key = `${this.auth.user()?.id ?? ''}|${this.auth.activeFamily()?.id ?? ''}`;
+      if (owner !== null && key !== owner) this.reset();
+      owner = key;
+    });
     // Leaving the page drops the files held in memory: ask first while anything is running.
     effect((onCleanup) => {
       if (this.summary().active === 0 || typeof window === 'undefined') return;
@@ -183,6 +192,18 @@ export class UploadQueue {
     }
   }
 
+  private reset(): void {
+    this.entries.clear();
+    this.state.set([]);
+    this.skipped.set(0);
+    this.batch.set(new Set());
+  }
+
+  /** The file was dropped from the queue (sign-out): stop working on it. */
+  private dropped(id: string): boolean {
+    return !this.entries.has(id);
+  }
+
   private joinBatch(ids: string[]): void {
     const fresh = this.summary().active === 0;
     this.batch.update((batch) => new Set([...(fresh ? [] : batch), ...ids]));
@@ -200,8 +221,13 @@ export class UploadQueue {
     return run;
   }
 
+  /**
+   * Hashes, asks the server, uploads and completes one file. Verification is polled outside
+   * the upload slot, so a file the server is still checking never holds up the next one.
+   */
   private async run(id: string): Promise<void> {
-    const entry = this.entries.get(id)!;
+    const entry = this.entries.get(id);
+    if (!entry) return;
     const { file } = entry;
     try {
       if (!entry.sha256) {
@@ -210,6 +236,7 @@ export class UploadQueue {
           this.patch(id, { progress: file.size ? read / file.size : 1 }),
         );
       }
+      if (this.dropped(id)) return;
       this.patch(id, { step: 'uploading', progress: 0 });
       const init = await this.api.init({
         size: file.size,
@@ -218,14 +245,26 @@ export class UploadQueue {
         originalName: file.name,
         fileModifiedAt: new Date(file.lastModified).toISOString(),
       });
+      if (this.dropped(id)) return;
       if (init.status === 'exists') {
         this.patch(id, { step: 'duplicate', progress: 1 });
         this.hub.notifyChanged();
         return;
       }
       const parts = await this.uploadParts(id, file, init);
+      if (this.dropped(id)) return;
       this.patch(id, { step: 'verifying', progress: 1 });
-      let status = await this.api.complete(init.uploadId, parts);
+      const status = await this.api.complete(init.uploadId, parts);
+      void this.verify(id, init.uploadId, status);
+    } catch (error) {
+      this.patch(id, { step: 'failed', error: errorKey(error) });
+    }
+  }
+
+  /** Polls a completed upload until the server has verified it, or the limit runs out. */
+  private async verify(id: string, uploadId: string, first: UploadStatus): Promise<void> {
+    try {
+      let status = first;
       const deadline = Date.now() + POLL_LIMIT_MS;
       while (status.status === 'pending' || status.status === 'verifying') {
         if (Date.now() >= deadline) {
@@ -234,8 +273,10 @@ export class UploadQueue {
           return;
         }
         await sleep(POLL_MS);
-        status = await this.api.status(init.uploadId);
+        if (this.dropped(id)) return;
+        status = await this.api.status(uploadId);
       }
+      if (this.dropped(id)) return;
       if (status.status === 'failed') {
         this.patch(id, { step: 'failed', error: failureKey(status.errorCode) });
         return;
@@ -280,7 +321,10 @@ export class UploadQueue {
     );
   }
 
-  /** One PUT; an expired presigned URL (403) gets fresh URLs once. */
+  /**
+   * One PUT; a rejected presigned URL gets fresh URLs once. An expired URL is 403 on AWS and
+   * 400 ("Date is too old") on Garage.
+   */
   private async putPart(
     uploadId: string,
     part: PartUrl & { refreshed: boolean },
@@ -290,7 +334,11 @@ export class UploadQueue {
     try {
       return await this.api.putPart(part.url, body, onProgress);
     } catch (error) {
-      if (!(error instanceof HttpErrorResponse) || error.status !== 403 || part.refreshed) {
+      if (
+        !(error instanceof HttpErrorResponse) ||
+        (error.status !== 403 && error.status !== 400) ||
+        part.refreshed
+      ) {
         throw error;
       }
       part.refreshed = true;

@@ -40,6 +40,9 @@ function tokenPx(name: string, fallback: number): number {
   selector: 'sk-timeline-page',
   imports: [MatButtonModule, MatIconModule, MonthHeading, PhotoTile, TranslocoPipe],
   templateUrl: './timeline.page.html',
+  // The store lives and dies with the page: its timers stop when the page goes, and a later
+  // visit (another account after sign-out) never sees the previous items.
+  providers: [TimelineStore],
   styleUrl: './timeline.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
