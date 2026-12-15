@@ -164,6 +164,9 @@ export class TimelinePage {
 
   protected startPress(event: PointerEvent, id: string): void {
     if (!this.canSelect() || (event.button ?? 0) !== 0) return;
+    // A long press whose click never came (released off the tile, or eaten by a touch context
+    // menu) must not swallow this press's click.
+    this.longPressed = false;
     this.cancelPress();
     this.press = {
       x: event.clientX ?? 0,

@@ -235,6 +235,26 @@ describe('TimelinePage', () => {
       }
     });
 
+    it('a long press with no click after it does not swallow the next click', async () => {
+      const { el, store } = await render();
+      vi.useFakeTimers();
+      try {
+        // Held, then released off the tile (or a touch whose context menu ate the click).
+        link(el, 'a').dispatchEvent(pointer('pointerdown'));
+        await vi.advanceTimersByTimeAsync(500);
+        link(el, 'a').dispatchEvent(pointer('pointerleave'));
+        expect(store.toggle).toHaveBeenCalledWith('a');
+        // The next press is a plain tap on another tile: it toggles that tile.
+        link(el, 'b').dispatchEvent(pointer('pointerdown'));
+        link(el, 'b').dispatchEvent(pointer('pointerup'));
+        click(link(el, 'b'));
+        expect(store.toggle).toHaveBeenLastCalledWith('b');
+        expect([...store.selected()]).toEqual(['a', 'b']);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('Esc clears the selection', async () => {
       const { store, fixture } = await render();
       store.toggle('a');
