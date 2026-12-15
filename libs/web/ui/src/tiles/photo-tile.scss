@@ -1,0 +1,86 @@
+// Sized by the row it sits in; tokens only.
+:host {
+  display: block;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: hidden;
+  background: var(--media-placeholder);
+  color: var(--ink-muted);
+}
+
+img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.processing {
+  padding: var(--space-1);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+  text-align: center;
+}
+
+.duration {
+  position: absolute;
+  inset-block-end: var(--space-1);
+  inset-inline-end: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--scrim);
+  color: var(--on-viewer);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+// Selection: the ring shows on hover or focus, and on every tile while the page is selecting.
+.check {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-start: var(--space-1);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--space-6);
+  block-size: var(--space-6);
+  padding: 0;
+  border: var(--focus-ring-width) solid var(--on-viewer);
+  border-radius: var(--radius-full);
+  background: var(--scrim);
+  color: var(--on-brand);
+  cursor: pointer;
+
+  mat-icon {
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+    font-size: var(--space-4);
+  }
+}
+
+:host(.selectable:hover) .check,
+:host(.selectable:focus-within) .check,
+:host(.selecting) .check {
+  display: flex;
+}
+
+:host(.selected) .tile {
+  outline: var(--selection-width) solid var(--selection);
+  outline-offset: calc(-1 * var(--selection-width));
+}
+
+// The image shrinks slightly inside the selection border.
+:host(.selected) img {
+  scale: 0.94;
+}
+
+:host(.selected) .check {
+  border-color: var(--selection);
+  background: var(--selection);
+}

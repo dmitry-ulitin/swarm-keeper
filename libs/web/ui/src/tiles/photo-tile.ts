@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  linkedSignal,
+  output,
+} from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
 
@@ -24,7 +31,8 @@ export function formatDuration(ms: number): string {
 
 /**
  * A timeline tile (docs/design/components/PhotoTile): the thumbnail from its stable URL, a
- * processing state, a video's duration, and a type icon when there is no preview.
+ * processing state, a video's duration, and a type icon when there is no preview. A selectable
+ * tile shows a check ring: on hover, or always while the page is selecting.
  */
 @Component({
   selector: 'sk-photo-tile',
@@ -32,11 +40,31 @@ export function formatDuration(ms: number): string {
   templateUrl: './photo-tile.html',
   styleUrl: './photo-tile.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[class.selectable]': 'selectable()',
+    '[class.selected]': 'selectable() && selected()',
+    '[class.selecting]': 'selectable() && selecting()',
+    '[attr.aria-selected]': 'selectable() ? selected() : null',
+  },
 })
 export class PhotoTile {
   readonly item = input.required<TileView>();
   /** The interface language, for the date in the label. */
   readonly lang = input('en');
+  /** Shows the check ring that toggles the tile in or out of a selection. */
+  readonly selectable = input(false);
+  readonly selected = input(false);
+  /** Something on the page is selected: the ring stays visible on every tile. */
+  readonly selecting = input(false);
+  /** The check ring was pressed. */
+  readonly toggled = output<void>();
+
+  /** The ring sits inside the tile's link: a press toggles the tile and never opens it. */
+  protected onCheck(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.toggled.emit();
+  }
 
   /** The thumb failed to load (a video before A4, a broken preview): show the type icon. */
   protected readonly broken = linkedSignal({

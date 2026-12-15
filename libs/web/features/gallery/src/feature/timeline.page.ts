@@ -18,7 +18,8 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import type { TimelineItem } from '../data-access';
 import { AppearanceService, AuthService, UploadHub, filesFromDrop } from '@swarm-keeper/web-core';
 import { TimelineStore } from '../data-access';
-import { MonthHeading, PhotoTile, justify } from '../ui';
+import { PhotoTile, justify } from '@swarm-keeper/web-ui';
+import { MonthHeading } from '../ui';
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:

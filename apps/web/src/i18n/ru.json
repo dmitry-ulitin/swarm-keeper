@@ -46,5 +46,9 @@
     "uploadDetails": "Подробнее",
     "uploadFinished": "Загрузка завершена",
     "uploadHasFailures": "Некоторые файлы не загрузились"
+  },
+  "tiles": {
+    "processing": "Обработка…",
+    "select": "Выбрать"
   }
 }

@@ -9,6 +9,7 @@ const config = {
     input: [
       'src/app',
       '../../libs/web/core/src/auth',
+      '../../libs/web/ui/src',
       '../../libs/web/features/auth/src',
       '../../libs/web/features/settings/src',
       '../../libs/web/features/family/src',

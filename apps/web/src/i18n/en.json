@@ -46,5 +46,9 @@
     "uploadDetails": "Details",
     "uploadFinished": "Upload finished",
     "uploadHasFailures": "Some files failed to upload"
+  },
+  "tiles": {
+    "processing": "Processing…",
+    "select": "Select"
   }
 }

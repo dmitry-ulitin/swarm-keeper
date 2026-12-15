@@ -13,9 +13,6 @@
     "photos": "{count, plural, one {# фото} few {# фото} many {# фото} other {# фото}}",
     "videos": "{count, plural, one {# видео} few {# видео} many {# видео} other {# видео}}"
   },
-  "tile": {
-    "processing": "Обработка…"
-  },
   "dropped": "{count, plural, one {Загружаем # файл} few {Загружаем # файла} many {Загружаем # файлов} other {Загружаем # файла}}",
   "show": "Показать",
   "viewer": {

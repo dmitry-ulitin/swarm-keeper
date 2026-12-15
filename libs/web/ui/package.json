@@ -13,6 +13,7 @@
     "@angular/core": "catalog:",
     "@angular/material": "catalog:",
     "@angular/platform-browser": "catalog:",
+    "@jsverse/transloco": "8.4.0",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
@@ -24,6 +25,7 @@
   "peerDependencies": {
     "@angular/core": "catalog:",
     "@angular/material": "catalog:",
-    "@angular/platform-browser": "catalog:"
+    "@angular/platform-browser": "catalog:",
+    "@jsverse/transloco": "8.4.0"
   }
 }
