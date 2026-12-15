@@ -40,22 +40,62 @@ const mixed = () =>
   );
 
 describe('UploadPage', () => {
-  it('summarises uploaded, duplicate and skipped counts with plurals in en and ru', async () => {
+  it('says how far a running batch is, in en and ru', async () => {
     const parts = (el: HTMLElement) =>
       Array.from(el.querySelectorAll('[data-test="upload-summary"] .part')).map((p) =>
         p.textContent?.trim(),
       );
     const en = await render(mixed());
+    expect(en.el.querySelector('[data-test="upload-summary"]')?.getAttribute('data-state')).toBe(
+      'working',
+    );
     expect(parts(en.el)).toEqual([
-      '2 of 5 uploaded',
+      'Uploading: 4 of 5…',
       '1 duplicate',
       '2 files skipped: not photos or videos',
     ]);
     TestBed.resetTestingModule();
     const ru = await render(mixed(), 'ru');
     expect(parts(ru.el)).toEqual([
-      'Загружено 2 из 5',
+      'Загружаем: 4 из 5…',
       '1 дубликат',
+      'пропущено 2 файла: не фото и не видео',
+    ]);
+  });
+
+  it('shows a clear result once the batch is finished, in en and ru', async () => {
+    const finished = () =>
+      fakeQueue(
+        [
+          item({ id: 'a', step: 'done' }),
+          item({ id: 'b', step: 'done' }),
+          item({ id: 'c', step: 'duplicate' }),
+          item({ id: 'e', step: 'failed', error: 'network' }),
+        ],
+        2,
+      );
+    const parts = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('[data-test="upload-summary"] .part')).map((p) =>
+        p.textContent?.trim(),
+      );
+    const en = await render(finished());
+    const summary = en.el.querySelector('[data-test="upload-summary"]')!;
+    expect(summary.getAttribute('data-state')).toBe('finished');
+    expect(summary.querySelector('mat-icon')).not.toBeNull();
+    expect(parts(en.el)).toEqual([
+      'Done',
+      '2 uploaded',
+      '1 duplicate',
+      '1 failed',
+      '2 files skipped: not photos or videos',
+    ]);
+    TestBed.resetTestingModule();
+    const ru = await render(finished(), 'ru');
+    expect(parts(ru.el)).toEqual([
+      'Готово',
+      'загружено 2',
+      '1 дубликат',
+      '1 с ошибкой',
       'пропущено 2 файла: не фото и не видео',
     ]);
   });

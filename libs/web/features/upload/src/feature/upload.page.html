@@ -40,13 +40,35 @@
 
 @if (summary().total > 0 || summary().skipped > 0) {
   <div class="summary">
-    <p data-test="upload-summary">
-      <span class="part">{{
-        'upload.summary.uploaded' | transloco: { done: summary().done, total: summary().total }
-      }}</span>
+    <p
+      data-test="upload-summary"
+      [attr.data-state]="finished() ? 'finished' : 'working'"
+      [class.finished]="finished()"
+      [class.failed]="hasFailures()"
+      role="status"
+    >
+      @if (finished()) {
+        <mat-icon [svgIcon]="hasFailures() ? 'error' : 'check_circle'" aria-hidden="true" />
+        <span class="part result">{{ 'upload.summary.finished' | transloco }}</span>
+        @if (summary().done > 0) {
+          <span class="part">{{
+            'upload.summary.uploaded' | transloco: { count: summary().done }
+          }}</span>
+        }
+      } @else {
+        <span class="part">{{
+          'upload.summary.working'
+            | transloco: { settled: summary().total - summary().active, total: summary().total }
+        }}</span>
+      }
       @if (summary().duplicates > 0) {
         <span class="part">{{
           'upload.summary.duplicates' | transloco: { count: summary().duplicates }
+        }}</span>
+      }
+      @if (hasFailures()) {
+        <span class="part">{{
+          'upload.summary.failed' | transloco: { count: summary().failed }
         }}</span>
       }
       @if (summary().skipped > 0) {

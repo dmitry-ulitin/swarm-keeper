@@ -45,12 +45,38 @@
 }
 
 .summary p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
   margin: 0;
+}
+
+// The finished result stands out: a check (or an error mark) and the word in bold.
+.summary p.finished {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--success-container);
+  color: var(--on-success-container);
+}
+
+.summary p.finished.failed {
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+}
+
+.summary p.finished mat-icon {
+  inline-size: var(--fa-icon);
+  block-size: var(--fa-icon);
+}
+
+.result {
+  font-weight: var(--type-body-strong-weight);
 }
 
 // The separator is decoration, not text: templates carry no literal characters.
 .part + .part::before {
-  content: ' · ';
+  content: '· ';
 }
 
 .list {

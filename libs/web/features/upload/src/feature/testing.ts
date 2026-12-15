@@ -53,10 +53,16 @@ export function fakeQueue(initial: UploadItemState[] = [], skipped = 0) {
         .length,
     };
   });
+  const lastRun = computed(() => {
+    const now = summary();
+    if (now.active > 0 || now.total === 0) return null;
+    return { total: now.total, done: now.done, duplicates: now.duplicates, failed: now.failed };
+  });
   return {
     items,
     progress,
     summary,
+    lastRun,
     add: vi.fn(),
     retry: vi.fn(),
     retryFailed: vi.fn(),

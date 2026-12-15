@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createMember, signInPage, uniqueEmail } from '../support/api.js';
-import { expect, hook, test } from '../support/fixtures.js';
+import { expect, hook, t, test, text } from '../support/fixtures.js';
 
 const FIXTURE = new URL('../../api/test/fixtures/exif-orient6.jpg', import.meta.url);
 /** The fixture's DateTimeOriginal is 2023-07-14 (apps/api/test/fixtures/README.md). */
@@ -27,6 +27,13 @@ test('a member uploads a photo and finds it in the timeline', async ({ page, lan
   // Finished rows fold into one line; the row is gone once the worker has processed the file.
   await expect(page.locator(hook('done-collapsed'))).toBeVisible({ timeout: 60_000 });
   await expect(page.locator(hook('upload-item'))).toHaveCount(0);
+  // The end is announced: the summary turns into the result, and a message offers the timeline.
+  await expect(page.locator(`${hook('upload-summary')}[data-state="finished"]`)).toBeVisible();
+  const message = page.locator('.mat-mdc-snack-bar-container');
+  await expect(message).toBeVisible();
+  await expect(
+    message.getByRole('button', { name: t(text(lang, 'root'), 'shell.uploadShow') }),
+  ).toBeVisible();
 
   await page.goto('/');
   const month = new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric', timeZone: 'UTC' })

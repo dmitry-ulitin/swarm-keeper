@@ -4,8 +4,11 @@
   "chooseFiles": "Choose files",
   "chooseFolder": "Choose folder",
   "summary": {
-    "uploaded": "{done} of {total} uploaded",
+    "working": "Uploading: {settled} of {total}…",
+    "finished": "Done",
+    "uploaded": "{count} uploaded",
     "duplicates": "{count, plural, one {# duplicate} other {# duplicates}}",
+    "failed": "{count} failed",
     "skipped": "{count, plural, one {# file skipped} other {# files skipped}}: not photos or videos"
   },
   "retryFailed": "Retry failed",

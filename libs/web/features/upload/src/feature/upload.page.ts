@@ -21,6 +21,9 @@ export class UploadPage {
   /** Finished rows collapse into one; everything else shows as a row. */
   protected readonly rows = computed(() => this.queue.items().filter((i) => i.step !== 'done'));
   protected readonly summary = this.queue.summary;
+  /** Nothing left to do: the summary becomes the batch's result. */
+  protected readonly finished = computed(() => this.summary().active === 0);
+  protected readonly hasFailures = computed(() => this.finished() && this.summary().failed > 0);
   protected dragging = false;
 
   protected pick(input: HTMLInputElement): void {

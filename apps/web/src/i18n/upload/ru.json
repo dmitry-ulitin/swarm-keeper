@@ -4,8 +4,11 @@
   "chooseFiles": "Выбрать файлы",
   "chooseFolder": "Выбрать папку",
   "summary": {
-    "uploaded": "Загружено {done} из {total}",
+    "working": "Загружаем: {settled} из {total}…",
+    "finished": "Готово",
+    "uploaded": "загружено {count}",
     "duplicates": "{count, plural, one {# дубликат} few {# дубликата} many {# дубликатов} other {# дубликата}}",
+    "failed": "{count} с ошибкой",
     "skipped": "{count, plural, one {пропущен # файл} few {пропущено # файла} many {пропущено # файлов} other {пропущено # файла}}: не фото и не видео"
   },
   "retryFailed": "Повторить неудачные",

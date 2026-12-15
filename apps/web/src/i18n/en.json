@@ -37,6 +37,14 @@
     "members": "Members",
     "signOut": "Sign out",
     "upload": "Upload",
-    "uploading": "{count, plural, one {Uploading # file} other {Uploading # files}}, {percent}%"
+    "uploading": "{count, plural, one {Uploading # file} other {Uploading # files}}, {percent}%",
+    "uploadDone": "{count, plural, one {# file uploaded} other {# files uploaded}}",
+    "uploadNothingNew": "Nothing new",
+    "uploadDuplicates": "{count, plural, one {# was already in the archive} other {# were already in the archive}}",
+    "uploadFailed": "{count} failed",
+    "uploadShow": "Show",
+    "uploadDetails": "Details",
+    "uploadFinished": "Upload finished",
+    "uploadHasFailures": "Some files failed to upload"
   }
 }

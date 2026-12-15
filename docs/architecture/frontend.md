@@ -133,7 +133,7 @@ On the web, uploads cover manual scenarios: folders of old photos, document scan
 4. **Transfer:** multipart via presigned URLs, 3–4 parallel parts per file, 2–3 files at once, retries with exponential backoff.
 5. **Completion:** `complete`, then the file stays in `processing` while workers build previews.
 
-The queue lives in an app-level service, navigation doesn't interrupt it, and progress shows in the header; files dropped onto the timeline join it too. Leaving the page during an upload asks for confirmation. **Not yet:** resuming after the tab closes (queue state — file, hash, `uploadId`, finished parts — in IndexedDB, then picking the file again or confirming access through the File System Access API), and pausing. Today a closed tab loses unfinished uploads, and picking the files again starts them over.
+The queue lives in an app-level service, navigation doesn't interrupt it, and progress shows in the header; files dropped onto the timeline join it too. When a run ends, a message says what came of it (uploaded, already in the archive, failed) with a link to the timeline, or to the upload page when something failed; the header then shows a check mark for a few seconds, or an error mark until the upload page is opened, and the upload page's summary turns into the result. Leaving the page during an upload asks for confirmation. **Not yet:** resuming after the tab closes (queue state — file, hash, `uploadId`, finished parts — in IndexedDB, then picking the file again or confirming access through the File System Access API), and pausing. Today a closed tab loses unfinished uploads, and picking the files again starts them over.
 
 ## Contract with the native app
 

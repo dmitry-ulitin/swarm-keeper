@@ -362,4 +362,33 @@ describe('UploadQueue', () => {
     expect(api.complete).not.toHaveBeenCalled();
     expect(queue.items()).toEqual([]);
   });
+  it('reports the result of a finished run, counting only that run', async () => {
+    api.init.mockImplementation(async (body: UploadInitRequest) => {
+      if (body.originalName === 'a.jpg') return { status: 'exists', assetId: 'a1' };
+      if (body.originalName === 'c.jpg') throw httpError(415);
+      return {
+        status: 'upload',
+        uploadId: `u-${body.originalName}`,
+        partSize: PART,
+        parts: urls(1),
+      };
+    });
+    const { queue } = setup();
+    expect(queue.lastRun()).toBeNull();
+    queue.add([file('a.jpg', 4), file('b.jpg', 4), file('c.jpg', 4)]);
+    await settle();
+    expect(queue.lastRun()).toBeNull();
+    await finish();
+    expect(queue.lastRun()).toEqual({ total: 3, done: 1, duplicates: 1, failed: 1 });
+    api.init.mockImplementation(async (body: UploadInitRequest) => ({
+      status: 'upload',
+      uploadId: `u-${body.originalName}`,
+      partSize: PART,
+      parts: urls(1),
+    }));
+    queue.retry(queue.items()[2]!.id);
+    expect(queue.lastRun()).toBeNull();
+    await finish();
+    expect(queue.lastRun()).toEqual({ total: 1, done: 1, duplicates: 0, failed: 0 });
+  });
 });

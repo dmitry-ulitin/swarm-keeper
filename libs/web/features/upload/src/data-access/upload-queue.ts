@@ -58,6 +58,14 @@ export interface UploadSummary {
   active: number;
 }
 
+/** How a run of activity ended: its files only, counted once nothing is left to do. */
+export interface UploadRunResult {
+  total: number;
+  done: number;
+  duplicates: number;
+  failed: number;
+}
+
 const ACTIVE: ReadonlySet<UploadStep> = new Set(['waiting', 'hashing', 'uploading', 'verifying']);
 
 /** Share of a file's bytes that are through, for overall progress. */
@@ -109,6 +117,20 @@ export class UploadQueue {
       failed: count('failed'),
       skipped: this.skipped(),
       active: items.filter((item) => ACTIVE.has(item.step)).length,
+    };
+  });
+
+  /** The result of the latest run once it has finished; null while it runs or before any. */
+  readonly lastRun = computed<UploadRunResult | null>(() => {
+    const batch = this.batch();
+    if (batch.size === 0 || this.summary().active > 0) return null;
+    const items = this.state().filter((item) => batch.has(item.id));
+    const count = (step: UploadStep) => items.filter((item) => item.step === step).length;
+    return {
+      total: items.length,
+      done: count('done'),
+      duplicates: count('duplicate'),
+      failed: count('failed'),
     };
   });
 
