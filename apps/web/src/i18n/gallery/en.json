@@ -35,7 +35,8 @@
       "file": "File",
       "uploadedBy": "Uploaded by",
       "formerMember": "Former member"
-    }
+    },
+    "delete": "Move to trash"
   },
   "selection": {
     "count": "Selected: {count}",

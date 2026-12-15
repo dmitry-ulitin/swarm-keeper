@@ -14,15 +14,23 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router } from '@angular/router';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AppearanceService } from '@swarm-keeper/web-core';
 import { map } from 'rxjs';
-import { ViewerStore } from '../data-access';
+import { TimelineStore, ViewerStore } from '../data-access';
 import { InfoPanel, type MediaItem, MediaView, formatOffset, formatTaken } from '../ui';
 
 /** Keys the viewer answers to, unless a field or a playing video has focus. */
-const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Escape', 'i', 'I']);
+const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Escape', 'i', 'I', 'Delete']);
+/** The trash snack-bar, with its Undo, stays this long (as on the timeline). */
+const UNDO_MS = 8000;
+
+/**
+ * Keys passed to the snack-bar, listed for transloco-keys-manager:
+ * t(gallery.trash.moved, gallery.trash.undo, gallery.trash.failed, gallery.trash.restoreFailed)
+ */
 
 /**
  * `/photos/:id`: one photo or video full screen over the timeline, which stays rendered (and
@@ -42,6 +50,11 @@ export class ViewerPage {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   protected readonly lang = inject(AppearanceService).lang;
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly transloco = inject(TranslocoService);
+  /** The timeline beneath (the viewer is its child route): a deleted tile leaves it at once. */
+  private readonly timeline = inject(TimelineStore, { optional: true });
+  private removing = false;
 
   /** Opened from a tile: closing goes back in history, so the timeline keeps its place. */
   private readonly fromTimeline =
@@ -144,7 +157,52 @@ export class ViewerPage {
     if (event.key === 'ArrowLeft') this.previous();
     else if (event.key === 'ArrowRight') this.next();
     else if (event.key === 'Escape') this.close();
+    else if (event.key === 'Delete') void this.remove();
     else this.store.togglePanel();
+  }
+
+  /** Moves the shown asset to the trash and shows the next one (or the previous, or none). */
+  protected async remove(): Promise<void> {
+    const details = this.store.details();
+    if (!details?.canDelete || this.removing || this.store.id() !== this.id()) return;
+    const id = details.id;
+    const next = this.store.nextId() ?? this.store.previousId();
+    this.removing = true;
+    try {
+      await this.store.remove();
+    } catch {
+      this.snackBar.open(this.transloco.translate('gallery.trash.failed'), undefined, {
+        duration: UNDO_MS,
+      });
+      return;
+    } finally {
+      this.removing = false;
+    }
+    this.timeline?.removeLocally([id]);
+    void this.timeline?.refreshSummary();
+    this.snackBar
+      .open(
+        this.transloco.translate('gallery.trash.moved', { count: 1 }),
+        this.transloco.translate('gallery.trash.undo'),
+        { duration: UNDO_MS },
+      )
+      .onAction()
+      .subscribe(() => void this.undo(id));
+    if (next) this.go(next);
+    else this.close();
+  }
+
+  private async undo(id: string): Promise<void> {
+    try {
+      await this.store.restore(id);
+    } catch {
+      this.snackBar.open(this.transloco.translate('gallery.trash.restoreFailed'), undefined, {
+        duration: UNDO_MS,
+      });
+      return;
+    }
+    void this.timeline?.load();
+    void this.router.navigate(['/photos', id], { replaceUrl: true });
   }
 
   protected pointerDown(event: PointerEvent): void {

@@ -1,11 +1,13 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import type { AssetDetails, AssetNeighbors } from '../data-access';
 import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
+import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PRELOAD, ViewerApi, ViewerStore } from '../data-access';
 import { FEATURE, UI, fileLoader, literalText } from './testing';
@@ -42,11 +44,15 @@ class FakeApi {
   detailsOf: Record<string, () => Promise<AssetDetails>> = {};
   details = vi.fn((id: string) => this.detailsOf[id]?.() ?? Promise.resolve(details(id)));
   neighbors = vi.fn(async (id: string) => this.neighborsOf[id] ?? { previous: null, next: null });
+  deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
+  restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
 }
 
 async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru' } = {}) {
   TestBed.resetTestingModule();
   const api = o.api ?? new FakeApi();
+  const undo = new Subject<void>();
+  const snack = vi.fn(() => ({ onAction: () => undo }));
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
@@ -59,6 +65,7 @@ async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru' } = {}) 
       ]),
       { provide: ViewerApi, useValue: api },
       { provide: PRELOAD, useValue: () => undefined },
+      { provide: MatSnackBar, useValue: { open: snack } },
     ],
   });
   TestBed.inject(AppearanceService).setLang(o.lang ?? 'en');
@@ -78,7 +85,11 @@ async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru' } = {}) 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
     await settle();
   };
-  return { api, harness, router, settle, el, q, key };
+  const remove = async () => {
+    (q('viewer-delete') as HTMLElement).click();
+    await settle();
+  };
+  return { api, harness, router, settle, el, q, key, snack, undo, remove };
 }
 
 describe('ViewerPage', () => {
@@ -227,5 +238,55 @@ describe('ViewerPage', () => {
   it('no literal text in templates', () => {
     expect(literalText(`${FEATURE}/viewer.page.html`)).toBe('');
     expect(literalText(`${UI}/media-view.html`)).toBe('');
+  });
+
+  describe('delete', () => {
+    it('Delete moves to the next asset', async () => {
+      const v = await open('/photos/b');
+      const navigate = vi.spyOn(v.router, 'navigate');
+      await v.remove();
+      expect(v.api.deleteAssets).toHaveBeenCalledWith(['b']);
+      expect(v.router.url).toBe('/photos/c');
+      expect(navigate).toHaveBeenLastCalledWith(['/photos', 'c'], { replaceUrl: true });
+      expect(v.snack).toHaveBeenCalledWith('1 item moved to trash', 'Undo', { duration: 8000 });
+      // The Delete key does the same.
+      await v.key('Delete');
+      expect(v.api.deleteAssets).toHaveBeenLastCalledWith(['c']);
+      expect(v.router.url).toBe('/photos/b');
+    });
+
+    it('deleting the last in order shows the previous', async () => {
+      const v = await open('/photos/c');
+      await v.remove();
+      expect(v.router.url).toBe('/photos/b');
+    });
+
+    it('deleting the only asset closes the viewer', async () => {
+      const v = await open('/photos/x');
+      await v.remove();
+      expect(v.api.deleteAssets).toHaveBeenCalledWith(['x']);
+      expect(v.router.url).toBe('/');
+    });
+
+    it('no Delete button when canDelete is false', async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = async () => details('b', { canDelete: false });
+      const v = await open('/photos/b', { api });
+      expect(v.q('viewer-info')).not.toBeNull();
+      expect(v.q('viewer-delete')).toBeNull();
+      await v.key('Delete');
+      expect(api.deleteAssets).not.toHaveBeenCalled();
+      expect(v.router.url).toBe('/photos/b');
+    });
+
+    it('Undo restores and reopens the asset', async () => {
+      const v = await open('/photos/b');
+      await v.remove();
+      expect(v.router.url).toBe('/photos/c');
+      v.undo.next();
+      await v.settle();
+      expect(v.api.restoreAssets).toHaveBeenCalledWith(['b']);
+      expect(v.router.url).toBe('/photos/b');
+    });
   });
 });

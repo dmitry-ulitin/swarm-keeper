@@ -33,6 +33,8 @@ class FakeApi {
   overrides: Record<string, () => Promise<AssetDetails>> = {};
   details = vi.fn((id: string) => this.overrides[id]?.() ?? Promise.resolve(details(id)));
   neighbors = vi.fn(async (id: string) => this.neighborsOf[id] ?? { previous: null, next: null });
+  deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
+  restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
 }
 
 async function settle() {
@@ -176,5 +178,28 @@ describe('ViewerStore', () => {
     expect(sessionStorage.getItem(PANEL_KEY)).toBe('open');
     TestBed.resetTestingModule();
     expect(setup().panelOpen()).toBe(true);
+  });
+
+  it('remove deletes the shown asset and forgets what it cached about the neighbourhood', async () => {
+    const store = setup();
+    await store.show('b');
+    await settle();
+    await store.show('c');
+    await settle();
+    await store.show('b');
+    await settle();
+    await store.remove();
+    expect(api.deleteAssets).toHaveBeenCalledWith(['b']);
+    // c's cached neighbours still name b: the next visit asks again.
+    api.neighborsOf['c'] = { previous: 'a', next: null };
+    await store.show('c');
+    await settle();
+    expect(store.previousId()).toBe('a');
+  });
+
+  it('restore brings an asset back', async () => {
+    const store = setup();
+    await store.restore('b');
+    expect(api.restoreAssets).toHaveBeenCalledWith(['b']);
   });
 });

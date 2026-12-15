@@ -117,9 +117,16 @@ export const TimelineStore = signalStore(
       });
     }
 
+    /** Re-reads the month counts, after items left the timeline. */
+    async function refreshSummary(): Promise<void> {
+      const summary = await api.summary().catch(() => null);
+      if (summary) patchState(store, { months: summary.months });
+    }
+
     return {
       load,
       removeLocally,
+      refreshSummary,
 
       toggle(id: string): void {
         const next = new Set(store.selected());
@@ -145,10 +152,7 @@ export const TimelineStore = signalStore(
           }
         } finally {
           removeLocally(deleted);
-          if (deleted.length > 0) {
-            const summary = await api.summary().catch(() => null);
-            if (summary) patchState(store, { months: summary.months });
-          }
+          if (deleted.length > 0) await refreshSummary();
         }
         return deleted;
       },
