@@ -1,0 +1,91 @@
+<style>
+  .sv { --paper:#f7f4ef; --card:#ffffff; --ink:#1f1b16; --muted:#5c544a; --brand:#2f5d8c; --border:#d6cec2;
+        --viewer:#141210; --on-viewer:#f1ece4; --scrim:rgba(20,16,12,.56); --ph:#e4ddd2;
+        font-family: Inter, system-ui, sans-serif; color: var(--ink); }
+  .sv .frame { background: var(--viewer); color: var(--on-viewer); border-radius: 8px; overflow: hidden; margin-bottom: 24px; display: flex; flex-direction: column; }
+  .sv .desk { height: 460px; }
+  .sv .phone { width: 360px; max-width: 100%; height: 640px; }
+  .sv .top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px; }
+  .sv .top .date { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sv .top .date small { display: block; opacity: .75; font-size: 11px; }
+  .sv .ib { width: 36px; height: 36px; border-radius: 50%; border: none; background: transparent; color: var(--on-viewer); font-size: 18px; flex: none; }
+  .sv .ib.on { background: rgba(241,236,228,.16); }
+  .sv .main { flex: 1; display: flex; min-height: 0; }
+  .sv .stage { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; padding: 8px; }
+  .sv .photo { width: 100%; max-width: 520px; aspect-ratio: 4 / 3; background: linear-gradient(160deg,#9fc1de,#e8d3a8 60%,#7a9a6b); }
+  .sv .photo.tall { max-width: 220px; aspect-ratio: 3 / 4; }
+  .sv .arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: none; background: var(--scrim); color: var(--on-viewer); font-size: 22px; }
+  .sv .arrow.l { left: 8px; } .sv .arrow.r { right: 8px; }
+  .sv .panel { width: 30%; min-width: 240px; max-width: 340px; background: var(--card); color: var(--ink); padding: 16px; font-size: 13px; overflow: auto; }
+  .sv .panel h5 { margin: 0 0 12px; font-size: 15px; }
+  .sv .row { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .sv .row .k { flex: none; width: 24px; color: var(--muted); }
+  .sv .row small { display: block; color: var(--muted); }
+  .sv .sheet { background: var(--card); color: var(--ink); border-radius: 12px 12px 0 0; padding: 12px 16px; font-size: 13px; max-height: 50%; overflow: auto; }
+  .sv .grip { width: 32px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 8px; }
+  .sv .poster { width: 100%; max-width: 520px; aspect-ratio: 16 / 9; background: linear-gradient(200deg,#e7b98a,#b5704b 70%,#4d3a2e); display: flex; align-items: flex-end; justify-content: center; }
+  .sv .note { background: var(--scrim); padding: 6px 12px; border-radius: 16px; margin-bottom: 12px; font-size: 13px; }
+  .sv .dl { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid rgba(241,236,228,.4); color: var(--on-viewer); background: transparent; font-size: 13px; font-weight: 600; flex: none; }
+</style>
+
+<h2>A4: viewer at /photos/:id</h2>
+<p class="subtitle">Always dark (viewer-bg, on-viewer). The information panel is a light card: beside the media from 600 px up, a bottom sheet below. Arrows hide at the ends of the timeline. No zoom.</p>
+
+<div class="sv">
+<h3>1. Desktop, photo, information open</h3>
+<div class="frame desk">
+  <div class="top">
+    <button class="ib" aria-label="Close">✕</button>
+    <span class="date">Saturday, 15 July 2023, 14:32<small>UTC+3</small></span>
+    <button class="ib on" aria-label="Information">ⓘ</button>
+    <button class="dl">⤓ Download</button>
+  </div>
+  <div class="main">
+    <div class="stage">
+      <div class="photo"></div>
+      <button class="arrow l" aria-label="Previous">‹</button>
+      <button class="arrow r" aria-label="Next">›</button>
+    </div>
+    <aside class="panel">
+      <h5>Information</h5>
+      <div class="row"><span class="k">🕓</span><span>Taken<small>Saturday, 15 July 2023, 14:32 (UTC+3)</small></span></div>
+      <div class="row"><span class="k">📷</span><span>Camera<small>Apple iPhone 15 · iPhone 15 back camera 6.86mm f/1.6</small></span></div>
+      <div class="row"><span class="k">▦</span><span>Size<small>4032 × 3024 · 2.4 MB</small></span></div>
+      <div class="row"><span class="k">🗎</span><span>File<small>IMG_4127.HEIC</small></span></div>
+      <div class="row"><span class="k">👤</span><span>Uploaded by<small>Marina Ivanova · 2 December 2026</small></span></div>
+    </aside>
+  </div>
+</div>
+
+<h3>2. Phone (360 px), portrait photo, information as a bottom sheet</h3>
+<div class="frame phone">
+  <div class="top">
+    <button class="ib" aria-label="Close">✕</button>
+    <span class="date">15 July 2023, 14:32<small>UTC+3</small></span>
+    <button class="ib on" aria-label="Information">ⓘ</button>
+    <button class="ib" aria-label="Download">⤓</button>
+  </div>
+  <div class="main"><div class="stage"><div class="photo tall"></div><button class="arrow r" aria-label="Next">›</button></div></div>
+  <div class="sheet">
+    <div class="grip"></div>
+    <div class="row"><span class="k">🕓</span><span>Taken<small>15 July 2023, 14:32 (UTC+3)</small></span></div>
+    <div class="row"><span class="k">📷</span><span>Camera<small>Apple iPhone 15</small></span></div>
+    <div class="row"><span class="k">▦</span><span>Size<small>3024 × 4032 · 2.4 MB</small></span></div>
+    <div class="row"><span class="k">👤</span><span>Uploaded by<small>Former member</small></span></div>
+  </div>
+</div>
+
+<h3>3. Video still processing (poster shown)</h3>
+<div class="frame desk">
+  <div class="top">
+    <button class="ib" aria-label="Close">✕</button>
+    <span class="date">Sunday, 3 March 2024, 10:05</span>
+    <button class="ib" aria-label="Information">ⓘ</button>
+    <button class="dl">⤓ Download</button>
+  </div>
+  <div class="main"><div class="stage">
+    <div class="poster"><span class="note">Video is processing</span></div>
+    <button class="arrow l" aria-label="Previous">‹</button>
+  </div></div>
+</div>
+</div>

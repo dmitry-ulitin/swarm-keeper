@@ -1,0 +1,44 @@
+<h2 class="title">{{ 'gallery.viewer.panel.title' | transloco }}</h2>
+<dl>
+  @if (taken(); as text) {
+    <div class="row" data-test="info-taken">
+      <mat-icon svgIcon="schedule" aria-hidden="true" />
+      <dt>{{ 'gallery.viewer.panel.taken' | transloco }}</dt>
+      <dd>{{ text }}</dd>
+    </div>
+  }
+  @if (camera(); as cam) {
+    <div class="row" data-test="info-camera">
+      <mat-icon svgIcon="photo_camera" aria-hidden="true" />
+      <dt>{{ 'gallery.viewer.panel.camera' | transloco }}</dt>
+      <dd>
+        {{ cam.name }}
+        @if (cam.lens) {
+          <span class="sub">{{ cam.lens }}</span>
+        }
+      </dd>
+    </div>
+  }
+  <div class="row" data-test="info-size">
+    <mat-icon svgIcon="aspect_ratio" aria-hidden="true" />
+    <dt>{{ 'gallery.viewer.panel.size' | transloco }}</dt>
+    <dd>{{ size() }}</dd>
+  </div>
+  <div class="row" data-test="info-file">
+    <mat-icon svgIcon="description" aria-hidden="true" />
+    <dt>{{ 'gallery.viewer.panel.file' | transloco }}</dt>
+    <dd class="name">{{ details().originalName }}</dd>
+  </div>
+  <div class="row" data-test="info-uploader">
+    <mat-icon svgIcon="person" aria-hidden="true" />
+    <dt>{{ 'gallery.viewer.panel.uploadedBy' | transloco }}</dt>
+    <dd>
+      @if (details().uploadedBy; as by) {
+        {{ by.name }}
+      } @else {
+        {{ 'gallery.viewer.panel.formerMember' | transloco }}
+      }
+      <span class="sub">{{ uploadedAt() }}</span>
+    </dd>
+  </div>
+</dl>

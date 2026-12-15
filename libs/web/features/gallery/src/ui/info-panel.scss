@@ -1,0 +1,45 @@
+// A light card on the dark viewer; tokens only.
+:host {
+  display: block;
+  padding: var(--space-4);
+  background: var(--surface-100);
+  color: var(--ink);
+  overflow: auto;
+}
+
+.title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+}
+
+dl {
+  margin: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-block-start: thin solid var(--border);
+}
+
+mat-icon {
+  grid-row: span 2;
+  color: var(--ink-muted);
+}
+
+dt {
+  font-weight: 500;
+}
+
+dd {
+  margin: 0;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  display: block;
+}

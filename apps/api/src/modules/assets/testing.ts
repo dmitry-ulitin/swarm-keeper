@@ -1,17 +1,19 @@
 // Test helpers for the archive routes: an app with storage, jobs and assets, and an upload client.
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import type { Database } from '../../database/index.js';
+import { type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
 // Test helpers of another module: tests only.
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
-import { clientIp, startAuthApp } from '../identity/testing.js';
+import { clientIp, createFamily, sessionFor, startAuthApp } from '../identity/testing.js';
 import { JobsModule } from '../jobs/index.js';
 import { StorageModule } from '../storage/index.js';
 import { AssetsModule } from './assets.module.js';
+import { VerifyUpload } from './verify-upload.js';
 
 export async function startArchiveApp(
   options: { worker?: boolean } = {},
@@ -75,4 +77,46 @@ export async function putParts(
 /** Absolute path of a committed media fixture (`apps/api/test/fixtures`). */
 export function fixture(name: string): string {
   return fileURLToPath(new URL(`../../../test/fixtures/${name}`, import.meta.url));
+}
+
+/**
+ * Uploads a fixture into a fresh family and verifies it: an asset in `processing`, with the job
+ * that processes its blob.
+ */
+export async function storedFixture(
+  app: INestApplication,
+  db: Database,
+  auth: Auth,
+  name: string,
+  mime: string,
+  extra: Record<string, unknown> = {},
+) {
+  const family = await createFamily(db);
+  const ctx: FamilyContext = { familyId: family.familyId, userId: family.ownerId };
+  const client = uploadClient(app, await sessionFor(auth, db, family.ownerId, family.familyId));
+  const bytes = await readFile(fixture(name));
+  const answer = (
+    await client
+      .init({ size: bytes.length, mime, sha256: sha256(bytes), originalName: name, ...extra })
+      .expect(201)
+  ).body as InitAnswer;
+  await client.complete(answer.uploadId!, await putParts(bytes, answer)).expect(202);
+  await app
+    .get(VerifyUpload)
+    .run({ familyId: ctx.familyId, userId: ctx.userId, uploadId: answer.uploadId! });
+  const upload = await app
+    .get(FamilyDb)
+    .run(ctx, (trx) =>
+      trx
+        .selectFrom('upload')
+        .select(['blobId', 'assetId'])
+        .where('id', '=', answer.uploadId!)
+        .executeTakeFirstOrThrow(),
+    );
+  return {
+    ctx,
+    blobId: upload.blobId,
+    assetId: upload.assetId!,
+    job: { familyId: ctx.familyId, blobId: upload.blobId },
+  };
 }

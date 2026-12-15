@@ -12,9 +12,11 @@ import { UploadsController } from './uploads.controller.js';
 import { UploadsService } from './uploads.service.js';
 import { TimelineController } from './timeline.controller.js';
 import { TimelineService } from './timeline.service.js';
+import { DetailsService } from './details.service.js';
+import { TranscodeVideo } from './transcode-video.js';
 import { VerifyUpload } from './verify-upload.js';
 
-/** Files of the archive: uploads, verification, processing, previews and the timeline. Needs JobsModule.forRoot. */
+/** Files of the archive: uploads, verification, processing, video renditions, previews and the timeline. Needs JobsModule.forRoot. */
 @Module({
   imports: [StorageModule],
   controllers: [UploadsController, PreviewsController, TimelineController, AssetsController],
@@ -23,8 +25,10 @@ import { VerifyUpload } from './verify-upload.js';
     VerifyUpload,
     CleanupUploads,
     ProcessBlob,
+    TranscodeVideo,
     PreviewsService,
     TimelineService,
+    DetailsService,
     ExifToolHost,
     { provide: HEIF_DECODER, useClass: LibheifWasmDecoder },
     UploadJobs,

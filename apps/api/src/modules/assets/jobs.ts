@@ -2,6 +2,7 @@
 export const VERIFY_UPLOAD = 'asset.verify-upload';
 export const CLEANUP_UPLOADS = 'upload.cleanup';
 export const PROCESS_BLOB = 'asset.process-blob';
+export const TRANSCODE_VIDEO = 'asset.transcode-video';
 
 /** A large HEIC decode takes seconds; a stuck attempt expires and is retried. */
 export const PROCESS_RETRY = { retryLimit: 5, retryBackoff: true, expireInSeconds: 30 * 60 };
@@ -14,6 +15,15 @@ export interface VerifyUploadJob {
 
 /** Processing works per blob: no person acts, so it runs as the system actor. */
 export interface ProcessBlobJob {
+  familyId: string;
+  blobId: string;
+}
+
+/** A long film takes a while at `veryfast`: an attempt may run for hours before it expires. */
+export const TRANSCODE_RETRY = { retryLimit: 3, retryBackoff: true, expireInSeconds: 6 * 60 * 60 };
+
+/** The 720p rendition of a ready video blob, and its poster if it has none (videos from A2). */
+export interface TranscodeVideoJob {
   familyId: string;
   blobId: string;
 }

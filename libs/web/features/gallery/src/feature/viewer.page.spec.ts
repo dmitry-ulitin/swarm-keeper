@@ -1,0 +1,230 @@
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { provideTranslocoScope } from '@jsverse/transloco';
+import type { AssetDetails, AssetNeighbors } from '../data-access';
+import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
+import { provideIcons } from '@swarm-keeper/web-ui';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PRELOAD, ViewerApi, ViewerStore } from '../data-access';
+import { FEATURE, UI, fileLoader, literalText } from './testing';
+import { ViewerPage } from './viewer.page';
+
+@Component({ template: '' })
+class Timeline {}
+
+const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails => ({
+  id,
+  kind: 'photo',
+  originalName: `${id}.jpg`,
+  takenAt: { local: '2023-07-15T14:32:00.000', offset: 180 },
+  fileModifiedAt: null,
+  uploadedAt: '2026-12-01T10:00:00.000Z',
+  uploadedBy: { name: 'Marina' },
+  mime: 'image/jpeg',
+  size: 1000,
+  width: 300,
+  height: 200,
+  durationMs: null,
+  camera: null,
+  video: null,
+  ...change,
+});
+
+class FakeApi {
+  neighborsOf: Record<string, AssetNeighbors> = {
+    a: { previous: null, next: 'b' },
+    b: { previous: 'a', next: 'c' },
+    c: { previous: 'b', next: null },
+  };
+  detailsOf: Record<string, () => Promise<AssetDetails>> = {};
+  details = vi.fn((id: string) => this.detailsOf[id]?.() ?? Promise.resolve(details(id)));
+  neighbors = vi.fn(async (id: string) => this.neighborsOf[id] ?? { previous: null, next: null });
+}
+
+async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru' } = {}) {
+  TestBed.resetTestingModule();
+  const api = o.api ?? new FakeApi();
+  TestBed.configureTestingModule({
+    providers: [
+      provideWebCore(),
+      provideIcons(),
+      fileLoader,
+      provideTranslocoScope('gallery'),
+      provideRouter([
+        { path: '', component: Timeline },
+        { path: 'photos/:id', component: ViewerPage, providers: [ViewerStore] },
+      ]),
+      { provide: ViewerApi, useValue: api },
+      { provide: PRELOAD, useValue: () => undefined },
+    ],
+  });
+  TestBed.inject(AppearanceService).setLang(o.lang ?? 'en');
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl(url);
+  const router = TestBed.inject(Router);
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setTimeout(resolve));
+      await harness.fixture.whenStable();
+    }
+  };
+  await settle();
+  const el = harness.routeNativeElement as HTMLElement;
+  const q = (test: string) => document.querySelector(`[data-test="${test}"]`);
+  const key = async (k: string) => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    await settle();
+  };
+  return { api, harness, router, settle, el, q, key };
+}
+
+describe('ViewerPage', () => {
+  afterEach(() => {
+    document.documentElement.style.overflow = '';
+  });
+
+  it('→ and ← page with replaceUrl, Esc closes, I toggles the panel', async () => {
+    const v = await open('/photos/b');
+    const navigate = vi.spyOn(v.router, 'navigate');
+    await v.key('ArrowRight');
+    expect(v.router.url).toBe('/photos/c');
+    expect(navigate).toHaveBeenLastCalledWith(['/photos', 'c'], { replaceUrl: true });
+    await v.key('ArrowLeft');
+    expect(v.router.url).toBe('/photos/b');
+    expect(v.q('info-panel')).toBeNull();
+    await v.key('i');
+    expect(v.q('info-panel')).not.toBeNull();
+    await v.key('I');
+    expect(v.q('info-panel')).toBeNull();
+    await v.key('Escape');
+    expect(v.router.url).toBe('/');
+  });
+
+  it('a key pressed while the neighbours load still pages', async () => {
+    const api = new FakeApi();
+    let release!: () => void;
+    const slow = api.neighbors.getMockImplementation()!;
+    api.neighbors.mockImplementation(async (id: string) => {
+      if (id === 'c') await new Promise<void>((resolve) => (release = resolve));
+      return slow(id);
+    });
+    const v = await open('/photos/b', { api });
+    await v.key('ArrowRight');
+    expect(v.router.url).toBe('/photos/c');
+    await v.key('ArrowLeft');
+    expect(v.router.url).toBe('/photos/c');
+    release();
+    await v.settle();
+    expect(v.router.url).toBe('/photos/b');
+  });
+
+  it('a key pressed before the next asset starts loading is not lost', async () => {
+    const v = await open('/photos/a');
+    const press = (k: string) =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    press('ArrowRight');
+    press('ArrowLeft');
+    await v.settle();
+    expect(v.router.url).toBe('/photos/a');
+  });
+
+  it('arrows hide at the ends', async () => {
+    const v = await open('/photos/a');
+    expect(v.q('viewer-previous')).toBeNull();
+    expect(v.q('viewer-next')).not.toBeNull();
+    (v.q('viewer-next') as HTMLButtonElement).click();
+    await v.settle();
+    await v.key('ArrowRight');
+    expect(v.router.url).toBe('/photos/c');
+    expect(v.q('viewer-next')).toBeNull();
+    expect(v.q('viewer-previous')).not.toBeNull();
+  });
+
+  it('a swipe of more than a quarter of the width pages', async () => {
+    const v = await open('/photos/b');
+    const stage = v.q('viewer-stage')!;
+    const swipe = async (from: number, to: number) => {
+      stage.dispatchEvent(
+        new MouseEvent('pointerdown', { clientX: from, clientY: 300, bubbles: true }),
+      );
+      stage.dispatchEvent(
+        new MouseEvent('pointerup', { clientX: to, clientY: 310, bubbles: true }),
+      );
+      await v.settle();
+    };
+    const quarter = window.innerWidth / 4;
+    await swipe(600, 600 - quarter / 2);
+    expect(v.router.url).toBe('/photos/b');
+    await swipe(600, 600 - quarter - 10);
+    expect(v.router.url).toBe('/photos/c');
+    await swipe(100, 100 + quarter + 10);
+    expect(v.router.url).toBe('/photos/b');
+  });
+
+  it('shows not available for a 404', async () => {
+    const api = new FakeApi();
+    api.detailsOf['gone'] = () => Promise.reject({ status: 404 });
+    const v = await open('/photos/gone', { api });
+    expect(v.q('viewer-missing')?.textContent).toContain("isn't available");
+    expect(v.q('viewer-download')).toBeNull();
+    expect(v.q('viewer-info')).toBeNull();
+    expect(v.q('viewer')?.getAttribute('aria-label')).toBe('Viewer');
+    (v.q('viewer-back') as HTMLButtonElement).click();
+    await v.settle();
+    expect(v.router.url).toBe('/');
+  });
+
+  it('shows a photo from its preview and a download link to the original', async () => {
+    const v = await open('/photos/b');
+    expect(v.q('viewer-photo')?.getAttribute('src')).toBe('/api/v1/assets/b/preview');
+    expect(v.q('viewer-download')?.getAttribute('href')).toBe('/api/v1/assets/b/original');
+    expect(v.q('viewer')?.getAttribute('role')).toBe('dialog');
+    expect(v.q('viewer')?.getAttribute('aria-modal')).toBe('true');
+  });
+
+  it('the three video states: processing, playable, failed', async () => {
+    const api = new FakeApi();
+    const video = (status: 'processing' | 'ready' | 'failed') => async () =>
+      details('v', { kind: 'video', durationMs: 1000, video: { status } });
+    api.detailsOf['v'] = video('processing');
+    const processing = await open('/photos/v', { api });
+    expect(processing.q('viewer-video-processing')?.textContent).toContain('Video is processing');
+    expect(processing.q('viewer-video')).toBeNull();
+
+    api.detailsOf['v'] = video('ready');
+    const ready = await open('/photos/v', { api });
+    const el = ready.q('viewer-video') as HTMLVideoElement;
+    expect(el.getAttribute('src')).toBe('/api/v1/assets/v/video');
+    expect(el.getAttribute('poster')).toBe('/api/v1/assets/v/preview');
+    expect(el.hasAttribute('controls')).toBe(true);
+
+    api.detailsOf['v'] = video('failed');
+    const failed = await open('/photos/v', { api, lang: 'ru' });
+    expect(failed.q('viewer-video-failed')?.textContent).toContain('Скачайте');
+  });
+
+  it('closing returns focus to the tile', async () => {
+    const link = document.createElement('a');
+    link.href = '/photos/c';
+    link.dataset['test'] = 'photo-link';
+    document.body.append(link);
+    try {
+      const v = await open('/photos/b');
+      await v.key('ArrowRight');
+      expect(document.documentElement.style.overflow).toBe('hidden');
+      await v.key('Escape');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(document.activeElement).toBe(link);
+      expect(document.documentElement.style.overflow).toBe('');
+    } finally {
+      link.remove();
+    }
+  });
+
+  it('no literal text in templates', () => {
+    expect(literalText(`${FEATURE}/viewer.page.html`)).toBe('');
+    expect(literalText(`${UI}/media-view.html`)).toBe('');
+  });
+});

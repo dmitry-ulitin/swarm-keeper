@@ -1,0 +1,129 @@
+// Always dark (viewer-bg, on-viewer), above the shell. Tokens only; the panel moves under the
+// media on narrow screens (37.5em, about 600 px).
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  background: var(--viewer-bg);
+  color: var(--on-viewer);
+  outline: none;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.top button,
+.top a {
+  flex: none;
+  color: var(--on-viewer);
+}
+
+.top .on {
+  background: color-mix(in srgb, var(--on-viewer) 16%, transparent);
+}
+
+.download {
+  --mat-button-outlined-outline-color: color-mix(in srgb, var(--on-viewer) 40%, transparent);
+  --mat-button-outlined-label-text-color: var(--on-viewer);
+}
+
+.date {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--fa-fs-body);
+  font-weight: 500;
+  line-height: var(--fa-lh-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.date small {
+  display: block;
+  opacity: 0.75;
+  font-size: var(--fa-fs-caption);
+  font-weight: 400;
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  min-block-size: 0;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  padding: var(--space-2);
+  touch-action: pan-y pinch-zoom;
+}
+
+.arrow {
+  position: absolute;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--hit-target-touch);
+  block-size: var(--hit-target-touch);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--scrim);
+  color: var(--on-viewer);
+  cursor: pointer;
+}
+
+.arrow.previous {
+  inset-inline-start: var(--space-2);
+}
+
+.arrow.next {
+  inset-inline-end: var(--space-2);
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  block-size: 100%;
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.panel {
+  flex: none;
+  inline-size: 30%;
+  min-inline-size: 16em;
+  max-inline-size: 22em;
+}
+
+@media (max-width: 37.5em) {
+  .main {
+    flex-direction: column;
+  }
+
+  .panel {
+    inline-size: auto;
+    min-inline-size: 0;
+    max-inline-size: none;
+    max-block-size: 50%;
+    border-start-start-radius: var(--radius-lg);
+    border-start-end-radius: var(--radius-lg);
+  }
+
+  .download .label {
+    display: none;
+  }
+}

@@ -1,0 +1,143 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { sql } from 'kysely';
+import { type FamilyContext, FamilyDb } from '../../database/index.js';
+import { isUuid } from './ids.js';
+import { LOCAL_TEXT } from './timeline.service.js';
+import { visibleAssets } from './visibility.js';
+
+/** What the viewer's information panel shows about one asset. */
+export interface AssetDetails {
+  id: string;
+  kind: 'photo' | 'video';
+  originalName: string;
+  takenAt: { local: string; offset: number | null } | null;
+  fileModifiedAt: string | null;
+  /** When it was uploaded (ISO instant). */
+  uploadedAt: string;
+  /** Null when the uploader's account is gone. */
+  uploadedBy: { name: string } | null;
+  mime: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  /** Null when the file names no camera, model or lens. */
+  camera: { make: string | null; model: string | null; lens: string | null } | null;
+  /** The 720p rendition the viewer plays; null for photos. */
+  video: { status: 'processing' | 'ready' | 'failed' } | null;
+}
+
+/** The assets just before (newer) and after (older) one, in timeline order. */
+export interface AssetNeighbors {
+  previous: string | null;
+  next: string | null;
+}
+
+const notFound = () => new NotFoundException({ code: 'NOT_FOUND', params: {} });
+
+/** The viewer's reads: one asset's details and its neighbours, among assets the caller sees. */
+@Injectable()
+export class DetailsService {
+  constructor(private readonly familyDb: FamilyDb) {}
+
+  async details(ctx: FamilyContext, id: string): Promise<AssetDetails> {
+    if (!isUuid(id)) throw notFound();
+    const row = await this.familyDb.run(ctx, (trx) =>
+      visibleAssets(trx, ctx)
+        .innerJoin('blob', 'blob.id', 'asset.blobId')
+        .leftJoin('photoMeta', 'photoMeta.blobId', 'asset.blobId')
+        .leftJoin('user', 'user.id', 'asset.ownerId')
+        .leftJoin('blobDerivative', (join) =>
+          join
+            .onRef('blobDerivative.blobId', '=', 'asset.blobId')
+            .on('blobDerivative.kind', '=', 'video_720'),
+        )
+        .where('asset.id', '=', id)
+        .where('asset.kind', 'in', ['photo', 'video'])
+        .select([
+          'asset.id',
+          'asset.kind',
+          'asset.originalName',
+          'asset.status',
+          'asset.takenAtOffset',
+          'asset.fileModifiedAt',
+          'asset.createdAt',
+          'user.name as uploader',
+          'blob.mime',
+          'blob.size',
+          'blob.width',
+          'blob.height',
+          'blob.durationMs',
+          'blob.videoError',
+          'photoMeta.cameraMake',
+          'photoMeta.cameraModel',
+          'photoMeta.lens',
+          'blobDerivative.id as rendition',
+          sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
+        ])
+        .executeTakeFirst(),
+    );
+    if (!row) throw notFound();
+    const camera =
+      row.cameraMake || row.cameraModel || row.lens
+        ? { make: row.cameraMake, model: row.cameraModel, lens: row.lens }
+        : null;
+    return {
+      id: row.id,
+      kind: row.kind as AssetDetails['kind'],
+      originalName: row.originalName,
+      takenAt: row.takenAtLocal ? { local: row.takenAtLocal, offset: row.takenAtOffset } : null,
+      fileModifiedAt: row.fileModifiedAt ? new Date(row.fileModifiedAt).toISOString() : null,
+      uploadedAt: new Date(row.createdAt).toISOString(),
+      uploadedBy: row.uploader === null ? null : { name: row.uploader },
+      mime: row.mime,
+      size: Number(row.size),
+      width: row.width,
+      height: row.height,
+      durationMs: row.durationMs,
+      camera,
+      video:
+        row.kind === 'video'
+          ? {
+              status: row.rendition
+                ? 'ready'
+                : row.videoError || row.status === 'failed'
+                  ? 'failed'
+                  : 'processing',
+            }
+          : null,
+    };
+  }
+
+  async neighbors(ctx: FamilyContext, id: string): Promise<AssetNeighbors> {
+    if (!isUuid(id)) throw notFound();
+    return this.familyDb.run(ctx, async (trx) => {
+      const listed = () =>
+        visibleAssets(trx, ctx)
+          .where('asset.familyId', '=', ctx.familyId)
+          .where('asset.kind', 'in', ['photo', 'video']);
+      const anchor = await listed()
+        .where('asset.id', '=', id)
+        .select(sql<string>`to_char(asset.sort_at, ${LOCAL_TEXT})`.as('sortAt'))
+        .executeTakeFirst();
+      if (!anchor) throw notFound();
+      // The timeline's keyset order, (sort_at, id) descending, walked one row either way.
+      const key = sql`(${anchor.sortAt}::timestamp, ${id}::uuid)`;
+      const previous = await listed()
+        .where(sql<boolean>`(asset.sort_at, asset.id) > ${key}`)
+        .orderBy('asset.sortAt', 'asc')
+        .orderBy('asset.id', 'asc')
+        .select('asset.id')
+        .limit(1)
+        .executeTakeFirst();
+      const next = await listed()
+        .where(sql<boolean>`(asset.sort_at, asset.id) < ${key}`)
+        .orderBy('asset.sortAt', 'desc')
+        .orderBy('asset.id', 'desc')
+        .select('asset.id')
+        .limit(1)
+        .executeTakeFirst();
+      return { previous: previous?.id ?? null, next: next?.id ?? null };
+    });
+  }
+}

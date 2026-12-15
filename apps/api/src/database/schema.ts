@@ -82,6 +82,7 @@ export interface Blob {
   sha256: string;
   size: Int8;
   storageKey: string;
+  videoError: string | null;
   width: number | null;
 }
 

@@ -21,6 +21,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/assets/{id}/details': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The viewer's information panel */
+    get: operations['getAssetDetails'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{id}/neighbors': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The assets before (newer) and after (older) one, in timeline order */
+    get: operations['getAssetNeighbors'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{id}/original': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Redirects to a presigned download of the original file */
+    get: operations['getAssetOriginal'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/{id}/preview': {
     parameters: {
       query?: never;
@@ -47,6 +98,23 @@ export interface paths {
     };
     /** Redirects to a presigned WebP thumbnail */
     get: operations['getAssetThumb'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{id}/video': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Redirects to a presigned MP4 rendition of a video */
+    get: operations['getAssetVideo'];
     put?: never;
     post?: never;
     delete?: never;
@@ -254,6 +322,55 @@ export interface components {
         [key: string]: unknown;
       };
     };
+    AssetDetails: {
+      camera: {
+        lens: string | null;
+        make: string | null;
+        model: string | null;
+      } | null;
+      durationMs: number | null;
+      /** Format: date-time */
+      fileModifiedAt: string | null;
+      height: number | null;
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      kind: 'photo' | 'video';
+      mime: string;
+      originalName: string;
+      /** @description Bytes of the original */
+      size: number;
+      /** @description Capture time as shot (wall clock), and its offset in minutes when known */
+      takenAt: {
+        /** @example 2024-03-01T10:00:00.000 */
+        local: string;
+        offset: number | null;
+      } | null;
+      /** Format: date-time */
+      uploadedAt: string;
+      /** @description Null when the uploader's account is gone */
+      uploadedBy: {
+        name: string;
+      } | null;
+      /** @description The 720p rendition the viewer plays; null for photos */
+      video: {
+        /** @enum {string} */
+        status: 'processing' | 'ready' | 'failed';
+      } | null;
+      width: number | null;
+    };
+    AssetNeighbors: {
+      /**
+       * Format: uuid
+       * @description Older
+       */
+      next: string | null;
+      /**
+       * Format: uuid
+       * @description Newer
+       */
+      previous: string | null;
+    };
     InvitationView: {
       email: string;
       /** Format: date-time */
@@ -428,6 +545,95 @@ export interface operations {
       };
     };
   };
+  getAssetDetails: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AssetDetails'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getAssetNeighbors: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AssetNeighbors'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getAssetOriginal: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to a presigned URL served as an attachment */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
   getAssetPreview: {
     parameters: {
       query?: never;
@@ -485,6 +691,35 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ApiError'];
         };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getAssetVideo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to a presigned video/mp4 URL */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description An error code with params */
       404: {

@@ -1,0 +1,18 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import type { AssetDetails, AssetNeighbors } from '@swarm-keeper/api-client';
+import { firstValueFrom } from 'rxjs';
+
+/** The viewer's reads (`/api/v1/assets/:id/details`, `/api/v1/assets/:id/neighbors`). */
+@Injectable({ providedIn: 'root' })
+export class ViewerApi {
+  private readonly http = inject(HttpClient);
+
+  details(id: string): Promise<AssetDetails> {
+    return firstValueFrom(this.http.get<AssetDetails>(`/api/v1/assets/${id}/details`));
+  }
+
+  neighbors(id: string): Promise<AssetNeighbors> {
+    return firstValueFrom(this.http.get<AssetNeighbors>(`/api/v1/assets/${id}/neighbors`));
+  }
+}

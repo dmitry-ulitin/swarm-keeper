@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { INestApplication } from '@nestjs/common';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, type FamilyContext, FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
@@ -7,6 +8,7 @@ import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { createFamily, sessionFor } from '../identity/testing.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
+import { TRANSCODE_VIDEO } from './jobs.js';
 import { ProcessBlob } from './process-blob.js';
 import {
   type InitAnswer,
@@ -14,9 +16,9 @@ import {
   putParts,
   sha256,
   startArchiveApp,
+  storedFixture,
   uploadClient,
 } from './testing.js';
-import { VerifyUpload } from './verify-upload.js';
 
 // The processing job against real Postgres and Garage; handlers are called directly.
 describe('ProcessBlob', () => {
@@ -25,45 +27,18 @@ describe('ProcessBlob', () => {
   let auth: Auth;
   let familyDb: FamilyDb;
   let storage: BlobStorage;
-  let verify: VerifyUpload;
   let process: ProcessBlob;
 
   beforeAll(async () => {
     ({ app, db, auth } = await startArchiveApp());
     familyDb = app.get(FamilyDb);
     storage = app.get(BLOB_STORAGE);
-    verify = app.get(VerifyUpload);
     process = app.get(ProcessBlob);
   });
   afterAll(() => app.close());
 
-  /** Uploads a fixture into a fresh family and verifies it: an asset in `processing`. */
-  async function stored(name: string, mime: string, extra: Record<string, unknown> = {}) {
-    const family = await createFamily(db);
-    const ctx: FamilyContext = { familyId: family.familyId, userId: family.ownerId };
-    const client = uploadClient(app, await sessionFor(auth, db, family.ownerId, family.familyId));
-    const bytes = await readFile(fixture(name));
-    const answer = (
-      await client
-        .init({ size: bytes.length, mime, sha256: sha256(bytes), originalName: name, ...extra })
-        .expect(201)
-    ).body as InitAnswer;
-    await client.complete(answer.uploadId!, await putParts(bytes, answer)).expect(202);
-    await verify.run({ familyId: ctx.familyId, userId: ctx.userId, uploadId: answer.uploadId! });
-    const upload = await familyDb.run(ctx, (trx) =>
-      trx
-        .selectFrom('upload')
-        .select(['blobId', 'assetId'])
-        .where('id', '=', answer.uploadId!)
-        .executeTakeFirstOrThrow(),
-    );
-    return {
-      ctx,
-      blobId: upload.blobId,
-      assetId: upload.assetId!,
-      job: { familyId: ctx.familyId, blobId: upload.blobId },
-    };
-  }
+  const stored = (name: string, mime: string, extra: Record<string, unknown> = {}) =>
+    storedFixture(app, db, auth, name, mime, extra);
 
   const state = async (ctx: FamilyContext, blobId: string, assetId: string) =>
     familyDb.run(ctx, async (trx) => ({
@@ -185,7 +160,7 @@ describe('ProcessBlob', () => {
     expect(blob).toMatchObject({ processingStatus: 'ready', width: 120, height: 160 });
   });
 
-  it('gives a video its duration and date but no previews', async () => {
+  it('gives a video its duration, date and poster previews, and queues its transcode', async () => {
     const s = await stored('clip.mp4', 'video/mp4');
     await process.run(s.job);
     const { blob, asset, derivatives } = await state(s.ctx, s.blobId, s.assetId);
@@ -196,6 +171,44 @@ describe('ProcessBlob', () => {
       takenAtLocal: '2022-01-02 03:04:05',
       takenAtOffset: 0,
     });
+    expect(derivatives.map((d) => [d.kind, d.width, d.height, d.mime])).toEqual([
+      ['preview_1440', 160, 120, 'image/webp'],
+      ['thumb_256', 160, 120, 'image/webp'],
+      ['thumb_512', 160, 120, 'image/webp'],
+    ]);
+    for (const d of derivatives) {
+      expect(await storage.head(d.storageKey)).toEqual({ size: Number(d.size) });
+    }
+    const jobs = await sql<{ data: unknown }>`select data from pgboss.job
+      where name = ${TRANSCODE_VIDEO} and data->>'blobId' = ${s.blobId}`.execute(db);
+    expect(jobs.rows.map((r) => r.data)).toEqual([{ familyId: s.ctx.familyId, blobId: s.blobId }]);
+  });
+
+  it('gives a portrait video an upright poster', async () => {
+    const s = await stored('clip-portrait.mp4', 'video/mp4');
+    await process.run(s.job);
+    const { derivatives } = await state(s.ctx, s.blobId, s.assetId);
+    expect(derivatives.find((d) => d.kind === 'thumb_256')).toMatchObject({
+      width: 120,
+      height: 160,
+    });
+  });
+
+  it('fails an unreadable video at once with CORRUPT_FILE', async () => {
+    const s = await stored('clip.mp4', 'video/mp4');
+    const original = await familyDb.run(s.ctx, (trx) =>
+      trx
+        .selectFrom('blob')
+        .select('storageKey')
+        .where('id', '=', s.blobId)
+        .executeTakeFirstOrThrow(),
+    );
+    const bytes = await readFile(fixture('clip.mp4'));
+    await storage.put(original.storageKey, bytes.subarray(0, 2048), 'video/mp4');
+    await expect(process.run(s.job)).resolves.toBeUndefined();
+    const { blob, asset, derivatives } = await state(s.ctx, s.blobId, s.assetId);
+    expect(blob).toMatchObject({ processingStatus: 'failed', processingError: 'CORRUPT_FILE' });
+    expect(asset.status).toBe('failed');
     expect(derivatives).toEqual([]);
   });
 

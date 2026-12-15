@@ -5,13 +5,15 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
-import type { JobAttempt } from '../jobs/index.js';
+import { type JobAttempt, JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, derivativeKey } from '../storage/index.js';
-import type { ProcessBlobJob } from './jobs.js';
+import { DERIVATIVE_MIME, upsertDerivative } from './derivative-rows.js';
+import { type ProcessBlobJob, TRANSCODE_RETRY, TRANSCODE_VIDEO } from './jobs.js';
 import { type Rendered, MediaError, renderDerivatives } from './media/derivatives.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
 import { HEIF_DECODER, type HeifDecoder, SNIFF_BYTES, isHeif } from './media/heif-decoder.js';
 import { type MediaMeta, extractEmbeddedJpeg, readMetadata } from './media/metadata.js';
+import { renderPoster } from './media/poster.js';
 
 /** exiftool's FileType for camera RAW: previews come from the JPEG the file embeds. */
 const RAW_TYPES = new Set([
@@ -27,11 +29,11 @@ const RAW_TYPES = new Set([
   'RW2',
   'PEF',
 ]);
-const DERIVATIVE_MIME = 'image/webp';
 
 /**
- * Processing per blob (the bytes, shared by every asset on them): metadata, previews, and the
- * blob and its assets settled in one transaction. Runs as the system actor. Idempotent: only a
+ * Processing per blob (the bytes, shared by every asset on them): metadata, previews (a video's
+ * from one frame of it), and the blob and its assets settled in one transaction, which also
+ * queues a video's 720p rendition (TranscodeVideo). Runs as the system actor. Idempotent: only a
  * `pending` blob is processed, and derivative keys are fixed, so a retry overwrites. A file that
  * can never be decoded fails at once (MediaError) and is not retried; anything else throws,
  * so pg-boss retries it, until the last attempt fails the blob (PROCESSING_FAILED).
@@ -45,6 +47,7 @@ export class ProcessBlob {
     @Inject(BLOB_STORAGE) private readonly storage: BlobStorage,
     private readonly exif: ExifToolHost,
     @Inject(HEIF_DECODER) private readonly heif: HeifDecoder,
+    private readonly jobs: JobsService,
   ) {}
 
   async run(job: ProcessBlobJob, attempt?: JobAttempt): Promise<void> {
@@ -81,26 +84,27 @@ export class ProcessBlob {
       const original = join(dir, 'original');
       await pipeline(await this.storage.read(blob.storageKey), createWriteStream(original));
       const meta = await readMetadata(this.exif.exiftool, original, kind);
-      let rendered: Rendered | null = null;
-      if (kind === 'photo') {
-        try {
-          rendered = await this.render(original, blob.mime, meta, dir);
-        } catch (error) {
-          if (error instanceof MediaError) {
-            this.logger.warn(`Blob ${blob.id}: ${error.code}`);
-            return await this.fail(ctx, blob.id, error.code);
-          }
-          throw error;
+      let rendered: Rendered;
+      try {
+        rendered =
+          kind === 'photo'
+            ? await this.render(original, blob.mime, meta, dir)
+            : await this.poster(original, meta, dir);
+      } catch (error) {
+        if (error instanceof MediaError) {
+          this.logger.warn(`Blob ${blob.id}: ${error.code}`);
+          return await this.fail(ctx, blob.id, error.code);
         }
-        for (const d of rendered.derivatives) {
-          await this.storage.put(
-            derivativeKey(job.familyId, blob.id, d.kind),
-            d.bytes,
-            DERIVATIVE_MIME,
-          );
-        }
+        throw error;
       }
-      await this.settle(ctx, blob.id, meta, rendered);
+      for (const d of rendered.derivatives) {
+        await this.storage.put(
+          derivativeKey(job.familyId, blob.id, d.kind),
+          d.bytes,
+          DERIVATIVE_MIME,
+        );
+      }
+      await this.settle(ctx, blob.id, meta, rendered, kind === 'video');
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -130,6 +134,14 @@ export class ProcessBlob {
     return renderDerivatives({ path });
   }
 
+  /** A video keeps the size its metadata gives (the frame's, when it gives none). */
+  private async poster(path: string, meta: MediaMeta, dir: string): Promise<Rendered> {
+    const rendered = await renderPoster(path, meta.durationMs, dir);
+    return meta.width && meta.height
+      ? { ...rendered, width: meta.width, height: meta.height }
+      : rendered;
+  }
+
   /**
    * Cameras tag the RAW with how it was held and usually leave its embedded JPEG untagged:
    * the RAW's orientation goes onto the JPEG unless the JPEG states its own.
@@ -151,7 +163,8 @@ export class ProcessBlob {
     ctx: { familyId: string; userId: string },
     blobId: string,
     meta: MediaMeta,
-    rendered: Rendered | null,
+    rendered: Rendered,
+    video: boolean,
   ): Promise<void> {
     await this.familyDb.run(ctx, async (trx) => {
       const current = await trx
@@ -180,26 +193,30 @@ export class ProcessBlob {
         .values({ blobId, familyId: ctx.familyId, ...photoMeta })
         .onConflict((oc) => oc.column('blobId').doUpdateSet(photoMeta))
         .execute();
-      for (const d of rendered?.derivatives ?? []) {
-        const row = {
+      for (const d of rendered.derivatives) {
+        await upsertDerivative(trx, ctx.familyId, blobId, {
+          kind: d.kind,
           storageKey: derivativeKey(ctx.familyId, blobId, d.kind),
           mime: DERIVATIVE_MIME,
           size: d.bytes.length,
           width: d.width,
           height: d.height,
-        };
-        await trx
-          .insertInto('blobDerivative')
-          .values({ familyId: ctx.familyId, blobId, kind: d.kind, ...row })
-          .onConflict((oc) => oc.columns(['blobId', 'kind']).doUpdateSet(row))
-          .execute();
+        });
+      }
+      if (video) {
+        await this.jobs.send(
+          trx,
+          TRANSCODE_VIDEO,
+          { familyId: ctx.familyId, blobId },
+          TRANSCODE_RETRY,
+        );
       }
       await trx
         .updateTable('blob')
         .set({
           // Photos: the decoded image as displayed; the tags miss container transforms (HEIF irot).
-          width: rendered?.width ?? meta.width,
-          height: rendered?.height ?? meta.height,
+          width: rendered.width,
+          height: rendered.height,
           durationMs: meta.durationMs,
           processingStatus: 'ready',
           processingError: null,

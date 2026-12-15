@@ -5,10 +5,13 @@ import {
   CLEANUP_UPLOADS,
   PROCESS_BLOB,
   type ProcessBlobJob,
+  TRANSCODE_VIDEO,
+  type TranscodeVideoJob,
   VERIFY_UPLOAD,
   type VerifyUploadJob,
 } from './jobs.js';
 import { ProcessBlob } from './process-blob.js';
+import { TranscodeVideo } from './transcode-video.js';
 import { VerifyUpload } from './verify-upload.js';
 
 /** Registers the assets module's job handlers, in the worker process only. */
@@ -19,6 +22,7 @@ export class UploadJobs implements OnApplicationBootstrap {
     private readonly verify: VerifyUpload,
     private readonly cleanup: CleanupUploads,
     private readonly process: ProcessBlob,
+    private readonly transcode: TranscodeVideo,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -33,6 +37,13 @@ export class UploadJobs implements OnApplicationBootstrap {
       {
         concurrency: 2,
       },
+    );
+    // ffmpeg takes every core for minutes to hours: one rendition at a time, on its own queue so
+    // photos never wait behind it.
+    await this.jobs.work<TranscodeVideoJob>(
+      TRANSCODE_VIDEO,
+      (job, attempt) => this.transcode.run(job, attempt),
+      { concurrency: 1 },
     );
     await this.jobs.work(CLEANUP_UPLOADS, async () => {
       await this.cleanup.run();

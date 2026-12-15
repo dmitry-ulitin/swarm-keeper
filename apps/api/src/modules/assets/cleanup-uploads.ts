@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import { DATABASE, type Database, FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
-import { PROCESS_BLOB, PROCESS_RETRY } from './jobs.js';
+import { PROCESS_BLOB, PROCESS_RETRY, TRANSCODE_RETRY, TRANSCODE_VIDEO } from './jobs.js';
 
 const HOUR = 60 * 60 * 1000;
 /** A pending upload with no activity (init, new part URLs, complete) for this long is abandoned. */
@@ -28,7 +28,8 @@ interface Leftover {
  * The nightly cleanup: abandoned uploads expire and their bytes go; uploads whose verification
  * gave up fail; reserved objects that a
  * settled upload left without a blob (a delete that failed after verification) are swept; blobs
- * whose processing never finished are queued again. Runs family by family, as no one in particular (SYSTEM_ACTOR).
+ * whose processing never finished are queued again; ready videos without a 720p rendition (those
+ * from before A4, or whose job was lost) get one queued. Runs family by family, as no one in particular (SYSTEM_ACTOR).
  */
 @Injectable()
 export class CleanupUploads {
@@ -116,6 +117,36 @@ export class CleanupUploads {
           .execute();
         for (const { id: blobId } of unprocessed) {
           await this.jobs.send(trx, PROCESS_BLOB, { familyId, blobId }, PROCESS_RETRY);
+        }
+        // A recorded failure is final: the viewer offers the original instead.
+        const unrendered = await trx
+          .selectFrom('blob')
+          .select('id')
+          .where('processingStatus', '=', 'ready')
+          .where('mime', 'like', 'video/%')
+          .where('videoError', 'is', null)
+          .where(({ not, exists, selectFrom }) =>
+            not(
+              exists(
+                selectFrom('blobDerivative')
+                  .select('blobDerivative.id')
+                  .whereRef('blobDerivative.blobId', '=', 'blob.id')
+                  .where('blobDerivative.kind', '=', 'video_720'),
+              ),
+            ),
+          )
+          .where(({ not, exists }) =>
+            not(
+              exists(
+                sql`(select 1 from pgboss.job where name = ${TRANSCODE_VIDEO}
+                  and state in ('created', 'retry', 'active')
+                  and data->>'blobId' = blob.id::text)`,
+              ),
+            ),
+          )
+          .execute();
+        for (const { id: blobId } of unrendered) {
+          await this.jobs.send(trx, TRANSCODE_VIDEO, { familyId, blobId }, TRANSCODE_RETRY);
         }
         expired += gone.length;
         return [

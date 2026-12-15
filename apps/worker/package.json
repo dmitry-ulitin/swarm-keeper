@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "catalog:",
+    "@aws-sdk/lib-storage": "catalog:",
     "@aws-sdk/s3-request-presigner": "catalog:",
     "@better-auth/passkey": "catalog:",
     "@nestjs/common": "catalog:",
@@ -21,6 +22,7 @@
     "@thallesp/nestjs-better-auth": "2.8.0",
     "better-auth": "catalog:",
     "exiftool-vendored": "catalog:",
+    "ffmpeg-static": "catalog:",
     "kysely": "catalog:",
     "libheif-js": "catalog:",
     "nodemailer": "10.6.1",
