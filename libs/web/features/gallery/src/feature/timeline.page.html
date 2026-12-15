@@ -50,11 +50,15 @@
         @for (row of section.rows; track $index) {
           <div class="row" [style.block-size.px]="row.height" [style.gap.px]="gapPx">
             @for (tile of row.tiles; track tile.item.id) {
-              <sk-photo-tile
-                [item]="tile.item"
-                [lang]="lang()"
+              <a
+                class="tile-link"
+                data-test="photo-link"
+                [routerLink]="['/photos', tile.item.id]"
+                [state]="{ fromTimeline: true }"
                 [style.inline-size.px]="tile.width"
-              />
+              >
+                <sk-photo-tile [item]="tile.item" [lang]="lang()" />
+              </a>
             }
           </div>
         }
@@ -77,3 +81,5 @@
     <p data-test="family">{{ 'gallery.noFamily' | transloco }}</p>
   }
 </section>
+
+<router-outlet />

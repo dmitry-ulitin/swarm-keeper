@@ -1,0 +1,91 @@
+import { TestBed } from '@angular/core/testing';
+import { provideTranslocoScope } from '@jsverse/transloco';
+import type { AssetDetails } from '../data-access';
+import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
+import { provideIcons } from '@swarm-keeper/web-ui';
+import { describe, expect, it } from 'vitest';
+import { InfoPanel } from '../ui';
+import { UI, fileLoader, literalText } from './testing';
+
+const PHOTO: AssetDetails = {
+  id: 'a',
+  kind: 'photo',
+  originalName: 'IMG_4127.HEIC',
+  takenAt: { local: '2023-07-15T14:32:00.000', offset: 180 },
+  fileModifiedAt: null,
+  uploadedAt: '2026-12-02T09:00:00.000Z',
+  uploadedBy: { name: 'Марина' },
+  mime: 'image/heic',
+  size: 5900,
+  width: 4032,
+  height: 3024,
+  durationMs: null,
+  camera: { make: 'Apple', model: 'iPhone 15', lens: 'iPhone 15 back camera 6.86mm f/1.6' },
+  video: null,
+};
+
+async function render(details: AssetDetails, lang: 'en' | 'ru' = 'en') {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [provideWebCore(), provideIcons(), fileLoader, provideTranslocoScope('gallery')],
+  });
+  TestBed.inject(AppearanceService).setLang(lang);
+  const fixture = TestBed.createComponent(InfoPanel);
+  fixture.componentRef.setInput('details', details);
+  fixture.componentRef.setInput('lang', lang);
+  await fixture.whenStable();
+  await new Promise((resolve) => setTimeout(resolve));
+  await fixture.whenStable();
+  const el = fixture.nativeElement as HTMLElement;
+  const row = (name: string) =>
+    el.querySelector(`[data-test="info-${name}"]`)?.textContent?.replace(/\s+/g, ' ').trim() ??
+    null;
+  return { el, row };
+}
+
+describe('InfoPanel', () => {
+  it('rows for known values only, in en', async () => {
+    const { row } = await render(PHOTO);
+    expect(row('taken')).toContain('Taken');
+    expect(row('taken')).toContain('July 15, 2023');
+    expect(row('taken')).toContain('2:32');
+    expect(row('taken')).toContain('UTC+3');
+    expect(row('camera')).toContain('Apple iPhone 15');
+    expect(row('camera')).toContain('6.86mm f/1.6');
+    expect(row('size')).toContain('4032 × 3024');
+    expect(row('size')).toContain('5.9 kB');
+    expect(row('file')).toContain('IMG_4127.HEIC');
+    expect(row('uploader')).toContain('Марина');
+  });
+
+  it('rows in ru, with a former member and no camera or capture time', async () => {
+    const { row } = await render(
+      { ...PHOTO, takenAt: null, camera: null, uploadedBy: null, width: null, height: null },
+      'ru',
+    );
+    expect(row('taken')).toBeNull();
+    expect(row('camera')).toBeNull();
+    expect(row('size')).toContain('5,9 кБ');
+    expect(row('size')).not.toContain('×');
+    expect(row('uploader')).toContain('Загрузил');
+    expect(row('uploader')).toContain('Бывший участник');
+  });
+
+  it("does not repeat a make the model already names, and shows a video's length", async () => {
+    const { row } = await render({
+      ...PHOTO,
+      kind: 'video',
+      durationMs: 83_000,
+      camera: { make: 'Canon', model: 'Canon EOS R5', lens: null },
+      takenAt: { local: '2023-07-15T14:32:00.000', offset: null },
+      video: { status: 'ready' },
+    });
+    expect(row('camera')).toBe('Camera Canon EOS R5');
+    expect(row('size')).toContain('1:23');
+    expect(row('taken')).not.toContain('UTC');
+  });
+
+  it('has no literal text in its template', () => {
+    expect(literalText(`${UI}/info-panel.html`)).toBe('');
+  });
+});

@@ -1,0 +1,111 @@
+<div
+  #dialog
+  class="viewer"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="viewer-title"
+  tabindex="-1"
+  data-test="viewer"
+>
+  <header class="top">
+    <button
+      matIconButton
+      type="button"
+      data-test="viewer-close"
+      [attr.aria-label]="'gallery.viewer.close' | transloco"
+      (click)="close()"
+    >
+      <mat-icon svgIcon="close" />
+    </button>
+    <h1 id="viewer-title" class="date">
+      {{ title() }}
+      @if (offset(); as zone) {
+        <small>{{ zone }}</small>
+      }
+    </h1>
+    <button
+      matIconButton
+      type="button"
+      data-test="viewer-info"
+      [class.on]="store.panelOpen()"
+      [attr.aria-pressed]="store.panelOpen()"
+      [attr.aria-label]="'gallery.viewer.info' | transloco"
+      (click)="store.togglePanel()"
+    >
+      <mat-icon svgIcon="info" />
+    </button>
+    <a
+      class="download"
+      matButton="outlined"
+      data-test="viewer-download"
+      download
+      [href]="original()"
+      [attr.aria-label]="'gallery.viewer.download' | transloco"
+    >
+      <mat-icon svgIcon="download" />
+      <span class="label">{{ 'gallery.viewer.download' | transloco }}</span>
+    </a>
+  </header>
+
+  <div class="main">
+    <div
+      #stage
+      class="stage"
+      data-test="viewer-stage"
+      (pointerdown)="pointerDown($event)"
+      (pointerup)="pointerUp($event)"
+      (pointercancel)="pointerDown($event)"
+    >
+      @switch (store.status()) {
+        @case ('missing') {
+          <div class="message" data-test="viewer-missing" role="alert">
+            <p>{{ 'gallery.viewer.missing' | transloco }}</p>
+            <button matButton="filled" type="button" data-test="viewer-back" (click)="close()">
+              {{ 'gallery.viewer.back' | transloco }}
+            </button>
+          </div>
+        }
+        @case ('error') {
+          <div class="message" role="alert">
+            <p>{{ 'gallery.viewer.error' | transloco }}</p>
+            <button matButton="filled" type="button" (click)="retry()">
+              {{ 'gallery.retry' | transloco }}
+            </button>
+          </div>
+        }
+        @default {
+          @if (media(); as item) {
+            <sk-media-view [item]="item" />
+          }
+        }
+      }
+      @if (store.previousId()) {
+        <button
+          class="arrow previous"
+          type="button"
+          data-test="viewer-previous"
+          [attr.aria-label]="'gallery.viewer.previous' | transloco"
+          (click)="previous()"
+        >
+          <mat-icon svgIcon="chevron_left" />
+        </button>
+      }
+      @if (store.nextId()) {
+        <button
+          class="arrow next"
+          type="button"
+          data-test="viewer-next"
+          [attr.aria-label]="'gallery.viewer.next' | transloco"
+          (click)="next()"
+        >
+          <mat-icon svgIcon="chevron_right" />
+        </button>
+      }
+    </div>
+    @if (store.panelOpen()) {
+      @if (store.details(); as details) {
+        <sk-info-panel class="panel" data-test="info-panel" [details]="details" [lang]="lang()" />
+      }
+    }
+  </div>
+</div>

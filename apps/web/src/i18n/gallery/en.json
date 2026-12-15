@@ -17,5 +17,26 @@
     "processing": "Processing…"
   },
   "dropped": "{count, plural, one {Uploading # file} other {Uploading # files}}",
-  "show": "Show"
+  "show": "Show",
+  "viewer": {
+    "close": "Close",
+    "previous": "Previous",
+    "next": "Next",
+    "info": "Information",
+    "download": "Download",
+    "processing": "Video is processing",
+    "failed": "This video can't be played here. Download it to watch.",
+    "missing": "This photo isn't available. It may have been deleted, or it is private.",
+    "back": "Back to photos",
+    "error": "Couldn't load this photo.",
+    "panel": {
+      "title": "Information",
+      "taken": "Taken",
+      "camera": "Camera",
+      "size": "Size",
+      "file": "File",
+      "uploadedBy": "Uploaded by",
+      "formerMember": "Former member"
+    }
+  }
 }

@@ -13,7 +13,7 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { Router } from '@angular/router';
+import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import type { TimelineItem } from '../data-access';
 import { AppearanceService, AuthService, UploadHub, filesFromDrop } from '@swarm-keeper/web-core';
@@ -35,10 +35,21 @@ function tokenPx(name: string, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-/** `/`: the family's photos and videos by month, in justified rows; drop files to upload. */
+/**
+ * `/`: the family's photos and videos by month, in justified rows; drop files to upload. A tile
+ * opens the viewer (`/photos/:id`) in the outlet, over the timeline.
+ */
 @Component({
   selector: 'sk-timeline-page',
-  imports: [MatButtonModule, MatIconModule, MonthHeading, PhotoTile, TranslocoPipe],
+  imports: [
+    MatButtonModule,
+    MatIconModule,
+    MonthHeading,
+    PhotoTile,
+    RouterLink,
+    RouterOutlet,
+    TranslocoPipe,
+  ],
   templateUrl: './timeline.page.html',
   // The store lives and dies with the page: its timers stop when the page goes, and a later
   // visit (another account after sign-out) never sees the previous items.

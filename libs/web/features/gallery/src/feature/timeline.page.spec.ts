@@ -111,6 +111,17 @@ describe('TimelinePage', () => {
     expect(ruMonths[1]!.querySelector('.count')?.textContent?.trim()).toBe('1 фото');
   });
 
+  it('tiles link to /photos/<id>', async () => {
+    const { el } = await render();
+    const links = Array.from(el.querySelectorAll('a[data-test="photo-link"]'));
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/photos/a',
+      '/photos/b',
+      '/photos/c',
+    ]);
+    expect(links[0]!.querySelector('[data-test="photo-tile"]')).not.toBeNull();
+  });
+
   it('shows the empty state with an upload button for members only', async () => {
     const member = await render({ items: [], months: [] });
     expect(member.el.querySelector('[data-test="timeline-empty"]')).not.toBeNull();

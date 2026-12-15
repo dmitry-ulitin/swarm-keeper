@@ -1,0 +1,32 @@
+@if (item().kind === 'video' && videoStatus() === 'ready') {
+  <video
+    data-test="viewer-video"
+    controls
+    playsinline
+    preload="metadata"
+    [attr.poster]="preview()"
+    [attr.src]="video()"
+    [attr.aria-label]="item().label"
+  ></video>
+} @else if (broken()) {
+  <div class="placeholder" role="img" [attr.aria-label]="item().label">
+    <mat-icon [svgIcon]="item().kind === 'video' ? 'movie' : 'image'" aria-hidden="true" />
+  </div>
+} @else {
+  <img
+    [attr.data-test]="item().kind === 'photo' ? 'viewer-photo' : 'viewer-poster'"
+    [src]="preview()"
+    [alt]="item().label"
+    decoding="async"
+    (error)="broken.set(true)"
+  />
+}
+@if (item().kind === 'video' && videoStatus() === 'processing') {
+  <p class="note" data-test="viewer-video-processing" role="status">
+    {{ 'gallery.viewer.processing' | transloco }}
+  </p>
+} @else if (item().kind === 'video' && videoStatus() === 'failed') {
+  <p class="note" data-test="viewer-video-failed" role="status">
+    {{ 'gallery.viewer.failed' | transloco }}
+  </p>
+}

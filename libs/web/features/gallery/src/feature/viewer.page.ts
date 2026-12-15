@@ -1,0 +1,157 @@
+import { Location } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  type ElementRef,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { ActivatedRoute, Router } from '@angular/router';
+import { TranslocoPipe } from '@jsverse/transloco';
+import { AppearanceService } from '@swarm-keeper/web-core';
+import { map } from 'rxjs';
+import { ViewerStore } from '../data-access';
+import { InfoPanel, type MediaItem, MediaView, formatOffset, formatTaken } from '../ui';
+
+/** Keys the viewer answers to, unless a field or a playing video has focus. */
+const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Escape', 'i', 'I']);
+
+/**
+ * `/photos/:id`: one photo or video full screen over the timeline, which stays rendered (and
+ * scrolled) beneath. Arrows, ← →, and a swipe page through the timeline's order; paging replaces
+ * the URL, so Back leaves the viewer. Esc or close returns to the timeline.
+ */
+@Component({
+  selector: 'sk-viewer-page',
+  imports: [InfoPanel, MatButtonModule, MatIconModule, MediaView, TranslocoPipe],
+  templateUrl: './viewer.page.html',
+  styleUrl: './viewer.page.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown)': 'key($event)' },
+})
+export class ViewerPage {
+  protected readonly store = inject(ViewerStore);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  protected readonly lang = inject(AppearanceService).lang;
+
+  /** Opened from a tile: closing goes back in history, so the timeline keeps its place. */
+  private readonly fromTimeline =
+    this.router.currentNavigation()?.extras.state?.['fromTimeline'] === true;
+  private readonly id = toSignal(
+    inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('id') ?? '')),
+    { requireSync: true },
+  );
+  private readonly dialog = viewChild<ElementRef<HTMLElement>>('dialog');
+  private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
+  private swipeStart: { x: number; y: number } | null = null;
+
+  /** The date as shot, without its offset (shown beside it); else the file name. */
+  protected readonly title = computed(() => {
+    const details = this.store.details();
+    if (!details) return '';
+    return details.takenAt
+      ? formatTaken({ local: details.takenAt.local, offset: null }, this.lang())
+      : details.originalName;
+  });
+  protected readonly offset = computed(() => {
+    const offset = this.store.details()?.takenAt?.offset;
+    return offset === null || offset === undefined ? null : formatOffset(offset);
+  });
+  protected readonly media = computed<MediaItem | null>(() => {
+    const details = this.store.details();
+    if (!details) return null;
+    const date = details.takenAt ? formatTaken(details.takenAt, this.lang(), 'medium') : null;
+    return {
+      id: details.id,
+      kind: details.kind,
+      video: details.video,
+      label: date ? `${details.originalName}, ${date}` : details.originalName,
+    };
+  });
+  protected readonly original = computed(() => `/api/v1/assets/${this.id()}/original`);
+
+  constructor() {
+    effect(() => {
+      const id = this.id();
+      untracked(() => void this.store.show(id));
+    });
+    // The page beneath must not scroll under the viewer.
+    const root = document.documentElement;
+    root.style.overflow = 'hidden';
+    inject(DestroyRef).onDestroy(() => {
+      root.style.overflow = '';
+      const shown = this.store.id();
+      // Once the timeline is back, focus returns to the tile of what was shown last.
+      setTimeout(() =>
+        document
+          .querySelector<HTMLElement>(`a[data-test="photo-link"][href="/photos/${shown}"]`)
+          ?.focus(),
+      );
+    });
+    afterNextRender(() => this.dialog()?.nativeElement.focus());
+  }
+
+  protected previous(): void {
+    const id = this.store.previousId();
+    if (id) this.go(id);
+  }
+
+  protected next(): void {
+    const id = this.store.nextId();
+    if (id) this.go(id);
+  }
+
+  protected close(): void {
+    if (this.fromTimeline) this.location.back();
+    else void this.router.navigateByUrl('/');
+  }
+
+  protected retry(): void {
+    void this.store.show(this.id());
+  }
+
+  protected key(event: KeyboardEvent): void {
+    if (!KEYS.has(event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+    // A focused video seeks with the arrows.
+    if (target?.closest('video') && event.key.startsWith('Arrow')) return;
+    event.preventDefault();
+    if (event.key === 'ArrowLeft') this.previous();
+    else if (event.key === 'ArrowRight') this.next();
+    else if (event.key === 'Escape') this.close();
+    else this.store.togglePanel();
+  }
+
+  protected pointerDown(event: PointerEvent): void {
+    const target = event.target instanceof Element ? event.target : null;
+    // Dragging a video's controls is not a swipe.
+    this.swipeStart = target?.closest('video') ? null : { x: event.clientX, y: event.clientY };
+  }
+
+  /** A mostly horizontal swipe over a quarter of the stage pages: left for next. */
+  protected pointerUp(event: PointerEvent): void {
+    const start = this.swipeStart;
+    this.swipeStart = null;
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    const width = this.stage()?.nativeElement.getBoundingClientRect().width || window.innerWidth;
+    if (Math.abs(dx) <= width / 4 || Math.abs(dx) <= Math.abs(dy)) return;
+    if (dx < 0) this.next();
+    else this.previous();
+  }
+
+  private go(id: string): void {
+    void this.router.navigate(['/photos', id], { replaceUrl: true });
+  }
+}
