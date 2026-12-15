@@ -6,7 +6,9 @@ import { type Database, type FamilyContext, FamilyDb } from '../../database/inde
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { createFamily } from '../identity/testing.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
+import { JobsService } from '../jobs/index.js';
 import { CleanupUploads } from './cleanup-uploads.js';
+import { PROCESS_BLOB, TRANSCODE_VIDEO } from './jobs.js';
 import { sha256, startArchiveApp } from './testing.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -223,9 +225,8 @@ describe('CleanupUploads', () => {
         .execute(),
     );
     // A job already waiting for this blob: no second one.
-    await sql`insert into pgboss.job (name, data)
-      values ('asset.process-blob', ${JSON.stringify({ familyId: a.familyId, blobId: queued.id })}::jsonb)`.execute(
-      db,
+    await familyDb.run(a, (trx) =>
+      app.get(JobsService).send(trx, PROCESS_BLOB, { familyId: a.familyId, blobId: queued.id }),
     );
     await familyDb.run(a, (trx) =>
       trx
@@ -262,5 +263,62 @@ describe('CleanupUploads', () => {
       blob: { processingStatus: 'failed', processingError: 'PROCESSING_FAILED' },
       assets: [{ status: 'failed' }],
     });
+  });
+
+  it('queues a transcode for ready videos without a rendition, an error or a waiting job', async () => {
+    const family = await createFamily(db);
+    const c: FamilyContext = { familyId: family.familyId, userId: family.ownerId };
+    const blob = (o: { mime?: string; status?: string; videoError?: string }) =>
+      familyDb.run(c, (trx) =>
+        trx
+          .insertInto('blob')
+          .values({
+            familyId: c.familyId,
+            sha256: sha256(randomBytes(16)),
+            size: 1,
+            mime: o.mime ?? 'video/mp4',
+            storageKey: 'k',
+            processingStatus: o.status ?? 'ready',
+            videoError: o.videoError ?? null,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow(),
+      );
+    const bare = await blob({});
+    const broken = await blob({ videoError: 'CORRUPT_FILE' });
+    const waiting = await blob({});
+    const done = await blob({});
+    const photo = await blob({ mime: 'image/jpeg' });
+    const pending = await blob({ status: 'pending' });
+    await familyDb.run(c, async (trx) => {
+      await trx
+        .insertInto('blobDerivative')
+        .values({
+          familyId: c.familyId,
+          blobId: done.id,
+          kind: 'video_720',
+          storageKey: 'v',
+          mime: 'video/mp4',
+          size: 1,
+          width: 2,
+          height: 2,
+        })
+        .execute();
+      await app
+        .get(JobsService)
+        .send(trx, TRANSCODE_VIDEO, { familyId: c.familyId, blobId: waiting.id });
+    });
+    await cleanup.run(now);
+    const jobsFor = async (blobId: string) =>
+      (
+        await sql<{ data: unknown }>`select data from pgboss.job
+          where name = ${TRANSCODE_VIDEO} and data->>'blobId' = ${blobId}`.execute(db)
+      ).rows.map((r) => r.data);
+    expect(await jobsFor(bare.id)).toEqual([{ familyId: c.familyId, blobId: bare.id }]);
+    expect(await jobsFor(broken.id)).toEqual([]);
+    expect(await jobsFor(waiting.id)).toHaveLength(1);
+    expect(await jobsFor(done.id)).toEqual([]);
+    expect(await jobsFor(photo.id)).toEqual([]);
+    expect(await jobsFor(pending.id)).toEqual([]);
   });
 });

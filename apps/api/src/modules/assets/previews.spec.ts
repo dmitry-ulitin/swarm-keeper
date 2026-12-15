@@ -139,7 +139,7 @@ describe('preview routes', () => {
     );
   });
 
-  it('says a preview is not ready while processing, and unavailable for a video', async () => {
+  it('says a preview is not ready while processing, and serves a video poster', async () => {
     const owner = await person();
     const pending = await asset(owner, 'photo.heic', 'image/heic', { process: false });
     const notReady = await owner.get(`/assets/${pending}/thumb`).expect(404);
@@ -149,9 +149,7 @@ describe('preview routes', () => {
       notFound('PREVIEW_NOT_READY'),
     );
     const video = await asset(owner, 'clip.mp4', 'video/mp4');
-    expect((await owner.get(`/assets/${video}/preview`).expect(404)).body).toEqual(
-      notFound('PREVIEW_UNAVAILABLE'),
-    );
+    await owner.get(`/assets/${video}/preview`).expect(302);
   });
 
   it('says a preview is unavailable for a file that failed', async () => {
