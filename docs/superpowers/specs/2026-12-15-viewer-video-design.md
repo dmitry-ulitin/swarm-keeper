@@ -183,7 +183,7 @@ All routes are under `/api/v1`, need a session and `asset:read`, and see only vi
 ### Poster (in `asset.process-blob`, videos only)
 
 1. Write the original to a temporary file (streamed from storage).
-2. Take one frame with ffmpeg at 1 s, or at 0 s when the video is shorter. ffmpeg applies the track rotation by default, so the frame is upright.
+2. Take one frame with ffmpeg at `min(1 s, duration / 2)` (0 s when the duration is unknown). A 1-second clip has no frame at exactly 1 s. ffmpeg applies the track rotation by default, so the frame is upright.
 3. Write the frame as a PNG to a temporary file.
 4. Feed the PNG to the existing `renderDerivatives`: `thumb_256`, `thumb_512` and `preview_1440`, WebP, by the same rules as photos.
 5. If ffmpeg cannot read the video, the blob fails with `CORRUPT_FILE`, as an unreadable photo does. A spawn error or a timeout is retried, as other errors are.
