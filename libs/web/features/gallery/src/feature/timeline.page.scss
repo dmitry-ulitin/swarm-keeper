@@ -18,6 +18,9 @@
 
 .row > .tile-link {
   display: block;
+  // A long press selects: no text selection or link callout on touch.
+  user-select: none;
+  -webkit-touch-callout: none;
   flex: none;
   block-size: 100%;
   color: inherit;

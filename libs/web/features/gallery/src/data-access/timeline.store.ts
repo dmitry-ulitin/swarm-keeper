@@ -16,6 +16,14 @@ export const POLL_MS = 5000;
 export const POLL_MAX = 20;
 /** Finished uploads reload the timeline at most this often. */
 export const REFRESH_MS = 2000;
+/** The most ids one delete or restore request carries. */
+export const MAX_IDS = 500;
+
+function chunks<T>(list: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
 
 export interface TimelineGroup {
   /** `YYYY-MM` of the items' `sortAt`. */
@@ -31,6 +39,8 @@ interface TimelineState {
   error: boolean;
   /** Every page is loaded. */
   done: boolean;
+  /** Ids of the selected tiles, in the order they were selected; kept across pages. */
+  selected: ReadonlySet<string>;
 }
 
 const initial: TimelineState = {
@@ -40,6 +50,7 @@ const initial: TimelineState = {
   loading: false,
   error: false,
   done: false,
+  selected: new Set<string>(),
 };
 
 /** Consecutive items of one month, in timeline order. */
@@ -57,8 +68,15 @@ function groupByMonth(items: readonly TimelineItem[]): TimelineGroup[] {
 /** The timeline of the active family: pages, month counts, and tiles still processing. */
 export const TimelineStore = signalStore(
   withState(initial),
-  withComputed(({ items }) => ({
+  withComputed(({ items, selected }) => ({
     groups: computed(() => groupByMonth(items())),
+    selectedCount: computed(() => selected().size),
+    /** Something is selected, and the caller may delete every selected item. */
+    canDeleteSelection: computed(() => {
+      if (selected().size === 0) return false;
+      const byId = new Map(items().map((item) => [item.id, item]));
+      return [...selected()].every((id) => byId.get(id)?.canDelete !== false);
+    }),
     processingIds: computed(() =>
       items()
         .filter((item) => item.status === 'processing')
@@ -90,8 +108,56 @@ export const TimelineStore = signalStore(
       }
     }
 
+    /** Drops items from the timeline and from the selection, without a request. */
+    function removeLocally(ids: readonly string[]): void {
+      const gone = new Set(ids);
+      patchState(store, {
+        items: store.items().filter((item) => !gone.has(item.id)),
+        selected: new Set([...store.selected()].filter((id) => !gone.has(id))),
+      });
+    }
+
     return {
       load,
+      removeLocally,
+
+      toggle(id: string): void {
+        const next = new Set(store.selected());
+        if (!next.delete(id)) next.add(id);
+        patchState(store, { selected: next });
+      },
+
+      clearSelection(): void {
+        patchState(store, { selected: new Set<string>() });
+      },
+
+      /**
+       * Moves the selection to the trash, at most MAX_IDS per request, and takes the tiles away.
+       * A failed request rethrows; what earlier requests deleted is gone from the timeline.
+       */
+      async deleteSelected(): Promise<string[]> {
+        const ids = [...store.selected()];
+        const deleted: string[] = [];
+        try {
+          for (const part of chunks(ids, MAX_IDS)) {
+            await api.deleteAssets(part);
+            deleted.push(...part);
+          }
+        } finally {
+          removeLocally(deleted);
+          if (deleted.length > 0) {
+            const summary = await api.summary().catch(() => null);
+            if (summary) patchState(store, { months: summary.months });
+          }
+        }
+        return deleted;
+      },
+
+      /** Brings items back from the trash, then reloads the timeline from the top. */
+      async restore(ids: readonly string[]): Promise<void> {
+        for (const part of chunks(ids, MAX_IDS)) await api.restoreAssets(part);
+        await load();
+      },
 
       async loadMore(): Promise<void> {
         const cursor = store.nextCursor();

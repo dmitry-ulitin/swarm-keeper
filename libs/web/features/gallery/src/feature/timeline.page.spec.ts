@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
@@ -9,12 +9,35 @@ import { provideIcons } from '@swarm-keeper/web-ui';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { TimelineApi, TimelineStore } from '../data-access';
-import { FEATURE, fileLoader, literalText, tile } from './testing';
+import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
 import { TimelinePage } from './timeline.page';
 
 function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
   const list = signal(items);
+  const selected = signal<ReadonlySet<string>>(new Set());
   return {
+    selected,
+    selectedCount: computed(() => selected().size),
+    canDeleteSelection: computed(
+      () =>
+        selected().size > 0 &&
+        list()
+          .filter((item) => selected().has(item.id))
+          .every((item) => item.canDelete),
+    ),
+    toggle: vi.fn((id: string) => {
+      const next = new Set(selected());
+      if (!next.delete(id)) next.add(id);
+      selected.set(next);
+    }),
+    clearSelection: vi.fn(() => selected.set(new Set())),
+    deleteSelected: vi.fn(async () => {
+      const ids = [...selected()];
+      list.set(list().filter((item) => !ids.includes(item.id)));
+      selected.set(new Set());
+      return ids;
+    }),
+    restore: vi.fn<(ids: readonly string[]) => Promise<void>>(async () => undefined),
     items: list,
     months: signal(months),
     loading: signal(false),
@@ -72,7 +95,7 @@ async function render(
       {
         provide: AuthService,
         useValue: fakeAuth(
-          o.permissions ?? ['asset:read', 'asset:create'],
+          o.permissions ?? ['asset:read', 'asset:create', 'asset:delete'],
           o.family === undefined ? 'Ивановы' : o.family,
         ),
       },
@@ -164,6 +187,119 @@ describe('TimelinePage', () => {
     const { el, store } = await render({ family: null });
     expect(el.querySelector('[data-test="family"]')?.textContent?.trim()).toBe('You are signed in');
     expect(store.load).not.toHaveBeenCalled();
+  });
+
+  describe('selection', () => {
+    const link = (el: HTMLElement, id: string) =>
+      el.querySelector<HTMLElement>(`a[data-test="photo-link"][data-id="${id}"]`)!;
+    const pointer = (type: string) =>
+      Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+        button: 0,
+        clientX: 10,
+        clientY: 10,
+        pointerType: 'touch',
+      });
+    const click = (target: HTMLElement) => {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      target.querySelector('[data-test="photo-tile"]')!.dispatchEvent(event);
+      return event;
+    };
+
+    it('a long press starts selection and a tap then toggles', async () => {
+      const { el, store } = await render();
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+      vi.useFakeTimers();
+      try {
+        link(el, 'a').dispatchEvent(pointer('pointerdown'));
+        await vi.advanceTimersByTimeAsync(499);
+        expect(store.toggle).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(store.toggle).toHaveBeenCalledWith('a');
+        link(el, 'a').dispatchEvent(pointer('pointerup'));
+        // The click that ends the long press neither opens the viewer nor toggles again.
+        expect(click(link(el, 'a')).defaultPrevented).toBe(true);
+        expect(store.toggle).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(0);
+        click(link(el, 'b'));
+        expect(store.toggle).toHaveBeenLastCalledWith('b');
+        expect([...store.selected()]).toEqual(['a', 'b']);
+        expect(navigate).not.toHaveBeenCalled();
+        // A short press is a tap.
+        link(el, 'c').dispatchEvent(pointer('pointerdown'));
+        await vi.advanceTimersByTimeAsync(200);
+        link(el, 'c').dispatchEvent(pointer('pointerup'));
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(store.toggle).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('Esc clears the selection', async () => {
+      const { store, fixture } = await render();
+      store.toggle('a');
+      await fixture.whenStable();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(store.clearSelection).toHaveBeenCalled();
+      expect(store.selectedCount()).toBe(0);
+    });
+
+    it('the bar replaces the header while selecting and hides Delete when not allowed', async () => {
+      const items = [ITEMS[0]!, { ...ITEMS[1]!, canDelete: false }, ITEMS[2]!];
+      const { el, store, fixture } = await render({ items });
+      expect(el.querySelector('[data-test="selection-bar"]')).toBeNull();
+      expect(el.querySelector('h1[data-test="family"]')).not.toBeNull();
+      store.toggle('a');
+      await fixture.whenStable();
+      expect(el.querySelector('h1[data-test="family"]')).toBeNull();
+      const bar = el.querySelector('[data-test="selection-bar"]')!;
+      expect(bar.querySelector('[data-test="selection-count"]')?.textContent?.trim()).toBe(
+        'Selected: 1',
+      );
+      expect(bar.querySelector('[data-test="selection-delete"]')).not.toBeNull();
+      store.toggle('b');
+      await fixture.whenStable();
+      expect(bar.querySelector('[data-test="selection-delete"]')).toBeNull();
+      (bar.querySelector('[data-test="selection-clear"]') as HTMLElement).click();
+      expect(store.clearSelection).toHaveBeenCalled();
+    });
+
+    it('delete shows "2 items moved to trash" with Undo, and Undo restores', async () => {
+      const { el, store, snack, fixture } = await render();
+      store.toggle('a');
+      store.toggle('c');
+      await fixture.whenStable();
+      (el.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(store.deleteSelected).toHaveBeenCalled();
+      expect(snack).toHaveBeenCalledWith('2 items moved to trash', 'Undo', {
+        duration: 8000,
+      });
+      expect(store.restore).toHaveBeenCalledWith(['a', 'c']);
+      expect(el.querySelectorAll('[data-test="photo-tile"]')).toHaveLength(1);
+      TestBed.resetTestingModule();
+      const ru = await render({ lang: 'ru' });
+      ru.store.toggle('a');
+      await ru.fixture.whenStable();
+      (ru.el.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(ru.snack).toHaveBeenCalledWith('1 объект перемещён в корзину', 'Отменить', {
+        duration: 8000,
+      });
+    });
+
+    it('a viewer gets no check rings', async () => {
+      const { el } = await render({ permissions: ['asset:read'] });
+      expect(el.querySelector('[data-test="tile-check"]')).toBeNull();
+      expect(el.querySelector('sk-photo-tile.selectable')).toBeNull();
+      const member = (TestBed.resetTestingModule(), await render());
+      expect(member.el.querySelector('sk-photo-tile.selectable')).not.toBeNull();
+    });
+  });
+
+  it('has no literal text in the selection bar', () => {
+    expect(literalText(`${UI}/selection-bar.html`)).toBe('');
   });
 
   it('has no literal text in its templates', () => {

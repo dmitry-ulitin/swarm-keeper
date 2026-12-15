@@ -1,0 +1,26 @@
+// Tokens only. Sticks to the top of the page while the timeline scrolls under it.
+:host {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: block;
+  margin-block-end: var(--space-2);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--brand-container);
+  color: var(--on-brand-container);
+}
+
+.count {
+  flex: 1;
+  min-inline-size: 0;
+  font-weight: var(--type-body-strong-weight);
+  overflow-wrap: anywhere;
+}

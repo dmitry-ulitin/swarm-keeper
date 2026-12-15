@@ -1,9 +1,15 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import type { TimelineItem, TimelinePage, TimelineSummary } from '@swarm-keeper/api-client';
+import type {
+  DeleteResult,
+  RestoreResult,
+  TimelineItem,
+  TimelinePage,
+  TimelineSummary,
+} from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
 
-/** The timeline routes (`/api/v1/timeline`, `/api/v1/assets/:id`). */
+/** The timeline routes (`/api/v1/timeline`, `/api/v1/assets/...`). */
 @Injectable({ providedIn: 'root' })
 export class TimelineApi {
   private readonly http = inject(HttpClient);
@@ -19,5 +25,15 @@ export class TimelineApi {
 
   asset(id: string): Promise<TimelineItem> {
     return firstValueFrom(this.http.get<TimelineItem>(`/api/v1/assets/${id}`));
+  }
+
+  /** Moves assets to the trash: all of them, or none (at most 500 ids). */
+  deleteAssets(ids: string[]): Promise<DeleteResult> {
+    return firstValueFrom(this.http.post<DeleteResult>('/api/v1/assets/delete', { ids }));
+  }
+
+  /** Brings assets back from the trash (at most 500 ids). */
+  restoreAssets(ids: string[]): Promise<RestoreResult> {
+    return firstValueFrom(this.http.post<RestoreResult>('/api/v1/assets/restore', { ids }));
   }
 }

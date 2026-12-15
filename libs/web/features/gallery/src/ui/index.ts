@@ -2,3 +2,4 @@ export { MonthHeading } from './month-heading';
 export { InfoPanel, type PanelDetails } from './info-panel';
 export { type MediaItem, MediaView } from './media-view';
 export { cameraName, formatInstant, formatOffset, formatTaken } from './viewer-format';
+export { SelectionBar } from './selection-bar';

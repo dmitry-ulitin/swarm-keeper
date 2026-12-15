@@ -36,5 +36,16 @@
       "uploadedBy": "Uploaded by",
       "formerMember": "Former member"
     }
+  },
+  "selection": {
+    "count": "Selected: {count}",
+    "clear": "Clear selection",
+    "delete": "Delete"
+  },
+  "trash": {
+    "moved": "{count, plural, one {# item moved to trash} other {# items moved to trash}}",
+    "undo": "Undo",
+    "failed": "Could not move to the trash. Try again",
+    "restoreFailed": "Could not bring them back. Try again from the trash"
   }
 }

@@ -1,0 +1,19 @@
+<div class="bar" role="toolbar" data-test="selection-bar">
+  <button
+    matIconButton
+    type="button"
+    data-test="selection-clear"
+    [attr.aria-label]="'gallery.selection.clear' | transloco"
+    (click)="clear.emit()"
+  >
+    <mat-icon svgIcon="close" />
+  </button>
+  <span class="count" data-test="selection-count" aria-live="polite">
+    {{ 'gallery.selection.count' | transloco: { count: count() } }}
+  </span>
+  @if (canDelete()) {
+    <button matButton="outlined" type="button" data-test="selection-delete" (click)="delete.emit()">
+      <mat-icon svgIcon="delete" />{{ 'gallery.selection.delete' | transloco }}
+    </button>
+  }
+</div>
