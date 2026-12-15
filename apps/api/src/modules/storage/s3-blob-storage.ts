@@ -1,4 +1,5 @@
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
@@ -12,6 +13,7 @@ import {
   S3Client,
   UploadPartCommand,
 } from '@aws-sdk/client-s3';
+import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { BlobStorage, CompletedPart } from './blob-storage.js';
 import type { StorageEnv } from './storage-env.js';
@@ -97,6 +99,23 @@ export class S3BlobStorage implements BlobStorage {
     await this.client.send(
       new AbortMultipartUploadCommand({ Bucket: this.bucket, Key: key, UploadId: uploadId }),
     );
+  }
+
+  async putStream(key: string, body: Readable, contentType: string): Promise<{ size: number }> {
+    let size = 0;
+    const counted = new PassThrough();
+    counted.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+    });
+    const upload = new Upload({
+      client: this.client,
+      // 8 MiB parts, two in flight: about 16 MiB of memory whatever the object's size.
+      partSize: 8 * 1024 * 1024,
+      queueSize: 2,
+      params: { Bucket: this.bucket, Key: key, Body: counted, ContentType: contentType },
+    });
+    await Promise.all([pipeline(body, counted), upload.done()]);
+    return { size };
   }
 
   async put(key: string, bytes: Uint8Array, contentType: string): Promise<void> {

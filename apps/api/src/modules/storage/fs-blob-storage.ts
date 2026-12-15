@@ -1,7 +1,8 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { BlobStorage } from './blob-storage.js';
 
 /**
@@ -15,6 +16,13 @@ export class FsBlobStorage implements BlobStorage {
     const path = this.path(key);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, bytes);
+  }
+
+  async putStream(key: string, body: Readable): Promise<{ size: number }> {
+    const path = this.path(key);
+    await mkdir(dirname(path), { recursive: true });
+    await pipeline(body, createWriteStream(path));
+    return { size: (await stat(path)).size };
   }
 
   presignPut(): Promise<string> {

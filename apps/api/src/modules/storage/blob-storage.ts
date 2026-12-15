@@ -30,6 +30,11 @@ export interface BlobStorage {
   abortMultipart(key: string, uploadId: string): Promise<void>;
   /** Writes a whole object (derivatives; originals are uploaded by clients). */
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /**
+   * Writes an object of any size from a stream (renditions made by the worker), in parts when
+   * it is large, without holding it in memory. Returns the bytes written.
+   */
+  putStream(key: string, body: Readable, contentType: string): Promise<{ size: number }>;
   /** A presigned GET; the optional values override the response's headers. */
   presignGet(
     key: string,

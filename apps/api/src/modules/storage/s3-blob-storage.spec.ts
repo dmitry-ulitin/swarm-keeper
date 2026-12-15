@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { describe, expect, it } from 'vitest';
 import { S3BlobStorage } from './s3-blob-storage.js';
@@ -55,6 +56,27 @@ describe('S3BlobStorage', () => {
     await put(await storage.presignPart(key, uploadId, 1, 60), new Uint8Array([1]));
     await storage.abortMultipart(key, uploadId);
     expect(await storage.head(key)).toBeNull();
+  });
+
+  it('putStream writes a stream and reports its size', async () => {
+    const key = `${prefix}/stream-small`;
+    const bytes = randomBytes(3 * MiB);
+    expect(await storage.putStream(key, Readable.from([bytes]), 'video/mp4')).toEqual({
+      size: bytes.length,
+    });
+    expect(await storage.head(key)).toEqual({ size: bytes.length });
+    expect((await buffer(await storage.read(key))).equals(bytes)).toBe(true);
+  });
+
+  it('putStream uploads a body larger than one part', async () => {
+    const key = `${prefix}/stream-large`;
+    const bytes = randomBytes(12 * MiB);
+    // Several chunks, as a file stream delivers them.
+    const chunks = Array.from({ length: 12 }, (_, i) => bytes.subarray(i * MiB, (i + 1) * MiB));
+    expect(await storage.putStream(key, Readable.from(chunks), 'video/mp4')).toEqual({
+      size: bytes.length,
+    });
+    expect((await buffer(await storage.read(key))).equals(bytes)).toBe(true);
   });
 
   it('answers null for a missing key and deletes without error twice', async () => {

@@ -1,6 +1,9 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
 import { text } from 'node:stream/consumers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BlobStorage } from './blob-storage.js';
@@ -25,6 +28,18 @@ describe('FsBlobStorage', () => {
     await storage.delete(key);
     expect(await storage.head(key)).toBeNull();
     await storage.delete(key);
+  });
+
+  it('putStream writes a stream and reports its size', async () => {
+    const key = 'families/f/blobs/b/video_720.mp4';
+    const bytes = randomBytes(3 * 1024 * 1024);
+    expect(
+      await (storage as BlobStorage).putStream(key, Readable.from([bytes]), 'video/mp4'),
+    ).toEqual({
+      size: bytes.length,
+    });
+    expect(await storage.head(key)).toEqual({ size: bytes.length });
+    expect((await buffer(await storage.read(key))).equals(bytes)).toBe(true);
   });
 
   it('refuses to presign', async () => {
