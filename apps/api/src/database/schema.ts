@@ -51,6 +51,7 @@ export interface Asset {
   kind: string;
   originalName: string;
   ownerId: string | null;
+  sortAt: Generated<string | null>;
   status: Generated<string>;
   takenAtLocal: string | null;
   takenAtOffset: number | null;

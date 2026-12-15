@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AssetsController } from './assets.controller.js';
 import { StorageModule } from '../storage/index.js';
 import { CleanupUploads } from './cleanup-uploads.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
@@ -9,18 +10,21 @@ import { ProcessBlob } from './process-blob.js';
 import { UploadJobs } from './upload-jobs.js';
 import { UploadsController } from './uploads.controller.js';
 import { UploadsService } from './uploads.service.js';
+import { TimelineController } from './timeline.controller.js';
+import { TimelineService } from './timeline.service.js';
 import { VerifyUpload } from './verify-upload.js';
 
-/** Files of the archive: uploads, verification, processing and previews. Needs JobsModule.forRoot. */
+/** Files of the archive: uploads, verification, processing, previews and the timeline. Needs JobsModule.forRoot. */
 @Module({
   imports: [StorageModule],
-  controllers: [UploadsController, PreviewsController],
+  controllers: [UploadsController, PreviewsController, TimelineController, AssetsController],
   providers: [
     UploadsService,
     VerifyUpload,
     CleanupUploads,
     ProcessBlob,
     PreviewsService,
+    TimelineService,
     ExifToolHost,
     { provide: HEIF_DECODER, useClass: LibheifWasmDecoder },
     UploadJobs,

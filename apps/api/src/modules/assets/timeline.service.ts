@@ -1,0 +1,192 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { type Transaction, sql } from 'kysely';
+import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
+import { isUuid } from './ids.js';
+import { visibleAssets } from './visibility.js';
+
+/** One photo or video in the timeline. Local times are wall-clock text, never shifted by a zone. */
+export interface TimelineItem {
+  id: string;
+  kind: 'photo' | 'video';
+  status: 'processing' | 'ready' | 'failed';
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  /** The capture time as shot, and its offset in minutes when the file states one. */
+  takenAt: { local: string; offset: number | null } | null;
+  /** What the timeline sorts and groups by: capture time, else file date, else upload time. */
+  sortAt: string;
+  originalName: string;
+}
+
+export interface TimelinePage {
+  items: TimelineItem[];
+  /** Pass back as `cursor` for the next page; null on the last one. */
+  nextCursor: string | null;
+}
+
+export interface TimelineMonth {
+  /** `YYYY-MM` of `sortAt`. */
+  month: string;
+  photos: number;
+  videos: number;
+}
+
+export interface TimelineSummary {
+  months: TimelineMonth[];
+}
+
+const DEFAULT_LIMIT = 200;
+const MAX_LIMIT = 500;
+/** `YYYY-MM-DDTHH:mm:ss.SSS`, the wire format of local times. */
+const LOCAL_TEXT = 'YYYY-MM-DD"T"HH24:MI:SS.MS';
+const LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}$/;
+
+interface Cursor {
+  sortAt: string;
+  id: string;
+}
+
+const invalid = (field: string) =>
+  new BadRequestException({ code: 'INVALID_REQUEST', params: { field } });
+
+function parseLimit(value: unknown): number {
+  if (value === undefined) return DEFAULT_LIMIT;
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) throw invalid('limit');
+  const limit = Number(value);
+  if (limit < 1 || limit > MAX_LIMIT) throw invalid('limit');
+  return limit;
+}
+
+function parseCursor(value: unknown): Cursor | null {
+  if (value === undefined) return null;
+  if (typeof value !== 'string') throw invalid('cursor');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+  } catch {
+    throw invalid('cursor');
+  }
+  if (
+    !Array.isArray(parsed) ||
+    parsed.length !== 2 ||
+    typeof parsed[0] !== 'string' ||
+    typeof parsed[1] !== 'string' ||
+    !LOCAL.test(parsed[0]) ||
+    Number.isNaN(Date.parse(`${parsed[0]}Z`)) ||
+    !isUuid(parsed[1])
+  ) {
+    throw invalid('cursor');
+  }
+  return { sortAt: parsed[0], id: parsed[1] };
+}
+
+const encodeCursor = (item: TimelineItem) =>
+  Buffer.from(JSON.stringify([item.sortAt, item.id])).toString('base64url');
+
+/** The family's photos and videos, newest first, as the caller may see them. */
+@Injectable()
+export class TimelineService {
+  constructor(private readonly familyDb: FamilyDb) {}
+
+  async page(
+    ctx: FamilyContext,
+    query: { cursor?: unknown; limit?: unknown },
+  ): Promise<TimelinePage> {
+    const limit = parseLimit(query.limit);
+    const cursor = parseCursor(query.cursor);
+    const rows = await this.familyDb.run(ctx, (trx) =>
+      this.pageQuery(trx, ctx, cursor, limit + 1).execute(),
+    );
+    const items = rows.slice(0, limit).map(toItem);
+    return {
+      items,
+      nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!) : null,
+    };
+  }
+
+  async summary(ctx: FamilyContext): Promise<TimelineSummary> {
+    const rows = await this.familyDb.run(ctx, (trx) =>
+      visibleAssets(trx, ctx)
+        .where('asset.kind', 'in', ['photo', 'video'])
+        .select([
+          sql<string>`to_char(asset.sort_at, 'YYYY-MM')`.as('month'),
+          sql<number>`count(*) filter (where asset.kind = 'photo')::int`.as('photos'),
+          sql<number>`count(*) filter (where asset.kind = 'video')::int`.as('videos'),
+        ])
+        .groupBy(sql`to_char(asset.sort_at, 'YYYY-MM')`)
+        .orderBy('month', 'desc')
+        .execute(),
+    );
+    return { months: rows };
+  }
+
+  async get(ctx: FamilyContext, id: string): Promise<TimelineItem> {
+    if (!isUuid(id)) throw new NotFoundException({ code: 'NOT_FOUND', params: {} });
+    const row = await this.familyDb.run(ctx, (trx) =>
+      this.items(trx, ctx).where('asset.id', '=', id).executeTakeFirst(),
+    );
+    if (!row) throw new NotFoundException({ code: 'NOT_FOUND', params: {} });
+    return toItem(row);
+  }
+
+  /** One page of the timeline, in index order; exposed for the plan test. */
+  pageQuery(trx: Transaction<DB>, ctx: FamilyContext, cursor: Cursor | null, limit: number) {
+    let query = this.items(trx, ctx);
+    if (cursor) {
+      query = query.where(
+        sql<boolean>`(asset.sort_at, asset.id) < (${cursor.sortAt}::timestamp, ${cursor.id}::uuid)`,
+      );
+    }
+    return query
+      .where('asset.familyId', '=', ctx.familyId)
+      .orderBy('asset.sortAt', 'desc')
+      .orderBy('asset.id', 'desc')
+      .limit(limit);
+  }
+
+  private items(trx: Transaction<DB>, ctx: FamilyContext) {
+    return visibleAssets(trx, ctx)
+      .innerJoin('blob', 'blob.id', 'asset.blobId')
+      .where('asset.kind', 'in', ['photo', 'video'])
+      .select([
+        'asset.id',
+        'asset.kind',
+        'asset.status',
+        'blob.width',
+        'blob.height',
+        'blob.durationMs',
+        'asset.takenAtOffset',
+        'asset.originalName',
+        sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
+        sql<string>`to_char(asset.sort_at, ${LOCAL_TEXT})`.as('sortAt'),
+      ]);
+  }
+}
+
+interface ItemRow {
+  id: string;
+  kind: string;
+  status: string;
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  takenAtLocal: string | null;
+  takenAtOffset: number | null;
+  sortAt: string;
+  originalName: string;
+}
+
+function toItem(row: ItemRow): TimelineItem {
+  return {
+    id: row.id,
+    kind: row.kind as TimelineItem['kind'],
+    status: row.status as TimelineItem['status'],
+    width: row.width,
+    height: row.height,
+    durationMs: row.durationMs,
+    takenAt: row.takenAtLocal ? { local: row.takenAtLocal, offset: row.takenAtOffset } : null,
+    sortAt: row.sortAt,
+    originalName: row.originalName,
+  };
+}
