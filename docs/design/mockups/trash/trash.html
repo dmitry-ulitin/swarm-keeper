@@ -1,0 +1,110 @@
+<style>
+  .st { --paper:#f7f4ef; --card:#ffffff; --ink:#1f1b16; --muted:#5c544a; --brand:#2f5d8c; --on-brand:#ffffff;
+        --brand-container:#d9e8f8; --border:#d6cec2; --ph:#e4ddd2; --danger:#b3261e; --on-danger:#ffffff;
+        --inverse:#33302b; --on-inverse:#f7f4ef; --inverse-brand:#a9c8ec;
+        font-family: Inter, system-ui, sans-serif; color: var(--ink); }
+  .st .frame { background: var(--paper); border-radius: 8px; overflow: hidden; margin-bottom: 24px; border: 1px solid var(--border); position: relative; }
+  .st .desk { min-height: 380px; }
+  .st .phone { width: 360px; max-width: 100%; min-height: 560px; }
+  .st header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--card); border-bottom: 1px solid var(--border); font-size: 13px; min-height: 36px; }
+  .st header.sel { background: var(--brand-container); }
+  .st header .grow { flex: 1; min-width: 0; font-weight: 600; }
+  .st .ib { width: 32px; height: 32px; border-radius: 50%; border: none; background: transparent; font-size: 16px; flex: none; }
+  .st .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--border); background: var(--card); font-size: 13px; font-weight: 600; flex: none; }
+  .st .btn.danger { color: var(--danger); border-color: var(--danger); }
+  .st .btn.filled-danger { background: var(--danger); color: var(--on-danger); border-color: var(--danger); }
+  .st .body { padding: 12px 16px; }
+  .st h4 { margin: 12px 0 2px; font-size: 15px; }
+  .st .sub { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+  .st .row { display: flex; gap: 2px; flex-wrap: wrap; }
+  .st .tile { position: relative; height: 88px; background: linear-gradient(160deg,#9fc1de,#e8d3a8 60%,#7a9a6b); flex: none; }
+  .st .tile.w1 { width: 66px; } .st .tile.w2 { width: 118px; } .st .tile.w3 { width: 88px; }
+  .st .tile.b { background: linear-gradient(200deg,#e7b98a,#b5704b 70%,#4d3a2e); }
+  .st .ring { position: absolute; top: 6px; left: 6px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 2px rgba(0,0,0,.6); }
+  .st .tile.on { outline: 3px solid var(--brand); outline-offset: -3px; }
+  .st .tile.on .ring { background: var(--brand); border-color: var(--brand); color: var(--on-brand); font-size: 13px; line-height: 16px; text-align: center; }
+  .st .days { position: absolute; bottom: 4px; left: 4px; background: rgba(20,16,12,.56); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 8px; }
+  .st .toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--inverse); color: var(--on-inverse); border-radius: 6px; padding: 8px 12px; font-size: 13px; display: flex; gap: 16px; align-items: center; white-space: nowrap; }
+  .st .toast b { color: var(--inverse-brand); }
+  .st .dialog { background: var(--card); border-radius: 12px; padding: 20px; max-width: 360px; box-shadow: 0 6px 24px rgba(0,0,0,.2); font-size: 13px; }
+  .st .dialog h5 { margin: 0 0 8px; font-size: 16px; }
+  .st .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  .st .empty { text-align: center; color: var(--muted); padding: 48px 16px; font-size: 13px; }
+  .st .empty .big { font-size: 32px; }
+</style>
+
+<h2>A6a: selection, undo and the Trash screen</h2>
+<p class="subtitle">Selection follows the PhotoTile component (selection border, check ring). The header turns into the selection bar while anything is selected. Deleting is undone from the snackbar; only "Delete forever" and "Empty trash" ask first, in danger style.</p>
+
+<div class="st">
+<h3>1. Timeline in selection mode, after Delete</h3>
+<div class="frame desk">
+  <header class="sel">
+    <button class="ib" aria-label="Clear selection">✕</button>
+    <span class="grow">Selected: 2</span>
+    <button class="btn">🗑 Delete</button>
+  </header>
+  <div class="body">
+    <h4>July 2023</h4><p class="sub">5 photos</p>
+    <div class="row">
+      <div class="tile w2 on"><span class="ring">✓</span></div>
+      <div class="tile w1 b"><span class="ring"></span></div>
+      <div class="tile w3 on"><span class="ring">✓</span></div>
+      <div class="tile w2"><span class="ring"></span></div>
+      <div class="tile w1 b"><span class="ring"></span></div>
+    </div>
+  </div>
+  <div class="toast">2 items moved to trash <b>UNDO</b></div>
+</div>
+
+<h3>2. Trash (owner or admin)</h3>
+<div class="frame desk">
+  <header>
+    <span class="grow">Trash</span>
+    <button class="btn danger">Empty trash</button>
+  </header>
+  <div class="body">
+    <p class="sub">Items are deleted forever 30 days after they were deleted.</p>
+    <h4>Deleted 15 December</h4>
+    <div class="row">
+      <div class="tile w2"><span class="ring"></span><span class="days">29 days left</span></div>
+      <div class="tile w1 b"><span class="ring"></span><span class="days">29 days left</span></div>
+      <div class="tile w3"><span class="ring"></span><span class="days">29 days left</span></div>
+    </div>
+    <h4>Deleted 2 December</h4>
+    <div class="row">
+      <div class="tile w2 b"><span class="ring"></span><span class="days">16 days left</span></div>
+    </div>
+  </div>
+</div>
+
+<h3>3. Trash with a selection (owner or admin; a member sees only Restore)</h3>
+<div class="frame desk">
+  <header class="sel">
+    <button class="ib" aria-label="Clear selection">✕</button>
+    <span class="grow">Selected: 1</span>
+    <button class="btn">↶ Restore</button>
+    <button class="btn danger">Delete forever</button>
+  </header>
+  <div class="body">
+    <h4>Deleted 15 December</h4>
+    <div class="row">
+      <div class="tile w2 on"><span class="ring">✓</span><span class="days">29 days left</span></div>
+      <div class="tile w1 b"><span class="ring"></span><span class="days">29 days left</span></div>
+    </div>
+  </div>
+</div>
+
+<h3>4. Confirmation (danger)</h3>
+<div class="dialog" role="alertdialog">
+  <h5>Delete 3 items forever?</h5>
+  <p>They will be gone from the archive for everyone. This cannot be undone.</p>
+  <div class="actions"><button class="btn">Cancel</button><button class="btn filled-danger">Delete forever</button></div>
+</div>
+
+<h3>5. Phone (360 px): empty trash</h3>
+<div class="frame phone">
+  <header><span class="grow">Trash</span></header>
+  <div class="empty"><div class="big">🗑</div><p>The trash is empty.</p><p>What you delete stays here for 30 days, then it is deleted forever.</p></div>
+</div>
+</div>
