@@ -42,7 +42,7 @@ test('a member uploads a photo and finds it in the timeline', async ({ page, lan
     const img = section.locator(`${hook('photo-tile')}[data-status="ready"] img`).first();
     await expect(img).toBeVisible();
     expect(
-      await img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth),
+      await img.evaluate((el) => (el as { complete: boolean; naturalWidth: number }).naturalWidth),
     ).toBeGreaterThan(0);
   }).toPass({ timeout: 60_000 });
 });
