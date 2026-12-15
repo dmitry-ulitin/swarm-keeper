@@ -1,0 +1,302 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { PartUrl, UploadInitStarted } from '@swarm-keeper/api-client';
+import { UploadHub } from '@swarm-keeper/web-core';
+import {
+  EMPTY,
+  Subject,
+  catchError,
+  defer,
+  from,
+  lastValueFrom,
+  map,
+  mergeMap,
+  retry,
+  timer,
+  toArray,
+} from 'rxjs';
+import { HASHER } from './hasher';
+import { mimeFor } from './mime';
+import { UPLOAD_API } from './upload-api';
+import { type UploadErrorKey, errorKey, failureKey } from './upload-errors';
+
+/** Files uploading at once. */
+export const FILE_CONCURRENCY = 2;
+/** Parts of one file uploading at once. */
+export const PART_CONCURRENCY = 3;
+/** Waits before each retry of a failed part. */
+export const RETRY_DELAYS = [1000, 4000, 16000];
+/** How often a completed upload's verification is checked, and for how long. */
+export const POLL_MS = 2000;
+export const POLL_LIMIT_MS = 10 * 60 * 1000;
+
+export type UploadStep =
+  'waiting' | 'hashing' | 'uploading' | 'verifying' | 'duplicate' | 'done' | 'failed';
+
+export interface UploadItemState {
+  id: string;
+  name: string;
+  size: number;
+  kind: 'photo' | 'video';
+  step: UploadStep;
+  /** 0..1 within the current step. */
+  progress: number;
+  error: UploadErrorKey | null;
+  /** Done, but the server was still verifying when the status poll ran out. */
+  stillProcessing: boolean;
+}
+
+export interface UploadSummary {
+  total: number;
+  done: number;
+  duplicates: number;
+  failed: number;
+  /** Files dropped that were not photos or videos. */
+  skipped: number;
+  /** Waiting, hashing, uploading or verifying. */
+  active: number;
+}
+
+const ACTIVE: ReadonlySet<UploadStep> = new Set(['waiting', 'hashing', 'uploading', 'verifying']);
+
+/** Share of a file's bytes that are through, for overall progress. */
+function fraction(item: UploadItemState): number {
+  if (item.step === 'waiting' || item.step === 'hashing') return 0;
+  if (item.step === 'uploading') return item.progress;
+  return 1;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+interface Entry {
+  file: File;
+  mime: string;
+  sha256: string | null;
+}
+
+/**
+ * The app-level upload queue: hash in a worker, ask the server, upload the parts straight to
+ * storage, complete, and wait for verification. Lives in root, so navigation never stops it;
+ * files are held in memory only (a closed tab ends the uploads).
+ */
+@Injectable({ providedIn: 'root' })
+export class UploadQueue {
+  private readonly api = inject(UPLOAD_API);
+  private readonly hasher = inject(HASHER);
+  private readonly hub = inject(UploadHub);
+
+  private readonly state = signal<readonly UploadItemState[]>([]);
+  private readonly skipped = signal(0);
+  /** Items of the current run of activity: overall progress counts only these. */
+  private readonly batch = signal<ReadonlySet<string>>(new Set());
+  private readonly entries = new Map<string, Entry>();
+  private readonly jobs = new Subject<string>();
+  /** Hashing runs one file at a time, in one worker. */
+  private hashing: Promise<unknown> = Promise.resolve();
+  private nextId = 0;
+
+  readonly items = this.state.asReadonly();
+
+  readonly summary = computed<UploadSummary>(() => {
+    const items = this.state();
+    const count = (step: UploadStep) => items.filter((item) => item.step === step).length;
+    return {
+      total: items.length,
+      done: count('done'),
+      duplicates: count('duplicate'),
+      failed: count('failed'),
+      skipped: this.skipped(),
+      active: items.filter((item) => ACTIVE.has(item.step)).length,
+    };
+  });
+
+  /** Bytes-weighted 0..1 over the current run while anything is active; null when idle. */
+  readonly progress = computed<number | null>(() => {
+    if (this.summary().active === 0) return null;
+    const batch = this.batch();
+    const items = this.state().filter((item) => batch.has(item.id));
+    const total = items.reduce((sum, item) => sum + item.size, 0);
+    if (total === 0) return 0;
+    return items.reduce((sum, item) => sum + item.size * fraction(item), 0) / total;
+  });
+
+  constructor() {
+    this.jobs
+      .pipe(
+        mergeMap((id) => defer(() => this.run(id)).pipe(catchError(() => EMPTY)), FILE_CONCURRENCY),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+    this.hub.requests.pipe(takeUntilDestroyed()).subscribe((files) => this.add(files));
+    // Leaving the page drops the files held in memory: ask first while anything is running.
+    effect((onCleanup) => {
+      if (this.summary().active === 0 || typeof window === 'undefined') return;
+      const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+      window.addEventListener('beforeunload', warn);
+      onCleanup(() => window.removeEventListener('beforeunload', warn));
+    });
+  }
+
+  /** Queues the photos and videos among `files`; anything else counts as skipped. */
+  add(files: readonly File[]): void {
+    const added: UploadItemState[] = [];
+    let skipped = 0;
+    for (const file of files) {
+      const mime = mimeFor(file);
+      if (!mime) {
+        skipped++;
+        continue;
+      }
+      const id = `u${++this.nextId}`;
+      this.entries.set(id, { file, mime, sha256: null });
+      added.push({
+        id,
+        name: file.name,
+        size: file.size,
+        kind: mime.startsWith('video/') ? 'video' : 'photo',
+        step: 'waiting',
+        progress: 0,
+        error: null,
+        stillProcessing: false,
+      });
+    }
+    this.skipped.update((n) => n + skipped);
+    if (added.length === 0) return;
+    this.joinBatch(added.map((item) => item.id));
+    this.state.update((items) => [...items, ...added]);
+    for (const item of added) this.jobs.next(item.id);
+  }
+
+  /** Starts a failed file again; a known hash is not computed twice. */
+  retry(id: string): void {
+    const item = this.state().find((candidate) => candidate.id === id);
+    if (item?.step !== 'failed') return;
+    this.joinBatch([id]);
+    this.patch(id, { step: 'waiting', progress: 0, error: null });
+    this.jobs.next(id);
+  }
+
+  retryFailed(): void {
+    for (const item of this.state()) {
+      if (item.step === 'failed') this.retry(item.id);
+    }
+  }
+
+  private joinBatch(ids: string[]): void {
+    const fresh = this.summary().active === 0;
+    this.batch.update((batch) => new Set([...(fresh ? [] : batch), ...ids]));
+  }
+
+  private patch(id: string, change: Partial<UploadItemState>): void {
+    this.state.update((items) =>
+      items.map((item) => (item.id === id ? { ...item, ...change } : item)),
+    );
+  }
+
+  private hash(file: File, onProgress: (read: number) => void): Promise<string> {
+    const run = this.hashing.then(() => this.hasher.hash(file, onProgress));
+    this.hashing = run.catch(() => undefined);
+    return run;
+  }
+
+  private async run(id: string): Promise<void> {
+    const entry = this.entries.get(id)!;
+    const { file } = entry;
+    try {
+      if (!entry.sha256) {
+        this.patch(id, { step: 'hashing', progress: 0 });
+        entry.sha256 = await this.hash(file, (read) =>
+          this.patch(id, { progress: file.size ? read / file.size : 1 }),
+        );
+      }
+      this.patch(id, { step: 'uploading', progress: 0 });
+      const init = await this.api.init({
+        size: file.size,
+        mime: entry.mime,
+        sha256: entry.sha256,
+        originalName: file.name,
+        fileModifiedAt: new Date(file.lastModified).toISOString(),
+      });
+      if (init.status === 'exists') {
+        this.patch(id, { step: 'duplicate', progress: 1 });
+        this.hub.notifyChanged();
+        return;
+      }
+      const parts = await this.uploadParts(id, file, init);
+      this.patch(id, { step: 'verifying', progress: 1 });
+      let status = await this.api.complete(init.uploadId, parts);
+      const deadline = Date.now() + POLL_LIMIT_MS;
+      while (status.status === 'pending' || status.status === 'verifying') {
+        if (Date.now() >= deadline) {
+          this.patch(id, { step: 'done', stillProcessing: true });
+          this.hub.notifyChanged();
+          return;
+        }
+        await sleep(POLL_MS);
+        status = await this.api.status(init.uploadId);
+      }
+      if (status.status === 'failed') {
+        this.patch(id, { step: 'failed', error: failureKey(status.errorCode) });
+        return;
+      }
+      this.patch(id, { step: 'done' });
+      this.hub.notifyChanged();
+    } catch (error) {
+      this.patch(id, { step: 'failed', error: errorKey(error) });
+    }
+  }
+
+  /** Uploads every part, a few at a time, each retried with backoff; returns their ETags. */
+  private uploadParts(
+    id: string,
+    file: File,
+    init: UploadInitStarted,
+  ): Promise<{ partNumber: number; etag: string }[]> {
+    const sent = new Map<number, number>();
+    const report = () => {
+      const total = [...sent.values()].reduce((sum, n) => sum + n, 0);
+      this.patch(id, { progress: file.size ? Math.min(1, total / file.size) : 1 });
+    };
+    return lastValueFrom(
+      from(init.parts).pipe(
+        mergeMap((part) => {
+          const start = (part.partNumber - 1) * init.partSize;
+          const body = file.slice(start, start + init.partSize);
+          const target = { ...part, refreshed: false };
+          return defer(() =>
+            this.putPart(init.uploadId, target, body, (n) => {
+              sent.set(part.partNumber, n);
+              report();
+            }),
+          ).pipe(
+            retry({ count: RETRY_DELAYS.length, delay: (_e, n) => timer(RETRY_DELAYS[n - 1]!) }),
+            map((etag) => ({ partNumber: part.partNumber, etag })),
+          );
+        }, PART_CONCURRENCY),
+        toArray(),
+        map((parts) => parts.sort((a, b) => a.partNumber - b.partNumber)),
+      ),
+    );
+  }
+
+  /** One PUT; an expired presigned URL (403) gets fresh URLs once. */
+  private async putPart(
+    uploadId: string,
+    part: PartUrl & { refreshed: boolean },
+    body: Blob,
+    onProgress: (sent: number) => void,
+  ): Promise<string> {
+    try {
+      return await this.api.putPart(part.url, body, onProgress);
+    } catch (error) {
+      if (!(error instanceof HttpErrorResponse) || error.status !== 403 || part.refreshed) {
+        throw error;
+      }
+      part.refreshed = true;
+      const [fresh] = await this.api.parts(uploadId, [part.partNumber]);
+      part.url = fresh!.url;
+      return this.api.putPart(part.url, body, onProgress);
+    }
+  }
+}
