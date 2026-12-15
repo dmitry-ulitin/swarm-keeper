@@ -58,7 +58,7 @@ A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes fi
 - Full-screen viewer with keyboard and swipe navigation, original download.
 - `video_720` transcoded with ffmpeg in the worker; playback through a presigned URL or an API proxy with Range support.
 - **Settled** (`docs/superpowers/specs/2026-12-15-viewer-video-design.md`): video plays from a 302 to a presigned URL (6 h; S3 serves byte ranges), not a Range proxy. The viewer is a child route over the timeline with an information panel and neighbours from the server; ffmpeg comes from `ffmpeg-static`; a poster is made at once and the 720p rendition by a separate job, one at a time per worker.
-- **Deferred:** zoom, slideshow, map and GPS in the panel, metadata editing, delete from the viewer (A6), several renditions or HLS, hardware encoding, playing originals without the rendition.
+- **Deferred:** zoom, slideshow, map and GPS in the panel, metadata editing, delete from the viewer (A6), several renditions or HLS, hardware encoding, playing originals without the rendition, tone mapping for HDR (HLG/PQ) phone video, which the 8-bit rendition shows washed out.
 
 ### A5. Deployment and launch
 
@@ -73,7 +73,7 @@ A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes fi
 
 ### A6. Trash, privacy, member lifecycle
 
-- Soft delete with `deleted_at`, the trash screen, restore, a purge job after 30 days that removes unreferenced blobs and writes tombstones.
+- Soft delete with `deleted_at`, the trash screen, restore, a purge job after 30 days that removes unreferenced blobs and writes tombstones; it deletes every derivative by its `blob_derivative.storage_key`, `video_720.mp4` included.
 - The private / family toggle; private assets visible only to their owner.
 - "Change role" and "Remove member" replace the stubs on `/family/members`; a leaving member's private files are deleted after 30 days.
 - The deferred 6b minors (sessions list after 2FA changes, empty IP, resend dropping `uiSize`, `TOTP_ALREADY_ENABLED`, backup-code download) are fixed here, since this step reworks the same screens.
