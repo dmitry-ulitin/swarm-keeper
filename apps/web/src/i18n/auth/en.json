@@ -42,10 +42,6 @@
     "mismatch": "The passwords differ",
     "submit": "Save password"
   },
-  "home": {
-    "signedIn": "You are in the family “{family}”",
-    "noFamily": "You are signed in"
-  },
   "invite": {
     "title": "Invitation to the family “{family}”",
     "from": "{inviter} invites you to a shared archive of family photos and documents",

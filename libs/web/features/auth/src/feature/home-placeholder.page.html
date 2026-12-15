@@ -1,7 +1,0 @@
-<p class="family" data-test="family">
-  @if (auth.activeFamily(); as family) {
-    {{ 'auth.home.signedIn' | transloco: { family: family.name } }}
-  } @else {
-    {{ 'auth.home.noFamily' | transloco }}
-  }
-</p>

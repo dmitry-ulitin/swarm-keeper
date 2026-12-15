@@ -1,6 +1,7 @@
 import { isDevMode } from '@angular/core';
 import { Routes } from '@angular/router';
-import { AUTH_ROUTES, HOME_ROUTES } from '@swarm-keeper/feature-auth';
+import { AUTH_ROUTES } from '@swarm-keeper/feature-auth';
+import { GALLERY_ROUTES } from '@swarm-keeper/feature-gallery';
 import { authGuard } from '@swarm-keeper/web-core';
 import { DEV_ROUTES } from './dev/dev-routes';
 
@@ -15,7 +16,7 @@ export function appRoutes(dev: boolean): Routes {
       loadComponent: () => import('./shell/shell').then((m) => m.Shell),
       canMatch: [authGuard],
       children: [
-        ...HOME_ROUTES,
+        ...GALLERY_ROUTES,
         {
           path: 'settings',
           loadChildren: () =>
