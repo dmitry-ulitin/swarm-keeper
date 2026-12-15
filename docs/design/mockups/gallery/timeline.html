@@ -1,0 +1,64 @@
+<style>
+  .sk { --paper:#f7f4ef; --card:#ffffff; --ink:#1f1b16; --muted:#5c544a; --brand:#2f5d8c; --on-brand:#fff;
+        --brand-c:#d9e6f4; --on-brand-c:#0f2c4a; --border:#d6cec2; --strong:#8f8577; --ph:#e4ddd2;
+        --warn-c:#fbe7c6; --on-warn-c:#4a2f05; --ok-c:#d7ecd9; --on-ok-c:#0f3d17; --track:#e9e3d9;
+        font-family: Inter, system-ui, sans-serif; color: var(--ink); }
+  .sk .page { background: var(--paper); border-radius: 8px; overflow:hidden; margin-bottom:24px; }
+  .sk .bar { display:flex; align-items:center; gap:8px; padding:10px 16px; background:var(--card); border-bottom:1px solid var(--border); font-size:13px; }
+  .sk .bar .logo { display:flex; align-items:center; gap:8px; font-weight:600; color:var(--muted); }
+  .sk .bar .sp { flex:1; }
+  .sk .dot { width:14px; height:14px; border-radius:50%; background: radial-gradient(circle, #b87a1e 30%, var(--brand) 32%); }
+  .sk .avatar { width:28px; height:28px; border-radius:50%; background:var(--brand-c); color:var(--on-brand-c); display:flex; align-items:center; justify-content:center; font-weight:600; font-size:12px; }
+  .sk .ring { width:28px; height:28px; border-radius:50%; background:conic-gradient(var(--brand) 0 62%, var(--track) 0); display:flex; align-items:center; justify-content:center; }
+  .sk .ring span { width:20px; height:20px; border-radius:50%; background:var(--card); font-size:10px; font-weight:600; display:flex; align-items:center; justify-content:center; }
+  .sk .btn { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 14px; border-radius:6px; font-size:13px; font-weight:600; border:none; }
+  .sk .filled { background: var(--brand); color: var(--on-brand); }
+  .sk .tonal { background: var(--brand-c); color: var(--on-brand-c); }
+  .sk .textb { background: transparent; color: var(--brand); padding:0 6px; }
+  .sk .body { padding:16px; }
+  .sk h4 { margin:0 0 12px; font-size:18px; font-weight:600; }
+  .sk .month { margin:16px 0 6px; font-size:15px; font-weight:600; }
+  .sk .month small { display:block; font-size:11px; font-weight:400; color:var(--muted); }
+  .sk .rows { display:flex; flex-wrap:wrap; gap:2px; }
+  .sk .t { height:120px; background:var(--ph); position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:11px; }
+  .sk .t.img { background:linear-gradient(160deg,#9fc1de,#e8d3a8 60%,#7a9a6b); }
+  .sk .t.img2 { background:linear-gradient(200deg,#e7b98a,#b5704b 70%,#4d3a2e); }
+  .sk .badge { position:absolute; right:4px; bottom:4px; background:rgba(0,0,0,.55); color:#fff; font-size:11px; padding:1px 6px; border-radius:8px; }
+  .sk .empty { text-align:center; padding:48px 16px; color:var(--muted); font-size:13px; }
+  .sk .empty b { display:block; color:var(--ink); font-size:16px; margin-bottom:6px; }
+</style>
+
+<h2>A3: timeline at /</h2>
+<p class="subtitle">Light theme, compact mode (tile height 120). Rows are justified: every row but a month's last fills the width.</p>
+
+<div class="sk">
+<h3>1. Timeline</h3>
+<div class="page">
+  <div class="bar"><span class="logo"><span class="dot"></span>Swarm Keeper</span><span class="sp"></span>
+    <span class="ring" title="Uploading 12 files"><span>12</span></span>
+    <button class="btn tonal">⇪ Upload</button><span class="avatar">D</span></div>
+  <div class="body">
+    <h4>Ivanov family</h4>
+    <div class="month">March 2024<small>214 photos, 3 videos</small></div>
+    <div class="rows">
+      <div class="t img" style="flex:180 1 180px"></div>
+      <div class="t img2" style="flex:80 1 80px"></div>
+      <div class="t" style="flex:120 1 120px">Processing…</div>
+      <div class="t img" style="flex:213 1 213px"><span class="badge">▶ 1:24</span></div>
+      <div class="t img2" style="flex:160 1 160px"></div>
+      <div class="t" style="flex:120 1 120px" title="Preview unavailable">🖼</div>
+      <div class="t img" style="flex:180 1 180px"></div>
+      <div class="t img2" style="flex:90 0 90px"></div>
+    </div>
+    <div class="month">December 2023<small>1 photo</small></div>
+    <div class="rows"><div class="t img" style="flex:0 0 180px"></div></div>
+  </div>
+</div>
+
+<h3>2. Empty timeline (member)</h3>
+<div class="page">
+  <div class="bar"><span class="logo"><span class="dot"></span>Swarm Keeper</span><span class="sp"></span><button class="btn tonal">⇪ Upload</button><span class="avatar">D</span></div>
+  <div class="empty"><b>No photos yet</b>Drop photos and videos here, or<br><br><button class="btn filled">Upload photos</button></div>
+</div>
+<p class="subtitle">A viewer sees the same text without the button and without drop handling.</p>
+</div>
