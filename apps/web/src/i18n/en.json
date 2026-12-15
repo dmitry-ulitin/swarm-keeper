@@ -35,6 +35,8 @@
     "userMenu": "Account menu",
     "security": "Security",
     "members": "Members",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "upload": "Upload",
+    "uploading": "{count, plural, one {Uploading # file} other {Uploading # files}}, {percent}%"
   }
 }

@@ -12,6 +12,8 @@ const config = {
       '../../libs/web/features/auth/src',
       '../../libs/web/features/settings/src',
       '../../libs/web/features/family/src',
+      '../../libs/web/features/upload/src',
+      '../../libs/web/features/gallery/src',
     ],
     output: 'src/i18n',
     unflat: true,
@@ -21,6 +23,8 @@ const config = {
     auth: 'src/i18n/auth',
     settings: 'src/i18n/settings',
     family: 'src/i18n/family',
+    upload: 'src/i18n/upload',
+    gallery: 'src/i18n/gallery',
   },
 };
 

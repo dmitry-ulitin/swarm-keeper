@@ -1,0 +1,75 @@
+// Tokens only; everything wraps on narrow screens.
+.title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+}
+
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-4);
+  padding: var(--space-5) var(--space-4);
+  border: medium dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.drop.dragging {
+  border-color: var(--brand);
+  background: var(--brand-container);
+  color: var(--on-brand-container);
+}
+
+.drop p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
+}
+
+.summary p {
+  margin: 0;
+}
+
+// The separator is decoration, not text: templates carry no literal characters.
+.part + .part::before {
+  content: ' · ';
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface-000);
+  border: thin solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.list > li + li {
+  border-block-start: thin solid var(--border);
+}
+
+.collapsed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  color: var(--on-success-container);
+}

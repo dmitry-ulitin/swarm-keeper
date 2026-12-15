@@ -2,6 +2,9 @@
   <a class="brand" routerLink="/">
     <span class="mark" aria-hidden="true"></span>{{ 'shell.appName' | transloco }}
   </a>
+  <span class="spacer"></span>
+  <sk-upload-indicator />
+  <sk-upload-button *skCan="['asset', 'create']" />
   <button
     class="avatar"
     matIconButton

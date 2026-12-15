@@ -35,6 +35,8 @@
     "userMenu": "Меню аккаунта",
     "security": "Безопасность",
     "members": "Участники",
-    "signOut": "Выйти"
+    "signOut": "Выйти",
+    "upload": "Загрузить",
+    "uploading": "{count, plural, one {Загружается # файл} few {Загружаются # файла} many {Загружаются # файлов} other {Загружаются # файла}}, {percent}%"
   }
 }

@@ -22,6 +22,10 @@ export function appRoutes(dev: boolean): Routes {
             import('@swarm-keeper/feature-settings').then((m) => m.SETTINGS_ROUTES),
         },
         {
+          path: 'upload',
+          loadChildren: () => import('@swarm-keeper/feature-upload').then((m) => m.UPLOAD_ROUTES),
+        },
+        {
           path: 'family',
           loadChildren: () => import('@swarm-keeper/feature-family').then((m) => m.FAMILY_ROUTES),
         },

@@ -1,0 +1,79 @@
+// Test helpers for the upload feature (not exported from the library).
+import { readFileSync } from 'node:fs';
+import { computed, signal } from '@angular/core';
+import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
+import { of } from 'rxjs';
+import { vi } from 'vitest';
+import type { UploadItemState, UploadSummary } from '../data-access';
+
+// ng test runs from apps/web.
+const json = (path: string): Translation => JSON.parse(readFileSync(path, 'utf8'));
+const files: Record<string, Translation> = {
+  en: json('src/i18n/en.json'),
+  ru: json('src/i18n/ru.json'),
+  'upload/en': json('src/i18n/upload/en.json'),
+  'upload/ru': json('src/i18n/upload/ru.json'),
+};
+
+class FileLoader implements TranslocoLoader {
+  getTranslation(path: string) {
+    return of(files[path] ?? {});
+  }
+}
+export const fileLoader = { provide: TRANSLOCO_LOADER, useClass: FileLoader };
+
+export function item(change: Partial<UploadItemState> = {}): UploadItemState {
+  return {
+    id: change.id ?? `i-${Math.random()}`,
+    name: 'IMG_1.jpg',
+    size: 4_200_000,
+    kind: 'photo',
+    step: 'uploading',
+    progress: 0.5,
+    error: null,
+    stillProcessing: false,
+    ...change,
+  };
+}
+
+/** A stand-in UploadQueue with writable items and the real summary arithmetic. */
+export function fakeQueue(initial: UploadItemState[] = [], skipped = 0) {
+  const items = signal<readonly UploadItemState[]>(initial);
+  const progress = signal<number | null>(null);
+  const summary = computed<UploadSummary>(() => {
+    const list = items();
+    const count = (step: string) => list.filter((i) => i.step === step).length;
+    return {
+      total: list.length,
+      done: count('done'),
+      duplicates: count('duplicate'),
+      failed: count('failed'),
+      skipped,
+      active: list.filter((i) => ['waiting', 'hashing', 'uploading', 'verifying'].includes(i.step))
+        .length,
+    };
+  });
+  return {
+    items,
+    progress,
+    summary,
+    add: vi.fn(),
+    retry: vi.fn(),
+    retryFailed: vi.fn(),
+  };
+}
+
+/** Template text left after removing markup, interpolations and control flow: must be empty. */
+export function literalText(path: string): string {
+  return readFileSync(path, 'utf8')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/@let\s[^;]*;/g, '')
+    .replace(/\{\{[\s\S]*?\}\}/g, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/@[a-z]+\s*(\((?:[^()]|\([^()]*\))*\))?\s*\{/gi, '')
+    .replace(/[{}]/g, '')
+    .trim();
+}
+
+export const FEATURE = '../../libs/web/features/upload/src/feature';
+export const UI = '../../libs/web/features/upload/src/ui';

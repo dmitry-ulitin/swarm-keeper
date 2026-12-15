@@ -1,0 +1,34 @@
+{
+  "title": "Загрузка",
+  "drop": "Перетащите сюда фото и видео",
+  "chooseFiles": "Выбрать файлы",
+  "chooseFolder": "Выбрать папку",
+  "summary": {
+    "uploaded": "Загружено {done} из {total}",
+    "duplicates": "{count, plural, one {# дубликат} few {# дубликата} many {# дубликатов} other {# дубликата}}",
+    "skipped": "{count, plural, one {пропущен # файл} few {пропущено # файла} many {пропущено # файлов} other {пропущено # файла}}: не фото и не видео"
+  },
+  "retryFailed": "Повторить неудачные",
+  "doneCollapsed": "Готово: {count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}",
+  "step": {
+    "waiting": "В очереди",
+    "hashing": "Проверка",
+    "uploading": "Загрузка",
+    "verifying": "Обработка",
+    "duplicate": "Дубликат",
+    "done": "Готово"
+  },
+  "retry": "Повторить",
+  "caption": {
+    "sent": "{sent} из {total}",
+    "duplicate": "уже есть в архиве",
+    "stillProcessing": "{size} · сервер ещё обрабатывает"
+  },
+  "error": {
+    "network": "Нет связи с сервером",
+    "unsupported": "Такой тип файла не поддерживается",
+    "tooLarge": "Файл слишком большой",
+    "damaged": "Загрузка повредилась, попробуйте ещё раз",
+    "unknown": "Что-то пошло не так, попробуйте ещё раз"
+  }
+}
