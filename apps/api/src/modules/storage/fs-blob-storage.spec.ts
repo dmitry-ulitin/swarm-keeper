@@ -17,9 +17,9 @@ describe('FsBlobStorage', () => {
   });
   afterAll(() => rm(root, { recursive: true, force: true }));
 
-  it('writes, heads, reads and deletes an object', async () => {
+  it('puts, heads, reads and deletes an object', async () => {
     const key = 'families/f/blobs/b/original';
-    await storage.write(key, new TextEncoder().encode('hello'));
+    await (storage as BlobStorage).put(key, new TextEncoder().encode('hello'), 'text/plain');
     expect(await storage.head(key)).toEqual({ size: 5 });
     expect(await text(await storage.read(key))).toBe('hello');
     await storage.delete(key);

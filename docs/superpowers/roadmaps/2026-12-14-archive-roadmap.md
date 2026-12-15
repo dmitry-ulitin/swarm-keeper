@@ -42,7 +42,7 @@ A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes fi
 - pg-boss already runs since A1 (verification and cleanup jobs); A2 adds processing jobs queued when verification creates an asset. The worker runs jobs inside `FamilyDb.run` with the context from the job.
 - exiftool for metadata (`taken_at_local` and `taken_at_offset` stored separately), sharp for `thumb_256`, `thumb_512`, `preview_1440` in WebP, HEIC conversion. Derivatives are computed once per `blob`; jobs are idempotent; failures show in the asset status.
 - `GET /api/v1/assets/:id/thumb?size=256|512` and `/preview`: permission check, 302 to a short-lived presigned URL.
-- **Open:** how the worker image gets exiftool and libheif (host packages in dev, the deployment image later).
+- **Settled in the design** (`docs/superpowers/specs/2026-12-14-worker-processing-design.md`): exiftool comes from `exiftool-vendored` on the system perl; HEIC is decoded by libheif compiled to WebAssembly (`libheif-js`), behind a `HeifDecoder` interface; camera RAW previews come from the embedded JPEG; videos get metadata only until A4. Uploads gain an optional `fileModifiedAt`, the fallback date for files with no capture time.
 
 ### A3. Web upload and timeline
 
@@ -65,6 +65,7 @@ A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes fi
 - Backups: PostgreSQL via pgBackRest, the bucket replicated to another provider, a tested restore.
 - Step 7b of the Better Auth roadmap: a second rate-limit layer for `/api/auth/*` in the proxy (overwriting `x-forwarded-for`), `/.well-known/*` for native passkeys.
 - Launch checklist: `pnpm db:roles`, migrations, operator account, `family:create`, the first owner signs up.
+- The worker host needs perl (exiftool). Decide whether to keep the WebAssembly HEIC decoder or swap in a native libheif behind `HeifDecoder` (A2): native is several times faster on a large import.
 
 ## After launch
 

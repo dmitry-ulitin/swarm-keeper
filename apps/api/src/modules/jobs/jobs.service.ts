@@ -6,7 +6,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { Transaction } from 'kysely';
-import { PgBoss, fromKysely } from 'pg-boss';
+import { type JobWithMetadata, PgBoss, fromKysely } from 'pg-boss';
 import type { DB } from '../../database/index.js';
 import { JOBS_OPTIONS, type JobsOptions } from './jobs-options.js';
 
@@ -17,6 +17,12 @@ const SCHEMA = 'pgboss';
  * The pg-boss queue inside PostgreSQL. Its schema comes from a migration; this service never
  * runs DDL (`migrate: false`), since it connects as the application role.
  */
+/** Which attempt of a job this is: the last one has `retryCount === retryLimit`. */
+export interface JobAttempt {
+  retryCount: number;
+  retryLimit: number;
+}
+
 @Injectable()
 export class JobsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('Jobs');
@@ -62,18 +68,30 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     await this.boss.send(name, data, { ...options, db: fromKysely(trx) });
   }
 
-  /** Worker only: handles each job's data; a throw fails the attempt and pg-boss retries. */
-  async work<T>(name: string, handler: (data: T) => Promise<void>): Promise<void> {
+  /**
+   * Worker only: handles each job's data; a throw fails the attempt and pg-boss retries.
+   * `concurrency` bounds this queue's jobs in flight per worker process (default 4). The
+   * handler learns which attempt it is: on the last one it may settle a failure for good.
+   */
+  async work<T>(
+    name: string,
+    handler: (data: T, attempt: JobAttempt) => Promise<void>,
+    options: { concurrency?: number } = {},
+  ): Promise<void> {
     this.assertWorker('work');
     await this.ensureQueue(name);
-    // One job per fetch keeps failures per job; four in parallel and a short poll drain a
+    // One job per fetch keeps failures per job; several in parallel and a short poll drain a
     // backlog (a large import, a worker restart) instead of taking one job every 2 s.
-    await this.boss.work<T>(
+    await this.boss.work(
       name,
-      { pollingIntervalSeconds: 0.5, localConcurrency: 4 },
-      async (jobs) => {
+      {
+        pollingIntervalSeconds: 0.5,
+        localConcurrency: options.concurrency ?? 4,
+        includeMetadata: true,
+      },
+      async (jobs: JobWithMetadata<T>[]) => {
         for (const job of jobs) {
-          await handler(job.data);
+          await handler(job.data, { retryCount: job.retryCount, retryLimit: job.retryLimit });
         }
       },
     );

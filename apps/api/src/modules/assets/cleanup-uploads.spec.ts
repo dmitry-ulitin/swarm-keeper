@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
@@ -186,5 +187,80 @@ describe('CleanupUploads', () => {
     });
     expect(await storage.head(settledBlob.key)).toEqual({ size: 10 });
     expect(await statusOf(a, recent.id)).toEqual({ status: 'verifying', errorCode: null });
+  });
+
+  it('queues processing again for blobs still pending a day after they were stored', async () => {
+    const blob = (createdAgo: number) =>
+      familyDb.run(a, (trx) =>
+        trx
+          .insertInto('blob')
+          .values({
+            familyId: a.familyId,
+            sha256: sha256(randomBytes(16)),
+            size: 1,
+            mime: 'image/jpeg',
+            storageKey: 'k',
+            createdAt: new Date(now.getTime() - createdAgo),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow(),
+      );
+    const stuck = await blob(2 * DAY);
+    const fresh = await blob(HOUR);
+    const done = await blob(2 * DAY);
+    const queued = await blob(2 * DAY);
+    const hopeless = await blob(4 * DAY);
+    await familyDb.run(a, (trx) =>
+      trx
+        .insertInto('asset')
+        .values({
+          familyId: a.familyId,
+          ownerId: a.userId,
+          blobId: hopeless.id,
+          kind: 'photo',
+          originalName: 'x.jpg',
+        })
+        .execute(),
+    );
+    // A job already waiting for this blob: no second one.
+    await sql`insert into pgboss.job (name, data)
+      values ('asset.process-blob', ${JSON.stringify({ familyId: a.familyId, blobId: queued.id })}::jsonb)`.execute(
+      db,
+    );
+    await familyDb.run(a, (trx) =>
+      trx
+        .updateTable('blob')
+        .set({ processingStatus: 'ready' })
+        .where('id', '=', done.id)
+        .execute(),
+    );
+    await cleanup.run(now);
+    const jobsFor = async (blobId: string) =>
+      (
+        await sql<{ data: unknown }>`select data from pgboss.job
+          where name = 'asset.process-blob' and data->>'blobId' = ${blobId}`.execute(db)
+      ).rows.map((r) => r.data);
+    expect(await jobsFor(stuck.id)).toEqual([{ familyId: a.familyId, blobId: stuck.id }]);
+    expect(await jobsFor(fresh.id)).toEqual([]);
+    expect(await jobsFor(done.id)).toEqual([]);
+    expect(await jobsFor(queued.id)).toHaveLength(1);
+    // Three days of attempts: it fails, with its assets, instead of being queued forever.
+    expect(await jobsFor(hopeless.id)).toEqual([]);
+    const settled = await familyDb.run(a, async (trx) => ({
+      blob: await trx
+        .selectFrom('blob')
+        .select(['processingStatus', 'processingError'])
+        .where('id', '=', hopeless.id)
+        .executeTakeFirstOrThrow(),
+      assets: await trx
+        .selectFrom('asset')
+        .select('status')
+        .where('blobId', '=', hopeless.id)
+        .execute(),
+    }));
+    expect(settled).toEqual({
+      blob: { processingStatus: 'failed', processingError: 'PROCESSING_FAILED' },
+      assets: [{ status: 'failed' }],
+    });
   });
 });

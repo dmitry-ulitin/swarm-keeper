@@ -10,7 +10,8 @@ export interface CompletedPart {
 
 /**
  * File bytes live only behind this interface (S3-compatible storage). Clients upload straight to
- * presigned URLs; the API and worker only register, check, read and delete objects.
+ * presigned URLs; the API and worker register, check, read and delete objects, and the worker
+ * writes derivatives.
  */
 export interface BlobStorage {
   presignPut(
@@ -27,6 +28,13 @@ export interface BlobStorage {
   ): Promise<string>;
   completeMultipart(key: string, uploadId: string, parts: CompletedPart[]): Promise<void>;
   abortMultipart(key: string, uploadId: string): Promise<void>;
+  /** Writes a whole object (derivatives; originals are uploaded by clients). */
+  put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /** A presigned GET; the optional values override the response's headers. */
+  presignGet(
+    key: string,
+    o: { expiresIn: number; contentType?: string; cacheControl?: string },
+  ): Promise<string>;
   /** The object's size, or null when there is no such object. */
   head(key: string): Promise<{ size: number } | null>;
   read(key: string): Promise<Readable>;

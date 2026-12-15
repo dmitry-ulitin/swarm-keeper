@@ -46,12 +46,13 @@ export interface Asset {
   createdAt: Generated<Timestamp>;
   deletedAt: Timestamp | null;
   familyId: string;
+  fileModifiedAt: Timestamp | null;
   id: Generated<string>;
   kind: string;
   originalName: string;
   ownerId: string | null;
   status: Generated<string>;
-  takenAtLocal: Timestamp | null;
+  takenAtLocal: string | null;
   takenAtOffset: number | null;
   updatedAt: Generated<Timestamp>;
   visibility: Generated<string>;
@@ -75,10 +76,25 @@ export interface Blob {
   height: number | null;
   id: Generated<string>;
   mime: string;
+  processingError: string | null;
+  processingStatus: Generated<string>;
   sha256: string;
   size: Int8;
   storageKey: string;
   width: number | null;
+}
+
+export interface BlobDerivative {
+  blobId: string;
+  createdAt: Generated<Timestamp>;
+  familyId: string;
+  height: number;
+  id: Generated<string>;
+  kind: string;
+  mime: string;
+  size: Int8;
+  storageKey: string;
+  width: number;
 }
 
 export interface Invitation {
@@ -125,6 +141,22 @@ export interface Passkey {
   userId: string;
 }
 
+export interface PhotoMeta {
+  altitude: number | null;
+  blobId: string;
+  cameraMake: string | null;
+  cameraModel: string | null;
+  createdAt: Generated<Timestamp>;
+  familyId: string;
+  latitude: number | null;
+  lens: string | null;
+  longitude: number | null;
+  orientation: number | null;
+  raw: Generated<Json>;
+  takenAtLocal: string | null;
+  takenAtOffset: number | null;
+}
+
 export interface RateLimit {
   count: number;
   id: Generated<string>;
@@ -161,6 +193,7 @@ export interface Upload {
   createdAt: Generated<Timestamp>;
   errorCode: string | null;
   familyId: string;
+  fileModifiedAt: Timestamp | null;
   id: Generated<string>;
   lastActivityAt: Generated<Timestamp>;
   mime: string;
@@ -200,10 +233,12 @@ export interface DB {
   asset: Asset;
   auditEvent: AuditEvent;
   blob: Blob;
+  blobDerivative: BlobDerivative;
   invitation: Invitation;
   member: Member;
   organization: Organization;
   passkey: Passkey;
+  photoMeta: PhotoMeta;
   rateLimit: RateLimit;
   session: Session;
   twoFactor: TwoFactor;

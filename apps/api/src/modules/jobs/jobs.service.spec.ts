@@ -62,6 +62,40 @@ describe('JobsService', () => {
     await expect(received).resolves.toEqual({ n: 2 });
   });
 
+  it('runs one job at a time with concurrency 1', async () => {
+    const name = `test.serial-${randomUUID()}`;
+    let running = 0;
+    let overlapped = false;
+    let done = 0;
+    const finished = new Promise<void>((resolve) => {
+      void worker.work(
+        name,
+        async () => {
+          running++;
+          if (running > 1) overlapped = true;
+          await new Promise((r) => setTimeout(r, 300));
+          running--;
+          if (++done === 3) resolve();
+        },
+        { concurrency: 1 },
+      );
+    });
+    await familyDb.run(ctx, async (trx) => {
+      for (const n of [1, 2, 3]) await api.send(trx, name, { n });
+    });
+    await finished;
+    expect(overlapped).toBe(false);
+  }, 20_000);
+
+  it('tells the handler which attempt it is', async () => {
+    const name = `test.attempt-${randomUUID()}`;
+    const seen = new Promise<unknown>((resolve) => {
+      void worker.work(name, async (_data, attempt) => resolve(attempt));
+    });
+    await familyDb.run(ctx, (trx) => api.send(trx, name, { n: 1 }, { retryLimit: 3 }));
+    await expect(seen).resolves.toEqual({ retryCount: 0, retryLimit: 3 });
+  });
+
   it('works and schedules only in the worker process', async () => {
     expect(api.isWorker).toBe(false);
     await expect(api.work('test.nope', async () => {})).rejects.toThrow(/worker/);

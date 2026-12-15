@@ -1,5 +1,6 @@
 // Test helpers for the archive routes: an app with storage, jobs and assets, and an upload client.
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { Database } from '../../database/index.js';
@@ -69,4 +70,9 @@ export async function putParts(
     out.push({ partNumber: part.partNumber, etag: res.headers.get('etag') ?? '' });
   }
   return out;
+}
+
+/** Absolute path of a committed media fixture (`apps/api/test/fixtures`). */
+export function fixture(name: string): string {
+  return fileURLToPath(new URL(`../../../test/fixtures/${name}`, import.meta.url));
 }

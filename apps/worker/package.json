@@ -19,12 +19,15 @@
     "@swarm-keeper/permissions": "workspace:*",
     "@thallesp/nestjs-better-auth": "2.8.0",
     "better-auth": "catalog:",
+    "exiftool-vendored": "catalog:",
     "kysely": "catalog:",
+    "libheif-js": "catalog:",
     "nodemailer": "10.6.1",
     "pg": "catalog:",
     "pg-boss": "catalog:",
     "reflect-metadata": "catalog:",
-    "rxjs": "catalog:"
+    "rxjs": "catalog:",
+    "sharp": "catalog:"
   },
   "devDependencies": {
     "@nestjs/testing": "catalog:",

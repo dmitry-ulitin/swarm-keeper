@@ -99,6 +99,33 @@ export class S3BlobStorage implements BlobStorage {
     );
   }
 
+  async put(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: bytes,
+        ContentType: contentType,
+      }),
+    );
+  }
+
+  presignGet(
+    key: string,
+    o: { expiresIn: number; contentType?: string; cacheControl?: string },
+  ): Promise<string> {
+    return getSignedUrl(
+      this.presigner,
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ResponseContentType: o.contentType,
+        ResponseCacheControl: o.cacheControl,
+      }),
+      { expiresIn: o.expiresIn },
+    );
+  }
+
   async head(key: string): Promise<{ size: number } | null> {
     try {
       const res = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));

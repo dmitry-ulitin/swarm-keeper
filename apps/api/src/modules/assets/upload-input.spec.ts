@@ -27,6 +27,31 @@ describe('parseUploadInput', () => {
     expect(parseUploadInput({ ...valid, mime: 'video/mp4' }, MAX).mime).toBe('video/mp4');
   });
 
+  it('refuses SVG as unsupported media', () => {
+    expect(failure({ ...valid, mime: 'image/svg+xml' })).toEqual({
+      status: 415,
+      body: { code: 'UNSUPPORTED_MEDIA_TYPE', params: {} },
+    });
+  });
+
+  it('parses an optional file modification date', () => {
+    expect(parseUploadInput(valid, MAX).fileModifiedAt).toBeUndefined();
+    expect(
+      parseUploadInput({ ...valid, fileModifiedAt: '2024-05-01T10:00:00Z' }, MAX).fileModifiedAt,
+    ).toEqual(new Date('2024-05-01T10:00:00Z'));
+  });
+
+  it('rejects an unparsable or future file modification date', () => {
+    const invalid = {
+      status: 400,
+      body: { code: 'INVALID_REQUEST', params: { field: 'fileModifiedAt' } },
+    };
+    expect(failure({ ...valid, fileModifiedAt: 'yesterday' })).toEqual(invalid);
+    expect(failure({ ...valid, fileModifiedAt: 1714557600000 })).toEqual(invalid);
+    const later = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+    expect(failure({ ...valid, fileModifiedAt: later })).toEqual(invalid);
+  });
+
   it('rejects a malformed hash', () => {
     expect(failure({ ...valid, sha256: 'a'.repeat(63) })).toEqual({
       status: 400,

@@ -63,4 +63,22 @@ describe('S3BlobStorage', () => {
     await storage.delete(key);
     await storage.delete(key);
   });
+
+  it('puts an object and serves it through a presigned GET with response headers', async () => {
+    const key = `${prefix}/derivative.webp`;
+    const body = new TextEncoder().encode('webp bytes');
+    await storage.put(key, body, 'image/webp');
+    expect(await storage.head(key)).toEqual({ size: body.length });
+    const url = await storage.presignGet(key, {
+      expiresIn: 60,
+      contentType: 'image/webp',
+      cacheControl: 'private, max-age=31536000, immutable',
+    });
+    const res = await fetch(url);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/webp');
+    expect(res.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(body);
+    await storage.delete(key);
+  });
 });

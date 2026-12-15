@@ -1,6 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { sql } from 'kysely';
 import { DATABASE, type Database, FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
+import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
+import { PROCESS_BLOB, PROCESS_RETRY } from './jobs.js';
 
 const HOUR = 60 * 60 * 1000;
 /** A pending upload with no activity (init, new part URLs, complete) for this long is abandoned. */
@@ -11,6 +14,10 @@ export const AGE_LIMIT = 7 * 24 * HOUR;
 export const VERIFY_LIMIT = 24 * HOUR;
 /** How far back settled uploads are checked for a reserved object left behind. */
 const ORPHAN_WINDOW = 8 * 24 * HOUR;
+/** A blob still unprocessed this long after it was stored lost its job (or predates A2). */
+export const PROCESS_LIMIT = 24 * HOUR;
+/** Unprocessed after this many days of attempts (a worker killed by the file, say): it fails. */
+export const PROCESS_GIVE_UP = 3 * 24 * HOUR;
 
 interface Leftover {
   key: string;
@@ -20,8 +27,8 @@ interface Leftover {
 /**
  * The nightly cleanup: abandoned uploads expire and their bytes go; uploads whose verification
  * gave up fail; reserved objects that a
- * settled upload left without a blob (a delete that failed after verification) are swept.
- * Runs family by family, as no one in particular (SYSTEM_ACTOR).
+ * settled upload left without a blob (a delete that failed after verification) are swept; blobs
+ * whose processing never finished are queued again. Runs family by family, as no one in particular (SYSTEM_ACTOR).
  */
 @Injectable()
 export class CleanupUploads {
@@ -31,6 +38,7 @@ export class CleanupUploads {
     @Inject(DATABASE) private readonly db: Database,
     private readonly familyDb: FamilyDb,
     @Inject(BLOB_STORAGE) private readonly storage: BlobStorage,
+    private readonly jobs: JobsService,
   ) {}
 
   /** Returns the number of uploads expired. */
@@ -71,6 +79,44 @@ export class CleanupUploads {
             ),
           )
           .execute();
+        const hopeless = await trx
+          .updateTable('blob')
+          .set({ processingStatus: 'failed', processingError: 'PROCESSING_FAILED' })
+          .where('processingStatus', '=', 'pending')
+          .where('createdAt', '<', new Date(now.getTime() - PROCESS_GIVE_UP))
+          .returning('id')
+          .execute();
+        if (hopeless.length > 0) {
+          await trx
+            .updateTable('asset')
+            .set({ status: 'failed', updatedAt: now })
+            .where(
+              'blobId',
+              'in',
+              hopeless.map((b) => b.id),
+            )
+            .where('status', '=', 'processing')
+            .execute();
+        }
+        // Queued again unless a job for it still waits or runs: a long backlog stays one job each.
+        const unprocessed = await trx
+          .selectFrom('blob')
+          .select('id')
+          .where('processingStatus', '=', 'pending')
+          .where('createdAt', '<', new Date(now.getTime() - PROCESS_LIMIT))
+          .where(({ not, exists }) =>
+            not(
+              exists(
+                sql`(select 1 from pgboss.job where name = ${PROCESS_BLOB}
+                  and state in ('created', 'retry', 'active')
+                  and data->>'blobId' = blob.id::text)`,
+              ),
+            ),
+          )
+          .execute();
+        for (const { id: blobId } of unprocessed) {
+          await this.jobs.send(trx, PROCESS_BLOB, { familyId, blobId }, PROCESS_RETRY);
+        }
         expired += gone.length;
         return [
           ...gone.map((u) => ({

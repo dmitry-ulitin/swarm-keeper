@@ -16,6 +16,7 @@ import {
   type StorageEnv,
   blobKey,
 } from '../storage/index.js';
+import { isUuid } from './ids.js';
 import { VERIFY_UPLOAD, type VerifyUploadJob } from './jobs.js';
 import { partPlan } from './part-plan.js';
 import type { UploadInput } from './upload-input.js';
@@ -28,8 +29,6 @@ const VERIFY_RETRY = { retryLimit: 8, retryBackoff: true, expireInSeconds: 2 * 6
 
 /** Presigned URLs last hours, not minutes: a part must finish over a slow connection. */
 export const PRESIGN_SECONDS = 6 * 60 * 60;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type UploadStatus = 'pending' | 'verifying' | 'done' | 'failed';
 
@@ -123,6 +122,7 @@ export class UploadsService {
           mime: input.mime,
           claimedSha256: input.sha256,
           originalName: input.originalName,
+          fileModifiedAt: input.fileModifiedAt ?? null,
           multipartUploadId,
           partSize,
         })
@@ -225,7 +225,7 @@ export class UploadsService {
 
   /** The caller's own upload; anyone else's, in this family or not, is not found. */
   private async find(ctx: FamilyContext, id: string): Promise<UploadRow> {
-    if (!UUID.test(id)) {
+    if (!isUuid(id)) {
       throw notFound();
     }
     const row = await this.familyDb.run(ctx, (trx) =>

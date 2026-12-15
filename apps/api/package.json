@@ -14,7 +14,7 @@
     "db:migrate": "kysely --no-outdated-check migrate latest",
     "db:migrate:down": "kysely --no-outdated-check migrate down",
     "db:new": "kysely --no-outdated-check migrate make",
-    "db:types": "kysely-codegen --dialect postgres --camel-case --url \"${DATABASE_OWNER_URL:-postgres://swarm:swarm@127.0.0.1:5432/swarm_keeper}\" --out-file src/database/schema.ts",
+    "db:types": "kysely-codegen --dialect postgres --camel-case --exclude-pattern \"pgboss.*\" --type-mapping \"{\\\"timestamp\\\":\\\"string\\\"}\" --url \"${DATABASE_OWNER_URL:-postgres://swarm:swarm@127.0.0.1:5432/swarm_keeper}\" --out-file src/database/schema.ts",
     "db:roles": "pnpm build && node dist/apps/api/src/db-roles.js",
     "db:seed": "pnpm build && node dist/apps/api/src/seed.js",
     "family": "pnpm build && node dist/apps/api/src/family.js",
@@ -30,12 +30,15 @@
     "@swarm-keeper/permissions": "workspace:*",
     "@thallesp/nestjs-better-auth": "2.8.0",
     "better-auth": "catalog:",
+    "exiftool-vendored": "catalog:",
     "kysely": "catalog:",
+    "libheif-js": "catalog:",
     "nodemailer": "10.6.1",
     "pg": "catalog:",
     "pg-boss": "catalog:",
     "reflect-metadata": "catalog:",
-    "rxjs": "catalog:"
+    "rxjs": "catalog:",
+    "sharp": "catalog:"
   },
   "devDependencies": {
     "@nestjs/testing": "catalog:",

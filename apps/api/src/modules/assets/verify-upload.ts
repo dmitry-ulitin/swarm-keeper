@@ -4,8 +4,9 @@ import type { Transaction } from 'kysely';
 import { type DB, FamilyDb } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { memberCan } from '../identity/index.js';
+import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
-import type { VerifyUploadJob } from './jobs.js';
+import { PROCESS_BLOB, PROCESS_RETRY, type VerifyUploadJob } from './jobs.js';
 
 type Failure = 'HASH_MISMATCH' | 'FORBIDDEN' | 'UPLOAD_MISSING';
 
@@ -22,6 +23,7 @@ export class VerifyUpload {
   constructor(
     private readonly familyDb: FamilyDb,
     @Inject(BLOB_STORAGE) private readonly storage: BlobStorage,
+    private readonly jobs: JobsService,
   ) {}
 
   async run(job: VerifyUploadJob): Promise<void> {
@@ -87,7 +89,7 @@ export class VerifyUpload {
     }
 
     // A concurrent insert of the same bytes waits on the unique index, then finds the winner.
-    await trx
+    const inserted = await trx
       .insertInto('blob')
       .values({
         id: upload.blobId,
@@ -98,12 +100,43 @@ export class VerifyUpload {
         storageKey: key,
       })
       .onConflict((oc) => oc.columns(['familyId', 'sha256']).doNothing())
-      .execute();
+      .returning('id')
+      .executeTakeFirst();
+    if (inserted) {
+      await this.jobs.send(
+        trx,
+        PROCESS_BLOB,
+        { familyId: job.familyId, blobId: inserted.id },
+        PROCESS_RETRY,
+      );
+    }
+    // FOR SHARE until commit: processing settles the blob under FOR UPDATE, so it either has
+    // settled already (seen here as ready) or waits and then also settles this new asset.
     const blob = await trx
       .selectFrom('blob')
-      .select('id')
+      .select(['id', 'processingStatus'])
       .where('sha256', '=', actual)
+      .forShare()
       .executeTakeFirstOrThrow();
+    const meta =
+      blob.processingStatus === 'ready'
+        ? await trx
+            .selectFrom('photoMeta')
+            .select(['takenAtLocal', 'takenAtOffset'])
+            .where('blobId', '=', blob.id)
+            .executeTakeFirst()
+        : undefined;
+    // A new asset on bytes already processed takes their state at once.
+    const state =
+      blob.processingStatus === 'ready'
+        ? {
+            status: 'ready',
+            takenAtLocal: meta?.takenAtLocal ?? null,
+            takenAtOffset: meta?.takenAtOffset ?? null,
+          }
+        : blob.processingStatus === 'failed'
+          ? { status: 'failed' }
+          : {};
 
     const ownAsset = () =>
       trx
@@ -123,6 +156,8 @@ export class VerifyUpload {
           blobId: blob.id,
           kind: upload.mime.startsWith('video/') ? 'video' : 'photo',
           originalName: upload.originalName,
+          fileModifiedAt: upload.fileModifiedAt,
+          ...state,
         })
         .onConflict((oc) =>
           oc.columns(['familyId', 'ownerId', 'blobId']).where('deletedAt', 'is', null).doNothing(),
