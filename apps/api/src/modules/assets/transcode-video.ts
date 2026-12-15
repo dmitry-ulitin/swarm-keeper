@@ -9,6 +9,7 @@ import { FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
 import type { JobAttempt } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, derivativeKey, videoKey } from '../storage/index.js';
 import { DERIVATIVE_MIME, upsertDerivative } from './derivative-rows.js';
+import { lockBlobOrOrphan } from './trash/purge.service.js';
 import type { TranscodeVideoJob } from './jobs.js';
 import { MediaError } from './media/derivatives.js';
 import { renderPoster } from './media/poster.js';
@@ -93,6 +94,7 @@ export class TranscodeVideo {
         const key = videoKey(ctx.familyId, blobId);
         const stored = await this.storage.putStream(key, createReadStream(output), 'video/mp4');
         await this.familyDb.run(ctx, async (trx) => {
+          if (!(await lockBlobOrOrphan(trx, ctx.familyId, blobId, [key]))) return;
           await upsertDerivative(trx, ctx.familyId, blobId, {
             kind: 'video_720',
             storageKey: key,
@@ -124,6 +126,8 @@ export class TranscodeVideo {
       await this.storage.put(derivativeKey(ctx.familyId, blobId, d.kind), d.bytes, DERIVATIVE_MIME);
     }
     await this.familyDb.run(ctx, async (trx) => {
+      const keys = rendered.derivatives.map((d) => derivativeKey(ctx.familyId, blobId, d.kind));
+      if (!(await lockBlobOrOrphan(trx, ctx.familyId, blobId, keys))) return;
       for (const d of rendered.derivatives) {
         await upsertDerivative(trx, ctx.familyId, blobId, {
           kind: d.kind,

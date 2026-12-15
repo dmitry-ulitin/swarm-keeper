@@ -7,6 +7,7 @@ import { HEIF_DECODER, LibheifWasmDecoder } from './media/heif-decoder.js';
 import { PreviewsController } from './previews.controller.js';
 import { PreviewsService } from './previews.service.js';
 import { ProcessBlob } from './process-blob.js';
+import { PurgeService } from './trash/purge.service.js';
 import { UploadJobs } from './upload-jobs.js';
 import { UploadsController } from './uploads.controller.js';
 import { UploadsService } from './uploads.service.js';
@@ -32,6 +33,7 @@ import { VerifyUpload } from './verify-upload.js';
     ExifToolHost,
     { provide: HEIF_DECODER, useClass: LibheifWasmDecoder },
     UploadJobs,
+    PurgeService,
   ],
 })
 export class AssetsModule {}

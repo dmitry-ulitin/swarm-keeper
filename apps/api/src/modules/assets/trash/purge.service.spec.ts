@@ -1,0 +1,150 @@
+import type { INestApplication } from '@nestjs/common';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Database, type FamilyContext, FamilyDb } from '../../../database/index.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import type { Auth } from '../../identity/create-auth.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { createMember } from '../../identity/testing.js';
+import { BLOB_STORAGE, type BlobStorage } from '../../storage/index.js';
+import { ProcessBlob } from '../process-blob.js';
+import { startArchiveApp, storedFixture } from '../testing.js';
+import { TranscodeVideo } from '../transcode-video.js';
+import { PurgeService, purgeAssets } from './purge.service.js';
+
+// Permanent deletes against real Postgres and Garage.
+describe('purge', () => {
+  let app: INestApplication;
+  let db: Database;
+  let auth: Auth;
+  let familyDb: FamilyDb;
+  let storage: BlobStorage;
+  let purge: PurgeService;
+
+  beforeAll(async () => {
+    ({ app, db, auth } = await startArchiveApp());
+    familyDb = app.get(FamilyDb);
+    storage = app.get(BLOB_STORAGE);
+    purge = app.get(PurgeService);
+  });
+  afterAll(() => app.close());
+
+  async function trash(ctx: FamilyContext, assetId: string) {
+    await familyDb.run(ctx, (trx) =>
+      trx
+        .updateTable('asset')
+        .set({ deletedAt: new Date(), deletedBy: ctx.userId })
+        .where('id', '=', assetId)
+        .execute(),
+    );
+  }
+
+  const keysOf = (ctx: FamilyContext, blobId: string) =>
+    familyDb.run(ctx, async (trx) =>
+      [
+        ...(await trx.selectFrom('blob').select('storageKey').where('id', '=', blobId).execute()),
+        ...(await trx
+          .selectFrom('blobDerivative')
+          .select('storageKey')
+          .where('blobId', '=', blobId)
+          .execute()),
+      ].map((r) => r.storageKey),
+    );
+
+  const rows = (ctx: FamilyContext, blobId: string, assetId: string) =>
+    familyDb.run(ctx, async (trx) => ({
+      asset: await trx.selectFrom('asset').select('id').where('id', '=', assetId).execute(),
+      blob: await trx.selectFrom('blob').select('id').where('id', '=', blobId).execute(),
+      derivatives: await trx
+        .selectFrom('blobDerivative')
+        .select('id')
+        .where('blobId', '=', blobId)
+        .execute(),
+      meta: await trx
+        .selectFrom('photoMeta')
+        .select('blobId')
+        .where('blobId', '=', blobId)
+        .execute(),
+      tombstones: await trx
+        .selectFrom('tombstone')
+        .selectAll()
+        .where('entityId', '=', assetId)
+        .execute(),
+      audit: await trx
+        .selectFrom('auditEvent')
+        .select(['action', 'actorId'])
+        .where('targetId', '=', assetId)
+        .where('action', '=', 'asset.purge')
+        .execute(),
+      orphans: await trx.selectFrom('orphanObject').select('storageKey').execute(),
+    }));
+
+  it('purge deletes the asset, its blob and every object, video_720 included', async () => {
+    const s = await storedFixture(app, db, auth, 'clip.mp4', 'video/mp4');
+    await app.get(ProcessBlob).run(s.job);
+    await app.get(TranscodeVideo).run(s.job);
+    const keys = await keysOf(s.ctx, s.blobId);
+    expect(keys).toHaveLength(5);
+    await trash(s.ctx, s.assetId);
+    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, s.ctx.userId, [s.assetId]));
+    await purge.sweep(s.ctx.familyId);
+    const r = await rows(s.ctx, s.blobId, s.assetId);
+    expect([r.asset, r.blob, r.derivatives, r.meta, r.orphans]).toEqual([[], [], [], [], []]);
+    expect(r.tombstones).toEqual([expect.objectContaining({ entityType: 'asset' })]);
+    expect(r.audit).toEqual([{ action: 'asset.purge', actorId: s.ctx.userId }]);
+    for (const key of keys) expect(await storage.head(key)).toBeNull();
+  });
+
+  it('purge keeps bytes another asset uses', async () => {
+    const s = await storedFixture(app, db, auth, 'exif-orient6.jpg', 'image/jpeg');
+    await app.get(ProcessBlob).run(s.job);
+    const other = await createMember(db, s.ctx.familyId, 'member');
+    const add = (deleted: boolean) =>
+      familyDb.run(s.ctx, (trx) =>
+        trx
+          .insertInto('asset')
+          .values({
+            familyId: s.ctx.familyId,
+            ownerId: other.id,
+            blobId: s.blobId,
+            kind: 'photo',
+            originalName: 'b.jpg',
+            status: 'ready',
+            ...(deleted && { deletedAt: new Date() }),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow(),
+      );
+    const trashedTwin = await add(true);
+    const keys = await keysOf(s.ctx, s.blobId);
+    await trash(s.ctx, s.assetId);
+    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [s.assetId]));
+    await purge.sweep(s.ctx.familyId);
+    let r = await rows(s.ctx, s.blobId, s.assetId);
+    expect([r.asset, r.blob.length, r.derivatives.length, r.orphans]).toEqual([[], 1, 3, []]);
+    const live = await add(false);
+    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [trashedTwin.id]));
+    await purge.sweep(s.ctx.familyId);
+    r = await rows(s.ctx, s.blobId, live.id);
+    expect([r.asset.length, r.blob.length, r.derivatives.length, r.orphans]).toEqual([1, 1, 3, []]);
+    for (const key of keys) expect(await storage.head(key)).not.toBeNull();
+  });
+
+  it('a failed storage delete is retried by the next sweep', async () => {
+    const s = await storedFixture(app, db, auth, 'exif-orient6.jpg', 'image/jpeg');
+    await app.get(ProcessBlob).run(s.job);
+    await trash(s.ctx, s.assetId);
+    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [s.assetId]));
+    let failures = 1;
+    const flaky: BlobStorage = Object.create(storage, {
+      delete: {
+        value: (key: string) =>
+          failures-- > 0 ? Promise.reject(new Error('storage down')) : storage.delete(key),
+      },
+    });
+    const once = new PurgeService(familyDb, flaky);
+    expect(await once.sweep(s.ctx.familyId)).toBe(3);
+    expect((await rows(s.ctx, s.blobId, s.assetId)).orphans).toHaveLength(1);
+    expect(await once.sweep(s.ctx.familyId)).toBe(1);
+    expect((await rows(s.ctx, s.blobId, s.assetId)).orphans).toEqual([]);
+  });
+});
