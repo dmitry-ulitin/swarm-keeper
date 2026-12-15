@@ -277,6 +277,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/trash': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The caller's trash, newest deletion first */
+    get: operations['getTrash'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trash/empty': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Delete everything in the caller's trash for good */
+    post: operations['emptyTrash'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trash/purge': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Delete items of the trash for good */
+    post: operations['purgeTrash'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/uploads': {
     parameters: {
       query?: never;
@@ -410,6 +461,10 @@ export interface components {
     DeleteResult: {
       deleted: string[];
     };
+    EmptyResult: {
+      /** @description How many items were deleted for good */
+      purged: number;
+    };
     IdsInput: {
       ids: string[];
     };
@@ -454,6 +509,9 @@ export interface components {
       partNumber: number;
       /** @description Presigned PUT URL */
       url: string;
+    };
+    PurgeResult: {
+      purged: string[];
     };
     RestoreResult: {
       /** @description Dropped from the trash: the owner already has these bytes in the archive */
@@ -508,6 +566,22 @@ export interface components {
     };
     TimelineSummary: {
       months: components['schemas']['TimelineMonth'][];
+    };
+    TrashItem: components['schemas']['TimelineItem'] & {
+      /** Format: date-time */
+      deletedAt: string;
+      deletedBy: {
+        name: string;
+      } | null;
+      /**
+       * Format: date-time
+       * @description When the nightly purge deletes it for good (30 days after deletedAt)
+       */
+      expiresAt: string;
+    };
+    TrashPage: {
+      items: components['schemas']['TrashItem'][];
+      nextCursor: string | null;
     };
     UploadCompleteRequest: {
       parts?: {
@@ -1073,6 +1147,115 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TimelineSummary'];
+        };
+      };
+    };
+  };
+  getTrash: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TrashPage'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  emptyTrash: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmptyResult'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  purgeTrash: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['IdsInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PurgeResult'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
         };
       };
     };

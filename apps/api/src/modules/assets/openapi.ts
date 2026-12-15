@@ -30,6 +30,49 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       },
     },
   },
+  TrashItem: {
+    allOf: [
+      ref('TimelineItem'),
+      {
+        type: 'object',
+        required: ['deletedAt', 'expiresAt', 'deletedBy'],
+        properties: {
+          deletedAt: { type: 'string', format: 'date-time' },
+          expiresAt: {
+            type: 'string',
+            format: 'date-time',
+            description: 'When the nightly purge deletes it for good (30 days after deletedAt)',
+          },
+          deletedBy: {
+            type: 'object',
+            nullable: true,
+            required: ['name'],
+            properties: { name: { type: 'string' } },
+          },
+        },
+      },
+    ],
+  },
+  TrashPage: {
+    type: 'object',
+    required: ['items', 'nextCursor'],
+    properties: {
+      items: { type: 'array', items: ref('TrashItem') },
+      nextCursor: { type: 'string', nullable: true },
+    },
+  },
+  PurgeResult: {
+    type: 'object',
+    required: ['purged'],
+    properties: { purged: { type: 'array', items: { type: 'string', format: 'uuid' } } },
+  },
+  EmptyResult: {
+    type: 'object',
+    required: ['purged'],
+    properties: {
+      purged: { type: 'integer', description: 'How many items were deleted for good' },
+    },
+  },
   DeleteResult: {
     type: 'object',
     required: ['deleted'],

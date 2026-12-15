@@ -165,3 +165,108 @@ describe('delete and restore', () => {
     expect(await can(viewer, own.id)).toBe(false);
   });
 });
+
+const trashIds = async (who: Person, query = '') =>
+  ((await who.get(`/trash${query}`).expect(200)).body.items as { id: string }[]).map((i) => i.id);
+
+describe('the trash', () => {
+  it("trash lists own deleted assets; admins also see others' family ones; nobody sees others' private ones", async () => {
+    const fam = newFamily();
+    const member = await fam.person();
+    const other = await fam.person();
+    const admin = await fam.person('admin');
+    const mine = await seed(member, { deleted: true });
+    const theirs = await seed(other, { deleted: true });
+    const theirSecret = await seed(other, { deleted: true, visibility: 'private' });
+    await seed(member);
+    expect(await trashIds(member)).toEqual([mine.id]);
+    expect((await trashIds(other)).sort()).toEqual([theirs.id, theirSecret.id].sort());
+    expect((await trashIds(admin)).sort()).toEqual([mine.id, theirs.id].sort());
+  });
+
+  it('trash items carry deletedAt, expiresAt 30 days later and deletedBy', async () => {
+    const fam = newFamily();
+    const member = await fam.person();
+    const x = await seed(member);
+    await member.post('/assets/delete', { ids: [x.id] }).expect(200);
+    const [item] = (await member.get('/trash').expect(200)).body.items;
+    expect(item).toMatchObject({
+      id: x.id,
+      kind: 'photo',
+      deletedBy: { name: expect.any(String) },
+    });
+    expect(Date.parse(item.expiresAt) - Date.parse(item.deletedAt)).toBe(30 * 24 * 3600 * 1000);
+  });
+
+  it('trash pages by deletion time without repeats', async () => {
+    const member = await newFamily().person();
+    const at = new Date();
+    const ids = [];
+    for (let i = 0; i < 3; i++) ids.push((await seed(member, { deleted: at })).id);
+    const first = (await member.get('/trash?limit=2').expect(200)).body;
+    const second = (await member.get(`/trash?limit=2&cursor=${first.nextCursor}`).expect(200)).body;
+    const seen = [...first.items, ...second.items].map((i: { id: string }) => i.id);
+    expect(seen.sort()).toEqual(ids.sort());
+    expect(second.nextCursor).toBeNull();
+    await member.get('/trash?cursor=nope').expect(400);
+  });
+
+  it('a member cannot delete forever or empty', async () => {
+    const member = await newFamily().person();
+    const x = await seed(member, { deleted: true });
+    await member.post('/trash/purge', { ids: [x.id] }).expect(403);
+    await member.post('/trash/empty').expect(403);
+  });
+
+  it('empty reaches only what the admin sees', async () => {
+    const fam = newFamily();
+    const owner = await fam.person('owner');
+    const member = await fam.person();
+    await seed(member, { deleted: true });
+    const secret = await seed(member, { deleted: true, visibility: 'private' });
+    await seed(owner, { deleted: true });
+    const visible = (await trashIds(owner)).length;
+    const res = await owner.post('/trash/empty').expect(200);
+    expect(res.body).toEqual({ purged: visible });
+    expect(await trashIds(owner)).toEqual([]);
+    expect(await trashIds(member)).toEqual([secret.id]);
+  });
+
+  it('purge with an id outside the trash is NOT_FOUND and purges nothing', async () => {
+    const owner = await newFamily().person('owner');
+    const trashed = await seed(owner, { deleted: true });
+    const live = await seed(owner);
+    const res = await owner.post('/trash/purge', { ids: [trashed.id, live.id] }).expect(404);
+    expect(res.body).toEqual({ code: 'NOT_FOUND', params: { id: live.id } });
+    expect(await trashIds(owner)).toEqual([trashed.id]);
+    expect((await owner.post('/trash/purge', { ids: [trashed.id] }).expect(200)).body).toEqual({
+      purged: [trashed.id],
+    });
+    expect(await trashIds(owner)).toEqual([]);
+  });
+
+  it('a trashed asset keeps its thumbnail for whoever sees it in the trash', async () => {
+    const fam = newFamily();
+    const member = await fam.person();
+    const other = await fam.person();
+    const x = await seed(member, { deleted: true });
+    await app.get(FamilyDb).run(member.ctx, (trx) =>
+      trx
+        .insertInto('blobDerivative')
+        .values({
+          familyId: member.ctx.familyId,
+          blobId: x.blobId,
+          kind: 'thumb_256',
+          storageKey: `test/${randomUUID()}`,
+          mime: 'image/webp',
+          size: 1,
+          width: 1,
+          height: 1,
+        })
+        .execute(),
+    );
+    await member.get(`/assets/${x.id}/thumb`).expect(302);
+    await other.get(`/assets/${x.id}/thumb`).expect(404);
+    await member.get(`/assets/${x.id}/preview`).expect(404);
+  });
+});

@@ -22,3 +22,7 @@ export type UploadStatus = Schemas['UploadStatus'];
 export type IdsInput = Schemas['IdsInput'];
 export type DeleteResult = Schemas['DeleteResult'];
 export type RestoreResult = Schemas['RestoreResult'];
+export type TrashItem = Schemas['TrashItem'];
+export type TrashPage = Schemas['TrashPage'];
+export type PurgeResult = Schemas['PurgeResult'];
+export type EmptyResult = Schemas['EmptyResult'];

@@ -53,7 +53,7 @@ interface Cursor {
 const invalid = (field: string) =>
   new BadRequestException({ code: 'INVALID_REQUEST', params: { field } });
 
-function parseLimit(value: unknown): number {
+export function parseLimit(value: unknown): number {
   if (value === undefined) return DEFAULT_LIMIT;
   if (typeof value !== 'string' || !/^\d+$/.test(value)) throw invalid('limit');
   const limit = Number(value);

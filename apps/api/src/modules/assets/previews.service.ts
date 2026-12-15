@@ -3,6 +3,8 @@ import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import { contentDisposition } from './content-disposition.js';
 import { isUuid } from './ids.js';
+import { deleteRights } from './trash/rights.js';
+import { inTrash } from './trash/trash.service.js';
 import { visibleAssets } from './visibility.js';
 import type { DerivativeKind } from './media/derivatives.js';
 
@@ -30,17 +32,23 @@ export class PreviewsService {
     if (!isUuid(assetId)) {
       throw notFound('NOT_FOUND');
     }
-    const row = await this.familyDb.run(ctx, (trx) =>
-      visibleAssets(trx, ctx)
-        .leftJoin('blobDerivative', (join) =>
-          join
-            .onRef('blobDerivative.blobId', '=', 'asset.blobId')
-            .on('blobDerivative.kind', '=', kind),
-        )
-        .select(['asset.status', 'blobDerivative.storageKey'])
-        .where('asset.id', '=', assetId)
-        .executeTakeFirst(),
-    );
+    const row = await this.familyDb.run(ctx, async (trx) => {
+      const withDerivative = <Q extends ReturnType<typeof visibleAssets>>(q: Q) =>
+        q
+          .leftJoin('blobDerivative', (join) =>
+            join
+              .onRef('blobDerivative.blobId', '=', 'asset.blobId')
+              .on('blobDerivative.kind', '=', kind),
+          )
+          .select(['asset.status', 'blobDerivative.storageKey'])
+          .where('asset.id', '=', assetId)
+          .executeTakeFirst();
+      const live = await withDerivative(visibleAssets(trx, ctx));
+      if (live || !kind.startsWith('thumb_')) return live;
+      // The Trash screen shows thumbnails of what the caller may restore.
+      const { others } = await deleteRights(trx, ctx);
+      return withDerivative(inTrash(trx, ctx, others));
+    });
     if (!row) {
       throw notFound('NOT_FOUND');
     }
