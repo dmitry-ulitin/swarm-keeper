@@ -1,3 +1,10 @@
 export { TimelineApi } from './timeline-api';
 export { POLL_MAX, POLL_MS, REFRESH_MS, type TimelineGroup, TimelineStore } from './timeline.store';
-export type { TimelineItem, TimelineMonth } from '@swarm-keeper/api-client';
+export { ViewerApi } from './viewer-api';
+export { PANEL_KEY, PRELOAD, VIEWER_POLL_MS, type ViewerStatus, ViewerStore } from './viewer.store';
+export type {
+  AssetDetails,
+  AssetNeighbors,
+  TimelineItem,
+  TimelineMonth,
+} from '@swarm-keeper/api-client';

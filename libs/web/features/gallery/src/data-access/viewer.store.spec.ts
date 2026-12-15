@@ -1,0 +1,156 @@
+import { TestBed } from '@angular/core/testing';
+import type { AssetDetails, AssetNeighbors } from '@swarm-keeper/api-client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ViewerApi } from './viewer-api';
+import { PANEL_KEY, PRELOAD, VIEWER_POLL_MS, ViewerStore } from './viewer.store';
+
+const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails => ({
+  id,
+  kind: 'photo',
+  originalName: `${id}.jpg`,
+  takenAt: null,
+  fileModifiedAt: null,
+  uploadedAt: '2026-12-01T10:00:00.000Z',
+  uploadedBy: { name: 'Marina' },
+  mime: 'image/jpeg',
+  size: 1000,
+  width: 300,
+  height: 200,
+  durationMs: null,
+  camera: null,
+  video: null,
+  ...change,
+});
+
+/** Answers per id; a deferred answer resolves when the test says so. */
+class FakeApi {
+  neighborsOf: Record<string, AssetNeighbors> = {
+    a: { previous: null, next: 'b' },
+    b: { previous: 'a', next: 'c' },
+    c: { previous: 'b', next: null },
+  };
+  overrides: Record<string, () => Promise<AssetDetails>> = {};
+  details = vi.fn((id: string) => this.overrides[id]?.() ?? Promise.resolve(details(id)));
+  neighbors = vi.fn(async (id: string) => this.neighborsOf[id] ?? { previous: null, next: null });
+}
+
+async function settle() {
+  for (let i = 0; i < 20; i++) await vi.advanceTimersByTimeAsync(0);
+}
+
+describe('ViewerStore', () => {
+  let api: FakeApi;
+  let preloaded: string[];
+
+  function setup() {
+    TestBed.configureTestingModule({
+      providers: [
+        ViewerStore,
+        { provide: ViewerApi, useValue: api },
+        { provide: PRELOAD, useValue: (url: string) => preloaded.push(url) },
+      ],
+    });
+    return TestBed.inject(ViewerStore);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    TestBed.resetTestingModule();
+    sessionStorage.clear();
+    api = new FakeApi();
+    preloaded = [];
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('show loads details and neighbors together', async () => {
+    const store = setup();
+    store.show('b');
+    expect(store.status()).toBe('loading');
+    expect(store.id()).toBe('b');
+    await settle();
+    expect(store.status()).toBe('ready');
+    expect(store.details()?.id).toBe('b');
+    expect(store.previousId()).toBe('a');
+    expect(store.nextId()).toBe('c');
+  });
+
+  it('ignores details that arrive for an id no longer shown', async () => {
+    let release!: (d: AssetDetails) => void;
+    api.overrides['a'] = () => new Promise((resolve) => (release = resolve));
+    const store = setup();
+    store.show('a');
+    await settle();
+    store.show('b');
+    await settle();
+    release(details('a'));
+    await settle();
+    expect(store.id()).toBe('b');
+    expect(store.details()?.id).toBe('b');
+    expect(store.nextId()).toBe('c');
+  });
+
+  it('a 404 makes the status missing, another error makes it error', async () => {
+    api.overrides['gone'] = () => Promise.reject({ status: 404 });
+    api.overrides['down'] = () => Promise.reject({ status: 500 });
+    const store = setup();
+    store.show('gone');
+    await settle();
+    expect(store.status()).toBe('missing');
+    store.show('down');
+    await settle();
+    expect(store.status()).toBe('error');
+  });
+
+  it('polls a processing video every 5 s and stops when it is ready', async () => {
+    let status: 'processing' | 'ready' = 'processing';
+    api.overrides['v'] = async () => details('v', { kind: 'video', video: { status } });
+    const store = setup();
+    store.show('v');
+    await settle();
+    expect(store.details()?.video?.status).toBe('processing');
+    expect(api.details).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(VIEWER_POLL_MS);
+    expect(api.details).toHaveBeenCalledTimes(2);
+    status = 'ready';
+    await vi.advanceTimersByTimeAsync(VIEWER_POLL_MS);
+    expect(store.details()?.video?.status).toBe('ready');
+    await vi.advanceTimersByTimeAsync(VIEWER_POLL_MS * 3);
+    expect(api.details).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops polling when another asset is shown', async () => {
+    api.overrides['v'] = async () =>
+      details('v', { kind: 'video', video: { status: 'processing' } });
+    const store = setup();
+    store.show('v');
+    await settle();
+    store.show('a');
+    await settle();
+    const calls = api.details.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(VIEWER_POLL_MS * 3);
+    expect(api.details.mock.calls.length).toBe(calls);
+  });
+
+  it("prefetches the neighbours' previews and details", async () => {
+    const store = setup();
+    store.show('b');
+    await settle();
+    expect(preloaded.sort()).toEqual(['/api/v1/assets/a/preview', '/api/v1/assets/c/preview']);
+    api.details.mockClear();
+    store.show('c');
+    await settle();
+    // Already fetched ahead.
+    expect(api.details).not.toHaveBeenCalled();
+    expect(store.details()?.id).toBe('c');
+  });
+
+  it('remembers the panel for the session', () => {
+    const store = setup();
+    expect(store.panelOpen()).toBe(false);
+    store.togglePanel();
+    expect(store.panelOpen()).toBe(true);
+    expect(sessionStorage.getItem(PANEL_KEY)).toBe('open');
+    TestBed.resetTestingModule();
+    expect(setup().panelOpen()).toBe(true);
+  });
+});
