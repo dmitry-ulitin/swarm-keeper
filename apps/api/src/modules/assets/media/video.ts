@@ -48,6 +48,19 @@ export async function extractPoster(
   durationMs: number | null,
 ): Promise<void> {
   const atMs = durationMs === null ? 0 : Math.min(1000, durationMs / 2);
+  if (atMs > 0) {
+    try {
+      await posterAt(input, output, atMs);
+      return;
+    } catch (error) {
+      // The container may outlast its video track (audio runs on): fall back to the first frame.
+      if (!(error instanceof MediaError)) throw error;
+    }
+  }
+  await posterAt(input, output, 0);
+}
+
+async function posterAt(input: string, output: string, atMs: number): Promise<void> {
   // ffmpeg turns the frame by the track's rotation by default (autorotate).
   await ffmpeg(
     ['-ss', (atMs / 1000).toFixed(3), '-i', input, '-frames:v', '1', '-f', 'image2', '-y', output],

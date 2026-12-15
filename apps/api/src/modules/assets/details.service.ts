@@ -58,6 +58,7 @@ export class DetailsService {
           'asset.id',
           'asset.kind',
           'asset.originalName',
+          'asset.status',
           'asset.takenAtOffset',
           'asset.fileModifiedAt',
           'asset.createdAt',
@@ -97,7 +98,13 @@ export class DetailsService {
       camera,
       video:
         row.kind === 'video'
-          ? { status: row.rendition ? 'ready' : row.videoError ? 'failed' : 'processing' }
+          ? {
+              status: row.rendition
+                ? 'ready'
+                : row.videoError || row.status === 'failed'
+                  ? 'failed'
+                  : 'processing',
+            }
           : null,
     };
   }

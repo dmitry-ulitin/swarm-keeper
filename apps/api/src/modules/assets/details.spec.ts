@@ -50,6 +50,7 @@ interface Seed {
   name?: string;
   camera?: { make: string | null; model: string | null; lens: string | null };
   videoError?: string;
+  failed?: boolean;
 }
 
 /** A blob and an asset straight into the database, as `who`; returns the asset and blob ids. */
@@ -66,7 +67,7 @@ async function seed(who: Person, o: Seed = {}): Promise<{ id: string; blobId: st
         width: o.width ?? null,
         height: o.height ?? null,
         durationMs: o.durationMs ?? null,
-        processingStatus: 'ready',
+        processingStatus: o.failed ? 'failed' : 'ready',
         videoError: o.videoError ?? null,
       })
       .returning('id')
@@ -94,7 +95,7 @@ async function seed(who: Person, o: Seed = {}): Promise<{ id: string; blobId: st
         originalName: o.name ?? 'a.jpg',
         takenAtLocal: o.takenAtLocal ?? null,
         takenAtOffset: o.takenAtOffset ?? null,
-        status: 'ready',
+        status: o.failed ? 'failed' : 'ready',
         visibility: o.visibility ?? 'family',
         ...(o.createdAt && { createdAt: o.createdAt }),
         ...(o.deleted && { deletedAt: new Date() }),
@@ -190,6 +191,14 @@ describe('asset details and neighbors', () => {
     expect(await status()).toBe('ready');
     const broken = await seed(owner, { kind: 'video', videoError: 'CORRUPT_FILE' });
     expect((await owner.get(`/assets/${broken.id}/details`).expect(200)).body.video).toEqual({
+      status: 'failed',
+    });
+  });
+
+  it('details report a video whose processing failed as failed, not processing', async () => {
+    const owner = await newFamily().person();
+    const { id } = await seed(owner, { kind: 'video', failed: true });
+    expect((await owner.get(`/assets/${id}/details`).expect(200)).body.video).toEqual({
       status: 'failed',
     });
   });

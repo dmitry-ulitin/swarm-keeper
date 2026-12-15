@@ -45,6 +45,13 @@ describe('video media', () => {
     expect((await sharp(out).metadata()).width).toBe(160);
   });
 
+  it('takes the first frame when the video track ends before the stated duration', async () => {
+    // A container longer than its video track (audio runs on): the seek lands past the last frame.
+    const out = join(dir, 'poster-short-track.png');
+    await extractPoster(fixture('clip.mp4'), out, 60_000);
+    expect((await sharp(out).metadata()).width).toBe(160);
+  });
+
   it('takes an upright poster from a portrait clip', async () => {
     const out = join(dir, 'poster-portrait.png');
     await extractPoster(fixture('clip-portrait.mp4'), out, 1000);
