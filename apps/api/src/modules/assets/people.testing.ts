@@ -1,0 +1,127 @@
+// Test helpers: families of people with sessions, and assets seeded straight into the database.
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
+// Test helpers of another module: tests only.
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import type { Auth } from '../identity/create-auth.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { clientIp, createFamily, createMember, sessionFor } from '../identity/testing.js';
+
+export interface Seed {
+  kind?: 'photo' | 'video';
+  mime?: string;
+  takenAtLocal?: string | null;
+  takenAtOffset?: number | null;
+  createdAt?: string;
+  visibility?: 'private' | 'family';
+  /** Moved to the trash: `true` for now, or when. */
+  deleted?: boolean | Date;
+  width?: number | null;
+  height?: number | null;
+  durationMs?: number | null;
+  size?: number;
+  name?: string;
+  camera?: { make: string | null; model: string | null; lens: string | null };
+  videoError?: string;
+  failed?: boolean;
+  /** Another asset's blob, to share its bytes. */
+  blobId?: string;
+}
+
+export interface Person {
+  ctx: FamilyContext;
+  name: string;
+  get: (path: string) => request.Test;
+  post: (path: string, body?: object) => request.Test;
+}
+
+/** Families of people and seeded assets, for an archive app the spec starts (read lazily). */
+export function peopleKit(env: () => { app: INestApplication; db: Database; auth: Auth }) {
+  const family = (familyId: Promise<string>) => ({
+    person: async (role = 'member'): Promise<Person> => {
+      const { app, db, auth } = env();
+      const id = await familyId;
+      const user = await createMember(db, id, role);
+      const authorization = await sessionFor(auth, db, user.id, id);
+      const ctx: FamilyContext = { familyId: id, userId: user.id };
+      const server = () => request(app.getHttpServer());
+      return {
+        ctx,
+        name: user.email,
+        get: (path) =>
+          server().get(path).set('Authorization', authorization).set('x-forwarded-for', clientIp()),
+        post: (path, body) =>
+          server()
+            .post(path)
+            .set('Authorization', authorization)
+            .set('x-forwarded-for', clientIp())
+            .send(body),
+      };
+    },
+  });
+
+  const newFamily = () => family(createFamily(env().db).then((f) => f.familyId));
+
+  /** A blob and an asset straight into the database, as `who`; returns the asset and blob ids. */
+  async function seed(who: Person, o: Seed = {}): Promise<{ id: string; blobId: string }> {
+    const familyDb = env().app.get(FamilyDb);
+    return familyDb.run(who.ctx, async (trx) => {
+      const blobId =
+        o.blobId ??
+        (
+          await trx
+            .insertInto('blob')
+            .values({
+              familyId: who.ctx.familyId,
+              sha256: randomBytes(32).toString('hex'),
+              size: o.size ?? 10,
+              mime: o.mime ?? (o.kind === 'video' ? 'video/mp4' : 'image/jpeg'),
+              storageKey: `test/${randomUUID()}`,
+              width: o.width ?? null,
+              height: o.height ?? null,
+              durationMs: o.durationMs ?? null,
+              processingStatus: o.failed ? 'failed' : 'ready',
+              videoError: o.videoError ?? null,
+            })
+            .returning('id')
+            .executeTakeFirstOrThrow()
+        ).id;
+      if (o.camera) {
+        await trx
+          .insertInto('photoMeta')
+          .values({
+            blobId,
+            familyId: who.ctx.familyId,
+            cameraMake: o.camera.make,
+            cameraModel: o.camera.model,
+            lens: o.camera.lens,
+            raw: '{}',
+          })
+          .execute();
+      }
+      const deletedAt = o.deleted === true ? new Date() : o.deleted || null;
+      const asset = await trx
+        .insertInto('asset')
+        .values({
+          familyId: who.ctx.familyId,
+          ownerId: who.ctx.userId,
+          blobId,
+          kind: o.kind ?? 'photo',
+          originalName: o.name ?? 'a.jpg',
+          takenAtLocal: o.takenAtLocal ?? null,
+          takenAtOffset: o.takenAtOffset ?? null,
+          status: o.failed ? 'failed' : 'ready',
+          visibility: o.visibility ?? 'family',
+          ...(o.createdAt && { createdAt: o.createdAt }),
+          ...(deletedAt && { deletedAt, deletedBy: who.ctx.userId }),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return { id: asset.id, blobId };
+    });
+  }
+
+  return { newFamily, seed };
+}

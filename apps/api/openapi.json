@@ -43,6 +43,10 @@
             ],
             "type": "object"
           },
+          "canDelete": {
+            "description": "Whether the caller may move it to the trash",
+            "type": "boolean"
+          },
           "durationMs": {
             "nullable": true,
             "type": "integer"
@@ -150,7 +154,8 @@
           "height",
           "durationMs",
           "camera",
-          "video"
+          "video",
+          "canDelete"
         ],
         "type": "object"
       },
@@ -172,6 +177,38 @@
         "required": [
           "previous",
           "next"
+        ],
+        "type": "object"
+      },
+      "DeleteResult": {
+        "properties": {
+          "deleted": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "IdsInput": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
         ],
         "type": "object"
       },
@@ -329,6 +366,30 @@
         ],
         "type": "object"
       },
+      "RestoreResult": {
+        "properties": {
+          "alreadyLive": {
+            "description": "Dropped from the trash: the owner already has these bytes in the archive",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "restored": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "restored",
+          "alreadyLive"
+        ],
+        "type": "object"
+      },
       "SessionView": {
         "properties": {
           "createdAt": {
@@ -366,6 +427,10 @@
       },
       "TimelineItem": {
         "properties": {
+          "canDelete": {
+            "description": "Whether the caller may move it to the trash",
+            "type": "boolean"
+          },
           "durationMs": {
             "nullable": true,
             "type": "integer"
@@ -434,7 +499,8 @@
           "durationMs",
           "takenAt",
           "sortAt",
-          "originalName"
+          "originalName",
+          "canDelete"
         ],
         "type": "object"
       },
@@ -672,6 +738,130 @@
   },
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/assets/delete": {
+      "post": {
+        "operationId": "deleteAssets",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Move assets to the trash, all or none",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/api/v1/assets/restore": {
+      "post": {
+        "operationId": "restoreAssets",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Bring assets back from the trash",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
     "/api/v1/assets/{id}": {
       "get": {
         "operationId": "getAsset",

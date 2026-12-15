@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { isUuid } from './ids.js';
 import { LOCAL_TEXT } from './timeline.service.js';
+import { deleteRights, mayDelete } from './trash/rights.js';
 import { visibleAssets } from './visibility.js';
 
 /** What the viewer's information panel shows about one asset. */
@@ -25,6 +26,8 @@ export interface AssetDetails {
   camera: { make: string | null; model: string | null; lens: string | null } | null;
   /** The 720p rendition the viewer plays; null for photos. */
   video: { status: 'processing' | 'ready' | 'failed' } | null;
+  /** Whether the caller may move it to the trash. */
+  canDelete: boolean;
 }
 
 /** The assets just before (newer) and after (older) one, in timeline order. */
@@ -42,8 +45,9 @@ export class DetailsService {
 
   async details(ctx: FamilyContext, id: string): Promise<AssetDetails> {
     if (!isUuid(id)) throw notFound();
-    const row = await this.familyDb.run(ctx, (trx) =>
-      visibleAssets(trx, ctx)
+    const { row, rights } = await this.familyDb.run(ctx, async (trx) => ({
+      rights: await deleteRights(trx, ctx),
+      row: await visibleAssets(trx, ctx)
         .innerJoin('blob', 'blob.id', 'asset.blobId')
         .leftJoin('photoMeta', 'photoMeta.blobId', 'asset.blobId')
         .leftJoin('user', 'user.id', 'asset.ownerId')
@@ -58,6 +62,7 @@ export class DetailsService {
           'asset.id',
           'asset.kind',
           'asset.originalName',
+          'asset.ownerId',
           'asset.status',
           'asset.takenAtOffset',
           'asset.fileModifiedAt',
@@ -76,7 +81,7 @@ export class DetailsService {
           sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
         ])
         .executeTakeFirst(),
-    );
+    }));
     if (!row) throw notFound();
     const camera =
       row.cameraMake || row.cameraModel || row.lens
@@ -106,6 +111,7 @@ export class DetailsService {
                   : 'processing',
             }
           : null,
+      canDelete: mayDelete(rights, ctx, row),
     };
   }
 

@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+  '/api/v1/assets/delete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Move assets to the trash, all or none */
+    post: operations['deleteAssets'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Bring assets back from the trash */
+    post: operations['restoreAssets'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/{id}': {
     parameters: {
       query?: never;
@@ -328,6 +362,8 @@ export interface components {
         make: string | null;
         model: string | null;
       } | null;
+      /** @description Whether the caller may move it to the trash */
+      canDelete: boolean;
       durationMs: number | null;
       /** Format: date-time */
       fileModifiedAt: string | null;
@@ -371,6 +407,12 @@ export interface components {
        */
       previous: string | null;
     };
+    DeleteResult: {
+      deleted: string[];
+    };
+    IdsInput: {
+      ids: string[];
+    };
     InvitationView: {
       email: string;
       /** Format: date-time */
@@ -413,6 +455,11 @@ export interface components {
       /** @description Presigned PUT URL */
       url: string;
     };
+    RestoreResult: {
+      /** @description Dropped from the trash: the owner already has these bytes in the archive */
+      alreadyLive: string[];
+      restored: string[];
+    };
     SessionView: {
       /** Format: date-time */
       createdAt: string;
@@ -424,6 +471,8 @@ export interface components {
       userAgent: string | null;
     };
     TimelineItem: {
+      /** @description Whether the caller may move it to the trash */
+      canDelete: boolean;
       durationMs: number | null;
       height: number | null;
       /** Format: uuid */
@@ -515,6 +564,106 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  deleteAssets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['IdsInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeleteResult'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  restoreAssets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['IdsInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RestoreResult'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
   getAsset: {
     parameters: {
       query?: never;

@@ -8,6 +8,7 @@ const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails =
   id,
   kind: 'photo',
   originalName: `${id}.jpg`,
+  canDelete: true,
   takenAt: null,
   fileModifiedAt: null,
   uploadedAt: '2026-12-01T10:00:00.000Z',

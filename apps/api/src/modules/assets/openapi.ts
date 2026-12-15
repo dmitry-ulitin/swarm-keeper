@@ -18,6 +18,35 @@ const LOCAL_TIME = { type: 'string', example: '2024-03-01T10:00:00.000' } satisf
 
 /** Schemas of the archive routes, merged into the document's components. */
 export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
+  IdsInput: {
+    type: 'object',
+    required: ['ids'],
+    properties: {
+      ids: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 500,
+        items: { type: 'string', format: 'uuid' },
+      },
+    },
+  },
+  DeleteResult: {
+    type: 'object',
+    required: ['deleted'],
+    properties: { deleted: { type: 'array', items: { type: 'string', format: 'uuid' } } },
+  },
+  RestoreResult: {
+    type: 'object',
+    required: ['restored', 'alreadyLive'],
+    properties: {
+      restored: { type: 'array', items: { type: 'string', format: 'uuid' } },
+      alreadyLive: {
+        type: 'array',
+        description: 'Dropped from the trash: the owner already has these bytes in the archive',
+        items: { type: 'string', format: 'uuid' },
+      },
+    },
+  },
   TimelineItem: {
     type: 'object',
     required: [
@@ -30,6 +59,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       'takenAt',
       'sortAt',
       'originalName',
+      'canDelete',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -50,6 +80,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         description: 'Capture time, else file date, else upload time (the last two at UTC)',
       },
       originalName: { type: 'string' },
+      canDelete: { type: 'boolean', description: 'Whether the caller may move it to the trash' },
     },
   },
   TimelinePage: {
@@ -91,6 +122,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       'durationMs',
       'camera',
       'video',
+      'canDelete',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -127,6 +159,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
           lens: nullable('string'),
         },
       },
+      canDelete: { type: 'boolean', description: 'Whether the caller may move it to the trash' },
       video: {
         type: 'object',
         nullable: true,

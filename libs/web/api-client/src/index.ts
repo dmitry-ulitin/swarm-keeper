@@ -19,3 +19,6 @@ export type UploadInitResult = UploadInitExists | UploadInitStarted;
 export type PartUrl = Schemas['PartUrl'];
 export type UploadPartsResult = Schemas['UploadPartsResult'];
 export type UploadStatus = Schemas['UploadStatus'];
+export type IdsInput = Schemas['IdsInput'];
+export type DeleteResult = Schemas['DeleteResult'];
+export type RestoreResult = Schemas['RestoreResult'];

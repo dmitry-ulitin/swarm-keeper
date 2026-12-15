@@ -34,6 +34,7 @@ export const tile = (
   takenAt: null,
   sortAt,
   originalName: `${id}.jpg`,
+  canDelete: true,
   ...change,
 });
 
