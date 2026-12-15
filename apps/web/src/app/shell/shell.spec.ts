@@ -75,6 +75,20 @@ describe('Shell', () => {
     expect(menu()?.querySelector('[data-test="menu-members"]')).toBeNull();
   });
 
+  it('offers the Trash to whoever may delete, not to a viewer', async () => {
+    const member = await render({
+      ...ME,
+      role: 'member',
+      permissions: ['asset:read', 'asset:create', 'asset:delete'],
+    });
+    expect(member.menu()?.querySelector('[data-test="menu-trash"]')?.getAttribute('href')).toBe(
+      '/trash',
+    );
+    TestBed.resetTestingModule();
+    const viewer = await render({ ...ME, role: 'viewer', permissions: ['asset:read'] });
+    expect(viewer.menu()?.querySelector('[data-test="menu-trash"]')).toBeNull();
+  });
+
   it('signs out and goes to /login', async () => {
     const { auth, navigate, fixture, menu } = await render(ME);
     (menu()?.querySelector('[data-test="sign-out"]') as HTMLElement).click();

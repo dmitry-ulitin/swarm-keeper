@@ -1,0 +1,120 @@
+<section #container class="trash" data-test="trash">
+  @if (selecting()) {
+    <div class="bar" role="toolbar" data-test="trash-selection">
+      <button
+        matIconButton
+        type="button"
+        data-test="trash-clear"
+        [attr.aria-label]="'trash.selection.clear' | transloco"
+        (click)="store.clearSelection()"
+      >
+        <mat-icon svgIcon="close" />
+      </button>
+      <span class="count" aria-live="polite">
+        {{ 'trash.selection.count' | transloco: { count: store.selectedCount() } }}
+      </span>
+      <button
+        matButton="outlined"
+        type="button"
+        data-test="trash-restore"
+        [disabled]="busy()"
+        (click)="restore()"
+      >
+        <mat-icon svgIcon="restore_from_trash" />{{ 'trash.restore' | transloco }}
+      </button>
+      @if (canPurge()) {
+        <button
+          matButton="outlined"
+          class="danger"
+          type="button"
+          data-test="trash-purge"
+          [disabled]="busy()"
+          (click)="purge()"
+        >
+          <mat-icon svgIcon="delete_forever" />{{ 'trash.purge' | transloco }}
+        </button>
+      }
+    </div>
+  } @else {
+    <header class="head">
+      <h1 class="title">{{ 'trash.title' | transloco }}</h1>
+      @if (canPurge() && store.items().length > 0) {
+        <button
+          matButton="outlined"
+          class="danger"
+          type="button"
+          data-test="trash-empty"
+          [disabled]="busy()"
+          (click)="emptyTrash()"
+        >
+          {{ 'trash.emptyTrash' | transloco }}
+        </button>
+      }
+    </header>
+  }
+
+  @if (store.status() === 'error') {
+    <p class="note danger-note" role="alert">
+      {{ 'trash.loadError' | transloco }}
+      <button matButton="text" type="button" (click)="store.load()">
+        {{ 'trash.retry' | transloco }}
+      </button>
+    </p>
+  }
+
+  @if (empty()) {
+    <div class="empty" data-test="trash-empty-state">
+      <mat-icon svgIcon="delete" aria-hidden="true" />
+      <h2>{{ 'trash.empty.title' | transloco }}</h2>
+      <p>{{ 'trash.empty.text' | transloco }}</p>
+    </div>
+  } @else if (store.items().length > 0) {
+    <p class="hint">{{ 'trash.note' | transloco }}</p>
+  }
+
+  @for (section of sections(); track section.day) {
+    <section class="day">
+      <h2 class="heading" data-test="trash-day">
+        {{ 'trash.deletedOn' | transloco: { date: section.date } }}
+      </h2>
+      @for (row of section.rows; track $index) {
+        <div class="row" [style.block-size.px]="row.height" [style.gap.px]="gapPx">
+          @for (tile of row.tiles; track tile.item.id) {
+            <!-- The check ring is the keyboard's way in; a click anywhere on the tile toggles. -->
+            <div
+              class="tile"
+              data-test="trash-tile"
+              [attr.data-id]="tile.item.id"
+              [style.inline-size.px]="tile.width"
+            >
+              <sk-photo-tile
+                [item]="tile.item"
+                [lang]="lang()"
+                [selectable]="true"
+                [selected]="store.selected().has(tile.item.id)"
+                [selecting]="true"
+                (toggled)="store.toggle(tile.item.id)"
+              />
+              <span class="days" data-test="trash-days-left">
+                {{ 'trash.daysLeft' | transloco: { count: tile.daysLeft } }}
+              </span>
+            </div>
+          }
+        </div>
+      }
+    </section>
+  }
+
+  @if (store.nextCursor()) {
+    <button
+      #sentinel
+      class="more"
+      matButton="text"
+      type="button"
+      data-test="trash-more"
+      (click)="store.loadMore()"
+    >
+      {{ 'trash.loadMore' | transloco }}
+    </button>
+  }
+</section>

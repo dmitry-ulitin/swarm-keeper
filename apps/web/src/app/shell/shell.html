@@ -35,6 +35,9 @@
   >
     <mat-icon svgIcon="group" />{{ 'shell.members' | transloco }}
   </a>
+  <a *skCan="['asset', 'delete']" mat-menu-item routerLink="/trash" data-test="menu-trash">
+    <mat-icon svgIcon="delete" />{{ 'shell.trash' | transloco }}
+  </a>
   <button mat-menu-item type="button" data-test="sign-out" (click)="signOut()">
     <mat-icon svgIcon="logout" />{{ 'shell.signOut' | transloco }}
   </button>

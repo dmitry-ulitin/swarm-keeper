@@ -45,7 +45,8 @@
     "uploadShow": "Show",
     "uploadDetails": "Details",
     "uploadFinished": "Upload finished",
-    "uploadHasFailures": "Some files failed to upload"
+    "uploadHasFailures": "Some files failed to upload",
+    "trash": "Trash"
   },
   "tiles": {
     "processing": "Processing…",

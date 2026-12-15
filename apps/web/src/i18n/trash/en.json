@@ -1,0 +1,33 @@
+{
+  "title": "Trash",
+  "note": "Items are deleted forever 30 days after they were deleted.",
+  "deletedOn": "Deleted {date}",
+  "daysLeft": "{count, plural, =0 {Less than a day left} one {# day left} other {# days left}}",
+  "emptyTrash": "Empty trash",
+  "restore": "Restore",
+  "purge": "Delete forever",
+  "selection": {
+    "count": "Selected: {count}",
+    "clear": "Clear selection"
+  },
+  "empty": {
+    "title": "The trash is empty.",
+    "text": "What you delete stays here for 30 days, then it is deleted forever."
+  },
+  "loadMore": "Show more",
+  "loadError": "The trash did not load.",
+  "retry": "Try again",
+  "restored": "{count, plural, one {# item restored} other {# items restored}}",
+  "alreadyLive": "{count, plural, one {# was already in the archive} other {# were already in the archive}}",
+  "purged": "{count, plural, one {# item deleted forever} other {# items deleted forever}}",
+  "failed": "That did not work. Try again",
+  "confirm": {
+    "purgeTitle": "{count, plural, one {Delete # item forever?} other {Delete # items forever?}}",
+    "purgeText": "They will be gone from the archive for everyone. This cannot be undone.",
+    "emptyTitle": "Empty the trash?",
+    "emptyText": "Everything you see in the trash will be gone from the archive for everyone. This cannot be undone.",
+    "cancel": "Cancel",
+    "purge": "Delete forever",
+    "empty": "Empty trash"
+  }
+}

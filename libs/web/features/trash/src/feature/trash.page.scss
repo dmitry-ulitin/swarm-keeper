@@ -1,0 +1,116 @@
+// Tokens only; rows take their widths from the layout, never from fixed sizes here.
+.trash {
+  min-block-size: 50dvh;
+}
+
+.head,
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
+}
+
+.bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--brand-container);
+  color: var(--on-brand-container);
+}
+
+.title {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+}
+
+.count {
+  flex: 1;
+  min-inline-size: 0;
+  font-weight: var(--type-body-strong-weight);
+  overflow-wrap: anywhere;
+}
+
+.danger {
+  --mat-button-outlined-label-text-color: var(--danger);
+  --mat-button-outlined-outline-color: var(--danger);
+}
+
+.hint {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+}
+
+.heading {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+}
+
+.row {
+  display: flex;
+  margin-block-end: var(--space-0);
+  overflow: hidden;
+}
+
+.tile {
+  position: relative;
+  flex: none;
+  block-size: 100%;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tile > sk-photo-tile {
+  block-size: 100%;
+}
+
+.days {
+  position: absolute;
+  inset-block-end: var(--space-1);
+  inset-inline-start: var(--space-1);
+  max-inline-size: calc(100% - var(--space-2));
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--scrim);
+  color: var(--on-viewer);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+  pointer-events: none;
+}
+
+.empty {
+  padding: var(--space-8) var(--space-4);
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.empty h2 {
+  margin: var(--space-2) 0;
+  color: var(--ink);
+  font-size: var(--fa-fs-title);
+}
+
+.note {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fa-fs-caption);
+}
+
+.danger-note {
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+}
+
+.more {
+  display: block;
+  margin: var(--space-4) auto;
+}
