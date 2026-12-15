@@ -4,6 +4,7 @@ import { CleanupUploads } from './cleanup-uploads.js';
 import {
   CLEANUP_UPLOADS,
   PROCESS_BLOB,
+  PURGE_TRASH,
   type ProcessBlobJob,
   TRANSCODE_VIDEO,
   type TranscodeVideoJob,
@@ -12,6 +13,7 @@ import {
 } from './jobs.js';
 import { ProcessBlob } from './process-blob.js';
 import { TranscodeVideo } from './transcode-video.js';
+import { PurgeExpired } from './trash/purge-expired.js';
 import { VerifyUpload } from './verify-upload.js';
 
 /** Registers the assets module's job handlers, in the worker process only. */
@@ -23,6 +25,7 @@ export class UploadJobs implements OnApplicationBootstrap {
     private readonly cleanup: CleanupUploads,
     private readonly process: ProcessBlob,
     private readonly transcode: TranscodeVideo,
+    private readonly purgeExpired: PurgeExpired,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -48,7 +51,11 @@ export class UploadJobs implements OnApplicationBootstrap {
     await this.jobs.work(CLEANUP_UPLOADS, async () => {
       await this.cleanup.run();
     });
+    await this.jobs.work(PURGE_TRASH, async () => {
+      await this.purgeExpired.run();
+    });
     // Nightly, UTC.
     await this.jobs.schedule(CLEANUP_UPLOADS, '17 3 * * *');
+    await this.jobs.schedule(PURGE_TRASH, '47 3 * * *');
   }
 }

@@ -324,6 +324,30 @@ describe('VerifyUpload', () => {
     expect(await storage.head(two.key)).toBeNull();
   });
 
+  it('uploading a file that is in your trash purges the trashed copy', async () => {
+    const who = await person();
+    const bytes = randomBytes(32);
+    const first = await uploaded(who, bytes);
+    await verify.run(first.job);
+    const old = (await uploadOf(who.ctx, first.uploadId)).assetId!;
+    await familyDb.run(who.ctx, (trx) =>
+      trx.updateTable('asset').set({ deletedAt: new Date() }).where('id', '=', old).execute(),
+    );
+    const again = await uploaded(who, bytes);
+    await verify.run(again.job);
+    const fresh = (await uploadOf(who.ctx, again.uploadId)).assetId!;
+    expect(fresh).not.toBe(old);
+    const assets = await assetsOn(who.ctx, first.blobId);
+    expect(assets.map((a) => [a.id, a.deletedAt])).toEqual([[fresh, null]]);
+    const purge = (await auditFor(who.ctx, old)).filter((e) => e.action === 'asset.purge');
+    expect(purge.map((e) => e.actorId)).toEqual([who.user.id]);
+    const tomb = await familyDb.run(who.ctx, (trx) =>
+      trx.selectFrom('tombstone').select('entityId').where('entityId', '=', old).execute(),
+    );
+    expect(tomb).toHaveLength(1);
+    expect(await blobsWith(who.ctx, sha256(bytes))).toHaveLength(1);
+  });
+
   it('ends concurrent uploads of the same new bytes by two members with one blob', async () => {
     const a = await person();
     const b = await person();

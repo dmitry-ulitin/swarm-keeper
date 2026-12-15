@@ -7,6 +7,7 @@ import { HEIF_DECODER, LibheifWasmDecoder } from './media/heif-decoder.js';
 import { PreviewsController } from './previews.controller.js';
 import { PreviewsService } from './previews.service.js';
 import { ProcessBlob } from './process-blob.js';
+import { PurgeExpired } from './trash/purge-expired.js';
 import { PurgeService } from './trash/purge.service.js';
 import { TrashController } from './trash/trash.controller.js';
 import { TrashService } from './trash/trash.service.js';
@@ -43,6 +44,7 @@ import { VerifyUpload } from './verify-upload.js';
     UploadJobs,
     PurgeService,
     TrashService,
+    PurgeExpired,
   ],
 })
 export class AssetsModule {}
