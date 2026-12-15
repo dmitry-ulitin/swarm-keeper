@@ -8,8 +8,14 @@ test('an invitee joins with a password, adds a passkey, then signs in with it', 
   const id = await invite({ email: uniqueEmail('password'), locale: lang });
   await page.goto(`/invite/${id}`);
   await page.locator(hook('show-password')).click();
-  await page.locator(hook('name')).fill('Пётр');
-  await page.locator(hook('password')).fill('correct horse battery staple');
+  // The name field exists in both forms: fill it only once the password form has replaced the
+  // passkey one, or the text can land in the outgoing field and the form stays invalid.
+  const password = page.locator(hook('password'));
+  await expect(password).toBeVisible();
+  const name = page.locator(hook('name'));
+  await name.fill('Пётр');
+  await password.fill('correct horse battery staple');
+  await expect(name).toHaveValue('Пётр');
   await page.locator(hook('submit')).click();
   await page.locator(hook('add-passkey')).click();
   await expect(page).toHaveURL(/\/$/);
