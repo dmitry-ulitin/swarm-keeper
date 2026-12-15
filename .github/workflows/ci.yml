@@ -100,7 +100,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @swarm-keeper/web-e2e exec playwright install --with-deps chromium
-      # prepare-api.sh (started by Playwright) creates the roles, migrates and seeds the e2e database.
+      # The upload scenario stores bytes in Garage, bootstrapped as in the check job.
+      - run: docker compose up -d --wait --wait-timeout 60 garage
+      - run: sh infra/dev/garage-init.sh
+      - run: pnpm s3:cors
+        env:
+          NODE_ENV: development
+      # prepare-api.sh (started by Playwright) creates the roles, migrates and seeds the e2e
+      # database, then runs the worker and the API. The worker needs perl for exiftool.
       - run: pnpm e2e
       - if: failure()
         uses: actions/upload-artifact@v7
