@@ -64,7 +64,11 @@ pnpm --filter @swarm-keeper/<pkg> <script>    run one package's script, e.g. sta
 pnpm exec sheriff list <api|worker|web>       show modules and their tags
 pnpm tokens:build                             regenerate libs/shared/design-tokens/src/tokens.css after editing docs/design/tokens.json
 pnpm icons:build                              regenerate libs/web/ui/src/icons/icons.ts after editing libs/web/ui/icons.json
+pnpm openapi                                  regenerate apps/api/openapi.json from the controllers' @nestjs/swagger decorators
+pnpm api-client:build                         regenerate libs/web/api-client/src/schema.ts (types) from apps/api/openapi.json
 ```
+
+- After changing a route under `/api/v1`, run `pnpm openapi && pnpm api-client:build` and commit both files. CI fails when they are stale, and runs `oasdiff breaking` against the base branch on pull requests. Every route needs `@ApiOperation({ operationId })`. Shared schemas are plain JSON-schema objects in each module's `openapi.ts`, referenced with `ref('Name')`, and errors use `@ApiErrors(...)` (the `ApiError` schema).
 
 ## Local infrastructure
 
@@ -164,8 +168,8 @@ pnpm family:list                                                          famili
 ## Tests
 
 - Vitest for unit tests: stores, the permission directive, the gallery layout, the upload queue.
-- Playwright for end-to-end tests (`apps/web-e2e`, `pnpm e2e`): it starts the real API on 3100 against a fresh `swarm_keeper_e2e` database and the web dev server on 4300, with Postgres and Mailpit from `pnpm infra:up`. Every scenario runs in `chromium-en` and `chromium-ru`; passkeys use Chromium's virtual authenticator. `pnpm test` does not run it.
-- CI (`.github/workflows/ci.yml`) runs on every pull request and on `main`: job `check` (lint, typecheck, build, `pnpm test` against Postgres and Mailpit service containers) and job `e2e` (Playwright). Lint fails on `.skip`, `.only`, `.todo`, `.skipIf`, `.runIf` and `.fixme` in spec files.
+- Playwright for end-to-end tests (`apps/web-e2e`, `pnpm e2e`): it starts the real API on 3100 and the worker against a fresh `swarm_keeper_e2e` database, and the web dev server on 4300, with Postgres, Mailpit and Garage from `pnpm infra:up` (the worker needs perl). Every scenario runs in `chromium-en` and `chromium-ru`; passkeys use Chromium's virtual authenticator. `pnpm test` does not run it.
+- CI (`.github/workflows/ci.yml`) runs on every pull request and on `main`: job `check` (lint, typecheck, build, `pnpm test` against Postgres and Mailpit service containers) and job `e2e` (Playwright, with Garage from `compose.yaml`). Lint fails on `.skip`, `.only`, `.todo`, `.skipIf`, `.runIf` and `.fixme` in spec files.
 - Never skip these auth integration tests:
   - sign-up without an invitation is rejected;
   - an unverified email can't accept an invitation;

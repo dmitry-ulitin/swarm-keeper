@@ -1,7 +1,9 @@
 import { Controller, Get, Inject, NotFoundException, Param } from '@nestjs/common';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { DATABASE, type Database } from '../../database/index.js';
 import { findPendingInvitationById } from './invite-only.js';
+import { ApiErrors, ref } from './openapi.js';
 
 export const INVITATION_NOT_FOUND = 'INVITATION_NOT_FOUND';
 
@@ -24,12 +26,20 @@ export function normalizeLocale(value: unknown): 'en' | 'ru' {
  * What the invitation page needs before anyone is signed in. The id is the secret from the
  * email, so this shows only what the email already said; every other case is one 404.
  */
+@ApiTags('invitations')
 @Controller('invitations')
 export class InvitationsController {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   @Get(':id')
   @AllowAnonymous()
+  @ApiOperation({
+    operationId: 'getInvitation',
+    summary: 'What the invitation page shows',
+    security: [],
+  })
+  @ApiOkResponse({ schema: ref('InvitationView') })
+  @ApiErrors(404)
   async show(@Param('id') id: string): Promise<InvitationView> {
     const invitation = await findPendingInvitationById(this.db, id);
     if (!invitation) {

@@ -12,5 +12,7 @@ export { AuthError, AuthService, type MeResponse } from './auth/auth.service';
 export { CanDirective } from './auth/can.directive';
 export { authGuard, familyGuard, guestGuard, permissionGuard } from './auth/guards';
 export { safeReturnUrl } from './auth/return-url';
+export { filesFromDrop } from './files-from-drop';
 export { HttpTranslocoLoader, provideI18n } from './i18n';
 export { provideWebCore } from './provide-web-core';
+export { UploadHub } from './upload-hub';

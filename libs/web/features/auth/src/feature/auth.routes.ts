@@ -25,13 +25,3 @@ export const AUTH_ROUTES: Routes = [
     loadComponent: () => import('./invite.page').then((m) => m.InvitePage),
   },
 ];
-
-/** The signed-in placeholder at `/`, until the real home exists; a child of the shell. */
-export const HOME_ROUTES: Routes = [
-  {
-    path: '',
-    pathMatch: 'full',
-    providers: scope,
-    loadComponent: () => import('./home-placeholder.page').then((m) => m.HomePlaceholderPage),
-  },
-];

@@ -116,8 +116,9 @@ The web app uses Better Auth's httpOnly cookie on the same domain as the API, an
 
 The gallery's main risk is performance with tens of thousands of photos, so only what's visible is rendered, and image URLs don't depend on presigned URL lifetimes.
 
-- **Justified layout with virtual scrolling.** The standard CDK virtual scroll assumes equal row heights, so we need a custom strategy: the layout is computed from aspect ratios (width and height come with every file), and only visible rows plus a buffer are rendered.
-- **Grouping by date and a year scrubber.** The API returns a compact timeline "map" (month → photo count, `GET /timeline/summary`) so the scrollbar is correct before all pages load.
+- **Justified layout.** Rows are computed from aspect ratios (width and height come with every file; missing sizes count as square, ratios are capped at 4:1): each row fills the container width, the last keeps the row height (`--tile-size`, `--tile-size-large` in large mode). Pages of 200 load as the end of the list comes near. Virtual scrolling (only visible rows plus a buffer rendered, a custom strategy since CDK assumes equal row heights) comes later, once families reach tens of thousands of photos.
+- **Grouping by date.** Month headings use the counts from `GET /timeline/summary`, so they are right before all pages load; month names come from `Intl`. The year scrubber built on the same summary comes later.
+- **Processing tiles.** A tile still processing shows "Processing…"; the store re-reads up to 20 of them every 5 s (`GET /assets/:id`). A finished upload reloads the timeline, at most once per 2 s. A tile without a preview (a failed file, a video before A4) shows a type icon, never a broken image.
 - **Images:** `<img src="/api/v1/assets/:id/thumb">`. The API checks the cookie and responds with a 302 redirect to a short-lived presigned URL. HTML doesn't depend on URL expiry, and the browser caches previews. `loading="lazy"` and `srcset` from the 256 and 512 px previews (`size` parameter): high-density screens and large mode use 512.
 - **The viewer** is a child route `/photos/:id` on top of the timeline: the link can be shared with a relative, Back works naturally, and the timeline position is preserved. Arrow keys and swipes, preloading of neighboring photos, video via HTML5 `<video>` with Range requests.
 - **Documents:** first-page preview from the worker, full PDF viewing via pdf.js, search over extracted OCR text with highlighting.
@@ -128,11 +129,11 @@ On the web, uploads cover manual scenarios: folders of old photos, document scan
 
 1. **Picking files:** drag and drop, file picker or a whole folder (File System Access API where available, otherwise `webkitdirectory`).
 2. **Hashes:** SHA-256 is computed in a Web Worker as a stream (e.g. `hash-wasm`), so a 4 GB video doesn't freeze the tab.
-3. **Dedup:** a batch of hashes goes to the server; files that already exist among the user's own or the family's shared files are dropped before upload.
+3. **Dedup:** each file's hash goes to the server at upload init; a file that already exists among the user's own or the family's shared files is shown as a neutral duplicate and not uploaded. (The batch check comes with the native sync, A9.) The type comes from `File.type`, or from the extension when it is empty (HEIC, DNG, `.mts` in a folder).
 4. **Transfer:** multipart via presigned URLs, 3–4 parallel parts per file, 2–3 files at once, retries with exponential backoff.
 5. **Completion:** `complete`, then the file stays in `processing` while workers build previews.
 
-Queue state (file, hash, `uploadId`, finished parts) is stored in IndexedDB. After the tab closes, the upload resumes where it stopped: the user only has to pick the file again, and with the File System Access API it's enough to confirm access to the saved file. The queue lives in an app-level service, navigation doesn't interrupt it, and progress shows in the header.
+The queue lives in an app-level service, navigation doesn't interrupt it, and progress shows in the header; files dropped onto the timeline join it too. When a run ends, a message says what came of it (uploaded, already in the archive, failed) with a link to the timeline, or to the upload page when something failed; the header then shows a check mark for a few seconds, or an error mark until the upload page is opened, and the upload page's summary turns into the result. Leaving the page during an upload asks for confirmation. **Not yet:** resuming after the tab closes (queue state — file, hash, `uploadId`, finished parts — in IndexedDB, then picking the file again or confirming access through the File System Access API), and pausing. Today a closed tab loses unfinished uploads, and picking the files again starts them over.
 
 ## Contract with the native app
 

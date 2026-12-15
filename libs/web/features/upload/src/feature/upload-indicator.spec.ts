@@ -1,0 +1,133 @@
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Router, provideRouter } from '@angular/router';
+import { Subject } from 'rxjs';
+import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
+import { provideIcons } from '@swarm-keeper/web-ui';
+import { describe, expect, it, vi } from 'vitest';
+import { UploadQueue } from '../data-access';
+import { fakeQueue, fileLoader, item } from './testing';
+import { FINISHED_MS, UploadIndicator } from './upload-indicator';
+
+@Component({ template: '' })
+class Blank {}
+
+async function render(queue: ReturnType<typeof fakeQueue>, lang: 'en' | 'ru' = 'en') {
+  const action = new Subject<void>();
+  const snack = { open: vi.fn(() => ({ onAction: () => action })) };
+  TestBed.configureTestingModule({
+    providers: [
+      provideWebCore(),
+      provideRouter([
+        { path: '', component: Blank },
+        { path: 'upload', component: Blank },
+      ]),
+      provideIcons(),
+      fileLoader,
+      { provide: UploadQueue, useValue: queue },
+      { provide: MatSnackBar, useValue: snack },
+    ],
+  });
+  TestBed.inject(AppearanceService).setLang(lang);
+  const fixture = TestBed.createComponent(UploadIndicator);
+  await fixture.whenStable();
+  await new Promise((resolve) => setTimeout(resolve));
+  await fixture.whenStable();
+  return { el: fixture.nativeElement as HTMLElement, fixture, snack, action };
+}
+
+const running = () =>
+  fakeQueue([
+    item({ id: 'a', step: 'uploading' }),
+    item({ id: 'b', step: 'verifying' }),
+    item({ id: 'c', step: 'duplicate' }),
+  ]);
+
+describe('UploadIndicator', () => {
+  it('is hidden when idle and links to /upload with the active count while uploading', async () => {
+    const queue = fakeQueue([item({ step: 'done' })]);
+    const { el, fixture } = await render(queue);
+    expect(el.querySelector('[data-test="upload-indicator"]')).toBeNull();
+    queue.items.set([
+      item({ step: 'uploading' }),
+      item({ step: 'waiting' }),
+      item({ step: 'done' }),
+    ]);
+    queue.progress.set(0.4);
+    await fixture.whenStable();
+    const link = el.querySelector('[data-test="upload-indicator"]')!;
+    expect(link.getAttribute('href')).toBe('/upload');
+    expect(link.textContent?.trim()).toBe('2');
+    expect(link.getAttribute('aria-label')).toBe('Uploading 2 files, 40%');
+  });
+
+  it('announces a finished run, links to the timeline and shows a check for a while', async () => {
+    const queue = running();
+    const { el, fixture, snack, action } = await render(queue);
+    expect(snack.open).not.toHaveBeenCalled();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    queue.items.update((items) =>
+      items.map((i) => (i.step === 'duplicate' ? i : { ...i, step: 'done' })),
+    );
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenCalledTimes(1);
+    expect(snack.open).toHaveBeenCalledWith(
+      '2 files uploaded · 1 was already in the archive',
+      'Show',
+      { duration: 6000 },
+    );
+    action.next();
+    expect(navigate).toHaveBeenCalledWith('/');
+    expect(el.querySelector('[data-test="upload-finished"]')).not.toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, FINISHED_MS + 100));
+    await fixture.whenStable();
+    expect(el.querySelector('[data-test="upload-finished"]')).toBeNull();
+  }, 10_000);
+
+  it('keeps a failed run visible until /upload is opened', async () => {
+    const queue = running();
+    const { el, fixture, snack, action } = await render(queue);
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    queue.items.update((items) =>
+      items.map((i) =>
+        i.id === 'a' ? { ...i, step: 'done' } : i.id === 'b' ? { ...i, step: 'failed' } : i,
+      ),
+    );
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenCalledWith(
+      '1 file uploaded · 1 was already in the archive · 1 failed',
+      'Details',
+      {},
+    );
+    action.next();
+    expect(navigate).toHaveBeenCalledWith('/upload');
+    navigate.mockRestore();
+    await new Promise((resolve) => setTimeout(resolve, FINISHED_MS + 100));
+    await fixture.whenStable();
+    const failed = el.querySelector('[data-test="upload-failed"]');
+    expect(failed?.getAttribute('href')).toBe('/upload');
+    await router.navigateByUrl('/upload');
+    await fixture.whenStable();
+    expect(el.querySelector('[data-test="upload-failed"]')).toBeNull();
+  }, 10_000);
+
+  it('says nothing new when every file was already in the archive, in Russian too', async () => {
+    const queue = fakeQueue([
+      item({ id: 'a', step: 'hashing' }),
+      item({ id: 'b', step: 'duplicate' }),
+    ]);
+    const { fixture, snack } = await render(queue, 'ru');
+    queue.items.update((items) => items.map((i) => ({ ...i, step: 'duplicate' })));
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenCalledWith('Ничего нового · 2 уже были в архиве', 'Показать', {
+      duration: 6000,
+    });
+  });
+
+  it('does not announce a run that had finished before it appeared', async () => {
+    const { snack } = await render(fakeQueue([item({ step: 'done' })]));
+    expect(snack.open).not.toHaveBeenCalled();
+  });
+});

@@ -7,9 +7,11 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "openapi-typescript ../../../apps/api/openapi.json -o src/schema.ts && prettier --write src/schema.ts"
   },
   "devDependencies": {
+    "openapi-typescript": "7.13.0",
     "typescript": "catalog:"
   }
 }

@@ -1,0 +1,37 @@
+{
+  "title": "Upload",
+  "drop": "Drop photos and videos here",
+  "chooseFiles": "Choose files",
+  "chooseFolder": "Choose folder",
+  "summary": {
+    "working": "Uploading: {settled} of {total}…",
+    "finished": "Done",
+    "uploaded": "{count} uploaded",
+    "duplicates": "{count, plural, one {# duplicate} other {# duplicates}}",
+    "failed": "{count} failed",
+    "skipped": "{count, plural, one {# file skipped} other {# files skipped}}: not photos or videos"
+  },
+  "retryFailed": "Retry failed",
+  "doneCollapsed": "Done: {count, plural, one {# file} other {# files}}",
+  "step": {
+    "waiting": "Waiting",
+    "hashing": "Checking",
+    "uploading": "Uploading",
+    "verifying": "Processing",
+    "duplicate": "Duplicate",
+    "done": "Done"
+  },
+  "retry": "Retry",
+  "caption": {
+    "sent": "{sent} of {total}",
+    "duplicate": "already in the archive",
+    "stillProcessing": "{size} · still processing on the server"
+  },
+  "error": {
+    "network": "No connection to the server",
+    "unsupported": "This file type isn't supported",
+    "tooLarge": "The file is too large",
+    "damaged": "The upload was damaged, try again",
+    "unknown": "Something went wrong, try again"
+  }
+}

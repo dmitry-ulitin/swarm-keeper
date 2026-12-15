@@ -1,0 +1,21 @@
+{
+  "noFamily": "You are signed in",
+  "loadError": "Couldn't load the photos.",
+  "retry": "Try again",
+  "loadMore": "Show more",
+  "empty": {
+    "title": "No photos yet",
+    "member": "Drop photos and videos here, or choose them.",
+    "viewer": "Photos the family uploads will appear here.",
+    "upload": "Upload photos"
+  },
+  "month": {
+    "photos": "{count, plural, one {# photo} other {# photos}}",
+    "videos": "{count, plural, one {# video} other {# videos}}"
+  },
+  "tile": {
+    "processing": "Processing…"
+  },
+  "dropped": "{count, plural, one {Uploading # file} other {Uploading # files}}",
+  "show": "Show"
+}

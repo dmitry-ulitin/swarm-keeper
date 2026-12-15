@@ -23,6 +23,8 @@
     "db:seed": "pnpm --filter @swarm-keeper/api db:seed",
     "db:roles": "pnpm --filter @swarm-keeper/api db:roles",
     "s3:cors": "pnpm --filter @swarm-keeper/api s3:cors",
+    "openapi": "pnpm --filter @swarm-keeper/api openapi",
+    "api-client:build": "pnpm --filter @swarm-keeper/api-client build",
     "family:create": "pnpm --filter @swarm-keeper/api family create",
     "family:invite-owner": "pnpm --filter @swarm-keeper/api family invite-owner",
     "family:list": "pnpm --filter @swarm-keeper/api family list",

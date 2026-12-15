@@ -1,0 +1,181 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatIconModule } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { filter } from 'rxjs';
+import { UploadQueue, type UploadRunResult } from '../data-access';
+
+/** How long the check mark stays after a run that went well. */
+export const FINISHED_MS = 4000;
+/** How long the "uploaded" message stays; one with failures stays until closed. */
+const MESSAGE_MS = 6000;
+
+/**
+ * Keys built in code, listed for transloco-keys-manager:
+ * t(shell.uploadDone, shell.uploadNothingNew, shell.uploadDuplicates, shell.uploadFailed,
+ *   shell.uploadShow, shell.uploadDetails)
+ */
+
+/**
+ * The header's upload status. While the queue works: a progress ring with the active count.
+ * When a run ends: a message with its result, then a check mark for a while, or an error mark
+ * that stays until the upload page is opened.
+ */
+@Component({
+  selector: 'sk-upload-indicator',
+  imports: [MatIconModule, RouterLink, TranslocoPipe],
+  template: `
+    @if (active() > 0) {
+      <a
+        class="ring"
+        routerLink="/upload"
+        data-test="upload-indicator"
+        [style.--sk-progress.%]="percent()"
+        [attr.aria-label]="'shell.uploading' | transloco: { count: active(), percent: percent() }"
+        ><span class="count">{{ active() }}</span></a
+      >
+    } @else if (attention() === 'failed') {
+      <a
+        class="mark failed"
+        routerLink="/upload"
+        data-test="upload-failed"
+        [attr.aria-label]="'shell.uploadHasFailures' | transloco"
+        ><mat-icon svgIcon="error" aria-hidden="true"
+      /></a>
+    } @else if (attention() === 'done') {
+      <span
+        class="mark done"
+        role="img"
+        data-test="upload-finished"
+        [attr.aria-label]="'shell.uploadFinished' | transloco"
+        ><mat-icon svgIcon="check_circle" aria-hidden="true"
+      /></span>
+    }
+  `,
+  styles: `
+    :host {
+      display: inline-flex;
+    }
+    .ring,
+    .mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      inline-size: var(--fa-control-h);
+      block-size: var(--fa-control-h);
+      border-radius: var(--radius-full);
+      text-decoration: none;
+    }
+    .ring {
+      background: conic-gradient(
+        var(--brand) var(--sk-progress, 0%),
+        var(--surface-300) var(--sk-progress, 0%)
+      );
+    }
+    .count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      inline-size: calc(100% - var(--space-2));
+      block-size: calc(100% - var(--space-2));
+      border-radius: var(--radius-full);
+      background: var(--surface-000);
+      color: var(--ink);
+      font-size: var(--fa-fs-caption);
+      font-weight: var(--type-body-strong-weight);
+    }
+    .mark mat-icon {
+      inline-size: var(--fa-icon);
+      block-size: var(--fa-icon);
+    }
+    .done {
+      background: var(--success-container);
+      color: var(--success);
+    }
+    .failed {
+      background: var(--danger-container);
+      color: var(--danger);
+    }
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class UploadIndicator {
+  private readonly queue = inject(UploadQueue);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly router = inject(Router);
+  private readonly transloco = inject(TranslocoService);
+
+  protected readonly active = computed(() => this.queue.summary().active);
+  protected readonly percent = computed(() => Math.round((this.queue.progress() ?? 0) * 100));
+  /** What the header shows once the queue is idle. */
+  protected readonly attention = signal<'done' | 'failed' | null>(null);
+  private clearTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    // Announce runs that end while the header is on screen, not one that ended before.
+    let previous: UploadRunResult | null | undefined;
+    effect(() => {
+      const run = this.queue.lastRun();
+      if (previous === null && run) untracked(() => this.announce(run));
+      previous = run;
+    });
+    // Opening the upload page shows the failures: the header need not keep pointing at them.
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe((event) => {
+        if (event.urlAfterRedirects.startsWith('/upload') && this.attention() === 'failed') {
+          this.attention.set(null);
+        }
+      });
+    inject(DestroyRef).onDestroy(() => this.stopTimer());
+  }
+
+  private announce(run: UploadRunResult): void {
+    const failed = run.failed > 0;
+    const parts: string[] = [];
+    if (run.done > 0) parts.push(this.text('shell.uploadDone', run.done));
+    else if (!failed) parts.push(this.transloco.translate('shell.uploadNothingNew'));
+    if (run.duplicates > 0) parts.push(this.text('shell.uploadDuplicates', run.duplicates));
+    if (failed) parts.push(this.text('shell.uploadFailed', run.failed));
+    this.snackBar
+      .open(
+        parts.join(' · '),
+        this.transloco.translate(failed ? 'shell.uploadDetails' : 'shell.uploadShow'),
+        failed ? {} : { duration: MESSAGE_MS },
+      )
+      .onAction()
+      .subscribe(() => void this.router.navigateByUrl(failed ? '/upload' : '/'));
+
+    this.stopTimer();
+    this.attention.set(failed ? 'failed' : 'done');
+    if (!failed) {
+      this.clearTimer = setTimeout(() => {
+        this.clearTimer = null;
+        this.attention.set(null);
+      }, FINISHED_MS);
+    }
+  }
+
+  private text(key: string, count: number): string {
+    return this.transloco.translate(key, { count });
+  }
+
+  private stopTimer(): void {
+    if (this.clearTimer) clearTimeout(this.clearTimer);
+    this.clearTimer = null;
+  }
+}

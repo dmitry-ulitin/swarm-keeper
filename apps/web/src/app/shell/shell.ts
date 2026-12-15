@@ -4,6 +4,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { UploadButton, UploadIndicator } from '@swarm-keeper/feature-upload';
 import { AuthService, CanDirective } from '@swarm-keeper/web-core';
 
 /** Every signed-in screen: the header with the user menu, the page below. */
@@ -17,6 +18,8 @@ import { AuthService, CanDirective } from '@swarm-keeper/web-core';
     RouterLink,
     RouterOutlet,
     TranslocoPipe,
+    UploadButton,
+    UploadIndicator,
   ],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',

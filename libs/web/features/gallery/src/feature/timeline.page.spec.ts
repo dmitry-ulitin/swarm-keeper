@@ -1,0 +1,199 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Router, provideRouter } from '@angular/router';
+import { provideTranslocoScope } from '@jsverse/transloco';
+import type { TimelineItem, TimelineMonth } from '../data-access';
+import { AppearanceService, AuthService, UploadHub, provideWebCore } from '@swarm-keeper/web-core';
+import { provideIcons } from '@swarm-keeper/web-ui';
+import { of } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { TimelineApi, TimelineStore } from '../data-access';
+import { FEATURE, fileLoader, literalText, tile } from './testing';
+import { TimelinePage } from './timeline.page';
+
+function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
+  const list = signal(items);
+  return {
+    items: list,
+    months: signal(months),
+    loading: signal(false),
+    error: signal(false),
+    done: signal(true),
+    groups: () => {
+      const out: { month: string; items: TimelineItem[] }[] = [];
+      for (const item of list()) {
+        const month = item.sortAt.slice(0, 7);
+        if (out.at(-1)?.month !== month) out.push({ month, items: [] });
+        out.at(-1)!.items.push(item);
+      }
+      return out;
+    },
+    load: vi.fn(async () => undefined),
+    loadMore: vi.fn(async () => undefined),
+  };
+}
+
+function fakeAuth(permissions: string[], family: string | null = 'Ивановы') {
+  return {
+    activeFamily: () => (family ? { id: 'f1', name: family, role: 'member' } : null),
+    permissions: () => permissions,
+  };
+}
+
+const ITEMS = [
+  tile('a', '2024-03-02T10:00:00.000'),
+  tile('b', '2024-03-01T10:00:00.000', { kind: 'video', durationMs: 5000 }),
+  tile('c', '2023-12-24T10:00:00.000'),
+];
+const MONTHS = [
+  { month: '2024-03', photos: 214, videos: 3 },
+  { month: '2023-12', photos: 1, videos: 0 },
+];
+
+async function render(
+  o: {
+    items?: TimelineItem[];
+    months?: TimelineMonth[];
+    permissions?: string[];
+    lang?: 'en' | 'ru';
+    family?: string | null;
+  } = {},
+) {
+  const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
+  const snack = vi.fn(() => ({ onAction: () => of(undefined) }));
+  TestBed.configureTestingModule({
+    providers: [
+      provideWebCore(),
+      provideRouter([]),
+      provideIcons(),
+      fileLoader,
+      provideTranslocoScope('gallery'),
+      {
+        provide: AuthService,
+        useValue: fakeAuth(
+          o.permissions ?? ['asset:read', 'asset:create'],
+          o.family === undefined ? 'Ивановы' : o.family,
+        ),
+      },
+      { provide: MatSnackBar, useValue: { open: snack } },
+    ],
+  });
+  TestBed.overrideComponent(TimelinePage, {
+    set: { providers: [{ provide: TimelineStore, useValue: store }] },
+  });
+  TestBed.inject(AppearanceService).setLang(o.lang ?? 'en');
+  const fixture = TestBed.createComponent(TimelinePage);
+  await fixture.whenStable();
+  await new Promise((resolve) => setTimeout(resolve));
+  await fixture.whenStable();
+  return { el: fixture.nativeElement as HTMLElement, store, snack, fixture };
+}
+
+describe('TimelinePage', () => {
+  it('shows the family name, month headings with counts from the summary in the active locale', async () => {
+    const { el, store } = await render();
+    expect(store.load).toHaveBeenCalled();
+    expect(el.querySelector('[data-test="family"]')?.textContent).toContain('Ивановы');
+    const months = Array.from(el.querySelectorAll('[data-test="month"]'));
+    expect(months.map((m) => m.querySelector('.name')?.textContent?.trim())).toEqual([
+      'March 2024',
+      'December 2023',
+    ]);
+    expect(
+      Array.from(months[0]!.querySelectorAll('.count')).map((c) => c.textContent?.trim()),
+    ).toEqual(['214 photos', '3 videos']);
+    expect(el.querySelectorAll('[data-test="photo-tile"]')).toHaveLength(3);
+    TestBed.resetTestingModule();
+    const ru = await render({ lang: 'ru' });
+    const ruMonths = Array.from(ru.el.querySelectorAll('[data-test="month"]'));
+    expect(ruMonths[0]!.querySelector('.name')?.textContent?.trim()).toBe('Март 2024');
+    expect(ruMonths[1]!.querySelector('.count')?.textContent?.trim()).toBe('1 фото');
+  });
+
+  it('shows the empty state with an upload button for members only', async () => {
+    const member = await render({ items: [], months: [] });
+    expect(member.el.querySelector('[data-test="timeline-empty"]')).not.toBeNull();
+    expect(member.el.querySelector('[data-test="empty-upload"]')).not.toBeNull();
+    TestBed.resetTestingModule();
+    const viewer = await render({ items: [], months: [], permissions: ['asset:read'] });
+    expect(viewer.el.querySelector('[data-test="timeline-empty"]')).not.toBeNull();
+    expect(viewer.el.querySelector('[data-test="empty-upload"]')).toBeNull();
+  });
+
+  it('hands dropped files to UploadHub and offers a link to /upload', async () => {
+    const { el, snack, fixture } = await render();
+    const hub = TestBed.inject(UploadHub);
+    const got: File[][] = [];
+    hub.requests.subscribe((files) => got.push([...files]));
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const dropped = [new File(['x'], 'a.jpg', { type: 'image/jpeg' })];
+    const drop = Object.assign(new Event('drop', { cancelable: true }), {
+      dataTransfer: { items: [], files: dropped },
+    });
+    el.querySelector('[data-test="timeline"]')!.dispatchEvent(drop);
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(got).toEqual([dropped]);
+    expect(snack).toHaveBeenCalledWith('Uploading 1 file', 'Show', expect.anything());
+    expect(navigate).toHaveBeenCalledWith('/upload');
+  });
+
+  it('ignores drops from viewers', async () => {
+    const { el, snack, fixture } = await render({ permissions: ['asset:read'] });
+    const drop = Object.assign(new Event('drop', { cancelable: true }), {
+      dataTransfer: { items: [], files: [new File(['x'], 'a.jpg')] },
+    });
+    el.querySelector('[data-test="timeline"]')!.dispatchEvent(drop);
+    await fixture.whenStable();
+    expect(snack).not.toHaveBeenCalled();
+  });
+
+  it('says so when there is no family', async () => {
+    const { el, store } = await render({ family: null });
+    expect(el.querySelector('[data-test="family"]')?.textContent?.trim()).toBe('You are signed in');
+    expect(store.load).not.toHaveBeenCalled();
+  });
+
+  it('has no literal text in its templates', () => {
+    expect(literalText(`${FEATURE}/timeline.page.html`)).toBe('');
+  });
+  it('owns its store: leaving the page stops polling, and the next visit starts empty', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = {
+        page: vi.fn(async () => ({
+          items: [tile('p', '2024-03-02T10:00:00.000', { status: 'processing' })],
+          nextCursor: null,
+        })),
+        summary: vi.fn(async () => ({ months: [] })),
+        asset: vi.fn(async (id: string) =>
+          tile(id, '2024-03-02T10:00:00.000', { status: 'processing' }),
+        ),
+      };
+      TestBed.configureTestingModule({
+        providers: [
+          provideWebCore(),
+          provideRouter([]),
+          provideIcons(),
+          fileLoader,
+          provideTranslocoScope('gallery'),
+          { provide: AuthService, useValue: fakeAuth(['asset:read']) },
+          { provide: TimelineApi, useValue: api },
+        ],
+      });
+      const first = TestBed.createComponent(TimelinePage);
+      await vi.advanceTimersByTimeAsync(0);
+      const store = first.componentRef.injector.get(TimelineStore);
+      expect(store.items()).toHaveLength(1);
+      first.destroy();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(api.asset).not.toHaveBeenCalled();
+      const second = TestBed.createComponent(TimelinePage);
+      expect(second.componentRef.injector.get(TimelineStore)).not.toBe(store);
+      second.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

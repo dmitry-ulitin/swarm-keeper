@@ -1,0 +1,101 @@
+// Tokens only; everything wraps on narrow screens.
+.title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+}
+
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-4);
+  padding: var(--space-5) var(--space-4);
+  border: medium dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.drop.dragging {
+  border-color: var(--brand);
+  background: var(--brand-container);
+  color: var(--on-brand-container);
+}
+
+.drop p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
+}
+
+.summary p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
+  margin: 0;
+}
+
+// The finished result stands out: a check (or an error mark) and the word in bold.
+.summary p.finished {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--success-container);
+  color: var(--on-success-container);
+}
+
+.summary p.finished.failed {
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+}
+
+.summary p.finished mat-icon {
+  inline-size: var(--fa-icon);
+  block-size: var(--fa-icon);
+}
+
+.result {
+  font-weight: var(--type-body-strong-weight);
+}
+
+// The separator is decoration, not text: templates carry no literal characters.
+.part + .part::before {
+  content: '· ';
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface-000);
+  border: thin solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.list > li + li {
+  border-block-start: thin solid var(--border);
+}
+
+.collapsed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  color: var(--on-success-container);
+}

@@ -16,3 +16,4 @@ export {
   reinviteFamilyOwner,
 } from './family-operator.js';
 export { SmtpMailer } from './smtp-mailer.js';
+export { IDENTITY_SCHEMAS } from './openapi.js';

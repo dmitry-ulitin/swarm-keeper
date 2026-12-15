@@ -45,6 +45,23 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm build
+      # The API contract: openapi.json and the web types generated from it must be current,
+      # and a pull request must not break /api/v1 (changes within a version are additive only).
+      - name: OpenAPI document and web API types are current
+        run: |
+          (cd apps/api && node dist/apps/api/src/openapi-cli.js)
+          pnpm api-client:build
+          git diff --exit-code apps/api/openapi.json libs/web/api-client/src/schema.ts
+      - name: No breaking API changes
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --depth=1 origin "${{ github.base_ref }}"
+          if ! git show FETCH_HEAD:apps/api/openapi.json > "$RUNNER_TEMP/base.json" 2>/dev/null; then
+            echo "::notice::The base branch has no apps/api/openapi.json yet; nothing to compare."
+            exit 0
+          fi
+          docker run --rm -v "$RUNNER_TEMP:/base" -v "$PWD/apps/api:/head" tufin/oasdiff:v1.45.0 \
+            breaking /base/base.json /head/openapi.json --fail-on ERR
       # The test setup creates the roles too; this checks the operator command on a fresh cluster.
       - run: pnpm db:roles --dev-login
       # Upload tests run against the same S3 server as development: Garage from compose.yaml,
@@ -83,7 +100,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @swarm-keeper/web-e2e exec playwright install --with-deps chromium
-      # prepare-api.sh (started by Playwright) creates the roles, migrates and seeds the e2e database.
+      # The upload scenario stores bytes in Garage, bootstrapped as in the check job.
+      - run: docker compose up -d --wait --wait-timeout 60 garage
+      - run: sh infra/dev/garage-init.sh
+      - run: pnpm s3:cors
+        env:
+          NODE_ENV: development
+      # prepare-api.sh (started by Playwright) creates the roles, migrates and seeds the e2e
+      # database, then runs the worker and the API. The worker needs perl for exiftool.
       - run: pnpm e2e
       - if: failure()
         uses: actions/upload-artifact@v7

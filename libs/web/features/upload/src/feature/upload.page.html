@@ -1,0 +1,100 @@
+<h1 class="title">{{ 'upload.title' | transloco }}</h1>
+
+<section
+  class="drop"
+  data-test="drop-zone"
+  [class.dragging]="dragging"
+  (dragover)="over($event)"
+  (dragleave)="dragging = false"
+  (drop)="drop($event)"
+>
+  <mat-icon svgIcon="upload" aria-hidden="true" />
+  <p>{{ 'upload.drop' | transloco }}</p>
+  <div class="actions">
+    <button matButton="filled" type="button" data-test="choose-files" (click)="filesInput.click()">
+      <mat-icon svgIcon="image" />{{ 'upload.chooseFiles' | transloco }}
+    </button>
+    <button matButton="tonal" type="button" data-test="choose-folder" (click)="folderInput.click()">
+      <mat-icon svgIcon="folder" />{{ 'upload.chooseFolder' | transloco }}
+    </button>
+  </div>
+  <input
+    #filesInput
+    hidden
+    type="file"
+    multiple
+    accept="image/*,video/*"
+    data-test="files-input"
+    (change)="pick(filesInput)"
+  />
+  <input
+    #folderInput
+    hidden
+    type="file"
+    multiple
+    webkitdirectory
+    data-test="folder-input"
+    (change)="pick(folderInput)"
+  />
+</section>
+
+@if (summary().total > 0 || summary().skipped > 0) {
+  <div class="summary">
+    <p
+      data-test="upload-summary"
+      [attr.data-state]="finished() ? 'finished' : 'working'"
+      [class.finished]="finished()"
+      [class.failed]="hasFailures()"
+      role="status"
+    >
+      @if (finished()) {
+        <mat-icon [svgIcon]="hasFailures() ? 'error' : 'check_circle'" aria-hidden="true" />
+        <span class="part result">{{ 'upload.summary.finished' | transloco }}</span>
+        @if (summary().done > 0) {
+          <span class="part">{{
+            'upload.summary.uploaded' | transloco: { count: summary().done }
+          }}</span>
+        }
+      } @else {
+        <span class="part">{{
+          'upload.summary.working'
+            | transloco: { settled: summary().total - summary().active, total: summary().total }
+        }}</span>
+      }
+      @if (summary().duplicates > 0) {
+        <span class="part">{{
+          'upload.summary.duplicates' | transloco: { count: summary().duplicates }
+        }}</span>
+      }
+      @if (hasFailures()) {
+        <span class="part">{{
+          'upload.summary.failed' | transloco: { count: summary().failed }
+        }}</span>
+      }
+      @if (summary().skipped > 0) {
+        <span class="part">{{
+          'upload.summary.skipped' | transloco: { count: summary().skipped }
+        }}</span>
+      }
+    </p>
+    @if (summary().failed > 0) {
+      <button matButton="text" type="button" data-test="retry-failed" (click)="queue.retryFailed()">
+        <mat-icon svgIcon="refresh" />{{ 'upload.retryFailed' | transloco }}
+      </button>
+    }
+  </div>
+
+  <ul class="list">
+    @for (item of rows(); track item.id) {
+      <li>
+        <sk-upload-item [item]="item" [lang]="lang()" (retry)="queue.retry(item.id)" />
+      </li>
+    }
+    @if (summary().done > 0) {
+      <li class="collapsed" data-test="done-collapsed">
+        <mat-icon svgIcon="check_circle" aria-hidden="true" />
+        {{ 'upload.doneCollapsed' | transloco: { count: summary().done } }}
+      </li>
+    }
+  </ul>
+}

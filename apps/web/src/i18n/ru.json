@@ -35,6 +35,16 @@
     "userMenu": "Меню аккаунта",
     "security": "Безопасность",
     "members": "Участники",
-    "signOut": "Выйти"
+    "signOut": "Выйти",
+    "upload": "Загрузить",
+    "uploading": "{count, plural, one {Загружается # файл} few {Загружаются # файла} many {Загружаются # файлов} other {Загружаются # файла}}, {percent}%",
+    "uploadDone": "{count, plural, one {Загружен # файл} few {Загружено # файла} many {Загружено # файлов} other {Загружено # файла}}",
+    "uploadNothingNew": "Ничего нового",
+    "uploadDuplicates": "{count, plural, one {# уже был в архиве} few {# уже были в архиве} many {# уже были в архиве} other {# уже были в архиве}}",
+    "uploadFailed": "{count} с ошибкой",
+    "uploadShow": "Показать",
+    "uploadDetails": "Подробнее",
+    "uploadFinished": "Загрузка завершена",
+    "uploadHasFailures": "Некоторые файлы не загрузились"
   }
 }

@@ -1,0 +1,153 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  type ElementRef,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Router } from '@angular/router';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import type { TimelineItem } from '../data-access';
+import { AppearanceService, AuthService, UploadHub, filesFromDrop } from '@swarm-keeper/web-core';
+import { TimelineStore } from '../data-access';
+import { MonthHeading, PhotoTile, justify } from '../ui';
+
+/**
+ * Keys passed to the snack-bar, listed for transloco-keys-manager:
+ * t(gallery.dropped, gallery.show)
+ */
+
+/** Until the container is measured (and in tests), rows are laid out for this width. */
+const FALLBACK_WIDTH = 960;
+
+/** A CSS length token in px, read from the document; `fallback` when it is not available. */
+function tokenPx(name: string, fallback: number): number {
+  if (typeof document === 'undefined') return fallback;
+  const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/** `/`: the family's photos and videos by month, in justified rows; drop files to upload. */
+@Component({
+  selector: 'sk-timeline-page',
+  imports: [MatButtonModule, MatIconModule, MonthHeading, PhotoTile, TranslocoPipe],
+  templateUrl: './timeline.page.html',
+  // The store lives and dies with the page: its timers stop when the page goes, and a later
+  // visit (another account after sign-out) never sees the previous items.
+  providers: [TimelineStore],
+  styleUrl: './timeline.page.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class TimelinePage {
+  protected readonly store = inject(TimelineStore);
+  private readonly auth = inject(AuthService);
+  private readonly appearance = inject(AppearanceService);
+  private readonly hub = inject(UploadHub);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly router = inject(Router);
+  private readonly transloco = inject(TranslocoService);
+
+  protected readonly lang = this.appearance.lang;
+  protected readonly family = computed(() => this.auth.activeFamily());
+  protected readonly canUpload = computed(() => this.auth.permissions().includes('asset:create'));
+
+  private readonly container = viewChild<ElementRef<HTMLElement>>('container');
+  private readonly sentinel = viewChild<ElementRef<HTMLElement>>('sentinel');
+  private readonly width = signal(0);
+  private readonly rowHeight = computed(() =>
+    this.appearance.uiSize() === 'large'
+      ? tokenPx('--tile-size-large', 180)
+      : tokenPx('--tile-size', 120),
+  );
+  private readonly gap = tokenPx('--space-0', 2);
+  protected readonly gapPx = this.gap;
+
+  /** Month groups with their counts and justified rows. */
+  protected readonly sections = computed(() => {
+    const months = new Map(this.store.months().map((m) => [m.month, m]));
+    const width = this.width() || FALLBACK_WIDTH;
+    return this.store.groups().map((group) => ({
+      month: group.month,
+      photos: months.get(group.month)?.photos ?? 0,
+      videos: months.get(group.month)?.videos ?? 0,
+      rows: justify(group.items, width, this.rowHeight(), this.gap).map((row) => ({
+        height: row.height,
+        tiles: row.tiles.map((tile) => ({
+          item: group.items[tile.index] as TimelineItem,
+          width: tile.width,
+        })),
+      })),
+    }));
+  });
+
+  protected readonly empty = computed(
+    () => !this.store.loading() && !this.store.error() && this.store.items().length === 0,
+  );
+
+  constructor() {
+    if (this.family()) void this.store.load();
+    // Near the end of what is loaded, load the next page.
+    effect((onCleanup) => {
+      const el = this.sentinel()?.nativeElement;
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      const near = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) void this.store.loadMore();
+        },
+        { rootMargin: '800px' },
+      );
+      near.observe(el);
+      onCleanup(() => near.disconnect());
+    });
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      const container = this.container()?.nativeElement;
+      if (container && typeof ResizeObserver !== 'undefined') {
+        const resize = new ResizeObserver(([entry]) =>
+          this.width.set(entry?.contentRect.width ?? 0),
+        );
+        resize.observe(container);
+        destroyRef.onDestroy(() => resize.disconnect());
+      }
+    });
+  }
+
+  protected over(event: DragEvent): void {
+    if (this.canUpload()) event.preventDefault();
+  }
+
+  protected async drop(event: DragEvent): Promise<void> {
+    if (!this.canUpload() || !event.dataTransfer) return;
+    event.preventDefault();
+    this.handOver(await filesFromDrop(event.dataTransfer));
+  }
+
+  protected pick(input: HTMLInputElement): void {
+    this.handOver(Array.from(input.files ?? []));
+    input.value = '';
+  }
+
+  /** A scoped key for the snack-bar; the keys are listed at the top for transloco-keys-manager. */
+  private text(key: string, params?: Record<string, unknown>): string {
+    return this.transloco.translate(key, params);
+  }
+
+  private handOver(files: File[]): void {
+    if (files.length === 0) return;
+    this.hub.enqueue(files);
+    this.snackBar
+      .open(this.text('gallery.dropped', { count: files.length }), this.text('gallery.show'), {
+        duration: 6000,
+      })
+      .onAction()
+      .subscribe(() => void this.router.navigateByUrl('/upload'));
+  }
+}

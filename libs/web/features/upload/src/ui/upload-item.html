@@ -1,0 +1,56 @@
+<div class="row" data-test="upload-item" [attr.data-step]="item().step">
+  <span class="thumb" aria-hidden="true">
+    <mat-icon [svgIcon]="item().kind === 'video' ? 'movie' : 'image'" />
+  </span>
+  <div class="main">
+    <span class="name">{{ item().name }}</span>
+    <span class="caption" [class.danger]="item().step === 'failed'">
+      @switch (item().step) {
+        @case ('uploading') {
+          {{
+            'upload.caption.sent'
+              | transloco
+                : { sent: (sent() | fileSize: lang()), total: (item().size | fileSize: lang()) }
+          }}
+        }
+        @case ('duplicate') {
+          {{ 'upload.caption.duplicate' | transloco }}
+        }
+        @case ('failed') {
+          {{ 'upload.error.' + (item().error ?? 'unknown') | transloco }}
+        }
+        @case ('done') {
+          @if (item().stillProcessing) {
+            {{
+              'upload.caption.stillProcessing'
+                | transloco: { size: (item().size | fileSize: lang()) }
+            }}
+          } @else {
+            {{ item().size | fileSize: lang() }}
+          }
+        }
+        @default {
+          {{ item().size | fileSize: lang() }}
+        }
+      }
+    </span>
+    @if (showsProgress()) {
+      <span
+        class="track"
+        role="progressbar"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        [attr.aria-valuenow]="percent()"
+      >
+        <span class="fill" [style.inline-size.%]="percent()"></span>
+      </span>
+    }
+  </div>
+  @if (item().step === 'failed') {
+    <button matButton="text" type="button" data-test="retry" (click)="retry.emit()">
+      <mat-icon svgIcon="refresh" />{{ 'upload.retry' | transloco }}
+    </button>
+  } @else {
+    <span class="status" [class]="item().step">{{ 'upload.step.' + item().step | transloco }}</span>
+  }
+</div>

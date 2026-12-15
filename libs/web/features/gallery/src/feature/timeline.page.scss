@@ -1,0 +1,51 @@
+// Tokens only; rows take their widths from the layout, never from fixed sizes here.
+.timeline {
+  min-block-size: 50dvh;
+}
+
+.title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+  overflow-wrap: anywhere;
+}
+
+.row {
+  display: flex;
+  margin-block-end: var(--space-0);
+  overflow: hidden;
+}
+
+.row > sk-photo-tile {
+  flex: none;
+  block-size: 100%;
+}
+
+.empty {
+  padding: var(--space-8) var(--space-4);
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.empty h2 {
+  margin: 0 0 var(--space-2);
+  color: var(--ink);
+  font-size: var(--fa-fs-title);
+}
+
+.note {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fa-fs-caption);
+}
+
+.note.danger {
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+}
+
+.more {
+  display: block;
+  margin: var(--space-4) auto;
+}

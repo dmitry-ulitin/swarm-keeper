@@ -8,8 +8,10 @@ import {
   NotFoundException,
   Param,
 } from '@nestjs/common';
+import { ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { DATABASE, type Database } from '../../database/index.js';
+import { ApiErrors, ref } from './openapi.js';
 
 export const SESSION_NOT_FOUND = 'SESSION_NOT_FOUND';
 export const CURRENT_SESSION = 'CURRENT_SESSION';
@@ -32,11 +34,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * the browser. Deleting the row ends the session at once (`cookieCache` is off), for cookie
  * and bearer clients alike.
  */
+@ApiTags('me')
 @Controller('me/sessions')
 export class SessionsController {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   @Get()
+  @ApiOperation({
+    operationId: 'listSessions',
+    summary: 'The caller’s sessions, the current one first',
+  })
+  @ApiOkResponse({ schema: { type: 'array', items: ref('SessionView') } })
   async list(@Session() session: UserSession): Promise<SessionView[]> {
     const currentId = session.session.id;
     const rows = await this.db
@@ -59,6 +67,9 @@ export class SessionsController {
 
   @Delete(':id')
   @HttpCode(204)
+  @ApiOperation({ operationId: 'endSession', summary: 'End one of the caller’s other sessions' })
+  @ApiNoContentResponse({ description: 'Ended' })
+  @ApiErrors(400, 404)
   async end(@Session() session: UserSession, @Param('id') id: string): Promise<void> {
     if (id === session.session.id) {
       throw new BadRequestException({ code: CURRENT_SESSION, params: {} });
@@ -77,6 +88,11 @@ export class SessionsController {
 
   @Delete()
   @HttpCode(204)
+  @ApiOperation({
+    operationId: 'endOtherSessions',
+    summary: 'End every session but the current one',
+  })
+  @ApiNoContentResponse({ description: 'Ended' })
   async endOthers(@Session() session: UserSession): Promise<void> {
     await this.db
       .deleteFrom('session')

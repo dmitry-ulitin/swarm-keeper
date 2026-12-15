@@ -1,5 +1,5 @@
 #!/bin/sh
-# Recreates the e2e database, migrates and seeds it, then runs the API on port 3100.
+# Recreates the e2e database, migrates and seeds it, then runs the worker and the API on port 3100.
 # Started by playwright.config.ts (webServer); needs Postgres and Mailpit (pnpm infra:up, or the
 # CI service containers). Schema work runs as the owner; the API runs as the application role.
 set -eu
@@ -18,4 +18,12 @@ pnpm --filter @swarm-keeper/api db:migrate
 SEED_OWNER_EMAIL=owner@e2e.test SEED_OWNER_PASSWORD='e2e owner password 2026' SEED_FAMILY_NAME='Ивановы' \
   pnpm --filter @swarm-keeper/api db:seed
 node apps/web-e2e/prepare-db.mjs second-family
-exec node apps/api/dist/apps/api/src/main.js
+# db:roles above built the API; the worker compiles the same sources into its own dist.
+pnpm --filter @swarm-keeper/worker build
+node apps/worker/dist/apps/worker/src/main.js &
+WORKER=$!
+node apps/api/dist/apps/api/src/main.js &
+API=$!
+# Playwright stops this script when the run ends: take both processes down with it.
+trap 'kill $WORKER $API 2>/dev/null' EXIT INT TERM
+wait $API

@@ -1,0 +1,79 @@
+import { applyDecorators } from '@nestjs/common';
+import { ApiResponse, type SchemaObject } from '@nestjs/swagger';
+import { FAMILY_ROLES } from '@swarm-keeper/permissions';
+
+/** A reference to a component schema of the OpenAPI document. */
+export const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+
+/** Error responses, each `{ code, params }` (the `ApiError` schema). */
+export function ApiErrors(...statuses: number[]) {
+  return applyDecorators(
+    ...statuses.map((status) =>
+      ApiResponse({ status, description: 'An error code with params', schema: ref('ApiError') }),
+    ),
+  );
+}
+
+/** Schemas of the identity routes, merged into the document's components. */
+export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
+  Me: {
+    type: 'object',
+    required: ['user', 'families', 'activeFamilyId', 'role', 'permissions', 'twoFactorRequired'],
+    properties: {
+      user: {
+        type: 'object',
+        required: ['id', 'name', 'email', 'locale', 'uiSize', 'twoFactorEnabled', 'hasPassword'],
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          email: { type: 'string' },
+          locale: { type: 'string' },
+          uiSize: { type: 'string' },
+          twoFactorEnabled: { type: 'boolean', nullable: true },
+          hasPassword: { type: 'boolean' },
+        },
+      },
+      families: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['id', 'name', 'role'],
+          properties: {
+            id: { type: 'string' },
+            name: { type: 'string' },
+            role: { type: 'string' },
+          },
+        },
+      },
+      activeFamilyId: { type: 'string', nullable: true },
+      role: { type: 'string', enum: [...FAMILY_ROLES], nullable: true },
+      permissions: { type: 'array', items: { type: 'string' }, example: ['asset:read'] },
+      twoFactorRequired: { type: 'boolean' },
+    },
+  },
+  SessionView: {
+    type: 'object',
+    required: ['id', 'userAgent', 'ipAddress', 'createdAt', 'updatedAt', 'current'],
+    properties: {
+      id: { type: 'string' },
+      userAgent: { type: 'string', nullable: true },
+      ipAddress: { type: 'string', nullable: true },
+      createdAt: { type: 'string', format: 'date-time' },
+      updatedAt: { type: 'string', format: 'date-time' },
+      current: { type: 'boolean' },
+    },
+  },
+  InvitationView: {
+    type: 'object',
+    required: ['email', 'familyName', 'inviterName', 'role', 'locale', 'expiresAt', 'hasAccount'],
+    properties: {
+      email: { type: 'string' },
+      familyName: { type: 'string' },
+      inviterName: { type: 'string' },
+      role: { type: 'string' },
+      locale: { type: 'string', enum: ['en', 'ru'] },
+      expiresAt: { type: 'string', format: 'date-time' },
+      hasAccount: { type: 'boolean' },
+    },
+  },
+};

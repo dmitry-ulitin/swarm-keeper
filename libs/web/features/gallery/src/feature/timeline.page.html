@@ -1,0 +1,79 @@
+<section
+  #container
+  class="timeline"
+  data-test="timeline"
+  (dragover)="over($event)"
+  (drop)="drop($event)"
+>
+  @if (family(); as current) {
+    <h1 class="title" data-test="family">{{ current.name }}</h1>
+
+    @if (store.error()) {
+      <p class="note danger" role="alert">
+        {{ 'gallery.loadError' | transloco }}
+        <button matButton="text" type="button" (click)="store.load()">
+          {{ 'gallery.retry' | transloco }}
+        </button>
+      </p>
+    }
+
+    @if (empty()) {
+      <div class="empty" data-test="timeline-empty">
+        <h2>{{ 'gallery.empty.title' | transloco }}</h2>
+        @if (canUpload()) {
+          <p>{{ 'gallery.empty.member' | transloco }}</p>
+          <button matButton="filled" type="button" data-test="empty-upload" (click)="input.click()">
+            <mat-icon svgIcon="upload" />{{ 'gallery.empty.upload' | transloco }}
+          </button>
+          <input
+            #input
+            hidden
+            type="file"
+            multiple
+            accept="image/*,video/*"
+            (change)="pick(input)"
+          />
+        } @else {
+          <p>{{ 'gallery.empty.viewer' | transloco }}</p>
+        }
+      </div>
+    }
+
+    @for (section of sections(); track section.month) {
+      <section class="month" data-test="month">
+        <sk-month-heading
+          [month]="section.month"
+          [photos]="section.photos"
+          [videos]="section.videos"
+          [lang]="lang()"
+        />
+        @for (row of section.rows; track $index) {
+          <div class="row" [style.block-size.px]="row.height" [style.gap.px]="gapPx">
+            @for (tile of row.tiles; track tile.item.id) {
+              <sk-photo-tile
+                [item]="tile.item"
+                [lang]="lang()"
+                [style.inline-size.px]="tile.width"
+              />
+            }
+          </div>
+        }
+      </section>
+    }
+
+    @if (!store.done() && store.items().length > 0) {
+      <button
+        #sentinel
+        class="more"
+        matButton="text"
+        type="button"
+        data-test="load-more"
+        (click)="store.loadMore()"
+      >
+        {{ 'gallery.loadMore' | transloco }}
+      </button>
+    }
+  } @else {
+    <p data-test="family">{{ 'gallery.noFamily' | transloco }}</p>
+  }
+</section>

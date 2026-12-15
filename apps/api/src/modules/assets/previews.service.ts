@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import { isUuid } from './ids.js';
+import { visibleAssets } from './visibility.js';
 import type { DerivativeKind } from './media/derivatives.js';
 
 /** Presigned URLs live an hour; the redirect to one is cached for less, so it never goes stale. */
@@ -24,8 +25,7 @@ export class PreviewsService {
       throw notFound('NOT_FOUND');
     }
     const row = await this.familyDb.run(ctx, (trx) =>
-      trx
-        .selectFrom('asset')
+      visibleAssets(trx, ctx)
         .leftJoin('blobDerivative', (join) =>
           join
             .onRef('blobDerivative.blobId', '=', 'asset.blobId')
@@ -33,11 +33,6 @@ export class PreviewsService {
         )
         .select(['asset.status', 'blobDerivative.storageKey'])
         .where('asset.id', '=', assetId)
-        .where('asset.deletedAt', 'is', null)
-        // Private assets are their owner's alone, whatever the role.
-        .where((eb) =>
-          eb.or([eb('asset.ownerId', '=', ctx.userId), eb('asset.visibility', '=', 'family')]),
-        )
         .executeTakeFirst(),
     );
     if (!row) {

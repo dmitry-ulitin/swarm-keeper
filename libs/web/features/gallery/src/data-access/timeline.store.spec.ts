@@ -1,0 +1,173 @@
+import { TestBed } from '@angular/core/testing';
+import type { TimelineItem, TimelinePage, TimelineSummary } from '@swarm-keeper/api-client';
+import { UploadHub } from '@swarm-keeper/web-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TimelineApi } from './timeline-api';
+import { TimelineStore } from './timeline.store';
+
+const tile = (id: string, sortAt: string, change: Partial<TimelineItem> = {}): TimelineItem => ({
+  id,
+  kind: 'photo',
+  status: 'ready',
+  width: 300,
+  height: 200,
+  durationMs: null,
+  takenAt: null,
+  sortAt,
+  originalName: `${id}.jpg`,
+  ...change,
+});
+
+class FakeApi {
+  pages: Record<string, TimelinePage> = {
+    first: {
+      items: [tile('a', '2024-03-02T10:00:00.000'), tile('b', '2024-03-01T10:00:00.000')],
+      nextCursor: 'c1',
+    },
+    c1: { items: [tile('c', '2023-12-24T10:00:00.000')], nextCursor: null },
+  };
+  summaryValue: TimelineSummary = {
+    months: [
+      { month: '2024-03', photos: 2, videos: 0 },
+      { month: '2023-12', photos: 1, videos: 0 },
+    ],
+  };
+  page = vi.fn(async (cursor?: string | null) => this.pages[cursor ?? 'first']!);
+  summary = vi.fn(async () => this.summaryValue);
+  asset = vi.fn(async (id: string) => tile(id, '2024-03-02T10:00:00.000', { status: 'ready' }));
+}
+
+async function settle() {
+  for (let i = 0; i < 20; i++) await vi.advanceTimersByTimeAsync(0);
+}
+
+describe('TimelineStore', () => {
+  let api: FakeApi;
+
+  function setup() {
+    TestBed.configureTestingModule({
+      providers: [TimelineStore, { provide: TimelineApi, useValue: api }],
+    });
+    return { store: TestBed.inject(TimelineStore), hub: TestBed.inject(UploadHub) };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    TestBed.resetTestingModule();
+    api = new FakeApi();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('loads the summary and first page, then appends the next page with the cursor', async () => {
+    const { store } = setup();
+    await store.load();
+    expect(store.items().map((i) => i.id)).toEqual(['a', 'b']);
+    expect(store.months()).toHaveLength(2);
+    expect(store.done()).toBe(false);
+    await store.loadMore();
+    expect(api.page).toHaveBeenLastCalledWith('c1');
+    expect(store.items().map((i) => i.id)).toEqual(['a', 'b', 'c']);
+    expect(store.done()).toBe(true);
+    await store.loadMore();
+    expect(api.page).toHaveBeenCalledTimes(2);
+  });
+
+  it('groups items by the year-month of sortAt', async () => {
+    const { store } = setup();
+    await store.load();
+    await store.loadMore();
+    expect(store.groups().map((g) => [g.month, g.items.map((i) => i.id)])).toEqual([
+      ['2024-03', ['a', 'b']],
+      ['2023-12', ['c']],
+    ]);
+  });
+
+  it('reports a failed load', async () => {
+    api.page.mockRejectedValueOnce(new Error('offline'));
+    const { store } = setup();
+    await store.load();
+    expect(store.error()).toBe(true);
+    expect(store.loading()).toBe(false);
+  });
+
+  it('polls at most 20 processing items every 5 s and replaces them when ready', async () => {
+    api.pages['first'] = {
+      items: Array.from({ length: 25 }, (_, i) =>
+        tile(`p${i}`, '2024-03-02T10:00:00.000', {
+          status: 'processing',
+          width: null,
+          height: null,
+        }),
+      ),
+      nextCursor: null,
+    };
+    const { store } = setup();
+    await store.load();
+    TestBed.tick();
+    expect(store.processingIds()).toHaveLength(20);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(api.asset).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(api.asset).toHaveBeenCalledTimes(20);
+    expect(store.items().filter((i) => i.status === 'ready')).toHaveLength(20);
+    expect(store.items()[0]!.width).toBe(300);
+    await vi.advanceTimersByTimeAsync(5000);
+    await settle();
+    expect(api.asset).toHaveBeenCalledTimes(25);
+  });
+
+  it('refreshes at most once per 2 s when UploadHub.changed bumps repeatedly', async () => {
+    const { store, hub } = setup();
+    await store.load();
+    TestBed.tick();
+    expect(api.page).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 5; i++) {
+      hub.notifyChanged();
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    await settle();
+    expect(api.page).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    expect(api.page).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+    expect(api.page).toHaveBeenCalledTimes(3);
+  });
+  it('drops a page that was loading when the timeline reloaded from the top', async () => {
+    let releaseMore!: () => void;
+    const { store } = setup();
+    await store.load();
+    api.page.mockImplementationOnce(
+      (cursor) =>
+        new Promise((resolve) => (releaseMore = () => resolve(api.pages[cursor ?? 'first']!))),
+    );
+    const more = store.loadMore();
+    const reload = store.load();
+    await reload;
+    expect(store.loading()).toBe(false);
+    releaseMore();
+    await more;
+    expect(store.items().map((i) => i.id)).toEqual(['a', 'b']);
+    expect(store.done()).toBe(false);
+    await store.loadMore();
+    expect(store.items().map((i) => i.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('keeps loading set while a reload is in flight, so no page loads with a stale cursor', async () => {
+    let releaseFirst!: () => void;
+    const { store } = setup();
+    await store.load();
+    api.page.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseFirst = () => resolve(api.pages['first']!))),
+    );
+    const reload = store.load();
+    expect(store.loading()).toBe(true);
+    await store.loadMore();
+    expect(api.page).toHaveBeenCalledTimes(2);
+    releaseFirst();
+    await reload;
+  });
+});

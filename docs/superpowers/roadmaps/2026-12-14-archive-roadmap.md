@@ -50,7 +50,8 @@ A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes fi
 - Upload feature: drag-and-drop and file picker, SHA-256 in the browser, the upload queue as an RxJS stream with `UploadItem`, resuming multipart parts.
 - Gallery feature: the timeline grouped by month with `PhotoTile`, `GET /api/v1/timeline/summary` for the year scrubber, paging.
 - Playwright: upload and see it in the timeline, in en and ru.
-- **Open:** the timeline layout (justified rows or a square grid); settled in the step's design with the mockups in `docs/design/mockups`.
+- **Settled:** justified rows (mockups in `docs/design/mockups/gallery/timeline.html` and `upload/queue.html`).
+- **Deferred:** resuming uploads after the tab closes (IndexedDB), pausing, virtual scrolling of the timeline, the year scrubber.
 
 ### A4. Viewer and video
 
