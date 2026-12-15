@@ -57,7 +57,8 @@ A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes fi
 
 - Full-screen viewer with keyboard and swipe navigation, original download.
 - `video_720` transcoded with ffmpeg in the worker; playback through a presigned URL or an API proxy with Range support.
-- **Open:** presigned URL or Range proxy for video.
+- **Settled** (`docs/superpowers/specs/2026-12-15-viewer-video-design.md`): video plays from a 302 to a presigned URL (6 h; S3 serves byte ranges), not a Range proxy. The viewer is a child route over the timeline with an information panel and neighbours from the server; ffmpeg comes from `ffmpeg-static`; a poster is made at once and the 720p rendition by a separate job, one at a time per worker.
+- **Deferred:** zoom, slideshow, map and GPS in the panel, metadata editing, delete from the viewer (A6), several renditions or HLS, hardware encoding, playing originals without the rendition.
 
 ### A5. Deployment and launch
 
@@ -66,7 +67,7 @@ A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes fi
 - Backups: PostgreSQL via pgBackRest, the bucket replicated to another provider, a tested restore.
 - Step 7b of the Better Auth roadmap: a second rate-limit layer for `/api/auth/*` in the proxy (overwriting `x-forwarded-for`), `/.well-known/*` for native passkeys.
 - Launch checklist: `pnpm db:roles`, migrations, operator account, `family:create`, the first owner signs up.
-- The worker host needs perl (exiftool). Decide whether to keep the WebAssembly HEIC decoder or swap in a native libheif behind `HeifDecoder` (A2): native is several times faster on a large import.
+- The worker host needs perl (exiftool) and room in its temporary directory for the largest video being transcoded (original plus rendition); `FFMPEG_PATH` can point at a system ffmpeg instead of `ffmpeg-static`. Decide whether to keep the WebAssembly HEIC decoder or swap in a native libheif behind `HeifDecoder` (A2): native is several times faster on a large import.
 
 ## After launch
 
