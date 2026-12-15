@@ -171,7 +171,7 @@ export class ViewerPage {
     try {
       await this.store.remove();
     } catch {
-      this.snackBar.open(this.transloco.translate('gallery.trash.failed'), undefined, {
+      this.snackBar.open(this.text('gallery.trash.failed'), undefined, {
         duration: UNDO_MS,
       });
       return;
@@ -181,22 +181,25 @@ export class ViewerPage {
     this.timeline?.removeLocally([id]);
     void this.timeline?.refreshSummary();
     this.snackBar
-      .open(
-        this.transloco.translate('gallery.trash.moved', { count: 1 }),
-        this.transloco.translate('gallery.trash.undo'),
-        { duration: UNDO_MS },
-      )
+      .open(this.text('gallery.trash.moved', { count: 1 }), this.text('gallery.trash.undo'), {
+        duration: UNDO_MS,
+      })
       .onAction()
       .subscribe(() => void this.undo(id));
     if (next) this.go(next);
     else this.close();
   }
 
+  /** A scoped key for the snack-bar; the keys are listed at the top for transloco-keys-manager. */
+  private text(key: string, params?: Record<string, unknown>): string {
+    return this.transloco.translate(key, params);
+  }
+
   private async undo(id: string): Promise<void> {
     try {
       await this.store.restore(id);
     } catch {
-      this.snackBar.open(this.transloco.translate('gallery.trash.restoreFailed'), undefined, {
+      this.snackBar.open(this.text('gallery.trash.restoreFailed'), undefined, {
         duration: UNDO_MS,
       });
       return;
