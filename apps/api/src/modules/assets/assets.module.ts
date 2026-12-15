@@ -12,6 +12,7 @@ import { UploadsController } from './uploads.controller.js';
 import { UploadsService } from './uploads.service.js';
 import { TimelineController } from './timeline.controller.js';
 import { TimelineService } from './timeline.service.js';
+import { DetailsService } from './details.service.js';
 import { TranscodeVideo } from './transcode-video.js';
 import { VerifyUpload } from './verify-upload.js';
 
@@ -27,6 +28,7 @@ import { VerifyUpload } from './verify-upload.js';
     TranscodeVideo,
     PreviewsService,
     TimelineService,
+    DetailsService,
     ExifToolHost,
     { provide: HEIF_DECODER, useClass: LibheifWasmDecoder },
     UploadJobs,

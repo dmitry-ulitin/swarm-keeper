@@ -39,7 +39,7 @@ export interface TimelineSummary {
 const DEFAULT_LIMIT = 200;
 const MAX_LIMIT = 500;
 /** `YYYY-MM-DDTHH:mm:ss.SSS`, the wire format of local times. */
-const LOCAL_TEXT = 'YYYY-MM-DD"T"HH24:MI:SS.MS';
+export const LOCAL_TEXT = 'YYYY-MM-DD"T"HH24:MI:SS.MS';
 const LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}$/;
 
 interface Cursor {

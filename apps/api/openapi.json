@@ -18,6 +18,163 @@
         ],
         "type": "object"
       },
+      "AssetDetails": {
+        "properties": {
+          "camera": {
+            "nullable": true,
+            "properties": {
+              "lens": {
+                "nullable": true,
+                "type": "string"
+              },
+              "make": {
+                "nullable": true,
+                "type": "string"
+              },
+              "model": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "make",
+              "model",
+              "lens"
+            ],
+            "type": "object"
+          },
+          "durationMs": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "fileModifiedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "height": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "photo",
+              "video"
+            ],
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "originalName": {
+            "type": "string"
+          },
+          "size": {
+            "description": "Bytes of the original",
+            "type": "integer"
+          },
+          "takenAt": {
+            "description": "Capture time as shot (wall clock), and its offset in minutes when known",
+            "nullable": true,
+            "properties": {
+              "local": {
+                "example": "2024-03-01T10:00:00.000",
+                "type": "string"
+              },
+              "offset": {
+                "nullable": true,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "local",
+              "offset"
+            ],
+            "type": "object"
+          },
+          "uploadedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "uploadedBy": {
+            "description": "Null when the uploader's account is gone",
+            "nullable": true,
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "video": {
+            "description": "The 720p rendition the viewer plays; null for photos",
+            "nullable": true,
+            "properties": {
+              "status": {
+                "enum": [
+                  "processing",
+                  "ready",
+                  "failed"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          "width": {
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "originalName",
+          "takenAt",
+          "fileModifiedAt",
+          "uploadedAt",
+          "uploadedBy",
+          "mime",
+          "size",
+          "width",
+          "height",
+          "durationMs",
+          "camera",
+          "video"
+        ],
+        "type": "object"
+      },
+      "AssetNeighbors": {
+        "properties": {
+          "next": {
+            "description": "Older",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "description": "Newer",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "previous",
+          "next"
+        ],
+        "type": "object"
+      },
       "InvitationView": {
         "properties": {
           "email": {
@@ -551,6 +708,88 @@
           }
         },
         "summary": "One asset as the timeline shows it",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{id}/details": {
+      "get": {
+        "operationId": "getAssetDetails",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetails"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The viewer's information panel",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{id}/neighbors": {
+      "get": {
+        "operationId": "getAssetNeighbors",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetNeighbors"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The assets before (newer) and after (older) one, in timeline order",
         "tags": [
           "assets"
         ]
