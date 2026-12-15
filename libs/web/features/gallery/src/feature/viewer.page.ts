@@ -53,6 +53,10 @@ export class ViewerPage {
   private readonly dialog = viewChild<ElementRef<HTMLElement>>('dialog');
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
   private swipeStart: { x: number; y: number } | null = null;
+  /** A step asked for while the neighbours were loading: taken as soon as they arrive. */
+  private pending: 'previous' | 'next' | null = null;
+  /** A step's navigation is under way: the store still holds the asset being left. */
+  private navigating = false;
 
   /** The date as shot, without its offset (shown beside it); else the file name. */
   protected readonly title = computed(() => {
@@ -84,6 +88,19 @@ export class ViewerPage {
       const id = this.id();
       untracked(() => void this.store.show(id));
     });
+    effect(() => {
+      const neighbors = this.store.neighbors();
+      const status = this.store.status();
+      if (this.pending === null) return;
+      if (status === 'missing' || status === 'error') {
+        this.pending = null;
+        return;
+      }
+      if (neighbors === null) return;
+      const step = this.pending;
+      this.pending = null;
+      untracked(() => (step === 'previous' ? this.previous() : this.next()));
+    });
     // The page beneath must not scroll under the viewer.
     const root = document.documentElement;
     root.style.overflow = 'hidden';
@@ -101,13 +118,11 @@ export class ViewerPage {
   }
 
   protected previous(): void {
-    const id = this.store.previousId();
-    if (id) this.go(id);
+    this.step('previous', this.store.previousId());
   }
 
   protected next(): void {
-    const id = this.store.nextId();
-    if (id) this.go(id);
+    this.step('next', this.store.nextId());
   }
 
   protected close(): void {
@@ -151,7 +166,18 @@ export class ViewerPage {
     else this.previous();
   }
 
+  /** Pages to `id`; with the neighbours still loading, remembers the step instead of losing it. */
+  private step(direction: 'previous' | 'next', id: string | null): void {
+    const settling =
+      this.navigating || this.store.id() !== this.id() || this.store.status() === 'loading';
+    if (settling) this.pending = direction;
+    else if (id) this.go(id);
+  }
+
   private go(id: string): void {
-    void this.router.navigate(['/photos', id], { replaceUrl: true });
+    this.navigating = true;
+    void this.router
+      .navigate(['/photos', id], { replaceUrl: true })
+      .finally(() => (this.navigating = false));
   }
 }

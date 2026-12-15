@@ -102,6 +102,34 @@ describe('ViewerPage', () => {
     expect(v.router.url).toBe('/');
   });
 
+  it('a key pressed while the neighbours load still pages', async () => {
+    const api = new FakeApi();
+    let release!: () => void;
+    const slow = api.neighbors.getMockImplementation()!;
+    api.neighbors.mockImplementation(async (id: string) => {
+      if (id === 'c') await new Promise<void>((resolve) => (release = resolve));
+      return slow(id);
+    });
+    const v = await open('/photos/b', { api });
+    await v.key('ArrowRight');
+    expect(v.router.url).toBe('/photos/c');
+    await v.key('ArrowLeft');
+    expect(v.router.url).toBe('/photos/c');
+    release();
+    await v.settle();
+    expect(v.router.url).toBe('/photos/b');
+  });
+
+  it('a key pressed before the next asset starts loading is not lost', async () => {
+    const v = await open('/photos/a');
+    const press = (k: string) =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    press('ArrowRight');
+    press('ArrowLeft');
+    await v.settle();
+    expect(v.router.url).toBe('/photos/a');
+  });
+
   it('arrows hide at the ends', async () => {
     const v = await open('/photos/a');
     expect(v.q('viewer-previous')).toBeNull();
