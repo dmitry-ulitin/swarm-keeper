@@ -131,7 +131,12 @@ export class S3BlobStorage implements BlobStorage {
 
   presignGet(
     key: string,
-    o: { expiresIn: number; contentType?: string; cacheControl?: string },
+    o: {
+      expiresIn: number;
+      contentType?: string;
+      cacheControl?: string;
+      contentDisposition?: string;
+    },
   ): Promise<string> {
     return getSignedUrl(
       this.presigner,
@@ -140,6 +145,7 @@ export class S3BlobStorage implements BlobStorage {
         Key: key,
         ResponseContentType: o.contentType,
         ResponseCacheControl: o.cacheControl,
+        ResponseContentDisposition: o.contentDisposition,
       }),
       { expiresIn: o.expiresIn },
     );

@@ -8,6 +8,7 @@ import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { clientIp, createFamily, createMember, sessionFor } from '../identity/testing.js';
 import { ProcessBlob } from './process-blob.js';
+import { TranscodeVideo } from './transcode-video.js';
 import {
   type InitAnswer,
   fixture,
@@ -49,13 +50,18 @@ describe('preview routes', () => {
     who: Awaited<ReturnType<typeof person>>,
     name: string,
     mime: string,
-    o: { process?: boolean } = {},
+    o: { process?: boolean; originalName?: string } = {},
   ) {
     const bytes = await readFile(fixture(name));
     const client = uploadClient(app, who.authorization);
     const answer = (
       await client
-        .init({ size: bytes.length, mime, sha256: sha256(bytes), originalName: name })
+        .init({
+          size: bytes.length,
+          mime,
+          sha256: sha256(bytes),
+          originalName: o.originalName ?? name,
+        })
         .expect(201)
     ).body as InitAnswer;
     await client.complete(answer.uploadId!, await putParts(bytes, answer)).expect(202);
@@ -174,5 +180,102 @@ describe('preview routes', () => {
     expect((await owner.get(`/assets/${id}/thumb`).expect(404)).body).toEqual(
       notFound('NOT_FOUND'),
     );
+  });
+
+  /** A member of a family of their own: their uploads are never another test's duplicates. */
+  const loner = async () => person('member', (await createFamily(db)).familyId);
+
+  const blobOf = (who: Awaited<ReturnType<typeof person>>, id: string) =>
+    familyDb.run(who.ctx, (trx) =>
+      trx
+        .selectFrom('asset')
+        .select('blobId')
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow()
+        .then((a) => a.blobId),
+    );
+
+  it("original redirects to the bytes with the original's name", async () => {
+    const owner = await loner();
+    const name = 'Отпуск "2023"; №1.jpg';
+    const id = await asset(owner, 'no-exif.jpg', 'image/jpeg', { originalName: name });
+    const res = await owner.get(`/assets/${id}/original`).expect(302);
+    const file = await fetch(res.headers['location']!);
+    expect(file.status).toBe(200);
+    expect(Buffer.from(await file.arrayBuffer())).toEqual(await readFile(fixture('no-exif.jpg')));
+    const disposition = file.headers.get('content-disposition') ?? '';
+    expect(disposition.startsWith('attachment;')).toBe(true);
+    const star = /filename\*=UTF-8''([^;]*)/.exec(disposition)?.[1] ?? '';
+    expect(decodeURIComponent(star)).toBe(name);
+  });
+
+  it("the original's redirect is not cached", async () => {
+    const owner = await loner();
+    const viewer = await person('viewer', owner.ctx.familyId);
+    const id = await asset(owner, 'no-offset.jpg', 'image/jpeg');
+    const res = await viewer.get(`/assets/${id}/original`).expect(302);
+    expect(res.headers['cache-control']).toBe('private, no-store');
+  });
+
+  it('video redirects to the rendition, which serves byte ranges', async () => {
+    const owner = await loner();
+    const id = await asset(owner, 'clip.mp4', 'video/mp4');
+    await app
+      .get(TranscodeVideo)
+      .run({ familyId: owner.ctx.familyId, blobId: await blobOf(owner, id) });
+    const res = await owner.get(`/assets/${id}/video`).expect(302);
+    expect(res.headers['cache-control']).toBe('private, max-age=18000');
+    expect(res.headers['location']).toContain('video_720.mp4');
+    const part = await fetch(res.headers['location']!, { headers: { Range: 'bytes=0-99' } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-type')).toBe('video/mp4');
+    expect((await part.arrayBuffer()).byteLength).toBe(100);
+  });
+
+  it('video errors: NOT_A_VIDEO, VIDEO_NOT_READY, VIDEO_UNAVAILABLE', async () => {
+    const owner = await loner();
+    const photo = await asset(owner, 'no-exif.jpg', 'image/jpeg');
+    expect((await owner.get(`/assets/${photo}/video`).expect(404)).body).toEqual(
+      notFound('NOT_A_VIDEO'),
+    );
+    const unprocessed = await asset(owner, 'clip-portrait.mp4', 'video/mp4', { process: false });
+    expect((await owner.get(`/assets/${unprocessed}/video`).expect(404)).body).toEqual(
+      notFound('VIDEO_NOT_READY'),
+    );
+    await app
+      .get(ProcessBlob)
+      .run({ familyId: owner.ctx.familyId, blobId: await blobOf(owner, unprocessed) });
+    const waiting = await owner.get(`/assets/${unprocessed}/video`).expect(404);
+    expect(waiting.body).toEqual(notFound('VIDEO_NOT_READY'));
+    expect(waiting.headers['cache-control'] ?? '').not.toContain('max-age');
+    await familyDb.run(owner.ctx, async (trx) =>
+      trx
+        .updateTable('blob')
+        .set({ videoError: 'CORRUPT_FILE' })
+        .where('id', '=', await blobOf(owner, unprocessed))
+        .execute(),
+    );
+    expect((await owner.get(`/assets/${unprocessed}/video`).expect(404)).body).toEqual(
+      notFound('VIDEO_UNAVAILABLE'),
+    );
+  });
+
+  it('original and video are NOT_FOUND for assets the caller cannot see', async () => {
+    const owner = await loner();
+    const other = await person('member', owner.ctx.familyId);
+    const id = await asset(owner, 'clip.mp4', 'video/mp4', { process: false });
+    await setVisibility(owner, id, 'private');
+    const stranger = await person('member', (await createFamily(db)).familyId);
+    for (const route of ['original', 'video']) {
+      expect((await other.get(`/assets/${id}/${route}`).expect(404)).body).toEqual(
+        notFound('NOT_FOUND'),
+      );
+      expect((await stranger.get(`/assets/${id}/${route}`).expect(404)).body).toEqual(
+        notFound('NOT_FOUND'),
+      );
+      expect((await owner.get(`/assets/not-a-uuid/${route}`).expect(404)).body).toEqual(
+        notFound('NOT_FOUND'),
+      );
+    }
   });
 });

@@ -795,6 +795,40 @@
         ]
       }
     },
+    "/api/v1/assets/{id}/original": {
+      "get": {
+        "operationId": "getAssetOriginal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned URL served as an attachment"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Redirects to a presigned download of the original file",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
     "/api/v1/assets/{id}/preview": {
       "get": {
         "operationId": "getAssetPreview",
@@ -881,6 +915,40 @@
           }
         },
         "summary": "Redirects to a presigned WebP thumbnail",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{id}/video": {
+      "get": {
+        "operationId": "getAssetVideo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned video/mp4 URL"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Redirects to a presigned MP4 rendition of a video",
         "tags": [
           "assets"
         ]
