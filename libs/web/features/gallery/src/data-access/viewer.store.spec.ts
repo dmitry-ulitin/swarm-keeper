@@ -144,6 +144,29 @@ describe('ViewerStore', () => {
     expect(store.details()?.id).toBe('c');
   });
 
+  it('pages to a prefetched neighbour without another round trip', async () => {
+    const store = setup();
+    store.show('a');
+    await settle();
+    api.details.mockImplementation(() => new Promise(() => undefined));
+    api.neighbors.mockImplementation(() => new Promise(() => undefined));
+    store.show('b');
+    await settle();
+    expect(store.status()).toBe('ready');
+    expect(store.details()?.id).toBe('b');
+    expect([store.previousId(), store.nextId()]).toEqual(['a', 'c']);
+  });
+
+  it('shows the details without waiting for the neighbours', async () => {
+    api.neighbors.mockImplementation(() => new Promise(() => undefined));
+    const store = setup();
+    store.show('b');
+    await settle();
+    expect(store.status()).toBe('ready');
+    expect(store.details()?.id).toBe('b');
+    expect(store.neighbors()).toBeNull();
+  });
+
   it('remembers the panel for the session', () => {
     const store = setup();
     expect(store.panelOpen()).toBe(false);

@@ -169,7 +169,11 @@ export class ViewerPage {
   /** Pages to `id`; with the neighbours still loading, remembers the step instead of losing it. */
   private step(direction: 'previous' | 'next', id: string | null): void {
     const settling =
-      this.navigating || this.store.id() !== this.id() || this.store.status() === 'loading';
+      this.navigating ||
+      this.store.id() !== this.id() ||
+      (this.store.neighbors() === null &&
+        this.store.status() !== 'missing' &&
+        this.store.status() !== 'error');
     if (settling) this.pending = direction;
     else if (id) this.go(id);
   }

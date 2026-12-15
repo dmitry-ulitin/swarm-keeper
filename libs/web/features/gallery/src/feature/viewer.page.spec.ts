@@ -168,6 +168,9 @@ describe('ViewerPage', () => {
     api.detailsOf['gone'] = () => Promise.reject({ status: 404 });
     const v = await open('/photos/gone', { api });
     expect(v.q('viewer-missing')?.textContent).toContain("isn't available");
+    expect(v.q('viewer-download')).toBeNull();
+    expect(v.q('viewer-info')).toBeNull();
+    expect(v.q('viewer')?.getAttribute('aria-label')).toBe('Viewer');
     (v.q('viewer-back') as HTMLButtonElement).click();
     await v.settle();
     expect(v.router.url).toBe('/');

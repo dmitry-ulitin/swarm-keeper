@@ -3,7 +3,8 @@
   class="viewer"
   role="dialog"
   aria-modal="true"
-  aria-labelledby="viewer-title"
+  [attr.aria-labelledby]="store.details() ? 'viewer-title' : null"
+  [attr.aria-label]="store.details() ? null : ('gallery.viewer.title' | transloco)"
   tabindex="-1"
   data-test="viewer"
 >
@@ -23,28 +24,30 @@
         <small>{{ zone }}</small>
       }
     </h1>
-    <button
-      matIconButton
-      type="button"
-      data-test="viewer-info"
-      [class.on]="store.panelOpen()"
-      [attr.aria-pressed]="store.panelOpen()"
-      [attr.aria-label]="'gallery.viewer.info' | transloco"
-      (click)="store.togglePanel()"
-    >
-      <mat-icon svgIcon="info" />
-    </button>
-    <a
-      class="download"
-      matButton="outlined"
-      data-test="viewer-download"
-      download
-      [href]="original()"
-      [attr.aria-label]="'gallery.viewer.download' | transloco"
-    >
-      <mat-icon svgIcon="download" />
-      <span class="label">{{ 'gallery.viewer.download' | transloco }}</span>
-    </a>
+    @if (store.details()) {
+      <button
+        matIconButton
+        type="button"
+        data-test="viewer-info"
+        [class.on]="store.panelOpen()"
+        [attr.aria-pressed]="store.panelOpen()"
+        [attr.aria-label]="'gallery.viewer.info' | transloco"
+        (click)="store.togglePanel()"
+      >
+        <mat-icon svgIcon="info" />
+      </button>
+      <a
+        class="download"
+        matButton="outlined"
+        data-test="viewer-download"
+        download
+        [href]="original()"
+        [attr.aria-label]="'gallery.viewer.download' | transloco"
+      >
+        <mat-icon svgIcon="download" />
+        <span class="label">{{ 'gallery.viewer.download' | transloco }}</span>
+      </a>
+    }
   </header>
 
   <div class="main">

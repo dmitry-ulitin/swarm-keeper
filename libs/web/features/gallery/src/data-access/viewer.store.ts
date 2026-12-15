@@ -7,7 +7,7 @@ import { ViewerApi } from './viewer-api';
 export const VIEWER_POLL_MS = 5000;
 /** Where the panel's open state lives for the browser session. */
 export const PANEL_KEY = 'sk.viewer.panel';
-/** Details fetched ahead (neighbours) are kept for this many assets. */
+/** Details and neighbours fetched ahead are kept for this many assets. */
 const CACHE_SIZE = 20;
 
 /** Starts loading an image the viewer will likely show next. */
@@ -56,6 +56,7 @@ export const ViewerStore = signalStore(
     let generation = 0;
     let poll: ReturnType<typeof setTimeout> | null = null;
     const cache = new Map<string, Promise<AssetDetails>>();
+    const neighborCache = new Map<string, Promise<AssetNeighbors>>();
 
     function stopPoll(): void {
       if (poll !== null) clearTimeout(poll);
@@ -63,21 +64,24 @@ export const ViewerStore = signalStore(
     }
     inject(DestroyRef).onDestroy(stopPoll);
 
-    function fetchDetails(id: string): Promise<AssetDetails> {
-      const hit = cache.get(id);
+    function cached<T>(map: Map<string, Promise<T>>, id: string, load: () => Promise<T>) {
+      const hit = map.get(id);
       if (hit) return hit;
-      const pending = api.details(id);
-      cache.set(id, pending);
-      pending.catch(() => cache.delete(id));
-      if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
+      const pending = load();
+      map.set(id, pending);
+      pending.catch(() => map.delete(id));
+      if (map.size > CACHE_SIZE) map.delete(map.keys().next().value!);
       return pending;
     }
+    const fetchDetails = (id: string) => cached(cache, id, () => api.details(id));
+    const fetchNeighbors = (id: string) => cached(neighborCache, id, () => api.neighbors(id));
 
     function prefetch(neighbors: AssetNeighbors): void {
       for (const id of [neighbors.previous, neighbors.next]) {
         if (id === null) continue;
         preload(previewUrl(id));
         void fetchDetails(id).catch(() => undefined);
+        void fetchNeighbors(id).catch(() => undefined);
       }
     }
 
@@ -102,16 +106,27 @@ export const ViewerStore = signalStore(
       const mine = ++generation;
       stopPoll();
       patchState(store, { id, details: null, neighbors: null, status: 'loading' });
+      const neighbors = fetchNeighbors(id);
+      neighbors.catch(() => undefined);
       try {
-        const [details, neighbors] = await Promise.all([fetchDetails(id), api.neighbors(id)]);
+        const details = await fetchDetails(id);
         if (mine !== generation) return;
-        patchState(store, { details, neighbors, status: 'ready' });
+        patchState(store, { details, status: 'ready' });
         pollWhileProcessing(mine, id, details);
-        prefetch(neighbors);
       } catch (error) {
         if (mine !== generation) return;
         const status = (error as { status?: number }).status === 404 ? 'missing' : 'error';
         patchState(store, { status });
+        return;
+      }
+      try {
+        const found = await neighbors;
+        if (mine !== generation) return;
+        patchState(store, { neighbors: found });
+        prefetch(found);
+      } catch {
+        // Paging is lost for this asset, the asset itself is still shown.
+        if (mine === generation) patchState(store, { neighbors: { previous: null, next: null } });
       }
     }
 

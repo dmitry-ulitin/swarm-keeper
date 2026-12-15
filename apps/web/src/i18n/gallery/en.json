@@ -19,6 +19,7 @@
   "dropped": "{count, plural, one {Uploading # file} other {Uploading # files}}",
   "show": "Show",
   "viewer": {
+    "title": "Viewer",
     "close": "Close",
     "previous": "Previous",
     "next": "Next",
