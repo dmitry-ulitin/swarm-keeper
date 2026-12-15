@@ -1,1 +1,19 @@
-export {};
+// Types generated from apps/api/openapi.json (`pnpm api-client:build`); never edit schema.ts by hand.
+import type { components } from './schema';
+
+export type { components, operations, paths } from './schema';
+
+type Schemas = components['schemas'];
+
+export type ApiError = Schemas['ApiError'];
+export type TimelineItem = Schemas['TimelineItem'];
+export type TimelinePage = Schemas['TimelinePage'];
+export type TimelineMonth = Schemas['TimelineMonth'];
+export type TimelineSummary = Schemas['TimelineSummary'];
+export type UploadInitRequest = Schemas['UploadInitRequest'];
+export type UploadInitExists = Schemas['UploadInitExists'];
+export type UploadInitStarted = Schemas['UploadInitStarted'];
+export type UploadInitResult = UploadInitExists | UploadInitStarted;
+export type PartUrl = Schemas['PartUrl'];
+export type UploadPartsResult = Schemas['UploadPartsResult'];
+export type UploadStatus = Schemas['UploadStatus'];

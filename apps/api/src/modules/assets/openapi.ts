@@ -1,0 +1,150 @@
+import { applyDecorators } from '@nestjs/common';
+import { ApiResponse, type SchemaObject } from '@nestjs/swagger';
+
+/** A reference to a component schema of the OpenAPI document. */
+export const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+
+/** Error responses, each `{ code, params }` (the `ApiError` schema). */
+export function ApiErrors(...statuses: number[]) {
+  return applyDecorators(
+    ...statuses.map((status) =>
+      ApiResponse({ status, description: 'An error code with params', schema: ref('ApiError') }),
+    ),
+  );
+}
+
+const nullable = (type: SchemaObject['type']): SchemaObject => ({ type, nullable: true });
+const LOCAL_TIME = { type: 'string', example: '2024-03-01T10:00:00.000' } satisfies SchemaObject;
+
+/** Schemas of the archive routes, merged into the document's components. */
+export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
+  TimelineItem: {
+    type: 'object',
+    required: [
+      'id',
+      'kind',
+      'status',
+      'width',
+      'height',
+      'durationMs',
+      'takenAt',
+      'sortAt',
+      'originalName',
+    ],
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      kind: { type: 'string', enum: ['photo', 'video'] },
+      status: { type: 'string', enum: ['processing', 'ready', 'failed'] },
+      width: nullable('integer'),
+      height: nullable('integer'),
+      durationMs: nullable('integer'),
+      takenAt: {
+        type: 'object',
+        nullable: true,
+        description: 'Capture time as shot (wall clock), and its offset in minutes when known',
+        required: ['local', 'offset'],
+        properties: { local: LOCAL_TIME, offset: nullable('integer') },
+      },
+      sortAt: {
+        ...LOCAL_TIME,
+        description: 'Capture time, else file date, else upload time (the last two at UTC)',
+      },
+      originalName: { type: 'string' },
+    },
+  },
+  TimelinePage: {
+    type: 'object',
+    required: ['items', 'nextCursor'],
+    properties: {
+      items: { type: 'array', items: ref('TimelineItem') },
+      nextCursor: { ...nullable('string'), description: 'Pass back as cursor; null at the end' },
+    },
+  },
+  TimelineMonth: {
+    type: 'object',
+    required: ['month', 'photos', 'videos'],
+    properties: {
+      month: { type: 'string', example: '2024-03' },
+      photos: { type: 'integer' },
+      videos: { type: 'integer' },
+    },
+  },
+  TimelineSummary: {
+    type: 'object',
+    required: ['months'],
+    properties: { months: { type: 'array', items: ref('TimelineMonth') } },
+  },
+  UploadInitRequest: {
+    type: 'object',
+    required: ['size', 'mime', 'sha256', 'originalName'],
+    properties: {
+      size: { type: 'integer', minimum: 1 },
+      mime: { type: 'string', description: 'image/* or video/*; image/svg+xml is refused' },
+      sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+      originalName: { type: 'string', maxLength: 255 },
+      fileModifiedAt: {
+        type: 'string',
+        format: 'date-time',
+        description: 'The file’s own modification time, ISO 8601 with a zone',
+      },
+    },
+  },
+  UploadInitExists: {
+    type: 'object',
+    required: ['status', 'assetId'],
+    properties: {
+      status: { type: 'string', enum: ['exists'] },
+      assetId: { type: 'string', format: 'uuid' },
+    },
+  },
+  UploadInitStarted: {
+    type: 'object',
+    required: ['status', 'uploadId', 'partSize', 'parts'],
+    properties: {
+      status: { type: 'string', enum: ['upload'] },
+      uploadId: { type: 'string', format: 'uuid' },
+      partSize: { type: 'integer' },
+      parts: { type: 'array', items: ref('PartUrl') },
+    },
+  },
+  PartUrl: {
+    type: 'object',
+    required: ['partNumber', 'url'],
+    properties: {
+      partNumber: { type: 'integer', minimum: 1 },
+      url: { type: 'string', description: 'Presigned PUT URL' },
+    },
+  },
+  UploadPartsRequest: {
+    type: 'object',
+    required: ['partNumbers'],
+    properties: { partNumbers: { type: 'array', items: { type: 'integer', minimum: 1 } } },
+  },
+  UploadPartsResult: {
+    type: 'object',
+    required: ['parts'],
+    properties: { parts: { type: 'array', items: ref('PartUrl') } },
+  },
+  UploadCompleteRequest: {
+    type: 'object',
+    properties: {
+      parts: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['partNumber', 'etag'],
+          properties: { partNumber: { type: 'integer' }, etag: { type: 'string' } },
+        },
+      },
+    },
+  },
+  UploadStatus: {
+    type: 'object',
+    required: ['status'],
+    properties: {
+      status: { type: 'string', enum: ['pending', 'verifying', 'done', 'failed'] },
+      assetId: { type: 'string', format: 'uuid' },
+      errorCode: { type: 'string', example: 'HASH_MISMATCH' },
+    },
+  },
+};

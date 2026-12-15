@@ -1,7 +1,9 @@
 import { Controller, Get, Inject } from '@nestjs/common';
 import { type FamilyRole, isFamilyRole } from '@swarm-keeper/permissions';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { DATABASE, type Database } from '../../database/index.js';
+import { ref } from './openapi.js';
 import { hasPassword } from './require-permission.js';
 import { permissionsOf, twoFactorRequired } from './rules.js';
 
@@ -27,11 +29,14 @@ export interface MeResponse {
  * Who the caller is and what they may do in the active family. The UI hides actions with
  * `permissions`; the server checks every action again.
  */
+@ApiTags('me')
 @Controller('me')
 export class MeController {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   @Get()
+  @ApiOperation({ operationId: 'getMe', summary: 'The caller, their families and permissions' })
+  @ApiOkResponse({ schema: ref('Me') })
   async me(@Session() session: UserSession): Promise<MeResponse> {
     const userId = session.user.id;
     const user = await this.db

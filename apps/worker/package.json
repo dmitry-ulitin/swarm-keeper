@@ -15,6 +15,7 @@
     "@better-auth/passkey": "catalog:",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
+    "@nestjs/swagger": "catalog:",
     "@swarm-keeper/api": "workspace:*",
     "@swarm-keeper/permissions": "workspace:*",
     "@thallesp/nestjs-better-auth": "2.8.0",

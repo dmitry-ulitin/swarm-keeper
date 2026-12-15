@@ -8,6 +8,7 @@ packages:
 # Exact versions shared across packages. Never use ^ or ~.
 allowBuilds:
   '@parcel/watcher': false
+  '@scarf/scarf': false
   '@swc/core': true
   esbuild: false
   lmdb: false
@@ -49,3 +50,4 @@ catalog:
   libheif-js: 1.23.7
   sharp: 0.35.6
   pg-boss: 12.41.0
+  '@nestjs/swagger': 12.1.3

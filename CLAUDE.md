@@ -64,7 +64,11 @@ pnpm --filter @swarm-keeper/<pkg> <script>    run one package's script, e.g. sta
 pnpm exec sheriff list <api|worker|web>       show modules and their tags
 pnpm tokens:build                             regenerate libs/shared/design-tokens/src/tokens.css after editing docs/design/tokens.json
 pnpm icons:build                              regenerate libs/web/ui/src/icons/icons.ts after editing libs/web/ui/icons.json
+pnpm openapi                                  regenerate apps/api/openapi.json from the controllers' @nestjs/swagger decorators
+pnpm api-client:build                         regenerate libs/web/api-client/src/schema.ts (types) from apps/api/openapi.json
 ```
+
+- After changing a route under `/api/v1`, run `pnpm openapi && pnpm api-client:build` and commit both files. CI fails when they are stale, and runs `oasdiff breaking` against the base branch on pull requests. Every route needs `@ApiOperation({ operationId })`. Shared schemas are plain JSON-schema objects in each module's `openapi.ts`, referenced with `ref('Name')`, and errors use `@ApiErrors(...)` (the `ApiError` schema).
 
 ## Local infrastructure
 

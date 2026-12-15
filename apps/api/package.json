@@ -18,7 +18,8 @@
     "db:roles": "pnpm build && node dist/apps/api/src/db-roles.js",
     "db:seed": "pnpm build && node dist/apps/api/src/seed.js",
     "family": "pnpm build && node dist/apps/api/src/family.js",
-    "s3:cors": "pnpm build && node dist/apps/api/src/s3-cors.js"
+    "s3:cors": "pnpm build && node dist/apps/api/src/s3-cors.js",
+    "openapi": "pnpm build && node dist/apps/api/src/openapi-cli.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "catalog:",
@@ -27,6 +28,7 @@
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
     "@nestjs/platform-express": "catalog:",
+    "@nestjs/swagger": "catalog:",
     "@swarm-keeper/permissions": "workspace:*",
     "@thallesp/nestjs-better-auth": "2.8.0",
     "better-auth": "catalog:",
