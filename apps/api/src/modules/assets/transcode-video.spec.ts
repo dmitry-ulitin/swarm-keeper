@@ -155,9 +155,15 @@ describe('TranscodeVideo', () => {
 
   /** Deletes an asset for good, as the trash would, and sweeps its objects. */
   async function purgeNow(s: { ctx: FamilyContext; assetId: string }) {
-    await app
-      .get(FamilyDb)
-      .run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [s.assetId]));
+    await app.get(FamilyDb).run(s.ctx, async (trx) => {
+      // Only what is in the trash is purged.
+      await trx
+        .updateTable('asset')
+        .set({ deletedAt: new Date() })
+        .where('id', '=', s.assetId)
+        .execute();
+      await purgeAssets(trx, s.ctx.familyId, null, [s.assetId]);
+    });
   }
   const sweep = (familyId: string) => app.get(PurgeService).sweep(familyId);
   const blobGone = async (s: { ctx: FamilyContext; blobId: string }) =>

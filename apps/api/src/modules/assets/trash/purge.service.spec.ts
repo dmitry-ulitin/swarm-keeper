@@ -129,6 +129,39 @@ describe('purge', () => {
     for (const key of keys) expect(await storage.head(key)).not.toBeNull();
   });
 
+  it('purge leaves an asset that is no longer in the trash (restored meanwhile)', async () => {
+    const s = await storedFixture(app, db, auth, 'exif-orient6.jpg', 'image/jpeg');
+    await app.get(ProcessBlob).run(s.job);
+    // A purge picked the id while it was in the trash; a restore won the row before the delete.
+    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [s.assetId]));
+    await purge.sweep(s.ctx.familyId);
+    const r = await rows(s.ctx, s.blobId, s.assetId);
+    expect([r.asset.length, r.blob.length, r.derivatives.length]).toEqual([1, 1, 3]);
+    expect([r.tombstones, r.audit]).toEqual([[], []]);
+  });
+
+  it('two purges of the same asset at once leave one tombstone and one audit event', async () => {
+    const s = await storedFixture(app, db, auth, 'exif-orient6.jpg', 'image/jpeg');
+    await app.get(ProcessBlob).run(s.job);
+    await trash(s.ctx, s.assetId);
+    // Empty trash and the nightly job at once: the second starts before the first commits.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const first = familyDb.run(s.ctx, async (trx) => {
+      await purgeAssets(trx, s.ctx.familyId, null, [s.assetId]);
+      await held;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const second = familyDb.run(s.ctx, (trx) =>
+      purgeAssets(trx, s.ctx.familyId, null, [s.assetId]),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    release();
+    await Promise.all([first, second]);
+    const r = await rows(s.ctx, s.blobId, s.assetId);
+    expect([r.tombstones.length, r.audit.length]).toEqual([1, 1]);
+  });
+
   it('a failed storage delete is retried by the next sweep', async () => {
     const s = await storedFixture(app, db, auth, 'exif-orient6.jpg', 'image/jpeg');
     await app.get(ProcessBlob).run(s.job);

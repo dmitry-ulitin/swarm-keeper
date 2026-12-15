@@ -9,6 +9,7 @@ import { BLOB_STORAGE, type BlobStorage } from '../../storage/index.js';
  * tombstone (for sync) and an `asset.purge` audit event, and a blob no asset uses any more
  * (live or in the trash, anyone's) goes with its metadata and derivatives. The storage keys it
  * frees wait in `orphan_object`; `PurgeService.sweep` deletes the objects after the commit.
+ * Only assets still in the trash go: one restored or purged meanwhile is left alone.
  */
 export async function purgeAssets(
   trx: Transaction<DB>,
@@ -17,11 +18,16 @@ export async function purgeAssets(
   assetIds: readonly string[],
 ): Promise<void> {
   if (assetIds.length === 0) return;
+  // Asset rows first, then blobs: the order delete and restore lock in, so they never deadlock.
+  // A row restored or purged by a transaction that commits first is re-checked and skipped.
   const assets = await trx
     .selectFrom('asset')
     .select(['id', 'blobId'])
     .where('familyId', '=', familyId)
     .where('id', 'in', assetIds)
+    .where('deletedAt', 'is not', null)
+    .orderBy('id')
+    .forUpdate()
     .execute();
   if (assets.length === 0) return;
   const blobIds = [...new Set(assets.map((a) => a.blobId))].sort();
