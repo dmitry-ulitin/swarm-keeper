@@ -20,6 +20,8 @@ const ARCHIVE_TABLES = [
   'audit_event',
   'blob_derivative',
   'photo_meta',
+  'tombstone',
+  'orphan_object',
 ] as const;
 
 describe('archive tables under the family policy', () => {
@@ -92,6 +94,10 @@ describe('archive tables under the family policy', () => {
         .insertInto('photoMeta')
         .values({ familyId: ctx.familyId, blobId: blob.id })
         .execute();
+      await sql`insert into tombstone (family_id, entity_type, entity_id)
+        values (${ctx.familyId}, 'asset', ${asset.id})`.execute(trx);
+      await sql`insert into orphan_object (family_id, storage_key)
+        values (${ctx.familyId}, 'k')`.execute(trx);
       return { blobId: blob.id, assetId: asset.id };
     });
   }

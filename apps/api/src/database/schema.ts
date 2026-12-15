@@ -45,6 +45,7 @@ export interface Asset {
   blobId: string;
   createdAt: Generated<Timestamp>;
   deletedAt: Timestamp | null;
+  deletedBy: string | null;
   familyId: string;
   fileModifiedAt: Timestamp | null;
   id: Generated<string>;
@@ -129,6 +130,13 @@ export interface Organization {
   slug: string;
 }
 
+export interface OrphanObject {
+  createdAt: Generated<Timestamp>;
+  familyId: string;
+  id: Generated<string>;
+  storageKey: string;
+}
+
 export interface Passkey {
   aaguid: string | null;
   backedUp: boolean;
@@ -176,6 +184,14 @@ export interface Session {
   updatedAt: Timestamp;
   userAgent: string | null;
   userId: string;
+}
+
+export interface Tombstone {
+  deletedAt: Generated<Timestamp>;
+  entityId: string;
+  entityType: string;
+  familyId: string;
+  id: Generated<string>;
 }
 
 export interface TwoFactor {
@@ -239,10 +255,12 @@ export interface DB {
   invitation: Invitation;
   member: Member;
   organization: Organization;
+  orphanObject: OrphanObject;
   passkey: Passkey;
   photoMeta: PhotoMeta;
   rateLimit: RateLimit;
   session: Session;
+  tombstone: Tombstone;
   twoFactor: TwoFactor;
   upload: Upload;
   user: User;
