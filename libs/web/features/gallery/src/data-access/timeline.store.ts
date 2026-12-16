@@ -53,6 +53,27 @@ const initial: TimelineState = {
   selected: new Set<string>(),
 };
 
+/** Timeline order, as the API's keyset walks it: `(sortAt, id)` descending. */
+function before(a: TimelineItem, b: TimelineItem): boolean {
+  return a.sortAt > b.sortAt || (a.sortAt === b.sortAt && a.id > b.id);
+}
+
+/**
+ * Puts `moved` into `items` (which is in timeline order) where their dates place them. Unless
+ * every page is loaded, one that sorts after the last loaded item is left out: the page that
+ * holds it brings it.
+ */
+function placeAll(items: TimelineItem[], moved: readonly TimelineItem[], done: boolean) {
+  const out = [...items];
+  for (const item of moved) {
+    const last = out.at(-1);
+    if (!done && (!last || before(last, item))) continue;
+    const at = out.findIndex((other) => before(item, other));
+    out.splice(at === -1 ? out.length : at, 0, item);
+  }
+  return out;
+}
+
 /** Consecutive items of one month, in timeline order. */
 function groupByMonth(items: readonly TimelineItem[]): TimelineGroup[] {
   const groups: TimelineGroup[] = [];
@@ -171,8 +192,10 @@ export const TimelineStore = signalStore(
         try {
           const page = await api.page(cursor);
           if (mine !== generation) return;
+          // An item already shown higher up (it moved when it was processed) keeps only this copy.
+          const fresh = new Set(page.items.map((item) => item.id));
           patchState(store, {
-            items: [...store.items(), ...page.items],
+            items: [...store.items().filter((item) => !fresh.has(item.id)), ...page.items],
             nextCursor: page.nextCursor,
             done: page.nextCursor === null,
             loading: false,
@@ -197,13 +220,24 @@ export const TimelineStore = signalStore(
         }
       },
 
-      /** Re-reads the tiles still processing and puts their new state in place. */
+      /**
+       * Re-reads the tiles still processing and puts their new state in place. Processing can
+       * change an item's date (the taken time read from its metadata replaces the upload time),
+       * so such an item moves to where the new date puts it, and the month counts are re-read.
+       */
       async pollProcessing(): Promise<void> {
         const ids = store.processingIds();
         if (ids.length === 0) return;
         const fresh = await Promise.all(ids.map((id) => api.asset(id).catch(() => null)));
         const byId = new Map(fresh.filter((item) => item !== null).map((item) => [item.id, item]));
-        patchState(store, { items: store.items().map((item) => byId.get(item.id) ?? item) });
+        const moved: TimelineItem[] = [];
+        const kept: TimelineItem[] = [];
+        for (const item of store.items()) {
+          const next = byId.get(item.id) ?? item;
+          (next.sortAt === item.sortAt ? kept : moved).push(next);
+        }
+        patchState(store, { items: placeAll(kept, moved, store.done()) });
+        if (moved.length > 0) await refreshSummary();
       },
 
       cancelRefresh(): void {
