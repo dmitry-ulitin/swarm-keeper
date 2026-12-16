@@ -91,6 +91,14 @@ Split into three steps, each with its own design.
 
 - "Change role" and "Remove member" replace the stubs on `/family/members`; a leaving member's private files are deleted after 30 days.
 - The deferred 6b minors (sessions list after 2FA changes, empty IP, resend dropping `uiSize`, `TOTP_ALREADY_ENABLED`, backup-code download) are fixed here, since this step reworks the same screens.
+- **Settled** (design `docs/superpowers/specs/2026-12-16-member-lifecycle-design.md`):
+  - change role, remove a member and leave a family through our own routes, each one transaction with its audit event; Better Auth's member routes are closed;
+  - a leaving member's private files go to a hidden trash and are erased after 30 days, and come back if the person is invited again (with a nightly safety net);
+  - an email names the erase date;
+  - Settings with Appearance (language and size), Security and Family tabs.
+- **Deferred:**
+  - **downloading a removed or leaving member's private files from the email, without rejoining.** The owner requires it; it is built with the archive export;
+  - deleting an account ("former member").
 
 ### A7. Albums
 
