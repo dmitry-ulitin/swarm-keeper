@@ -112,6 +112,7 @@ export class TrashService {
           'asset.takenAtOffset',
           'asset.originalName',
           'asset.ownerId',
+          'asset.visibility',
           'asset.deletedAt',
           'deleter.name as deleter',
           sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
@@ -136,7 +137,8 @@ export class TrashService {
     const items = page.map((row): TrashItem => {
       const deletedAt = new Date(row.deletedAt!);
       return {
-        ...toItem(row, mayDelete(rights, ctx, row)),
+        // In the trash nobody changes who sees it: restore it first.
+        ...toItem(row, mayDelete(rights, ctx, row), false),
         deletedAt: deletedAt.toISOString(),
         expiresAt: new Date(deletedAt.getTime() + TRASH_DAYS * DAY_MS).toISOString(),
         deletedBy: row.deleter === null ? null : { name: row.deleter },

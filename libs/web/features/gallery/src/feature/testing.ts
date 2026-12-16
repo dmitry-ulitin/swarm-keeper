@@ -35,6 +35,8 @@ export const tile = (
   sortAt,
   originalName: `${id}.jpg`,
   canDelete: true,
+  visibility: 'family',
+  canChangeVisibility: true,
   ...change,
 });
 

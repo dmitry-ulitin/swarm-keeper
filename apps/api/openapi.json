@@ -43,6 +43,10 @@
             ],
             "type": "object"
           },
+          "canChangeVisibility": {
+            "description": "Whether the caller may change who sees it",
+            "type": "boolean"
+          },
           "canDelete": {
             "description": "Whether the caller may move it to the trash",
             "type": "boolean"
@@ -135,6 +139,14 @@
             ],
             "type": "object"
           },
+          "visibility": {
+            "description": "Who sees it: its owner only, or the whole family",
+            "enum": [
+              "private",
+              "family"
+            ],
+            "type": "string"
+          },
           "width": {
             "nullable": true,
             "type": "integer"
@@ -155,7 +167,9 @@
           "durationMs",
           "camera",
           "video",
-          "canDelete"
+          "canDelete",
+          "visibility",
+          "canChangeVisibility"
         ],
         "type": "object"
       },
@@ -454,6 +468,10 @@
       },
       "TimelineItem": {
         "properties": {
+          "canChangeVisibility": {
+            "description": "Whether the caller may change who sees it",
+            "type": "boolean"
+          },
           "canDelete": {
             "description": "Whether the caller may move it to the trash",
             "type": "boolean"
@@ -512,6 +530,14 @@
             ],
             "type": "object"
           },
+          "visibility": {
+            "description": "Who sees it: its owner only, or the whole family",
+            "enum": [
+              "private",
+              "family"
+            ],
+            "type": "string"
+          },
           "width": {
             "nullable": true,
             "type": "integer"
@@ -527,7 +553,9 @@
           "takenAt",
           "sortAt",
           "originalName",
-          "canDelete"
+          "canDelete",
+          "visibility",
+          "canChangeVisibility"
         ],
         "type": "object"
       },

@@ -164,6 +164,32 @@ describe('delete and restore', () => {
     expect(await can(admin, own.id)).toBe(true);
     expect(await can(viewer, own.id)).toBe(false);
   });
+
+  it('visibility and canChangeVisibility: only the owner may change it, whatever the role', async () => {
+    const fam = newFamily();
+    const member = await fam.person();
+    const admin = await fam.person('admin');
+    const secret = await seed(member, { visibility: 'private' });
+    const shared = await seed(member);
+    const of = async (who: Person, id: string) => {
+      const item = (
+        (await who.get('/timeline').expect(200)).body.items as {
+          id: string;
+          visibility: string;
+          canChangeVisibility: boolean;
+        }[]
+      ).find((i) => i.id === id);
+      const details = (await who.get(`/assets/${id}/details`).expect(200)).body;
+      expect({ visibility: item?.visibility, can: item?.canChangeVisibility }).toEqual({
+        visibility: details.visibility,
+        can: details.canChangeVisibility,
+      });
+      return { visibility: details.visibility, can: details.canChangeVisibility };
+    };
+    expect(await of(member, secret.id)).toEqual({ visibility: 'private', can: true });
+    expect(await of(member, shared.id)).toEqual({ visibility: 'family', can: true });
+    expect(await of(admin, shared.id)).toEqual({ visibility: 'family', can: false });
+  });
 });
 
 const trashIds = async (who: Person, query = '') =>
@@ -194,6 +220,8 @@ describe('the trash', () => {
       id: x.id,
       kind: 'photo',
       deletedBy: { name: expect.any(String) },
+      visibility: 'family',
+      canChangeVisibility: false,
     });
     expect(Date.parse(item.expiresAt) - Date.parse(item.deletedAt)).toBe(30 * 24 * 3600 * 1000);
   });

@@ -413,6 +413,8 @@ export interface components {
         make: string | null;
         model: string | null;
       } | null;
+      /** @description Whether the caller may change who sees it */
+      canChangeVisibility: boolean;
       /** @description Whether the caller may move it to the trash */
       canDelete: boolean;
       durationMs: number | null;
@@ -444,6 +446,11 @@ export interface components {
         /** @enum {string} */
         status: 'processing' | 'ready' | 'failed';
       } | null;
+      /**
+       * @description Who sees it: its owner only, or the whole family
+       * @enum {string}
+       */
+      visibility: 'private' | 'family';
       width: number | null;
     };
     AssetNeighbors: {
@@ -529,6 +536,8 @@ export interface components {
       userAgent: string | null;
     };
     TimelineItem: {
+      /** @description Whether the caller may change who sees it */
+      canChangeVisibility: boolean;
       /** @description Whether the caller may move it to the trash */
       canDelete: boolean;
       durationMs: number | null;
@@ -551,6 +560,11 @@ export interface components {
         local: string;
         offset: number | null;
       } | null;
+      /**
+       * @description Who sees it: its owner only, or the whole family
+       * @enum {string}
+       */
+      visibility: 'private' | 'family';
       width: number | null;
     };
     TimelineMonth: {

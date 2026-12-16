@@ -103,6 +103,8 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       'sortAt',
       'originalName',
       'canDelete',
+      'visibility',
+      'canChangeVisibility',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -124,6 +126,15 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       },
       originalName: { type: 'string' },
       canDelete: { type: 'boolean', description: 'Whether the caller may move it to the trash' },
+      visibility: {
+        type: 'string',
+        enum: ['private', 'family'],
+        description: 'Who sees it: its owner only, or the whole family',
+      },
+      canChangeVisibility: {
+        type: 'boolean',
+        description: 'Whether the caller may change who sees it',
+      },
     },
   },
   TimelinePage: {
@@ -166,6 +177,8 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       'camera',
       'video',
       'canDelete',
+      'visibility',
+      'canChangeVisibility',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -203,6 +216,15 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         },
       },
       canDelete: { type: 'boolean', description: 'Whether the caller may move it to the trash' },
+      visibility: {
+        type: 'string',
+        enum: ['private', 'family'],
+        description: 'Who sees it: its owner only, or the whole family',
+      },
+      canChangeVisibility: {
+        type: 'boolean',
+        description: 'Whether the caller may change who sees it',
+      },
       video: {
         type: 'object',
         nullable: true,

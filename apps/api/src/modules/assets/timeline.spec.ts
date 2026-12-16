@@ -134,6 +134,8 @@ describe('timeline routes', () => {
       sortAt: '2024-03-01T10:00:00.000',
       originalName: 'a.jpg',
       canDelete: true,
+      visibility: 'family',
+      canChangeVisibility: true,
     });
   });
 

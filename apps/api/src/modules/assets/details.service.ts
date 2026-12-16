@@ -4,7 +4,7 @@ import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { isUuid } from './ids.js';
 import { LOCAL_TEXT } from './timeline.service.js';
 import { deleteRights, mayDelete } from './trash/rights.js';
-import { visibleAssets } from './visibility.js';
+import { type Visibility, mayChangeVisibility, visibleAssets } from './visibility.js';
 
 /** What the viewer's information panel shows about one asset. */
 export interface AssetDetails {
@@ -28,6 +28,10 @@ export interface AssetDetails {
   video: { status: 'processing' | 'ready' | 'failed' } | null;
   /** Whether the caller may move it to the trash. */
   canDelete: boolean;
+  /** Who sees it: its owner only, or the whole family. */
+  visibility: Visibility;
+  /** Whether the caller may change who sees it (its owner). */
+  canChangeVisibility: boolean;
 }
 
 /** The assets just before (newer) and after (older) one, in timeline order. */
@@ -63,6 +67,7 @@ export class DetailsService {
           'asset.kind',
           'asset.originalName',
           'asset.ownerId',
+          'asset.visibility',
           'asset.status',
           'asset.takenAtOffset',
           'asset.fileModifiedAt',
@@ -112,6 +117,8 @@ export class DetailsService {
             }
           : null,
       canDelete: mayDelete(rights, ctx, row),
+      visibility: row.visibility as Visibility,
+      canChangeVisibility: mayChangeVisibility(ctx, row),
     };
   }
 

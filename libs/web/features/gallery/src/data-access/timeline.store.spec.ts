@@ -16,6 +16,8 @@ const tile = (id: string, sortAt: string, change: Partial<TimelineItem> = {}): T
   sortAt,
   originalName: `${id}.jpg`,
   canDelete: true,
+  visibility: 'family',
+  canChangeVisibility: true,
   ...change,
 });
 
