@@ -36,7 +36,6 @@
   "shell": {
     "appName": "Swarm Keeper",
     "userMenu": "Account menu",
-    "security": "Security",
     "members": "Members",
     "signOut": "Sign out",
     "upload": "Upload",
@@ -53,7 +52,8 @@
     "uploadShare": "Show to family",
     "uploadShared": "{count, plural, one {# item is now visible to the family} other {# items are now visible to the family}}",
     "uploadUndo": "Undo",
-    "uploadShareFailed": "Could not show them to the family. Try again"
+    "uploadShareFailed": "Could not show them to the family. Try again",
+    "settings": "Settings"
   },
   "tiles": {
     "processing": "Processing…",

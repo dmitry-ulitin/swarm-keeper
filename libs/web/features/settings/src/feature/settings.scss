@@ -43,3 +43,42 @@ mat-form-field {
   text-align: center;
   overflow-wrap: anywhere;
 }
+
+.tabs {
+  margin-block-end: var(--space-4);
+}
+
+.danger {
+  --mat-button-outlined-label-text-color: var(--danger);
+  --mat-button-outlined-outline-color: var(--danger);
+}
+
+.danger-fill {
+  --mat-button-filled-container-color: var(--danger);
+  --mat-button-filled-label-text-color: var(--on-danger);
+}
+
+.title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+}
+
+.section {
+  margin-block-end: var(--space-4);
+  padding-block: var(--space-3) var(--space-1);
+  background: var(--surface-000);
+  border: thin solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+/* A section whose content sits straight inside it (Appearance, Family). */
+.section.pad {
+  padding: var(--space-3) var(--space-4);
+
+  h2 {
+    margin: 0 0 var(--space-2);
+    font-size: var(--fa-fs-body);
+    font-weight: var(--type-body-strong-weight);
+  }
+}

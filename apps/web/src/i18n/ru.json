@@ -36,7 +36,6 @@
   "shell": {
     "appName": "Swarm Keeper",
     "userMenu": "Меню аккаунта",
-    "security": "Безопасность",
     "members": "Участники",
     "signOut": "Выйти",
     "upload": "Загрузить",
@@ -53,7 +52,8 @@
     "uploadShare": "Показать семье",
     "uploadShared": "{count, plural, one {# объект теперь видит семья} few {# объекта теперь видит семья} many {# объектов теперь видит семья} other {# объекта теперь видит семья}}",
     "uploadUndo": "Отменить",
-    "uploadShareFailed": "Не удалось показать их семье. Попробуйте ещё раз"
+    "uploadShareFailed": "Не удалось показать их семье. Попробуйте ещё раз",
+    "settings": "Настройки"
   },
   "tiles": {
     "processing": "Обработка…",

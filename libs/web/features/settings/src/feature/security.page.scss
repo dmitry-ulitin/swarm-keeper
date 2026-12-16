@@ -1,18 +1,4 @@
 // Tokens only; rows wrap on narrow screens.
-.title {
-  margin: 0 0 var(--space-4);
-  font-size: var(--fa-fs-title);
-  line-height: var(--fa-lh-title);
-}
-
-.section {
-  margin-block-end: var(--space-4);
-  padding-block: var(--space-3) var(--space-1);
-  background: var(--surface-000);
-  border: thin solid var(--border);
-  border-radius: var(--radius-lg);
-}
-
 .section-head {
   display: flex;
   flex-wrap: wrap;

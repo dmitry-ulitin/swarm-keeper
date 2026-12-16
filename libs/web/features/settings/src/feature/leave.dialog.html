@@ -1,0 +1,25 @@
+<h2 mat-dialog-title>{{ 'settings.family.leaveTitle' | transloco: { family: data.family } }}</h2>
+<mat-dialog-content>
+  <p>{{ 'settings.family.leaveAccess' | transloco }}</p>
+  <p>{{ 'settings.family.leaveShared' | transloco }}</p>
+  @if (data.privateFiles > 0) {
+    <p data-test="leave-files">
+      {{ 'settings.family.leaveFiles' | transloco: { count: data.privateFiles, date: date() } }}
+    </p>
+  }
+  <p class="hint">{{ 'settings.family.leaveEmail' | transloco }}</p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" [mat-dialog-close]="false">
+    {{ 'settings.family.stay' | transloco }}
+  </button>
+  <button
+    matButton="filled"
+    class="danger-fill"
+    type="button"
+    data-test="confirm-leave"
+    [mat-dialog-close]="true"
+  >
+    {{ 'settings.family.leaveConfirm' | transloco }}
+  </button>
+</mat-dialog-actions>

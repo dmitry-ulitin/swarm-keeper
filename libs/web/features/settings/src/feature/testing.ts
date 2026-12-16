@@ -50,6 +50,10 @@ export function fakeAuth(me: MeResponse = ME) {
     state,
     user: () => state()?.user ?? null,
     role: () => state()?.role ?? null,
+    activeFamily: () => {
+      const me = state();
+      return me?.families.find((f) => f.id === me.activeFamilyId) ?? null;
+    },
     refresh: vi.fn(async () => undefined),
     listPasskeys: vi.fn(async () => [
       { id: 'p1', name: 'MacBook', createdAt: '2026-11-23T10:00:00.000Z' },
