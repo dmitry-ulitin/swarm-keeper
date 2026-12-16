@@ -77,12 +77,6 @@
   "cancel": "Cancel",
   "loadError": "Could not load the list.",
   "retry": "Try again",
-  "title": "Settings",
-  "tabs": {
-    "appearance": "Appearance",
-    "security": "Security",
-    "family": "Family"
-  },
   "appearance": {
     "language": "Language",
     "en": "English",
@@ -114,5 +108,8 @@
     "left": "You left the family “{family}”",
     "lastOwner": "You are the only owner. Make someone else an owner on the Members page before you leave.",
     "none": "You are not in any family."
+  },
+  "profile": {
+    "title": "Profile"
   }
 }

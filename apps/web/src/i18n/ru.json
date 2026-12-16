@@ -37,7 +37,6 @@
   "shell": {
     "appName": "Swarm Keeper",
     "userMenu": "Меню аккаунта",
-    "members": "Участники",
     "signOut": "Выйти",
     "upload": "Загрузить",
     "uploading": "{count, plural, one {Загружается # файл} few {Загружаются # файла} many {Загружаются # файлов} other {Загружаются # файла}}, {percent}%",
@@ -54,7 +53,14 @@
     "uploadShared": "{count, plural, one {# объект теперь видит семья} few {# объекта теперь видит семья} many {# объектов теперь видит семья} other {# объекта теперь видит семья}}",
     "uploadUndo": "Отменить",
     "uploadShareFailed": "Не удалось показать их семье. Попробуйте ещё раз",
-    "settings": "Настройки"
+    "settings": "Настройки",
+    "settingsTitle": "Настройки",
+    "tabs": {
+      "profile": "Профиль",
+      "appearance": "Внешний вид",
+      "security": "Безопасность",
+      "family": "Семья"
+    }
   },
   "tiles": {
     "processing": "Обработка…",

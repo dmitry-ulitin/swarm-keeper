@@ -1,0 +1,14 @@
+// Tokens only; no fixed widths.
+:host {
+  display: block;
+}
+
+.title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+}
+
+.tabs {
+  margin-block-end: var(--space-4);
+}

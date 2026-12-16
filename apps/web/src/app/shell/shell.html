@@ -27,14 +27,6 @@
   <a mat-menu-item routerLink="/settings" data-test="menu-settings">
     <mat-icon svgIcon="settings" />{{ 'shell.settings' | transloco }}
   </a>
-  <a
-    *skCan="['member', 'create']"
-    mat-menu-item
-    routerLink="/family/members"
-    data-test="menu-members"
-  >
-    <mat-icon svgIcon="group" />{{ 'shell.members' | transloco }}
-  </a>
   <a *skCan="['asset', 'delete']" mat-menu-item routerLink="/trash" data-test="menu-trash">
     <mat-icon svgIcon="delete" />{{ 'shell.trash' | transloco }}
   </a>
