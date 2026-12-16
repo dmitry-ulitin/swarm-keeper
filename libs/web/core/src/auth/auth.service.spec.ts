@@ -151,7 +151,7 @@ describe('AuthService', () => {
     });
 
     it("keeps the invitation's interface size and language", async () => {
-      const inviteMember = vi.fn((_input: object) => ok({}));
+      const inviteMember = vi.fn<(input: object) => ReturnType<typeof ok>>(() => ok({}));
       const auth = await withFamily(fakeClient({ organization: organization({ inviteMember }) }));
       await auth.resendInvitation({ ...ROW, locale: 'ru', uiSize: 'large', expiresAt: future });
       expect(inviteMember).toHaveBeenCalledWith(
