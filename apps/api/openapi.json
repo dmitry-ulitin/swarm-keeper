@@ -375,6 +375,26 @@
         ],
         "type": "object"
       },
+      "MemberRemoved": {
+        "properties": {
+          "filesDeleteAt": {
+            "description": "When the member’s private files will be erased, unless they come back",
+            "format": "date-time",
+            "type": "string"
+          },
+          "removed": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed",
+          "filesDeleteAt"
+        ],
+        "type": "object"
+      },
       "MemberRoleInput": {
         "properties": {
           "role": {
@@ -1395,6 +1415,67 @@
         "summary": "Redirects to a presigned MP4 rendition of a video",
         "tags": [
           "assets"
+        ]
+      }
+    },
+    "/api/v1/family/members/{memberId}": {
+      "delete": {
+        "operationId": "removeMember",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "memberId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberRemoved"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Remove a member; their private files are erased after the trash’s 30 days",
+        "tags": [
+          "family"
         ]
       }
     },

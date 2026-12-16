@@ -1,14 +1,25 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { type FamilyRole, isFamilyRole } from '@swarm-keeper/permissions';
 import type { Transaction } from 'kysely';
-import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
+import {
+  DATABASE,
+  type DB,
+  type Database,
+  type FamilyContext,
+  FamilyDb,
+} from '../../database/index.js';
+import { TRASH_DAYS } from './retention.js';
 import { recordAuditEvent } from '../audit/index.js';
+import { trashPrivateFiles } from './member-files.js';
 import { LAST_OWNER, checkManage } from './member-rules.js';
+import { MAILER, type Mailer } from './mailer.js';
 import { SINGLE_ROLE_REQUIRED } from './organization-hooks.js';
 
 interface MemberRow {
@@ -77,10 +88,94 @@ async function memberByUser(
 
 const lastOwner = () => new ConflictException({ code: LAST_OWNER, params: {} });
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface ExitResult {
+  /** When the member's private files will be erased (the trash's retention). */
+  filesDeleteAt: string;
+}
+
+type ExitKind = 'remove' | 'leave';
+
 /** Roles, removal and leaving (A6c): each one transaction with its audit event. */
 @Injectable()
 export class MembersService {
-  constructor(private readonly familyDb: FamilyDb) {}
+  private readonly logger = new Logger('Members');
+
+  constructor(
+    private readonly familyDb: FamilyDb,
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(MAILER) private readonly mailer: Mailer,
+  ) {}
+
+  /** Removes another member: their private files go to the hidden trash, they get an email. */
+  async remove(ctx: FamilyContext, memberId: string): Promise<{ removed: true } & ExitResult> {
+    const result = await this.familyDb.run(ctx, async (trx) => {
+      const owners = await lockOwners(trx, ctx.familyId);
+      const target = await memberById(trx, ctx.familyId, memberId);
+      const actor = await memberByUser(trx, ctx.familyId, ctx.userId);
+      checkManage(actor, target);
+      if (target.role === 'owner' && owners <= 1) throw lastOwner();
+      return this.exit(trx, ctx, target, 'remove');
+    });
+    await this.tell(ctx.familyId, result.userId, 'remove', result.filesDeleteAt);
+    return { removed: true, filesDeleteAt: result.filesDeleteAt.toISOString() };
+  }
+
+  /**
+   * The member leaves the family: private files to the hidden trash, the member row deleted,
+   * sessions that had the family active let go of it, the audit event. In the caller's transaction.
+   */
+  private async exit(
+    trx: Transaction<DB>,
+    ctx: FamilyContext,
+    target: MemberRow,
+    kind: ExitKind,
+  ): Promise<{ userId: string; filesDeleteAt: Date }> {
+    const now = new Date();
+    await trashPrivateFiles(trx, ctx.familyId, target.userId, ctx.userId, now);
+    await trx.deleteFrom('member').where('id', '=', target.id).execute();
+    await trx
+      .updateTable('session')
+      .set({ activeOrganizationId: null })
+      .where('userId', '=', target.userId)
+      .where('activeOrganizationId', '=', ctx.familyId)
+      .execute();
+    await recordAuditEvent(trx, {
+      familyId: ctx.familyId,
+      actorId: ctx.userId,
+      action: kind === 'remove' ? 'member.remove' : 'member.leave',
+      targetType: 'user',
+      targetId: target.userId,
+      params: { role: target.role },
+    });
+    return { userId: target.userId, filesDeleteAt: new Date(now.getTime() + TRASH_DAYS * DAY_MS) };
+  }
+
+  /** The email after the commit; a failed send is logged, the change stands. */
+  private async tell(familyId: string, userId: string, kind: ExitKind, filesDeleteAt: Date) {
+    try {
+      const user = await this.db
+        .selectFrom('user')
+        .select(['email', 'locale'])
+        .where('id', '=', userId)
+        .executeTakeFirstOrThrow();
+      const family = await this.db
+        .selectFrom('organization')
+        .select('name')
+        .where('id', '=', familyId)
+        .executeTakeFirstOrThrow();
+      const mail = {
+        email: user.email,
+        locale: user.locale,
+        familyName: family.name,
+        filesDeleteAt,
+      };
+      await (kind === 'remove' ? this.mailer.memberRemoved(mail) : this.mailer.memberLeft(mail));
+    } catch (error) {
+      this.logger.error(`The ${kind} email to user ${userId} was not sent: ${String(error)}`);
+    }
+  }
 
   async setRole(
     ctx: FamilyContext,

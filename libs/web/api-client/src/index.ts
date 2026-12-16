@@ -26,6 +26,7 @@ export type VisibilityInput = Schemas['VisibilityInput'];
 export type VisibilityResult = Schemas['VisibilityResult'];
 export type MemberRoleInput = Schemas['MemberRoleInput'];
 export type MemberRoleResult = Schemas['MemberRoleResult'];
+export type MemberRemoved = Schemas['MemberRemoved'];
 export type TrashItem = Schemas['TrashItem'];
 export type TrashPage = Schemas['TrashPage'];
 export type PurgeResult = Schemas['PurgeResult'];

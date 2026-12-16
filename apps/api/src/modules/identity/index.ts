@@ -18,3 +18,4 @@ export {
 export { SmtpMailer } from './smtp-mailer.js';
 export { IDENTITY_SCHEMAS } from './openapi.js';
 export { restoreMemberFiles } from './member-files.js';
+export { TRASH_DAYS } from './retention.js';

@@ -22,5 +22,19 @@
     "action": "Set a new password",
     "expires": "The link works for one hour.",
     "ignore": "If you didn't ask for this, ignore this email."
+  },
+  "memberRemoved": {
+    "subject": "You were removed from the family “{family}”",
+    "heading": "You were removed from the family “{family}”",
+    "body": "An owner or admin removed you from the family “{family}” in Swarm Keeper. You can no longer open its archive.",
+    "files": "Your private files in this family will be erased on {date}. Files you shared stay with the family.",
+    "back": "If this is a mistake, ask an owner or admin to invite you again: your private files will come back."
+  },
+  "memberLeft": {
+    "subject": "You left the family “{family}”",
+    "heading": "You left the family “{family}”",
+    "body": "You left the family “{family}” in Swarm Keeper. You can no longer open its archive.",
+    "files": "Your private files in this family will be erased on {date}. Files you shared stay with the family.",
+    "back": "If you change your mind, ask an owner or admin to invite you again: your private files will come back."
   }
 }

@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, HttpCode, Param, Post } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { FamilyContext } from '../../database/index.js';
 import { Family } from './family-context.js';
@@ -25,5 +25,18 @@ export class MembersController {
     @Body() body: unknown,
   ) {
     return this.members.setRole(ctx, memberId, parseRole(body));
+  }
+
+  @Delete('members/:memberId')
+  @HttpCode(200)
+  @RequirePermission('member', 'delete')
+  @ApiOperation({
+    operationId: 'removeMember',
+    summary: 'Remove a member; their private files are erased after the trash’s 30 days',
+  })
+  @ApiOkResponse({ schema: ref('MemberRemoved') })
+  @ApiErrors(403, 404, 409)
+  remove(@Family() ctx: FamilyContext, @Param('memberId') memberId: string) {
+    return this.members.remove(ctx, memberId);
   }
 }

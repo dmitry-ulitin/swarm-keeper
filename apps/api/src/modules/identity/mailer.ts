@@ -20,11 +20,23 @@ export interface LinkMail {
   locale: string;
 }
 
+/** Someone left a family or was removed from it. */
+export interface FamilyExitMail {
+  email: string;
+  /** The user's language (`user.locale`). */
+  locale: string;
+  familyName: string;
+  /** When their private files in the family will be erased. */
+  filesDeleteAt: Date;
+}
+
 /** Outgoing auth emails. `SmtpMailer` sends them; `LoggingMailer` only logs the links. */
 export interface Mailer {
   invitation(input: InvitationMail): Promise<void>;
   verifyEmail(input: LinkMail): Promise<void>;
   resetPassword(input: LinkMail): Promise<void>;
+  memberRemoved(input: FamilyExitMail): Promise<void>;
+  memberLeft(input: FamilyExitMail): Promise<void>;
 }
 
 /** For the seed script: writes the link to the log instead of sending an email. */
@@ -42,5 +54,13 @@ export class LoggingMailer implements Mailer {
 
   async resetPassword({ email, url }: LinkMail) {
     this.logger.log(`Password reset for ${email}: ${url}`);
+  }
+
+  async memberRemoved({ email }: FamilyExitMail) {
+    this.logger.log(`Removed from a family: ${email}`);
+  }
+
+  async memberLeft({ email }: FamilyExitMail) {
+    this.logger.log(`Left a family: ${email}`);
   }
 }

@@ -26,6 +26,7 @@ class MailerModule {}
  */
 @Module({
   imports: [
+    MailerModule,
     AuthModule.forRootAsync({
       imports: [MailerModule],
       inject: [DATABASE, MAILER],

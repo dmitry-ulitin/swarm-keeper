@@ -64,6 +64,18 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
       role: { type: 'string', enum: [...FAMILY_ROLES] },
     },
   },
+  MemberRemoved: {
+    type: 'object',
+    required: ['removed', 'filesDeleteAt'],
+    properties: {
+      removed: { type: 'boolean', enum: [true] },
+      filesDeleteAt: {
+        type: 'string',
+        format: 'date-time',
+        description: 'When the member’s private files will be erased, unless they come back',
+      },
+    },
+  },
   SessionView: {
     type: 'object',
     required: ['id', 'userAgent', 'ipAddress', 'createdAt', 'updatedAt', 'current'],

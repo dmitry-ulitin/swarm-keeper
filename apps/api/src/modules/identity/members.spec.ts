@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 // Test helpers of the assets module: tests only.
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
@@ -7,12 +7,14 @@ import { type Person, peopleKit } from '../assets/people.testing.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { startArchiveApp } from '../assets/testing.js';
 import type { Auth } from './create-auth.js';
+import { MAILER, type Mailer } from './mailer.js';
+import { latestMailTo } from '../mail/index.js';
 import { MembersService } from './members.service.js';
 
 let app: INestApplication;
 let db: Database;
 let auth: Auth;
-const { newFamily } = peopleKit(() => ({ app, db, auth }));
+const { newFamily, seed } = peopleKit(() => ({ app, db, auth }));
 
 beforeAll(async () => {
   ({ app, db, auth } = await startArchiveApp());
@@ -140,5 +142,81 @@ describe('change role', () => {
       code: 'LAST_OWNER',
       params: {},
     });
+  });
+});
+
+const asset = (who: Person, id: string) =>
+  app
+    .get(FamilyDb)
+    .run(who.ctx, (trx) =>
+      trx
+        .selectFrom('asset')
+        .select(['deletedAt', 'trashedWithMember'])
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow(),
+    );
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+describe('remove a member', () => {
+  it('an owner removes a member: access ends, private files go to the hidden trash, family files stay', async () => {
+    const fam = newFamily();
+    const owner = await fam.person('owner');
+    const member = await fam.person();
+    const mine = await seed(member, { visibility: 'private' });
+    const shared = await seed(member, { visibility: 'family' });
+    const res = await owner.del(`/family/members/${await memberId(member)}`).expect(200);
+    expect(Object.keys(res.body).sort()).toEqual(['filesDeleteAt', 'removed']);
+    expect(res.body.removed).toBe(true);
+    const days = (new Date(res.body.filesDeleteAt).getTime() - Date.now()) / DAY_MS;
+    expect(days).toBeGreaterThan(29.9);
+    expect(days).toBeLessThan(30.1);
+    expect(await memberRow(member)).toBeUndefined();
+    const sessions = await db
+      .selectFrom('session')
+      .select('activeOrganizationId')
+      .where('userId', '=', member.ctx.userId)
+      .execute();
+    expect(sessions.every((s) => s.activeOrganizationId === null)).toBe(true);
+    expect(await asset(owner, mine.id)).toMatchObject({ trashedWithMember: true });
+    expect((await asset(owner, mine.id)).deletedAt).not.toBeNull();
+    expect(await asset(owner, shared.id)).toEqual({ deletedAt: null, trashedWithMember: false });
+    expect(await events(owner, 'member.remove')).toEqual([
+      { actorId: owner.ctx.userId, targetId: member.ctx.userId, params: { role: 'member' } },
+    ]);
+    await member.get('/timeline').expect(403);
+    const mail = await latestMailTo(member.name);
+    expect(mail.text).toContain('removed');
+  });
+
+  it('a failed email does not fail the removal', async () => {
+    const fam = newFamily();
+    const owner = await fam.person('owner');
+    const member = await fam.person();
+    const mailer = app.get<Mailer>(MAILER);
+    const spy = vi.spyOn(mailer, 'memberRemoved').mockRejectedValueOnce(new Error('smtp down'));
+    await owner.del(`/family/members/${await memberId(member)}`).expect(200);
+    expect(spy).toHaveBeenCalledOnce();
+    expect(await memberRow(member)).toBeUndefined();
+  });
+
+  it('nobody removes themselves here', async () => {
+    const owner = await newFamily().person('owner');
+    const res = await owner.del(`/family/members/${await memberId(owner)}`).expect(403);
+    expect(res.body.code).toBe('CANNOT_MANAGE_SELF');
+  });
+
+  it('a member of another family is not found', async () => {
+    const owner = await newFamily().person('owner');
+    const id = await memberId(await newFamily().person());
+    await owner.del(`/family/members/${id}`).expect(404, { code: 'NOT_FOUND', params: { id } });
+  });
+
+  it('an admin cannot remove an owner', async () => {
+    const fam = newFamily();
+    const admin = await fam.person('admin');
+    const owner = await fam.person('owner');
+    const res = await admin.del(`/family/members/${await memberId(owner)}`).expect(403);
+    expect(res.body.code).toBe('FORBIDDEN');
   });
 });
