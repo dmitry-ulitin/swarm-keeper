@@ -176,6 +176,32 @@ pnpm family:list                                                          famili
   - a viewer can't upload;
   - another family's data is inaccessible.
 
+## UI verification
+
+After any change to a template, styles, or theme, before reporting the task as done:
+
+1. Open the affected page via Playwright (start the dev server if it is not running).
+2. Take screenshots at 1440px and 375px wide, and actually look at them.
+3. Check layout:
+   - consistent spacing, aligned edges, no horizontal scroll, no clipped text
+   - controls in one row share the same height and baseline, especially
+     buttons next to `mat-form-field` (its subscript area shifts alignment)
+   - no double gaps from the `mat-form-field` subscript area plus margin/gap
+   - icons are vertically centered with their text
+4. Check theming:
+   - colors, typography, and shape come from our customized Material theme;
+     no default Material palette and no hardcoded values
+   - no new `::ng-deep`, `!important`, or `.mat-mdc-*` / `.mdc-*` overrides;
+     use the theme instead
+5. Check the states that apply: empty, loading, validation errors, disabled,
+   long text. Open dialogs, selects, menus, and datepickers too: they render
+   in an overlay and can miss component-scoped styles.
+6. Fix every issue found and take new screenshots. Repeat until clean.
+
+Never claim the UI is done based on code alone. If you could not open the page,
+say so explicitly. In the final message, list the pages, widths, and states
+you checked.
+
 ## Working rules
 
 - If a change contradicts a document in `docs/`, update the document in the same change, or ask first.
