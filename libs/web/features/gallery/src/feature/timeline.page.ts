@@ -18,14 +18,20 @@ import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import type { TimelineItem } from '../data-access';
-import { AppearanceService, AuthService, UploadHub, filesFromDrop } from '@swarm-keeper/web-core';
+import {
+  AppearanceService,
+  AuthService,
+  UploadHub,
+  filesFromDrop,
+  isArchive,
+} from '@swarm-keeper/web-core';
 import { TimelineStore } from '../data-access';
 import { PhotoTile, justify } from '@swarm-keeper/web-ui';
 import { ConfirmTrashDialog, type ConfirmTrashData, MonthHeading, SelectionBar } from '../ui';
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
- * t(gallery.dropped, gallery.show, gallery.trash.moved, gallery.trash.undo, gallery.trash.failed)
+ * t(gallery.dropped, gallery.archives, gallery.show, gallery.trash.moved, gallery.trash.undo, gallery.trash.failed)
  * t(gallery.trash.restoreFailed)
  */
 
@@ -286,10 +292,14 @@ export class TimelinePage {
   private handOver(files: File[]): void {
     if (files.length === 0) return;
     this.hub.enqueue(files);
+    // An archive is not unpacked: say so, or it looks as if it were uploading.
+    const archives = files.filter((file) => isArchive(file));
+    const message =
+      archives.length > 0
+        ? this.text('gallery.archives', { count: archives.length, name: archives[0]!.name })
+        : this.text('gallery.dropped', { count: files.length });
     this.snackBar
-      .open(this.text('gallery.dropped', { count: files.length }), this.text('gallery.show'), {
-        duration: 6000,
-      })
+      .open(message, this.text('gallery.show'), { duration: 6000 })
       .onAction()
       .subscribe(() => void this.router.navigateByUrl('/upload'));
   }

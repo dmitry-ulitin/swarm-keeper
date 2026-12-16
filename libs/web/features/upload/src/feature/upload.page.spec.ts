@@ -63,6 +63,23 @@ describe('UploadPage', () => {
     ]);
   });
 
+  it('says a dropped archive must be unpacked, naming one or counting several', async () => {
+    const parts = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('[data-test="upload-summary"] .part')).map((p) =>
+        p.textContent?.trim(),
+      );
+    const one = await render(fakeQueue([], 0, ['photos.zip']));
+    expect(parts(one.el)).toContain('photos.zip is an archive: unpack it and drop the folder');
+    TestBed.resetTestingModule();
+    const ru = await render(fakeQueue([], 1, ['a.zip', 'b.rar']), 'ru');
+    expect(parts(ru.el)).toEqual(
+      expect.arrayContaining([
+        'пропущен 1 файл: не фото и не видео',
+        'пропущено 2 архива: распакуйте их и перетащите папки',
+      ]),
+    );
+  });
+
   it('shows a clear result once the batch is finished, in en and ru', async () => {
     const finished = () =>
       fakeQueue(

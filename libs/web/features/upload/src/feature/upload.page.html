@@ -38,7 +38,7 @@
   />
 </section>
 
-@if (summary().total > 0 || summary().skipped > 0) {
+@if (summary().total > 0 || summary().skipped > 0 || summary().archives.length > 0) {
   <div class="summary">
     <p
       data-test="upload-summary"
@@ -74,6 +74,12 @@
       @if (summary().skipped > 0) {
         <span class="part">{{
           'upload.summary.skipped' | transloco: { count: summary().skipped }
+        }}</span>
+      }
+      @if (summary().archives.length > 0) {
+        <span class="part">{{
+          'upload.summary.archives'
+            | transloco: { count: summary().archives.length, name: summary().archives[0] }
         }}</span>
       }
     </p>

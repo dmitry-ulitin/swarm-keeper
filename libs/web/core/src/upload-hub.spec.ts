@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { filesFromDrop } from './files-from-drop';
+import { filesFromDrop, isArchive } from './files-from-drop';
 import { UploadHub } from './upload-hub';
 
 const file = (name: string) => new File(['x'], name);
@@ -55,6 +55,15 @@ describe('filesFromDrop', () => {
       files: [a],
     } as unknown as DataTransfer;
     expect((await filesFromDrop(data)).map((f) => f.name)).toEqual(['a.jpg', 'b.heic', 'c.mp4']);
+  });
+
+  it('tells archives apart, by extension', () => {
+    for (const name of ['photos.zip', 'Trip.ZIP', 'a.rar', 'a.7z', 'a.tar', 'a.tar.gz', 'a.tgz']) {
+      expect(isArchive({ name }), name).toBe(true);
+    }
+    for (const name of ['a.jpg', 'zip', 'a.zip.jpg', 'a.heic']) {
+      expect(isArchive({ name }), name).toBe(false);
+    }
   });
 
   it('falls back to the file list without entries', async () => {
