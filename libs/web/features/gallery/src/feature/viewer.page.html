@@ -36,6 +36,17 @@
       >
         <mat-icon svgIcon="info" />
       </button>
+      @if (store.details()?.canDelete) {
+        <button
+          matIconButton
+          type="button"
+          data-test="viewer-delete"
+          [attr.aria-label]="'gallery.viewer.delete' | transloco"
+          (click)="remove()"
+        >
+          <mat-icon svgIcon="delete" />
+        </button>
+      }
       @if (store.details()?.canChangeVisibility) {
         @if (store.details()?.visibility === 'private') {
           <button
@@ -62,17 +73,6 @@
             <span class="label">{{ 'gallery.viewer.hide' | transloco }}</span>
           </button>
         }
-      }
-      @if (store.details()?.canDelete) {
-        <button
-          matIconButton
-          type="button"
-          data-test="viewer-delete"
-          [attr.aria-label]="'gallery.viewer.delete' | transloco"
-          (click)="remove()"
-        >
-          <mat-icon svgIcon="delete" />
-        </button>
       }
       <a
         class="download"

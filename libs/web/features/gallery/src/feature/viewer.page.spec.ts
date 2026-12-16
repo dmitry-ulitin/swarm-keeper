@@ -265,6 +265,11 @@ describe('ViewerPage', () => {
         'Показать семье',
       );
       expect(v.q('viewer-share')?.querySelector('mat-icon')).not.toBeNull();
+      // It sits to the right of Delete.
+      expect(
+        v.q('viewer-delete')!.compareDocumentPosition(v.q('viewer-share')!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       expect(v.q('viewer-hide')).toBeNull();
       const b = await open('/photos/b', { api });
       expect(b.q('viewer-hide')?.getAttribute('aria-label')).toBe('Make private');
