@@ -25,6 +25,8 @@ function chunks<T>(list: readonly T[], size: number): T[][] {
   return out;
 }
 
+type Visibility = TimelineItem['visibility'];
+
 export interface TimelineGroup {
   /** `YYYY-MM` of the items' `sortAt`. */
   month: string;
@@ -98,6 +100,15 @@ export const TimelineStore = signalStore(
       const byId = new Map(items().map((item) => [item.id, item]));
       return [...selected()].every((id) => byId.get(id)?.canDelete !== false);
     }),
+    /** What the selection allows: changing who sees it only when the caller owns every item. */
+    selectionVisibility: computed(() => {
+      const chosen = items().filter((item) => selected().has(item.id));
+      return {
+        canChange: chosen.length > 0 && chosen.every((item) => item.canChangeVisibility),
+        anyPrivate: chosen.some((item) => item.visibility === 'private'),
+        anyFamily: chosen.some((item) => item.visibility === 'family'),
+      };
+    }),
     processingIds: computed(() =>
       items()
         .filter((item) => item.status === 'processing')
@@ -144,10 +155,35 @@ export const TimelineStore = signalStore(
       if (summary) patchState(store, { months: summary.months });
     }
 
+    /** Sets `visibility` on the loaded items among `ids`; others are ignored. */
+    function patchVisibility(ids: readonly string[], visibility: Visibility): void {
+      const changed = new Set(ids);
+      patchState(store, {
+        items: store.items().map((item) => (changed.has(item.id) ? { ...item, visibility } : item)),
+      });
+    }
+
     return {
       load,
       removeLocally,
       refreshSummary,
+      patchVisibility,
+
+      /**
+       * Changes who sees `ids`, at most MAX_IDS per request, and returns the ids that changed.
+       * A failed request rethrows; what earlier requests changed is patched first.
+       */
+      async setVisibility(ids: readonly string[], visibility: Visibility): Promise<string[]> {
+        const changed: string[] = [];
+        try {
+          for (const part of chunks(ids, MAX_IDS)) {
+            changed.push(...(await api.setVisibility(part, visibility)).changed);
+          }
+        } finally {
+          patchVisibility(changed, visibility);
+        }
+        return changed;
+      },
 
       toggle(id: string): void {
         const next = new Set(store.selected());

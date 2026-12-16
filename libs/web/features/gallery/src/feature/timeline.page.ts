@@ -32,7 +32,8 @@ import { ConfirmTrashDialog, type ConfirmTrashData, MonthHeading, SelectionBar }
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
  * t(gallery.dropped, gallery.archives, gallery.show, gallery.trash.moved, gallery.trash.undo, gallery.trash.failed)
- * t(gallery.trash.restoreFailed)
+ * t(gallery.trash.restoreFailed, gallery.visibility.shared, gallery.visibility.hidden)
+ * t(gallery.visibility.failed)
  */
 
 /** A press this long on a tile selects it. */
@@ -257,6 +258,33 @@ export class TimelinePage {
   private async confirmTrash(data: ConfirmTrashData): Promise<boolean> {
     const ref = this.dialog.open(ConfirmTrashDialog, { data });
     return (await firstValueFrom(ref.afterClosed())) === true;
+  }
+
+  /** Shows the selection to the family or makes it private, with an Undo for what changed. */
+  protected async changeVisibility(visibility: 'private' | 'family'): Promise<void> {
+    let changed: string[];
+    try {
+      changed = await this.store.setVisibility([...this.store.selected()], visibility);
+    } catch {
+      this.snackBar.open(this.text('gallery.visibility.failed'), undefined, { duration: UNDO_MS });
+      return;
+    }
+    this.store.clearSelection();
+    if (changed.length === 0) return;
+    const key = visibility === 'family' ? 'gallery.visibility.shared' : 'gallery.visibility.hidden';
+    this.snackBar
+      .open(this.text(key, { count: changed.length }), this.text('gallery.trash.undo'), {
+        duration: UNDO_MS,
+      })
+      .onAction()
+      .subscribe(() => {
+        const back = visibility === 'family' ? 'private' : 'family';
+        this.store.setVisibility(changed, back).catch(() => {
+          this.snackBar.open(this.text('gallery.visibility.failed'), undefined, {
+            duration: UNDO_MS,
+          });
+        });
+      });
   }
 
   private async undo(ids: string[]): Promise<void> {

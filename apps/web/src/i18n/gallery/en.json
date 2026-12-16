@@ -42,7 +42,9 @@
   "selection": {
     "count": "Selected: {count}",
     "clear": "Clear selection",
-    "delete": "Delete"
+    "delete": "Delete",
+    "share": "Show to family",
+    "hide": "Make private"
   },
   "trash": {
     "moved": "{count, plural, one {# item moved to trash} other {# items moved to trash}}",
@@ -55,5 +57,10 @@
       "cancel": "Cancel",
       "move": "Move to trash"
     }
+  },
+  "visibility": {
+    "shared": "{count, plural, one {# item is now visible to the family} other {# items are now visible to the family}}",
+    "hidden": "{count, plural, one {# item is now private} other {# items are now private}}",
+    "failed": "Could not change who sees them. Try again"
   }
 }

@@ -40,6 +40,10 @@ class FakeApi {
   asset = vi.fn(async (id: string) => tile(id, '2024-03-02T10:00:00.000', { status: 'ready' }));
   deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
   restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
+  /** The server leaves alone what is already at the asked visibility. */
+  setVisibility = vi.fn(async (ids: string[], _visibility: 'private' | 'family') => ({
+    changed: ids.filter((id) => id !== 'already'),
+  }));
 }
 
 async function settle() {
@@ -235,6 +239,61 @@ describe('TimelineStore', () => {
     expect(api.page).toHaveBeenCalledTimes(2);
     releaseFirst();
     await reload;
+  });
+
+  describe('visibility', () => {
+    it('setVisibility sends the ids, patches the changed items and returns them', async () => {
+      api.pages['first'] = {
+        items: [
+          tile('a', '2024-03-02T10:00:00.000', { visibility: 'private' }),
+          tile('already', '2024-03-01T10:00:00.000', { visibility: 'family' }),
+        ],
+        nextCursor: null,
+      };
+      const { store } = setup();
+      await store.load();
+      const changed = await store.setVisibility(['a', 'already', 'not-loaded'], 'family');
+      expect(api.setVisibility).toHaveBeenCalledWith(['a', 'already', 'not-loaded'], 'family');
+      expect(changed).toEqual(['a', 'not-loaded']);
+      expect(store.items().map((i) => i.visibility)).toEqual(['family', 'family']);
+    });
+
+    it('setVisibility sends over 500 ids in chunks', async () => {
+      const { store } = setup();
+      await store.load();
+      const ids = Array.from({ length: 501 }, (_, i) => `id${i}`);
+      expect(await store.setVisibility(ids, 'private')).toHaveLength(501);
+      expect(api.setVisibility).toHaveBeenCalledTimes(2);
+      expect(api.setVisibility.mock.calls[1]![0]).toEqual(['id500']);
+    });
+
+    it('selectionVisibility tells what the selection allows', async () => {
+      api.pages['first'] = {
+        items: [
+          tile('mine-private', '2024-03-03T10:00:00.000', { visibility: 'private' }),
+          tile('mine-family', '2024-03-02T10:00:00.000', { visibility: 'family' }),
+          tile('theirs', '2024-03-01T10:00:00.000', { canChangeVisibility: false }),
+        ],
+        nextCursor: null,
+      };
+      const { store } = setup();
+      await store.load();
+      expect(store.selectionVisibility().canChange).toBe(false);
+      store.toggle('mine-private');
+      expect(store.selectionVisibility()).toEqual({
+        canChange: true,
+        anyPrivate: true,
+        anyFamily: false,
+      });
+      store.toggle('mine-family');
+      expect(store.selectionVisibility()).toEqual({
+        canChange: true,
+        anyPrivate: true,
+        anyFamily: true,
+      });
+      store.toggle('theirs');
+      expect(store.selectionVisibility().canChange).toBe(false);
+    });
   });
 
   describe('selection', () => {
