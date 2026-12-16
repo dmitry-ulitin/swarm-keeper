@@ -14,6 +14,7 @@ import { ExifToolHost } from './media/exiftool.provider.js';
 import { HEIF_DECODER, type HeifDecoder, SNIFF_BYTES, isHeif } from './media/heif-decoder.js';
 import { type MediaMeta, extractEmbeddedJpeg, readMetadata } from './media/metadata.js';
 import { renderPoster } from './media/poster.js';
+import { orphanKeys } from './trash/purge.service.js';
 
 /** exiftool's FileType for camera RAW: previews come from the JPEG the file embeds. */
 const RAW_TYPES = new Set([
@@ -173,7 +174,13 @@ export class ProcessBlob {
         .where('id', '=', blobId)
         .forUpdate()
         .executeTakeFirst();
-      if (current?.processingStatus !== 'pending') {
+      if (!current) {
+        // Deleted for good while it was processed: the previews just written go too.
+        const keys = rendered.derivatives.map((d) => derivativeKey(ctx.familyId, blobId, d.kind));
+        await orphanKeys(trx, ctx.familyId, keys);
+        return;
+      }
+      if (current.processingStatus !== 'pending') {
         return; // Settled by a concurrent run.
       }
       const photoMeta = {

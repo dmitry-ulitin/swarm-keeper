@@ -13,9 +13,6 @@
     "photos": "{count, plural, one {# photo} other {# photos}}",
     "videos": "{count, plural, one {# video} other {# videos}}"
   },
-  "tile": {
-    "processing": "Processing…"
-  },
   "dropped": "{count, plural, one {Uploading # file} other {Uploading # files}}",
   "show": "Show",
   "viewer": {
@@ -38,6 +35,24 @@
       "file": "File",
       "uploadedBy": "Uploaded by",
       "formerMember": "Former member"
+    },
+    "delete": "Move to trash"
+  },
+  "selection": {
+    "count": "Selected: {count}",
+    "clear": "Clear selection",
+    "delete": "Delete"
+  },
+  "trash": {
+    "moved": "{count, plural, one {# item moved to trash} other {# items moved to trash}}",
+    "undo": "Undo",
+    "failed": "Could not move to the trash. Try again",
+    "restoreFailed": "Could not bring them back. Try again from the trash",
+    "confirm": {
+      "title": "{count, plural, one {Move # item to the trash?} other {Move # items to the trash?}}",
+      "text": "You can bring them back from the trash for 30 days.",
+      "cancel": "Cancel",
+      "move": "Move to trash"
     }
   }
 }

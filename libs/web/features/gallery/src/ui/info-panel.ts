@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { formatFileSize } from '@swarm-keeper/web-ui';
-import { formatDuration } from './photo-tile';
+import { formatDuration } from '@swarm-keeper/web-ui';
 import { cameraName, formatInstant, formatTaken } from './viewer-format';
 
 /** What the information panel shows; the asset details fit it. */

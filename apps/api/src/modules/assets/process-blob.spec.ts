@@ -7,9 +7,10 @@ import { type Database, type FamilyContext, FamilyDb, SYSTEM_ACTOR } from '../..
 import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { createFamily, sessionFor } from '../identity/testing.js';
-import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
+import { BLOB_STORAGE, type BlobStorage, derivativeKey } from '../storage/index.js';
 import { TRANSCODE_VIDEO } from './jobs.js';
 import { ProcessBlob } from './process-blob.js';
+import { PurgeService, purgeAssets } from './trash/purge.service.js';
 import {
   type InitAnswer,
   fixture,
@@ -271,6 +272,57 @@ describe('ProcessBlob', () => {
     await expect(
       process.run({ familyId: family.familyId, blobId: '0193b2f0-0000-7000-8000-000000000000' }),
     ).resolves.toBeUndefined();
+  });
+  /** Deletes an asset for good, as the trash would, and sweeps its objects. */
+  async function purgeNow(s: { ctx: FamilyContext; assetId: string }) {
+    await app.get(FamilyDb).run(s.ctx, async (trx) => {
+      // Only what is in the trash is purged.
+      await trx
+        .updateTable('asset')
+        .set({ deletedAt: new Date() })
+        .where('id', '=', s.assetId)
+        .execute();
+      await purgeAssets(trx, s.ctx.familyId, null, [s.assetId]);
+    });
+  }
+  const sweep = (familyId: string) => app.get(PurgeService).sweep(familyId);
+  const blobGone = async (s: { ctx: FamilyContext; blobId: string }) =>
+    (
+      await app
+        .get(FamilyDb)
+        .run(s.ctx, (trx) =>
+          trx.selectFrom('blob').select('id').where('id', '=', s.blobId).execute(),
+        )
+    ).length === 0;
+
+  it('a blob purged before its job runs is skipped', async () => {
+    const s = await storedFixture(app, db, auth, 'exif-orient6.jpg', 'image/jpeg');
+    await purgeNow(s);
+    await expect(process.run(s.job)).resolves.toBeUndefined();
+    expect(await blobGone(s)).toBe(true);
+  });
+
+  it('a blob purged while it is processed leaves no previews behind', async () => {
+    const s = await storedFixture(app, db, auth, 'exif-orient6.jpg', 'image/jpeg');
+    const put = storage.put.bind(storage);
+    let purged = false;
+    storage.put = async (key, bytes, type) => {
+      await put(key, bytes, type);
+      if (!purged) {
+        purged = true;
+        await purgeNow(s);
+      }
+    };
+    try {
+      await expect(process.run(s.job)).resolves.toBeUndefined();
+    } finally {
+      storage.put = put;
+    }
+    await sweep(s.ctx.familyId);
+    expect(await blobGone(s)).toBe(true);
+    for (const kind of ['thumb_256', 'thumb_512', 'preview_1440']) {
+      expect(await storage.head(derivativeKey(s.ctx.familyId, s.blobId, kind))).toBeNull();
+    }
   });
 });
 

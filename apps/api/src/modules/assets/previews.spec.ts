@@ -177,7 +177,8 @@ describe('preview routes', () => {
     await familyDb.run(owner.ctx, (trx) =>
       trx.updateTable('asset').set({ deletedAt: new Date() }).where('id', '=', id).execute(),
     );
-    expect((await owner.get(`/assets/${id}/thumb`).expect(404)).body).toEqual(
+    // A deleted asset keeps only its thumbnail, for the Trash screen (trash.spec covers that).
+    expect((await owner.get(`/assets/${id}/preview`).expect(404)).body).toEqual(
       notFound('NOT_FOUND'),
     );
   });

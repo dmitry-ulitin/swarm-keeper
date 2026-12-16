@@ -10,9 +10,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
+    "@angular/cdk": "catalog:",
     "@angular/core": "catalog:",
     "@angular/material": "catalog:",
     "@angular/platform-browser": "catalog:",
+    "@jsverse/transloco": "8.4.0",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
@@ -22,8 +24,10 @@
     "tslib": "2.9.1"
   },
   "peerDependencies": {
+    "@angular/cdk": "catalog:",
     "@angular/core": "catalog:",
     "@angular/material": "catalog:",
-    "@angular/platform-browser": "catalog:"
+    "@angular/platform-browser": "catalog:",
+    "@jsverse/transloco": "8.4.0"
   }
 }

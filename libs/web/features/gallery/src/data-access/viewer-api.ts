@@ -1,6 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import type { AssetDetails, AssetNeighbors } from '@swarm-keeper/api-client';
+import type {
+  AssetDetails,
+  AssetNeighbors,
+  DeleteResult,
+  RestoreResult,
+} from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
 
 /** The viewer's reads (`/api/v1/assets/:id/details`, `/api/v1/assets/:id/neighbors`). */
@@ -14,5 +19,13 @@ export class ViewerApi {
 
   neighbors(id: string): Promise<AssetNeighbors> {
     return firstValueFrom(this.http.get<AssetNeighbors>(`/api/v1/assets/${id}/neighbors`));
+  }
+
+  deleteAssets(ids: string[]): Promise<DeleteResult> {
+    return firstValueFrom(this.http.post<DeleteResult>('/api/v1/assets/delete', { ids }));
+  }
+
+  restoreAssets(ids: string[]): Promise<RestoreResult> {
+    return firstValueFrom(this.http.post<RestoreResult>('/api/v1/assets/restore', { ids }));
   }
 }

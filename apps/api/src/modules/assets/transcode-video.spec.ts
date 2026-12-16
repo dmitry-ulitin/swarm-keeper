@@ -5,8 +5,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
-import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
+import { BLOB_STORAGE, type BlobStorage, videoKey } from '../storage/index.js';
 import { ProcessBlob } from './process-blob.js';
+import { PurgeService, purgeAssets } from './trash/purge.service.js';
 import { fixture, startArchiveApp, storedFixture } from './testing.js';
 import { TranscodeVideo } from './transcode-video.js';
 
@@ -150,5 +151,52 @@ describe('TranscodeVideo', () => {
     await expect(
       transcode.run({ familyId: s.ctx.familyId, blobId: randomUUID() }),
     ).resolves.toBeUndefined();
+  });
+
+  /** Deletes an asset for good, as the trash would, and sweeps its objects. */
+  async function purgeNow(s: { ctx: FamilyContext; assetId: string }) {
+    await app.get(FamilyDb).run(s.ctx, async (trx) => {
+      // Only what is in the trash is purged.
+      await trx
+        .updateTable('asset')
+        .set({ deletedAt: new Date() })
+        .where('id', '=', s.assetId)
+        .execute();
+      await purgeAssets(trx, s.ctx.familyId, null, [s.assetId]);
+    });
+  }
+  const sweep = (familyId: string) => app.get(PurgeService).sweep(familyId);
+  const blobGone = async (s: { ctx: FamilyContext; blobId: string }) =>
+    (
+      await app
+        .get(FamilyDb)
+        .run(s.ctx, (trx) =>
+          trx.selectFrom('blob').select('id').where('id', '=', s.blobId).execute(),
+        )
+    ).length === 0;
+
+  it('a blob purged before its job runs is skipped', async () => {
+    const s = await ready('clip.mp4', 'video/mp4');
+    await purgeNow(s);
+    await expect(transcode.run(s.job)).resolves.toBeUndefined();
+    expect(await blobGone(s)).toBe(true);
+  });
+
+  it('a blob purged while it is transcoded leaves no rendition behind', async () => {
+    const s = await ready('clip.mp4', 'video/mp4');
+    const putStream = storage.putStream.bind(storage);
+    storage.putStream = async (key, body, type) => {
+      const stored = await putStream(key, body, type);
+      await purgeNow(s);
+      return stored;
+    };
+    try {
+      await expect(transcode.run(s.job)).resolves.toBeUndefined();
+    } finally {
+      storage.putStream = putStream;
+    }
+    await sweep(s.ctx.familyId);
+    expect(await blobGone(s)).toBe(true);
+    expect(await storage.head(videoKey(s.ctx.familyId, s.blobId))).toBeNull();
   });
 });

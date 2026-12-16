@@ -17,12 +17,14 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A3 | Web upload and timeline | A2 | In the browser, a member drops photos, watches the upload queue, and sees them in the timeline in en and ru |
 | A4 | Viewer and video | A3 | Full-screen viewer, original download, videos transcoded and playable |
 | A5 | Deployment and launch | A4 | The archive runs on the chosen server with backups, 7b is closed, and the first family is created there |
-| A6 | Trash, privacy, member lifecycle | A5 | Delete and restore within 30 days, private / family toggle, working "Change role" and "Remove member" |
+| A6a | Trash | A4 | Delete (timeline selection, viewer) with undo, restore within 30 days, delete forever and empty for admins, a nightly purge with tombstones |
+| A6b | Private and family | A6a | The private / family toggle; private assets visible only to their owner |
+| A6c | Member lifecycle | A6b | Working "Change role" and "Remove member"; a leaving member's private files deleted after 30 days |
 | A7 | Albums | A5 | Albums with covers; photos added and removed |
 | A8 | Documents, OCR, search | A5 | Typed documents, PDF previews, OCR, full-text search |
-| A9 | Native sync | A6 | `/sync` with cursor and tombstones, batch hash check |
+| A9 | Native sync | A6a | `/sync` with cursor and tombstones, batch hash check |
 
-A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise.
+A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise. A5 waits for the home NAS (its design is written, not yet approved), so A6a went ahead of it on 2026-12-15; A6 was split into A6a, A6b and A6c.
 
 ## Before launch
 
@@ -73,8 +75,19 @@ A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes fi
 
 ### A6. Trash, privacy, member lifecycle
 
-- Soft delete with `deleted_at`, the trash screen, restore, a purge job after 30 days that removes unreferenced blobs and writes tombstones; it deletes every derivative by its `blob_derivative.storage_key`, `video_720.mp4` included.
+Split into three steps, each with its own design.
+
+#### A6a. Trash
+
+- **Settled** (design `docs/superpowers/specs/2026-12-15-trash-design.md`): soft delete with `deleted_at` and `deleted_by`; a selection in the timeline (ring, long press, Esc) and Delete in the viewer, both with Undo; the Trash screen with days left, Restore, and Delete forever and Empty trash for `archive:purge-trash`, both reaching only what the caller sees there; one purge for every permanent delete (tombstones, `asset.purge` audit, unreferenced blobs and every derivative object, `video_720.mp4` included, through `orphan_object`); the nightly `trash.purge` after 30 days; a re-upload replaces the uploader's trashed copy.
+- **Deferred:** Shift+click ranges, the trash for documents (A8), a per-family purge schedule.
+
+#### A6b. Private and family
+
 - The private / family toggle; private assets visible only to their owner.
+
+#### A6c. Member lifecycle
+
 - "Change role" and "Remove member" replace the stubs on `/family/members`; a leaving member's private files are deleted after 30 days.
 - The deferred 6b minors (sessions list after 2FA changes, empty IP, resend dropping `uiSize`, `TOTP_ALREADY_ENABLED`, backup-code download) are fixed here, since this step reworks the same screens.
 

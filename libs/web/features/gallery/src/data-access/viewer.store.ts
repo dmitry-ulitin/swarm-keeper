@@ -140,6 +140,21 @@ export const ViewerStore = signalStore(
       }
     }
 
-    return { show, togglePanel };
+    /** Moves the shown asset to the trash. The page decides where to go next. */
+    async function remove(): Promise<void> {
+      const id = store.id();
+      if (!id) return;
+      await api.deleteAssets([id]);
+      // Cached neighbours around it still name it.
+      cache.delete(id);
+      neighborCache.clear();
+    }
+
+    async function restore(id: string): Promise<void> {
+      await api.restoreAssets([id]);
+      neighborCache.clear();
+    }
+
+    return { show, togglePanel, remove, restore };
   }),
 );

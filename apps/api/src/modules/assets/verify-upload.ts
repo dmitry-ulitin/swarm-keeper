@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Transaction } from 'kysely';
 import { type DB, FamilyDb } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
+import { purgeAssets } from './trash/purge.service.js';
 import { memberCan } from '../identity/index.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
@@ -166,6 +167,20 @@ export class VerifyUpload {
         .executeTakeFirst();
       if (inserted) {
         assetId = inserted.id;
+        // The same file in the owner's trash goes for good: an owner never holds it twice.
+        const trashed = await trx
+          .selectFrom('asset')
+          .select('id')
+          .where('blobId', '=', blob.id)
+          .where('ownerId', '=', job.userId)
+          .where('deletedAt', 'is not', null)
+          .execute();
+        await purgeAssets(
+          trx,
+          job.familyId,
+          job.userId,
+          trashed.map((a) => a.id),
+        );
         await recordAuditEvent(trx, {
           familyId: job.familyId,
           actorId: job.userId,

@@ -1,0 +1,157 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { Transaction } from 'kysely';
+import { type DB, FamilyDb, SYSTEM_ACTOR } from '../../../database/index.js';
+import { recordAuditEvent } from '../../audit/index.js';
+import { BLOB_STORAGE, type BlobStorage } from '../../storage/index.js';
+
+/**
+ * Deletes assets for good, inside the caller's transaction: their rows go, each leaves a
+ * tombstone (for sync) and an `asset.purge` audit event, and a blob no asset uses any more
+ * (live or in the trash, anyone's) goes with its metadata and derivatives. The storage keys it
+ * frees wait in `orphan_object`; `PurgeService.sweep` deletes the objects after the commit.
+ * Only assets still in the trash go: one restored or purged meanwhile is left alone.
+ */
+export async function purgeAssets(
+  trx: Transaction<DB>,
+  familyId: string,
+  actorId: string | null,
+  assetIds: readonly string[],
+): Promise<void> {
+  if (assetIds.length === 0) return;
+  // Asset rows first, then blobs: the order delete and restore lock in, so they never deadlock.
+  // A row restored or purged by a transaction that commits first is re-checked and skipped.
+  const assets = await trx
+    .selectFrom('asset')
+    .select(['id', 'blobId'])
+    .where('familyId', '=', familyId)
+    .where('id', 'in', assetIds)
+    .where('deletedAt', 'is not', null)
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+  if (assets.length === 0) return;
+  const blobIds = [...new Set(assets.map((a) => a.blobId))].sort();
+  // The same lock processing and verification take, in a stable order, so a purge never
+  // interleaves with them on the same bytes.
+  await trx
+    .selectFrom('blob')
+    .select('id')
+    .where('id', 'in', blobIds)
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+  await trx
+    .deleteFrom('asset')
+    .where(
+      'id',
+      'in',
+      assets.map((a) => a.id),
+    )
+    .execute();
+  await trx
+    .insertInto('tombstone')
+    .values(assets.map((a) => ({ familyId, entityType: 'asset', entityId: a.id })))
+    .execute();
+  for (const a of assets) {
+    await recordAuditEvent(trx, {
+      familyId,
+      actorId,
+      action: 'asset.purge',
+      targetType: 'asset',
+      targetId: a.id,
+    });
+  }
+  const used = new Set(
+    (await trx.selectFrom('asset').select('blobId').where('blobId', 'in', blobIds).execute()).map(
+      (a) => a.blobId,
+    ),
+  );
+  const unused = blobIds.filter((id) => !used.has(id));
+  if (unused.length === 0) return;
+  const keys = [
+    ...(await trx.selectFrom('blob').select('storageKey').where('id', 'in', unused).execute()),
+    ...(await trx
+      .selectFrom('blobDerivative')
+      .select('storageKey')
+      .where('blobId', 'in', unused)
+      .execute()),
+  ].map((r) => r.storageKey);
+  await trx.deleteFrom('photoMeta').where('blobId', 'in', unused).execute();
+  await trx.deleteFrom('blobDerivative').where('blobId', 'in', unused).execute();
+  await trx.deleteFrom('blob').where('id', 'in', unused).execute();
+  if (keys.length > 0) {
+    await trx
+      .insertInto('orphanObject')
+      .values(keys.map((storageKey) => ({ familyId, storageKey })))
+      .execute();
+  }
+}
+
+/**
+ * Parks storage keys for deletion by the next sweep: objects a job wrote for a blob that was
+ * deleted for good while the job ran.
+ */
+export async function orphanKeys(
+  trx: Transaction<DB>,
+  familyId: string,
+  keys: readonly string[],
+): Promise<void> {
+  if (keys.length === 0) return;
+  await trx
+    .insertInto('orphanObject')
+    .values(keys.map((storageKey) => ({ familyId, storageKey })))
+    .execute();
+}
+
+/**
+ * Locks the blob a job is about to record derivatives for. When it was deleted for good while
+ * the job ran, the objects the job wrote are parked for deletion instead, and it returns false.
+ */
+export async function lockBlobOrOrphan(
+  trx: Transaction<DB>,
+  familyId: string,
+  blobId: string,
+  keys: readonly string[],
+): Promise<boolean> {
+  const blob = await trx
+    .selectFrom('blob')
+    .select('id')
+    .where('id', '=', blobId)
+    .forShare()
+    .executeTakeFirst();
+  if (!blob) await orphanKeys(trx, familyId, keys);
+  return blob !== undefined;
+}
+
+/** Deletes the objects permanent deletes left behind; a failure waits for the next sweep. */
+@Injectable()
+export class PurgeService {
+  private readonly logger = new Logger('PurgeService');
+
+  constructor(
+    private readonly familyDb: FamilyDb,
+    @Inject(BLOB_STORAGE) private readonly storage: BlobStorage,
+  ) {}
+
+  /** Deletes the family's orphaned objects; returns how many were deleted. */
+  async sweep(familyId: string): Promise<number> {
+    const ctx = { familyId, userId: SYSTEM_ACTOR };
+    const orphans = await this.familyDb.run(ctx, (trx) =>
+      trx.selectFrom('orphanObject').select(['id', 'storageKey']).orderBy('id').execute(),
+    );
+    let deleted = 0;
+    for (const orphan of orphans) {
+      try {
+        await this.storage.delete(orphan.storageKey);
+      } catch (error) {
+        this.logger.warn(`Object ${orphan.storageKey}: ${(error as Error).message}`);
+        continue;
+      }
+      await this.familyDb.run(ctx, (trx) =>
+        trx.deleteFrom('orphanObject').where('id', '=', orphan.id).execute(),
+      );
+      deleted++;
+    }
+    return deleted;
+  }
+}

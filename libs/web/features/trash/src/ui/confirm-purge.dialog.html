@@ -1,0 +1,26 @@
+<h2 mat-dialog-title>
+  @if (data.all) {
+    {{ 'trash.confirm.emptyTitle' | transloco }}
+  } @else {
+    {{ 'trash.confirm.purgeTitle' | transloco: { count: data.count } }}
+  }
+</h2>
+<mat-dialog-content>
+  <p>
+    {{ (data.all ? 'trash.confirm.emptyText' : 'trash.confirm.purgeText') | transloco }}
+  </p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" [mat-dialog-close]="false">
+    {{ 'trash.confirm.cancel' | transloco }}
+  </button>
+  <button
+    matButton="filled"
+    class="danger"
+    type="button"
+    data-test="trash-confirm"
+    [mat-dialog-close]="true"
+  >
+    {{ (data.all ? 'trash.confirm.empty' : 'trash.confirm.purge') | transloco }}
+  </button>
+</mat-dialog-actions>

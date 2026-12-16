@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
 import { isUuid } from './ids.js';
+import { deleteRights, mayDelete } from './trash/rights.js';
 import { visibleAssets } from './visibility.js';
 
 /** One photo or video in the timeline. Local times are wall-clock text, never shifted by a zone. */
@@ -17,6 +18,8 @@ export interface TimelineItem {
   /** What the timeline sorts and groups by: capture time, else file date, else upload time. */
   sortAt: string;
   originalName: string;
+  /** Whether the caller may move it to the trash. */
+  canDelete: boolean;
 }
 
 export interface TimelinePage {
@@ -50,7 +53,7 @@ interface Cursor {
 const invalid = (field: string) =>
   new BadRequestException({ code: 'INVALID_REQUEST', params: { field } });
 
-function parseLimit(value: unknown): number {
+export function parseLimit(value: unknown): number {
   if (value === undefined) return DEFAULT_LIMIT;
   if (typeof value !== 'string' || !/^\d+$/.test(value)) throw invalid('limit');
   const limit = Number(value);
@@ -95,10 +98,11 @@ export class TimelineService {
   ): Promise<TimelinePage> {
     const limit = parseLimit(query.limit);
     const cursor = parseCursor(query.cursor);
-    const rows = await this.familyDb.run(ctx, (trx) =>
-      this.pageQuery(trx, ctx, cursor, limit + 1).execute(),
-    );
-    const items = rows.slice(0, limit).map(toItem);
+    const { rows, rights } = await this.familyDb.run(ctx, async (trx) => ({
+      rows: await this.pageQuery(trx, ctx, cursor, limit + 1).execute(),
+      rights: await deleteRights(trx, ctx),
+    }));
+    const items = rows.slice(0, limit).map((row) => toItem(row, mayDelete(rights, ctx, row)));
     return {
       items,
       nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!) : null,
@@ -123,11 +127,12 @@ export class TimelineService {
 
   async get(ctx: FamilyContext, id: string): Promise<TimelineItem> {
     if (!isUuid(id)) throw new NotFoundException({ code: 'NOT_FOUND', params: {} });
-    const row = await this.familyDb.run(ctx, (trx) =>
-      this.items(trx, ctx).where('asset.id', '=', id).executeTakeFirst(),
-    );
+    const { row, rights } = await this.familyDb.run(ctx, async (trx) => ({
+      row: await this.items(trx, ctx).where('asset.id', '=', id).executeTakeFirst(),
+      rights: await deleteRights(trx, ctx),
+    }));
     if (!row) throw new NotFoundException({ code: 'NOT_FOUND', params: {} });
-    return toItem(row);
+    return toItem(row, mayDelete(rights, ctx, row));
   }
 
   /** One page of the timeline, in index order; exposed for the plan test. */
@@ -158,13 +163,14 @@ export class TimelineService {
         'blob.durationMs',
         'asset.takenAtOffset',
         'asset.originalName',
+        'asset.ownerId',
         sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
         sql<string>`to_char(asset.sort_at, ${LOCAL_TEXT})`.as('sortAt'),
       ]);
   }
 }
 
-interface ItemRow {
+export interface ItemRow {
   id: string;
   kind: string;
   status: string;
@@ -177,7 +183,7 @@ interface ItemRow {
   originalName: string;
 }
 
-function toItem(row: ItemRow): TimelineItem {
+export function toItem(row: ItemRow, canDelete: boolean): TimelineItem {
   return {
     id: row.id,
     kind: row.kind as TimelineItem['kind'],
@@ -188,5 +194,6 @@ function toItem(row: ItemRow): TimelineItem {
     takenAt: row.takenAtLocal ? { local: row.takenAtLocal, offset: row.takenAtOffset } : null,
     sortAt: row.sortAt,
     originalName: row.originalName,
+    canDelete,
   };
 }

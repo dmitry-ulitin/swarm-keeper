@@ -133,6 +133,7 @@ describe('timeline routes', () => {
       takenAt: { local: '2024-03-01T10:00:00.000', offset: null },
       sortAt: '2024-03-01T10:00:00.000',
       originalName: 'a.jpg',
+      canDelete: true,
     });
   });
 

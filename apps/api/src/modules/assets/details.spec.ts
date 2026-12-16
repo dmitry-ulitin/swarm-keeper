@@ -1,12 +1,9 @@
-import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
+import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
-// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
-import { clientIp, createFamily, createMember, sessionFor } from '../identity/testing.js';
+import { peopleKit } from './people.testing.js';
 import { startArchiveApp } from './testing.js';
 
 let app: INestApplication;
@@ -14,97 +11,7 @@ let db: Database;
 let auth: Auth;
 let familyDb: FamilyDb;
 
-type Person = Awaited<ReturnType<ReturnType<typeof family>['person']>>;
-
-/** A fresh family; `person` adds a member with a session. */
-function family(familyId: Promise<string>) {
-  const person = async (role = 'member') => {
-    const id = await familyId;
-    const user = await createMember(db, id, role);
-    const authorization = await sessionFor(auth, db, user.id, id);
-    const ctx: FamilyContext = { familyId: id, userId: user.id };
-    const get = (path: string) =>
-      request(app.getHttpServer())
-        .get(path)
-        .set('Authorization', authorization)
-        .set('x-forwarded-for', clientIp());
-    return { ctx, name: user.email, get };
-  };
-  return { person };
-}
-
-const newFamily = () => family(createFamily(db).then((f) => f.familyId));
-
-interface Seed {
-  kind?: 'photo' | 'video';
-  mime?: string;
-  takenAtLocal?: string | null;
-  takenAtOffset?: number | null;
-  createdAt?: string;
-  visibility?: 'private' | 'family';
-  deleted?: boolean;
-  width?: number | null;
-  height?: number | null;
-  durationMs?: number | null;
-  size?: number;
-  name?: string;
-  camera?: { make: string | null; model: string | null; lens: string | null };
-  videoError?: string;
-  failed?: boolean;
-}
-
-/** A blob and an asset straight into the database, as `who`; returns the asset and blob ids. */
-async function seed(who: Person, o: Seed = {}): Promise<{ id: string; blobId: string }> {
-  return familyDb.run(who.ctx, async (trx) => {
-    const blob = await trx
-      .insertInto('blob')
-      .values({
-        familyId: who.ctx.familyId,
-        sha256: randomBytes(32).toString('hex'),
-        size: o.size ?? 10,
-        mime: o.mime ?? (o.kind === 'video' ? 'video/mp4' : 'image/jpeg'),
-        storageKey: `test/${randomUUID()}`,
-        width: o.width ?? null,
-        height: o.height ?? null,
-        durationMs: o.durationMs ?? null,
-        processingStatus: o.failed ? 'failed' : 'ready',
-        videoError: o.videoError ?? null,
-      })
-      .returning('id')
-      .executeTakeFirstOrThrow();
-    if (o.camera) {
-      await trx
-        .insertInto('photoMeta')
-        .values({
-          blobId: blob.id,
-          familyId: who.ctx.familyId,
-          cameraMake: o.camera.make,
-          cameraModel: o.camera.model,
-          lens: o.camera.lens,
-          raw: '{}',
-        })
-        .execute();
-    }
-    const asset = await trx
-      .insertInto('asset')
-      .values({
-        familyId: who.ctx.familyId,
-        ownerId: who.ctx.userId,
-        blobId: blob.id,
-        kind: o.kind ?? 'photo',
-        originalName: o.name ?? 'a.jpg',
-        takenAtLocal: o.takenAtLocal ?? null,
-        takenAtOffset: o.takenAtOffset ?? null,
-        status: o.failed ? 'failed' : 'ready',
-        visibility: o.visibility ?? 'family',
-        ...(o.createdAt && { createdAt: o.createdAt }),
-        ...(o.deleted && { deletedAt: new Date() }),
-      })
-      .returning('id')
-      .executeTakeFirstOrThrow();
-    return { id: asset.id, blobId: blob.id };
-  });
-}
+const { newFamily, seed } = peopleKit(() => ({ app, db, auth }));
 
 const notFound = { code: 'NOT_FOUND', params: {} };
 

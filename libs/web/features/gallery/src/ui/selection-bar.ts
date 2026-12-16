@@ -1,0 +1,20 @@
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { TranslocoPipe } from '@jsverse/transloco';
+
+/** Takes the page header's place while tiles are selected: how many, clear, and Delete. */
+@Component({
+  selector: 'sk-selection-bar',
+  imports: [MatButtonModule, MatIconModule, TranslocoPipe],
+  templateUrl: './selection-bar.html',
+  styleUrl: './selection-bar.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class SelectionBar {
+  readonly count = input.required<number>();
+  /** Every selected item may be deleted by the caller; otherwise Delete is not offered. */
+  readonly canDelete = input(false);
+  readonly clear = output<void>();
+  readonly delete = output<void>();
+}

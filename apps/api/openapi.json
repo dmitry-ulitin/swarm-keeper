@@ -43,6 +43,10 @@
             ],
             "type": "object"
           },
+          "canDelete": {
+            "description": "Whether the caller may move it to the trash",
+            "type": "boolean"
+          },
           "durationMs": {
             "nullable": true,
             "type": "integer"
@@ -150,7 +154,8 @@
           "height",
           "durationMs",
           "camera",
-          "video"
+          "video",
+          "canDelete"
         ],
         "type": "object"
       },
@@ -172,6 +177,50 @@
         "required": [
           "previous",
           "next"
+        ],
+        "type": "object"
+      },
+      "DeleteResult": {
+        "properties": {
+          "deleted": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "EmptyResult": {
+        "properties": {
+          "purged": {
+            "description": "How many items were deleted for good",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "purged"
+        ],
+        "type": "object"
+      },
+      "IdsInput": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
         ],
         "type": "object"
       },
@@ -329,6 +378,45 @@
         ],
         "type": "object"
       },
+      "PurgeResult": {
+        "properties": {
+          "purged": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "purged"
+        ],
+        "type": "object"
+      },
+      "RestoreResult": {
+        "properties": {
+          "alreadyLive": {
+            "description": "Dropped from the trash: the owner already has these bytes in the archive",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "restored": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "restored",
+          "alreadyLive"
+        ],
+        "type": "object"
+      },
       "SessionView": {
         "properties": {
           "createdAt": {
@@ -366,6 +454,10 @@
       },
       "TimelineItem": {
         "properties": {
+          "canDelete": {
+            "description": "Whether the caller may move it to the trash",
+            "type": "boolean"
+          },
           "durationMs": {
             "nullable": true,
             "type": "integer"
@@ -434,7 +526,8 @@
           "durationMs",
           "takenAt",
           "sortAt",
-          "originalName"
+          "originalName",
+          "canDelete"
         ],
         "type": "object"
       },
@@ -489,6 +582,63 @@
         },
         "required": [
           "months"
+        ],
+        "type": "object"
+      },
+      "TrashItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TimelineItem"
+          },
+          {
+            "properties": {
+              "deletedAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "deletedBy": {
+                "nullable": true,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "expiresAt": {
+                "description": "When the nightly purge deletes it for good (30 days after deletedAt)",
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "deletedAt",
+              "expiresAt",
+              "deletedBy"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "TrashPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrashItem"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
         ],
         "type": "object"
       },
@@ -672,6 +822,130 @@
   },
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/assets/delete": {
+      "post": {
+        "operationId": "deleteAssets",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Move assets to the trash, all or none",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/api/v1/assets/restore": {
+      "post": {
+        "operationId": "restoreAssets",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Bring assets back from the trash",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
     "/api/v1/assets/{id}": {
       "get": {
         "operationId": "getAsset",
@@ -1205,6 +1479,151 @@
         "summary": "Photo and video counts per month",
         "tags": [
           "timeline"
+        ]
+      }
+    },
+    "/api/v1/trash": {
+      "get": {
+        "operationId": "getTrash",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashPage"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The caller's trash, newest deletion first",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/api/v1/trash/empty": {
+      "post": {
+        "operationId": "emptyTrash",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmptyResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Delete everything in the caller's trash for good",
+        "tags": [
+          "trash"
+        ]
+      }
+    },
+    "/api/v1/trash/purge": {
+      "post": {
+        "operationId": "purgeTrash",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Delete items of the trash for good",
+        "tags": [
+          "trash"
         ]
       }
     },

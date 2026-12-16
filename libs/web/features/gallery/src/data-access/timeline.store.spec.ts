@@ -15,6 +15,7 @@ const tile = (id: string, sortAt: string, change: Partial<TimelineItem> = {}): T
   takenAt: null,
   sortAt,
   originalName: `${id}.jpg`,
+  canDelete: true,
   ...change,
 });
 
@@ -35,6 +36,8 @@ class FakeApi {
   page = vi.fn(async (cursor?: string | null) => this.pages[cursor ?? 'first']!);
   summary = vi.fn(async () => this.summaryValue);
   asset = vi.fn(async (id: string) => tile(id, '2024-03-02T10:00:00.000', { status: 'ready' }));
+  deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
+  restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
 }
 
 async function settle() {
@@ -169,5 +172,77 @@ describe('TimelineStore', () => {
     expect(api.page).toHaveBeenCalledTimes(2);
     releaseFirst();
     await reload;
+  });
+
+  describe('selection', () => {
+    it('toggle and clear selection', async () => {
+      const { store } = setup();
+      await store.load();
+      store.toggle('a');
+      store.toggle('b');
+      expect([...store.selected()]).toEqual(['a', 'b']);
+      expect(store.selectedCount()).toBe(2);
+      store.toggle('a');
+      expect([...store.selected()]).toEqual(['b']);
+      store.clearSelection();
+      expect(store.selectedCount()).toBe(0);
+    });
+
+    it('the selection survives loading more pages', async () => {
+      const { store } = setup();
+      await store.load();
+      store.toggle('a');
+      await store.loadMore();
+      expect([...store.selected()]).toEqual(['a']);
+      store.toggle('c');
+      expect(store.selectedCount()).toBe(2);
+    });
+
+    it('canDeleteSelection is false when any selected item cannot be deleted', async () => {
+      api.pages['first']!.items[1] = tile('b', '2024-03-01T10:00:00.000', { canDelete: false });
+      const { store } = setup();
+      await store.load();
+      expect(store.canDeleteSelection()).toBe(false);
+      store.toggle('a');
+      expect(store.canDeleteSelection()).toBe(true);
+      store.toggle('b');
+      expect(store.canDeleteSelection()).toBe(false);
+    });
+
+    it('deleteSelected removes the tiles and drops an emptied month', async () => {
+      const { store } = setup();
+      await store.load();
+      await store.loadMore();
+      store.toggle('c');
+      store.toggle('b');
+      api.summaryValue = { months: [{ month: '2024-03', photos: 1, videos: 0 }] };
+      const ids = await store.deleteSelected();
+      expect(ids.sort()).toEqual(['b', 'c']);
+      expect(api.deleteAssets).toHaveBeenCalledWith(['c', 'b']);
+      expect(store.items().map((i) => i.id)).toEqual(['a']);
+      expect(store.groups().map((g) => g.month)).toEqual(['2024-03']);
+      expect(store.months()).toEqual([{ month: '2024-03', photos: 1, videos: 0 }]);
+      expect(store.selectedCount()).toBe(0);
+    });
+
+    it('a selection over 500 is sent in chunks', async () => {
+      const many = Array.from({ length: 501 }, (_, n) => tile(`id${n}`, '2024-03-02T10:00:00.000'));
+      api.pages = { first: { items: many, nextCursor: null } };
+      const { store } = setup();
+      await store.load();
+      for (const item of many) store.toggle(item.id);
+      await store.deleteSelected();
+      expect(api.deleteAssets.mock.calls.map(([ids]) => ids.length)).toEqual([500, 1]);
+      expect(store.items()).toEqual([]);
+    });
+
+    it('restore calls restore in chunks and reloads from the top', async () => {
+      const { store } = setup();
+      await store.load();
+      api.page.mockClear();
+      await store.restore(['a', 'b']);
+      expect(api.restoreAssets).toHaveBeenCalledWith(['a', 'b']);
+      expect(api.page).toHaveBeenCalledWith(null);
+    });
   });
 });

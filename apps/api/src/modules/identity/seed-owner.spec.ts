@@ -20,6 +20,8 @@ describe('seedOwner', () => {
     try {
       for (const table of [
         'audit_event',
+        'tombstone',
+        'orphan_object',
         'upload',
         'asset',
         'photo_meta',

@@ -45,6 +45,11 @@
     "uploadShow": "Показать",
     "uploadDetails": "Подробнее",
     "uploadFinished": "Загрузка завершена",
-    "uploadHasFailures": "Некоторые файлы не загрузились"
+    "uploadHasFailures": "Некоторые файлы не загрузились",
+    "trash": "Корзина"
+  },
+  "tiles": {
+    "processing": "Обработка…",
+    "select": "Выбрать"
   }
 }

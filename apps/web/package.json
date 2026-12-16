@@ -33,6 +33,7 @@
     "@swarm-keeper/feature-family": "workspace:*",
     "@swarm-keeper/feature-gallery": "workspace:*",
     "@swarm-keeper/feature-settings": "workspace:*",
+    "@swarm-keeper/feature-trash": "workspace:*",
     "@swarm-keeper/feature-upload": "workspace:*",
     "@swarm-keeper/web-core": "workspace:*",
     "better-auth": "catalog:",

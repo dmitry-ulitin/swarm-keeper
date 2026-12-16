@@ -7,6 +7,10 @@ import { HEIF_DECODER, LibheifWasmDecoder } from './media/heif-decoder.js';
 import { PreviewsController } from './previews.controller.js';
 import { PreviewsService } from './previews.service.js';
 import { ProcessBlob } from './process-blob.js';
+import { PurgeExpired } from './trash/purge-expired.js';
+import { PurgeService } from './trash/purge.service.js';
+import { TrashController } from './trash/trash.controller.js';
+import { TrashService } from './trash/trash.service.js';
 import { UploadJobs } from './upload-jobs.js';
 import { UploadsController } from './uploads.controller.js';
 import { UploadsService } from './uploads.service.js';
@@ -19,7 +23,13 @@ import { VerifyUpload } from './verify-upload.js';
 /** Files of the archive: uploads, verification, processing, video renditions, previews and the timeline. Needs JobsModule.forRoot. */
 @Module({
   imports: [StorageModule],
-  controllers: [UploadsController, PreviewsController, TimelineController, AssetsController],
+  controllers: [
+    UploadsController,
+    PreviewsController,
+    TimelineController,
+    AssetsController,
+    TrashController,
+  ],
   providers: [
     UploadsService,
     VerifyUpload,
@@ -32,6 +42,9 @@ import { VerifyUpload } from './verify-upload.js';
     ExifToolHost,
     { provide: HEIF_DECODER, useClass: LibheifWasmDecoder },
     UploadJobs,
+    PurgeService,
+    TrashService,
+    PurgeExpired,
   ],
 })
 export class AssetsModule {}
