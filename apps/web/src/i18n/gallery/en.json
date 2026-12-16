@@ -14,6 +14,7 @@
     "videos": "{count, plural, one {# video} other {# videos}}"
   },
   "dropped": "{count, plural, one {Uploading # file} other {Uploading # files}}",
+  "archives": "{count, plural, one {{name} is an archive: unpack it and drop the folder} other {# archives skipped: unpack them and drop the folders}}",
   "show": "Show",
   "viewer": {
     "title": "Viewer",

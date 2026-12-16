@@ -134,7 +134,7 @@ The gallery's main risk is performance with tens of thousands of photos, so only
 
 On the web, uploads cover manual scenarios: folders of old photos, document scans, large video archives. Phone auto-upload lives in the native app and uses the same API protocol.
 
-1. **Picking files:** drag and drop, file picker or a whole folder (File System Access API where available, otherwise `webkitdirectory`).
+1. **Picking files:** drag and drop, file picker or a whole folder (File System Access API where available, otherwise `webkitdirectory`). Files that are neither photos nor videos are skipped and counted. Archives (zip, rar, 7z, tar, gz) are not unpacked: a file manager may show a zip as a folder, so the drop message and the upload summary name the archive and say to unpack it and drop the folder.
 2. **Hashes:** SHA-256 is computed in a Web Worker as a stream (e.g. `hash-wasm`), so a 4 GB video doesn't freeze the tab.
 3. **Dedup:** each file's hash goes to the server at upload init; a file that already exists among the user's own or the family's shared files is shown as a neutral duplicate and not uploaded. (The batch check comes with the native sync, A9.) The type comes from `File.type`, or from the extension when it is empty (HEIC, DNG, `.mts` in a folder).
 4. **Transfer:** multipart via presigned URLs, 3–4 parallel parts per file, 2–3 files at once, retries with exponential backoff.

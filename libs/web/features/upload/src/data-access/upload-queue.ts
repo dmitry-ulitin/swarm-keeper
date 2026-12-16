@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { PartUrl, UploadInitStarted, UploadStatus } from '@swarm-keeper/api-client';
-import { AuthService, UploadHub } from '@swarm-keeper/web-core';
+import { AuthService, UploadHub, isArchive } from '@swarm-keeper/web-core';
 import {
   EMPTY,
   Subject,
@@ -52,8 +52,10 @@ export interface UploadSummary {
   done: number;
   duplicates: number;
   failed: number;
-  /** Files dropped that were not photos or videos. */
+  /** Files dropped that were not photos or videos, archives aside. */
   skipped: number;
+  /** Names of dropped archives, which are not unpacked. */
+  archives: readonly string[];
   /** Waiting, hashing, uploading or verifying. */
   active: number;
 }
@@ -97,6 +99,7 @@ export class UploadQueue {
 
   private readonly state = signal<readonly UploadItemState[]>([]);
   private readonly skipped = signal(0);
+  private readonly archives = signal<readonly string[]>([]);
   /** Items of the current run of activity: overall progress counts only these. */
   private readonly batch = signal<ReadonlySet<string>>(new Set());
   private readonly entries = new Map<string, Entry>();
@@ -116,6 +119,7 @@ export class UploadQueue {
       duplicates: count('duplicate'),
       failed: count('failed'),
       skipped: this.skipped(),
+      archives: this.archives(),
       active: items.filter((item) => ACTIVE.has(item.step)).length,
     };
   });
@@ -173,10 +177,12 @@ export class UploadQueue {
   add(files: readonly File[]): void {
     const added: UploadItemState[] = [];
     let skipped = 0;
+    const archives: string[] = [];
     for (const file of files) {
       const mime = mimeFor(file);
       if (!mime) {
-        skipped++;
+        if (isArchive(file)) archives.push(file.name);
+        else skipped++;
         continue;
       }
       const id = `u${++this.nextId}`;
@@ -193,6 +199,7 @@ export class UploadQueue {
       });
     }
     this.skipped.update((n) => n + skipped);
+    if (archives.length > 0) this.archives.update((names) => [...names, ...archives]);
     if (added.length === 0) return;
     this.joinBatch(added.map((item) => item.id));
     this.state.update((items) => [...items, ...added]);
@@ -218,6 +225,7 @@ export class UploadQueue {
     this.entries.clear();
     this.state.set([]);
     this.skipped.set(0);
+    this.archives.set([]);
     this.batch.set(new Set());
   }
 

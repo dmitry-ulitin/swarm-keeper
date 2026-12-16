@@ -179,6 +179,30 @@ describe('TimelinePage', () => {
     expect(navigate).toHaveBeenCalledWith('/upload');
   });
 
+  it('says a dropped archive must be unpacked, and still uploads the rest', async () => {
+    const { el, snack, fixture } = await render({ lang: 'ru' });
+    const hub = TestBed.inject(UploadHub);
+    const got: File[][] = [];
+    hub.requests.subscribe((files) => got.push([...files]));
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const dropped = [
+      new File(['x'], 'photos.zip', { type: 'application/zip' }),
+      new File(['x'], 'a.jpg', { type: 'image/jpeg' }),
+    ];
+    const drop = Object.assign(new Event('drop', { cancelable: true }), {
+      dataTransfer: { items: [], files: dropped },
+    });
+    el.querySelector('[data-test="timeline"]')!.dispatchEvent(drop);
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(got).toEqual([dropped]);
+    expect(snack).toHaveBeenCalledWith(
+      'photos.zip — это архив: распакуйте его и перетащите папку',
+      'Показать',
+      expect.anything(),
+    );
+  });
+
   it('ignores drops from viewers', async () => {
     const { el, snack, fixture } = await render({ permissions: ['asset:read'] });
     const drop = Object.assign(new Event('drop', { cancelable: true }), {

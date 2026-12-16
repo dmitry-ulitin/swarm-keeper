@@ -1,3 +1,13 @@
+const ARCHIVE = /\.(zip|rar|7z|tar|gz|tgz)$/i;
+
+/**
+ * An archive (zip, rar, 7z, tar, gz) by its name. A file manager may show a zip as a folder, but
+ * the browser hands over one file, which is not uploaded: the person is told to unpack it.
+ */
+export function isArchive(file: { name: string }): boolean {
+  return ARCHIVE.test(file.name);
+}
+
 /** The parts of the File and Directory Entries API a drop walks. */
 interface Entry {
   isFile: boolean;

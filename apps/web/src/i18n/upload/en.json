@@ -9,7 +9,8 @@
     "uploaded": "{count} uploaded",
     "duplicates": "{count, plural, one {# duplicate} other {# duplicates}}",
     "failed": "{count} failed",
-    "skipped": "{count, plural, one {# file skipped} other {# files skipped}}: not photos or videos"
+    "skipped": "{count, plural, one {# file skipped} other {# files skipped}}: not photos or videos",
+    "archives": "{count, plural, one {{name} is an archive: unpack it and drop the folder} other {# archives skipped: unpack them and drop the folders}}"
   },
   "retryFailed": "Retry failed",
   "doneCollapsed": "Done: {count, plural, one {# file} other {# files}}",

@@ -241,6 +241,19 @@ describe('UploadQueue', () => {
     expect(api.init.mock.calls[0]![0].mime).toBe('image/heic');
   });
 
+  it('names skipped archives apart from other skipped files', async () => {
+    const { queue } = setup();
+    queue.add([
+      file('photos.zip', 3, 'application/zip'),
+      file('notes.txt', 3, 'text/plain'),
+      file('a.jpg', 3),
+    ]);
+    await settle();
+    expect(queue.summary().skipped).toBe(1);
+    expect(queue.summary().archives).toEqual(['photos.zip']);
+    expect(queue.items().map((i) => i.name)).toEqual(['a.jpg']);
+  });
+
   it('ends done with stillProcessing after 10 minutes of verifying', async () => {
     api.status.mockResolvedValue({ status: 'verifying' });
     const { queue } = setup();
@@ -337,7 +350,7 @@ describe('UploadQueue', () => {
     user.set(null);
     TestBed.tick();
     expect(queue.items()).toEqual([]);
-    expect(queue.summary()).toMatchObject({ total: 0, active: 0, skipped: 0 });
+    expect(queue.summary()).toMatchObject({ total: 0, active: 0, skipped: 0, archives: [] });
     user.set({ id: 'user-b' });
     TestBed.tick();
     releaseHash();

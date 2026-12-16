@@ -37,7 +37,11 @@ export function item(change: Partial<UploadItemState> = {}): UploadItemState {
 }
 
 /** A stand-in UploadQueue with writable items and the real summary arithmetic. */
-export function fakeQueue(initial: UploadItemState[] = [], skipped = 0) {
+export function fakeQueue(
+  initial: UploadItemState[] = [],
+  skipped = 0,
+  archives: readonly string[] = [],
+) {
   const items = signal<readonly UploadItemState[]>(initial);
   const progress = signal<number | null>(null);
   const summary = computed<UploadSummary>(() => {
@@ -49,6 +53,7 @@ export function fakeQueue(initial: UploadItemState[] = [], skipped = 0) {
       duplicates: count('duplicate'),
       failed: count('failed'),
       skipped,
+      archives,
       active: list.filter((i) => ['waiting', 'hashing', 'uploading', 'verifying'].includes(i.step))
         .length,
     };
