@@ -73,6 +73,30 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       purged: { type: 'integer', description: 'How many items were deleted for good' },
     },
   },
+  VisibilityInput: {
+    type: 'object',
+    required: ['ids', 'visibility'],
+    properties: {
+      ids: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 500,
+        items: { type: 'string', format: 'uuid' },
+      },
+      visibility: { type: 'string', enum: ['private', 'family'] },
+    },
+  },
+  VisibilityResult: {
+    type: 'object',
+    required: ['changed'],
+    properties: {
+      changed: {
+        type: 'array',
+        items: { type: 'string', format: 'uuid' },
+        description: 'The assets whose visibility changed',
+      },
+    },
+  },
   DeleteResult: {
     type: 'object',
     required: ['deleted'],

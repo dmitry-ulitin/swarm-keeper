@@ -827,6 +827,47 @@
           "status"
         ],
         "type": "object"
+      },
+      "VisibilityInput": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          },
+          "visibility": {
+            "enum": [
+              "private",
+              "family"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "ids",
+          "visibility"
+        ],
+        "type": "object"
+      },
+      "VisibilityResult": {
+        "properties": {
+          "changed": {
+            "description": "The assets whose visibility changed",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -971,6 +1012,68 @@
         "summary": "Bring assets back from the trash",
         "tags": [
           "trash"
+        ]
+      }
+    },
+    "/api/v1/assets/visibility": {
+      "post": {
+        "operationId": "setAssetVisibility",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisibilityInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisibilityResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Change who sees the caller’s own assets, all or none",
+        "tags": [
+          "assets"
         ]
       }
     },
