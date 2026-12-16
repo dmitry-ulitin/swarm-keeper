@@ -80,6 +80,7 @@ test('a member deletes two photos, undoes, deletes again and restores one from t
   };
   await select();
   await page.locator(hook('selection-delete')).click();
+  await page.locator(hook('trash-confirm')).click();
   await expect(a).toHaveCount(0);
   await expect(b).toHaveCount(0);
   await page.getByRole('button', { name: t(text(lang, 'gallery'), 'trash.undo') }).click();
@@ -88,6 +89,7 @@ test('a member deletes two photos, undoes, deletes again and restores one from t
 
   await select();
   await page.locator(hook('selection-delete')).click();
+  await page.locator(hook('trash-confirm')).click();
   await expect(a).toHaveCount(0);
 
   await openTrash(page);

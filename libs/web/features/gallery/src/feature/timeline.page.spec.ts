@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
@@ -9,6 +10,7 @@ import { provideIcons } from '@swarm-keeper/web-ui';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { TimelineApi, TimelineStore } from '../data-access';
+import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
 import { TimelinePage } from './timeline.page';
 
@@ -81,10 +83,13 @@ async function render(
     permissions?: string[];
     lang?: 'en' | 'ru';
     family?: string | null;
+    /** What the move-to-trash confirmation answers. */
+    confirm?: boolean;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
   const snack = vi.fn(() => ({ onAction: () => of(undefined) }));
+  const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
@@ -100,6 +105,7 @@ async function render(
         ),
       },
       { provide: MatSnackBar, useValue: { open: snack } },
+      { provide: MatDialog, useValue: { open: dialog } },
     ],
   });
   TestBed.overrideComponent(TimelinePage, {
@@ -110,7 +116,7 @@ async function render(
   await fixture.whenStable();
   await new Promise((resolve) => setTimeout(resolve));
   await fixture.whenStable();
-  return { el: fixture.nativeElement as HTMLElement, store, snack, fixture };
+  return { el: fixture.nativeElement as HTMLElement, store, snack, dialog, fixture };
 }
 
 describe('TimelinePage', () => {
@@ -284,14 +290,15 @@ describe('TimelinePage', () => {
       expect(store.clearSelection).toHaveBeenCalled();
     });
 
-    it('delete shows "2 items moved to trash" with Undo, and Undo restores', async () => {
-      const { el, store, snack, fixture } = await render();
+    it('delete asks first for several items, then shows "2 items moved to trash" with Undo, and Undo restores', async () => {
+      const { el, store, snack, dialog, fixture } = await render();
       store.toggle('a');
       store.toggle('c');
       await fixture.whenStable();
       (el.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve));
+      expect(dialog).toHaveBeenCalledWith(ConfirmTrashDialog, { data: { count: 2 } });
       expect(store.deleteSelected).toHaveBeenCalled();
       expect(snack).toHaveBeenCalledWith('2 items moved to trash', 'Undo', {
         duration: 8000,
@@ -307,6 +314,46 @@ describe('TimelinePage', () => {
       expect(ru.snack).toHaveBeenCalledWith('1 объект перемещён в корзину', 'Отменить', {
         duration: 8000,
       });
+      // A single item goes without asking: Undo is enough.
+      expect(ru.dialog).not.toHaveBeenCalled();
+    });
+
+    it('a cancelled confirmation deletes nothing and keeps the selection', async () => {
+      const { el, store, snack, dialog, fixture } = await render({ confirm: false });
+      store.toggle('a');
+      store.toggle('c');
+      await fixture.whenStable();
+      (el.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(dialog).toHaveBeenCalled();
+      expect(store.deleteSelected).not.toHaveBeenCalled();
+      expect(snack).not.toHaveBeenCalled();
+      expect(store.selectedCount()).toBe(2);
+    });
+
+    it('the confirmation names the count and is not a danger action', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideWebCore(),
+          fileLoader,
+          provideTranslocoScope('gallery'),
+          { provide: MAT_DIALOG_DATA, useValue: { count: 5 } },
+        ],
+      });
+      TestBed.inject(AppearanceService).setLang('ru');
+      const fixture = TestBed.createComponent(ConfirmTrashDialog);
+      for (let i = 0; i < 3; i++) {
+        await fixture.whenStable();
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.textContent).toContain('Переместить 5 объектов в корзину?');
+      expect(el.textContent).toContain('30 дней');
+      const confirm = el.querySelector('[data-test="trash-confirm"]')!;
+      expect(confirm.textContent?.trim()).toBe('В корзину');
+      expect(confirm.classList.contains('danger')).toBe(false);
     });
 
     it('a viewer gets no check rings', async () => {
@@ -320,6 +367,7 @@ describe('TimelinePage', () => {
 
   it('has no literal text in the selection bar', () => {
     expect(literalText(`${UI}/selection-bar.html`)).toBe('');
+    expect(literalText(`${UI}/confirm-trash.dialog.html`)).toBe('');
   });
 
   it('has no literal text in its templates', () => {

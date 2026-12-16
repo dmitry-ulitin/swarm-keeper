@@ -28,7 +28,7 @@ Success: a member selects a dozen tiles in the timeline, deletes them, sees "12 
 
 - A delete that reveals anything about another member's private asset (its existence, its id).
 - A permanent delete that leaves bytes in storage, or deletes bytes still used by another asset.
-- A confirmation dialog in front of every ordinary delete: the undo is the safety net. Only "Delete forever" and "Empty trash" ask, since they cannot be undone.
+- A confirmation dialog in front of every ordinary delete: the undo is the safety net. Only "Delete forever" and "Empty trash" ask with a danger dialog, since they cannot be undone; deleting a selection of two or more items asks a plain "Move N items to the trash?" (added after the owner tried it: a stray tile in a selection is easy to miss), while one item, in the timeline or the viewer, goes at once.
 
 ## Rules (agreed with the owner)
 

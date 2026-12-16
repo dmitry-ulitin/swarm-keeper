@@ -1,0 +1,12 @@
+<h2 mat-dialog-title>{{ 'gallery.trash.confirm.title' | transloco: { count: data.count } }}</h2>
+<mat-dialog-content>
+  <p>{{ 'gallery.trash.confirm.text' | transloco }}</p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" [mat-dialog-close]="false">
+    {{ 'gallery.trash.confirm.cancel' | transloco }}
+  </button>
+  <button matButton="filled" type="button" data-test="trash-confirm" [mat-dialog-close]="true">
+    {{ 'gallery.trash.confirm.move' | transloco }}
+  </button>
+</mat-dialog-actions>

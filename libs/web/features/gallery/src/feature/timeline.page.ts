@@ -11,15 +11,17 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { firstValueFrom } from 'rxjs';
 import type { TimelineItem } from '../data-access';
 import { AppearanceService, AuthService, UploadHub, filesFromDrop } from '@swarm-keeper/web-core';
 import { TimelineStore } from '../data-access';
 import { PhotoTile, justify } from '@swarm-keeper/web-ui';
-import { MonthHeading, SelectionBar } from '../ui';
+import { ConfirmTrashDialog, type ConfirmTrashData, MonthHeading, SelectionBar } from '../ui';
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
@@ -72,6 +74,7 @@ export class TimelinePage {
   private readonly appearance = inject(AppearanceService);
   private readonly hub = inject(UploadHub);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
 
@@ -227,6 +230,9 @@ export class TimelinePage {
   }
 
   protected async deleteSelection(): Promise<void> {
+    // Several items ask first: a stray tile in a selection is easy to miss. One goes at once.
+    const count = this.store.selectedCount();
+    if (count > 1 && !(await this.confirmTrash({ count }))) return;
     try {
       const ids = await this.store.deleteSelected();
       this.snackBar
@@ -240,6 +246,11 @@ export class TimelinePage {
     } catch {
       this.snackBar.open(this.text('gallery.trash.failed'), undefined, { duration: UNDO_MS });
     }
+  }
+
+  private async confirmTrash(data: ConfirmTrashData): Promise<boolean> {
+    const ref = this.dialog.open(ConfirmTrashDialog, { data });
+    return (await firstValueFrom(ref.afterClosed())) === true;
   }
 
   private async undo(ids: string[]): Promise<void> {

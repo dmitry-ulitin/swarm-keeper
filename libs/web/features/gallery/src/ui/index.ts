@@ -3,3 +3,4 @@ export { InfoPanel, type PanelDetails } from './info-panel';
 export { type MediaItem, MediaView } from './media-view';
 export { cameraName, formatInstant, formatOffset, formatTaken } from './viewer-format';
 export { SelectionBar } from './selection-bar';
+export { ConfirmTrashDialog, type ConfirmTrashData } from './confirm-trash.dialog';
