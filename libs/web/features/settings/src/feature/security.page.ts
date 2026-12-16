@@ -105,6 +105,8 @@ export class SecurityPage {
   protected async enableTwoFactor(): Promise<void> {
     await this.open(TwoFactorDialog, undefined);
     await this.auth.refresh();
+    // Turning 2FA on ends the other sessions.
+    this.sessions.reload();
   }
 
   protected async newBackupCodes(): Promise<void> {
@@ -126,6 +128,7 @@ export class SecurityPage {
       danger: true,
       action: (password) => this.auth.disableTwoFactor(password),
     } satisfies PasswordDialogData);
+    this.sessions.reload();
   }
 
   protected async endSession(session: SessionView): Promise<void> {

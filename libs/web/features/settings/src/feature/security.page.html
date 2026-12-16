@@ -106,7 +106,7 @@
         <span class="main">
           <span>{{ device(session) ?? ('settings.sessions.unknownDevice' | transloco) }}</span>
           <small>
-            <span>{{ session.ipAddress ?? ('settings.sessions.unknownIp' | transloco) }}</span>
+            <span>{{ session.ipAddress || ('settings.sessions.unknownIp' | transloco) }}</span>
             <span>{{
               active.today
                 ? ('settings.sessions.today' | transloco: { time: active.text })

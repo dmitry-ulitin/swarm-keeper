@@ -30,7 +30,8 @@
       "UNKNOWN": "Something went wrong. Try again",
       "LAST_OWNER": "The family must keep at least one owner. Make someone else an owner first",
       "CANNOT_MANAGE_SELF": "You cannot do this to yourself",
-      "FORBIDDEN": "You are not allowed to do this"
+      "FORBIDDEN": "You are not allowed to do this",
+      "TOTP_ALREADY_ENABLED": "Two-factor authentication is already on"
     }
   },
   "shell": {
