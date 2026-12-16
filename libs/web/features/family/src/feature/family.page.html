@@ -1,7 +1,20 @@
 @if (family(); as current) {
   <header class="head">
     <span class="main">
-      <h2 class="title" data-test="family-name">{{ current.name }}</h2>
+      <span class="name-line">
+        <h2 class="title" data-test="family-name">{{ current.name }}</h2>
+        @if (canRename() && !blocked()) {
+          <button
+            matIconButton
+            type="button"
+            data-test="edit-family-name"
+            [attr.aria-label]="'family.rename.edit' | transloco"
+            (click)="rename()"
+          >
+            <mat-icon svgIcon="edit" />
+          </button>
+        }
+      </span>
       <span class="meta" data-test="family-role">
         {{ 'family.role' | transloco }} {{ 'family.roles.' + current.role | transloco }}
       </span>

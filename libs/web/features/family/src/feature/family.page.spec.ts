@@ -12,6 +12,7 @@ import { FamilyApi, MembersApi } from '../data-access';
 import { ConfirmDialog } from './confirm.dialog';
 import { InviteDialog } from './invite.dialog';
 import { RoleDialog } from './role.dialog';
+import { FamilyNameDialog } from './family-name.dialog';
 import { FamilyPage } from './family.page';
 import { LeaveDialog } from './leave.dialog';
 import {
@@ -250,6 +251,47 @@ describe('FamilyPage', () => {
     const r = await render(fakeAuth(), true, fakeApi({ ...PREVIEW, lastOwner: true }));
     expect(r.el.querySelector('[data-test="last-owner"]')).not.toBeNull();
     expect(r.el.querySelector('[data-test="leave"]')).toBeNull();
+  });
+
+  it('renaming calls the API, refreshes /me and shows the snack', async () => {
+    const r = await render(fakeAuth(), 'Новое');
+    await r.click(r.el.querySelector('[data-test="edit-family-name"]'));
+    expect(r.open).toHaveBeenCalledWith(
+      FamilyNameDialog,
+      expect.objectContaining({ data: { name: 'Ивановы' } }),
+    );
+    expect(r.api.rename).toHaveBeenCalledWith('Новое');
+    expect(r.auth.refresh).toHaveBeenCalled();
+    expect(r.snack).toHaveBeenCalledWith(
+      'Семья теперь называется «Новое»',
+      undefined,
+      expect.anything(),
+    );
+  });
+
+  it('closing the rename dialog renames nothing', async () => {
+    const r = await render(fakeAuth(), null);
+    await r.click(r.el.querySelector('[data-test="edit-family-name"]'));
+    expect(r.api.rename).not.toHaveBeenCalled();
+  });
+
+  it('a failed rename shows the error text', async () => {
+    const api = fakeApi();
+    api.rename.mockRejectedValue({ error: { code: 'FORBIDDEN', params: {} }, status: 403 });
+    const r = await render(fakeAuth(), 'Новое', api);
+    await r.click(r.el.querySelector('[data-test="edit-family-name"]'));
+    expect(r.snack).toHaveBeenCalledWith(
+      errorText('ru')['FORBIDDEN'],
+      undefined,
+      expect.anything(),
+    );
+  });
+
+  it('a member sees no Edit', async () => {
+    const { el } = await render(
+      fakeAuth({ ...ME, role: 'member', permissions: ['asset:read', 'asset:create'] }),
+    );
+    expect(el.querySelector('[data-test="edit-family-name"]')).toBeNull();
   });
 
   it('has no literal text in its template', () => {

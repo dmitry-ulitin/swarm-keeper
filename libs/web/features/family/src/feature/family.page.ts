@@ -13,13 +13,14 @@ import { firstValueFrom } from 'rxjs';
 import { FamilyApi, MembersApi, canManage, codeOf, errorKey, isExpired } from '../data-access';
 import { RoleBadge } from '../ui';
 import { ConfirmDialog, type ConfirmDialogData } from './confirm.dialog';
+import { FamilyNameDialog, type FamilyNameDialogData } from './family-name.dialog';
 import { InviteDialog } from './invite.dialog';
 import { LeaveDialog, type LeaveDialogData } from './leave.dialog';
 import { RoleDialog, type RoleDialogData } from './role.dialog';
 
 /**
  * Keys passed to dialogs and snack-bars, listed for transloco-keys-manager:
- * t(family.invitations.cancelTitle, family.invitations.cancelText, family.invitations.cancelConfirm, family.invitations.keep, family.invitations.resent, family.invitations.cancelled, family.dialog.sent, family.members.roleChanged, family.members.removeTitle, family.members.removeText, family.members.removeConfirm, family.members.removed, family.dialog.cancel, family.invitations.lang.en, family.invitations.lang.ru, family.leave.done, family.roles.owner, family.roles.admin, family.roles.member, family.roles.viewer)
+ * t(family.invitations.cancelTitle, family.invitations.cancelText, family.invitations.cancelConfirm, family.invitations.keep, family.invitations.resent, family.invitations.cancelled, family.dialog.sent, family.members.roleChanged, family.members.removeTitle, family.members.removeText, family.members.removeConfirm, family.members.removed, family.dialog.cancel, family.invitations.lang.en, family.invitations.lang.ru, family.leave.done, family.roles.owner, family.roles.admin, family.roles.member, family.roles.viewer, family.rename.done)
  */
 
 /**
@@ -46,6 +47,7 @@ export class FamilyPage {
   protected readonly family = computed(() => this.auth.activeFamily());
   /** Invitations and member actions: owners and admins. */
   protected readonly canInvite = computed(() => this.can('invitation:create'));
+  protected readonly canRename = computed(() => this.can('organization:update'));
 
   // Each resource waits for an active family: with none there is nothing to ask for.
   protected readonly members = resource({
@@ -184,6 +186,29 @@ export class FamilyPage {
       await this.say(errorKey(codeOf(error)));
     }
     this.members.reload();
+  }
+
+  protected async rename(): Promise<void> {
+    const family = this.family();
+    if (!family) return;
+    const data: FamilyNameDialogData = { name: family.name };
+    const name = await firstValueFrom(
+      this.dialog
+        .open<FamilyNameDialog, FamilyNameDialogData, string | undefined>(FamilyNameDialog, {
+          data,
+          autoFocus: 'first-tabbable',
+        })
+        .afterClosed(),
+    );
+    if (!name) return;
+    try {
+      const renamed = await this.familyApi.rename(name);
+      // The header and the family switcher read the name from /me.
+      await this.auth.refresh();
+      await this.say('family.rename.done', { name: renamed.name });
+    } catch (error) {
+      await this.say(errorKey(codeOf(error)));
+    }
   }
 
   /** After a danger confirmation: access ends, private files go in 30 days, an email goes out. */

@@ -79,5 +79,11 @@
     "stay": "Stay",
     "done": "You left the family “{family}”",
     "lastOwner": "You are the only owner. Make someone else an owner in the list above before you leave."
+  },
+  "rename": {
+    "edit": "Rename the family",
+    "title": "Family name",
+    "label": "Name",
+    "done": "The family is now called “{name}”"
   }
 }
