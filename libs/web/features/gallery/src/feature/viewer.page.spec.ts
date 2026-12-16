@@ -260,9 +260,15 @@ describe('ViewerPage', () => {
       api.detailsOf['c'] = async () => details('c', { canChangeVisibility: false });
       const v = await open('/photos/a', { api, lang: 'ru' });
       expect(v.q('viewer-share')?.getAttribute('aria-label')).toBe('Показать семье');
+      // A labelled outlined button, like Download.
+      expect(v.q('viewer-share')?.querySelector('.label')?.textContent?.trim()).toBe(
+        'Показать семье',
+      );
+      expect(v.q('viewer-share')?.querySelector('mat-icon')).not.toBeNull();
       expect(v.q('viewer-hide')).toBeNull();
       const b = await open('/photos/b', { api });
       expect(b.q('viewer-hide')?.getAttribute('aria-label')).toBe('Make private');
+      expect(b.q('viewer-hide')?.querySelector('.label')?.textContent?.trim()).toBe('Make private');
       expect(b.q('viewer-share')).toBeNull();
       const c = await open('/photos/c', { api });
       expect([c.q('viewer-share'), c.q('viewer-hide')]).toEqual([null, null]);

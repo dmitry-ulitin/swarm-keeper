@@ -39,23 +39,27 @@
       @if (store.details()?.canChangeVisibility) {
         @if (store.details()?.visibility === 'private') {
           <button
-            matIconButton
+            class="labelled"
+            matButton="outlined"
             type="button"
             data-test="viewer-share"
             [attr.aria-label]="'gallery.viewer.share' | transloco"
             (click)="changeVisibility('family')"
           >
             <mat-icon svgIcon="group" />
+            <span class="label">{{ 'gallery.viewer.share' | transloco }}</span>
           </button>
         } @else {
           <button
-            matIconButton
+            class="labelled"
+            matButton="outlined"
             type="button"
             data-test="viewer-hide"
             [attr.aria-label]="'gallery.viewer.hide' | transloco"
             (click)="changeVisibility('private')"
           >
             <mat-icon svgIcon="lock" />
+            <span class="label">{{ 'gallery.viewer.hide' | transloco }}</span>
           </button>
         }
       }

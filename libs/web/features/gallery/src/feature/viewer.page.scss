@@ -28,7 +28,8 @@
   background: color-mix(in srgb, var(--on-viewer) 16%, transparent);
 }
 
-.download {
+.download,
+.labelled {
   --mat-button-outlined-outline-color: color-mix(in srgb, var(--on-viewer) 40%, transparent);
   --mat-button-outlined-label-text-color: var(--on-viewer);
 }
@@ -123,7 +124,8 @@
     border-start-end-radius: var(--radius-lg);
   }
 
-  .download .label {
+  .download .label,
+  .labelled .label {
     display: none;
   }
 }
