@@ -96,6 +96,21 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
       filesDeleteAt: { type: 'string', format: 'date-time' },
     },
   },
+  PreferencesInput: {
+    type: 'object',
+    properties: {
+      locale: { type: 'string', enum: ['en', 'ru'] },
+      uiSize: { type: 'string', enum: ['compact', 'large'] },
+    },
+  },
+  Preferences: {
+    type: 'object',
+    required: ['locale', 'uiSize'],
+    properties: {
+      locale: { type: 'string', enum: ['en', 'ru'] },
+      uiSize: { type: 'string', enum: ['compact', 'large'] },
+    },
+  },
   SessionView: {
     type: 'object',
     required: ['id', 'userAgent', 'ipAddress', 'createdAt', 'updatedAt', 'current'],

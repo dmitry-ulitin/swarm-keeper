@@ -492,6 +492,48 @@
         ],
         "type": "object"
       },
+      "Preferences": {
+        "properties": {
+          "locale": {
+            "enum": [
+              "en",
+              "ru"
+            ],
+            "type": "string"
+          },
+          "uiSize": {
+            "enum": [
+              "compact",
+              "large"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "locale",
+          "uiSize"
+        ],
+        "type": "object"
+      },
+      "PreferencesInput": {
+        "properties": {
+          "locale": {
+            "enum": [
+              "en",
+              "ru"
+            ],
+            "type": "string"
+          },
+          "uiSize": {
+            "enum": [
+              "compact",
+              "large"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PurgeResult": {
         "properties": {
           "purged": {
@@ -1768,6 +1810,48 @@
           }
         },
         "summary": "The caller, their families and permissions",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/preferences": {
+      "patch": {
+        "operationId": "setPreferences",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferencesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Save the interface language and size",
         "tags": [
           "me"
         ]
