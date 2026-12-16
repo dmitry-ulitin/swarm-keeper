@@ -156,14 +156,17 @@ export const ViewerStore = signalStore(
     }
 
     /**
-     * Changes who sees the shown asset and returns `[id]` when it changed (else `[]`). The cached
-     * details follow, so paging back does not show the old value.
+     * Changes who sees `ids` (the shown asset by default) and returns the ids that changed. The
+     * shown details and the cache follow, so paging back does not show the old value.
      */
-    async function setVisibility(visibility: AssetDetails['visibility']): Promise<string[]> {
-      const id = store.id();
-      if (!id) return [];
-      const { changed } = await api.setVisibility([id], visibility);
-      if (changed.includes(id)) {
+    async function setVisibility(
+      visibility: AssetDetails['visibility'],
+      ids: readonly string[] | null = null,
+    ): Promise<string[]> {
+      const targets = ids ?? (store.id() ? [store.id()!] : []);
+      if (targets.length === 0) return [];
+      const { changed } = await api.setVisibility([...targets], visibility);
+      for (const id of changed) {
         const details = store.details();
         if (details?.id === id) {
           const next = { ...details, visibility };

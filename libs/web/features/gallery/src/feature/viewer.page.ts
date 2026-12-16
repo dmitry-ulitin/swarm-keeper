@@ -164,26 +164,32 @@ export class ViewerPage {
 
   /** Shows the asset to the family or makes it private, with an Undo; the timeline follows. */
   protected async changeVisibility(visibility: 'private' | 'family'): Promise<void> {
-    if (!(await this.applyVisibility(visibility))) return;
+    const changed = await this.applyVisibility(visibility, null);
+    if (changed.length === 0) return;
     const key = visibility === 'family' ? 'gallery.visibility.shared' : 'gallery.visibility.hidden';
+    // Undo reverts the asset that changed, even when the viewer has paged on since.
     this.snackBar
       .open(this.text(key, { count: 1 }), this.text('gallery.trash.undo'), { duration: UNDO_MS })
       .onAction()
-      .subscribe(() => void this.applyVisibility(visibility === 'family' ? 'private' : 'family'));
+      .subscribe(
+        () => void this.applyVisibility(visibility === 'family' ? 'private' : 'family', changed),
+      );
   }
 
-  /** Whether the asset's visibility changed; a failure says so. */
-  private async applyVisibility(visibility: 'private' | 'family'): Promise<boolean> {
+  /** The ids whose visibility changed (`ids`, or the shown asset); a failure says so. */
+  private async applyVisibility(
+    visibility: 'private' | 'family',
+    ids: readonly string[] | null,
+  ): Promise<string[]> {
     let changed: string[];
     try {
-      changed = await this.store.setVisibility(visibility);
+      changed = await this.store.setVisibility(visibility, ids);
     } catch {
       this.snackBar.open(this.text('gallery.visibility.failed'), undefined, { duration: UNDO_MS });
-      return false;
+      return [];
     }
-    if (changed.length === 0) return false;
-    this.timeline?.patchVisibility(changed, visibility);
-    return true;
+    if (changed.length > 0) this.timeline?.patchVisibility(changed, visibility);
+    return changed;
   }
 
   /** Moves the shown asset to the trash and shows the next one (or the previous, or none). */

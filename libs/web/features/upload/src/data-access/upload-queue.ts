@@ -157,6 +157,8 @@ export class UploadQueue {
   async shareLastRun(): Promise<string[]> {
     const changed = await this.setVisibility(this.lastRun()?.assetIds ?? [], 'family');
     this.shared.set(true);
+    // The timeline reloads and drops the locks.
+    this.hub.notifyChanged();
     return changed;
   }
 
@@ -164,6 +166,7 @@ export class UploadQueue {
   async unshare(ids: readonly string[]): Promise<void> {
     await this.setVisibility(ids, 'private');
     this.shared.set(false);
+    this.hub.notifyChanged();
   }
 
   private async setVisibility(

@@ -445,6 +445,17 @@ describe('UploadQueue', () => {
     expect(queue.lastRun()?.shared).toBe(false);
   });
 
+  it('sharing and undoing tell the hub, so the timeline reloads', async () => {
+    const { queue, hub } = setup();
+    queue.add([file('a.jpg', 4)]);
+    await finish();
+    const before = hub.changed();
+    await queue.shareLastRun();
+    expect(hub.changed()).toBe(before + 1);
+    await queue.unshare(['x']);
+    expect(hub.changed()).toBe(before + 2);
+  });
+
   it('a new run is not shared yet', async () => {
     const { queue } = setup();
     queue.add([file('a.jpg', 4)]);

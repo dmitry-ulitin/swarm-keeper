@@ -288,6 +288,22 @@ describe('ViewerPage', () => {
       expect(v.q('viewer-share')).not.toBeNull();
     });
 
+    it('Undo reverts the asset that was changed, even after paging to another', async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = async () => details('b', { visibility: 'private' });
+      const v = await open('/photos/b', { api });
+      (v.q('viewer-share') as HTMLElement).click();
+      await v.settle();
+      await v.key('ArrowRight');
+      expect(v.router.url).toBe('/photos/c');
+      v.undo.next();
+      await v.settle();
+      expect(api.setVisibility).toHaveBeenLastCalledWith(['b'], 'private');
+      expect(v.timeline.patchVisibility).toHaveBeenLastCalledWith(['b'], 'private');
+      // c, still shown, is untouched.
+      expect(v.q('viewer-hide')).not.toBeNull();
+    });
+
     it('says nothing when nothing changed', async () => {
       const api = new FakeApi();
       api.setVisibility.mockResolvedValueOnce({ changed: [] });
