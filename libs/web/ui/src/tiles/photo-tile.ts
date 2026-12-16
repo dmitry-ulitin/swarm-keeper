@@ -18,6 +18,8 @@ export interface TileView {
   takenAt: { local: string; offset: number | null } | null;
   sortAt: string;
   originalName: string;
+  /** `private`: only its owner sees it, so the tile carries a lock. */
+  visibility?: 'private' | 'family';
 }
 
 /** `m:ss`, or `h:mm:ss` from an hour up. */

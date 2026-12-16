@@ -19,6 +19,16 @@
   } @else {
     <mat-icon [svgIcon]="item().kind === 'video' ? 'movie' : 'image'" aria-hidden="true" />
   }
+  @if (item().visibility === 'private') {
+    <span
+      class="lock"
+      data-test="tile-private"
+      role="img"
+      [attr.aria-label]="'tiles.private' | transloco"
+    >
+      <mat-icon svgIcon="lock" aria-hidden="true" />
+    </span>
+  }
   @if (duration(); as time) {
     <span class="duration" data-test="duration">{{ time }}</span>
   }

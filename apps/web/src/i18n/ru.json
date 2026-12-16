@@ -50,6 +50,7 @@
   },
   "tiles": {
     "processing": "Обработка…",
-    "select": "Выбрать"
+    "select": "Выбрать",
+    "private": "Личное"
   }
 }

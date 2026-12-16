@@ -50,6 +50,7 @@
   },
   "tiles": {
     "processing": "Processing…",
-    "select": "Select"
+    "select": "Select",
+    "private": "Private"
   }
 }
