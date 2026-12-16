@@ -12,15 +12,17 @@ import {
   type InvitationRow,
   type MemberView,
 } from '@swarm-keeper/web-core';
+import type { FamilyRole } from '@swarm-keeper/permissions';
 import { firstValueFrom } from 'rxjs';
-import { canManage, codeOf, errorKey, isExpired } from '../data-access';
+import { MembersApi, canManage, codeOf, errorKey, isExpired } from '../data-access';
 import { RoleBadge } from '../ui';
 import { ConfirmDialog, type ConfirmDialogData } from './confirm.dialog';
 import { InviteDialog } from './invite.dialog';
+import { RoleDialog, type RoleDialogData } from './role.dialog';
 
 /**
  * Keys passed to dialogs and snack-bars, listed for transloco-keys-manager:
- * t(family.invitations.cancelTitle, family.invitations.cancelText, family.invitations.cancelConfirm, family.invitations.keep, family.invitations.resent, family.invitations.cancelled, family.dialog.sent, family.notImplemented, family.invitations.lang.en, family.invitations.lang.ru)
+ * t(family.invitations.cancelTitle, family.invitations.cancelText, family.invitations.cancelConfirm, family.invitations.keep, family.invitations.resent, family.invitations.cancelled, family.dialog.sent, family.members.roleChanged, family.members.removeTitle, family.members.removeText, family.members.removeConfirm, family.members.removed, family.dialog.cancel, family.invitations.lang.en, family.invitations.lang.ru)
  */
 
 /** `/family/members`: the active family's members and pending invitations (owners and admins). */
@@ -37,6 +39,7 @@ export class MembersPage {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly transloco = inject(TranslocoService);
+  private readonly api = inject(MembersApi);
 
   protected readonly members = resource({ loader: () => this.auth.listMembers() });
   protected readonly allInvitations = resource({ loader: () => this.auth.listInvitations() });
@@ -107,13 +110,54 @@ export class MembersPage {
     this.allInvitations.reload();
   }
 
-  /** "Change role" and "Remove" wait for the archive's retention rules and audit log. */
-  protected notImplemented(): Promise<void> {
-    return this.say('family.notImplemented');
+  protected async changeRole(member: MemberView): Promise<void> {
+    const data: RoleDialogData = {
+      name: member.user.name,
+      current: member.role as FamilyRole,
+      actorRole: this.auth.role(),
+    };
+    const role = await firstValueFrom(
+      this.dialog
+        .open<RoleDialog, RoleDialogData, FamilyRole | undefined>(RoleDialog, { data })
+        .afterClosed(),
+    );
+    if (!role || role === member.role) return;
+    try {
+      await this.api.setRole(member.id, role);
+      const roleName = await this.text(`family.roles.${role}`);
+      await this.say('family.members.roleChanged', { name: member.user.name, role: roleName });
+    } catch (error) {
+      await this.say(errorKey(codeOf(error)));
+    }
+    this.members.reload();
   }
 
-  private async say(key: string): Promise<void> {
-    const text = await firstValueFrom(this.transloco.selectTranslate(key));
-    this.snackBar.open(text, undefined, { duration: 6000 });
+  /** After a danger confirmation: access ends, private files go in 30 days, an email goes out. */
+  protected async remove(member: MemberView): Promise<void> {
+    const data: ConfirmDialogData = {
+      titleKey: 'family.members.removeTitle',
+      textKey: 'family.members.removeText',
+      confirmKey: 'family.members.removeConfirm',
+      cancelKey: 'family.dialog.cancel',
+      params: { name: member.user.name },
+      danger: true,
+    };
+    const confirmed = await firstValueFrom(this.dialog.open(ConfirmDialog, { data }).afterClosed());
+    if (!confirmed) return;
+    try {
+      await this.api.remove(member.id);
+      await this.say('family.members.removed', { name: member.user.name });
+    } catch (error) {
+      await this.say(errorKey(codeOf(error)));
+    }
+    this.members.reload();
+  }
+
+  private text(key: string, params?: Record<string, string>): Promise<string> {
+    return firstValueFrom(this.transloco.selectTranslate(key, params));
+  }
+
+  private async say(key: string, params?: Record<string, string>): Promise<void> {
+    this.snackBar.open(await this.text(key, params), undefined, { duration: 6000 });
   }
 }

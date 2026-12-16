@@ -53,7 +53,12 @@
             <mat-icon svgIcon="more_vert" />
           </button>
           <mat-menu #menu="matMenu" xPosition="before">
-            <button mat-menu-item type="button" data-test="change-role" (click)="notImplemented()">
+            <button
+              mat-menu-item
+              type="button"
+              data-test="change-role"
+              (click)="changeRole(member)"
+            >
               {{ 'family.members.changeRole' | transloco }}
             </button>
             <button
@@ -61,7 +66,7 @@
               class="danger"
               type="button"
               data-test="remove-member"
-              (click)="notImplemented()"
+              (click)="remove(member)"
             >
               {{ 'family.members.remove' | transloco }}
             </button>
