@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AppearanceService, filesFromDrop } from '@swarm-keeper/web-core';
 import { UploadQueue } from '../data-access';
 import { UploadItem } from '../ui';
+import { shareLastRun } from './share-run';
 
 /** `/upload`: drop or choose files and folders, and follow the queue. */
 @Component({
@@ -24,7 +26,18 @@ export class UploadPage {
   /** Nothing left to do: the summary becomes the batch's result. */
   protected readonly finished = computed(() => this.summary().active === 0);
   protected readonly hasFailures = computed(() => this.finished() && this.summary().failed > 0);
+  /** The finished run uploaded new files, which are private until shown to the family. */
+  protected readonly canShare = computed(() => {
+    const run = this.queue.lastRun();
+    return run !== null && run.assetIds.length > 0 && !run.shared;
+  });
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly transloco = inject(TranslocoService);
   protected dragging = false;
+
+  protected share(): void {
+    void shareLastRun(this.queue, this.snackBar, this.transloco);
+  }
 
   protected pick(input: HTMLInputElement): void {
     this.queue.add(Array.from(input.files ?? []));

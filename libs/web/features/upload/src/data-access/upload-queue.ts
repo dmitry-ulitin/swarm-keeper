@@ -45,6 +45,8 @@ export interface UploadItemState {
   error: UploadErrorKey | null;
   /** Done, but the server was still verifying when the status poll ran out. */
   stillProcessing: boolean;
+  /** The asset a `done` upload created or reached; null otherwise, or when not known yet. */
+  assetId: string | null;
 }
 
 export interface UploadSummary {
@@ -66,7 +68,14 @@ export interface UploadRunResult {
   done: number;
   duplicates: number;
   failed: number;
+  /** The assets the run's `done` files created or reached: what "Show to family" shares. */
+  assetIds: string[];
+  /** They were shown to the family (and not undone). */
+  shared: boolean;
 }
+
+/** The most ids one visibility request carries. */
+const MAX_IDS = 500;
 
 const ACTIVE: ReadonlySet<UploadStep> = new Set(['waiting', 'hashing', 'uploading', 'verifying']);
 
@@ -100,6 +109,8 @@ export class UploadQueue {
   private readonly state = signal<readonly UploadItemState[]>([]);
   private readonly skipped = signal(0);
   private readonly archives = signal<readonly string[]>([]);
+  /** The last run was shown to the family. */
+  private readonly shared = signal(false);
   /** Items of the current run of activity: overall progress counts only these. */
   private readonly batch = signal<ReadonlySet<string>>(new Set());
   private readonly entries = new Map<string, Entry>();
@@ -135,8 +146,37 @@ export class UploadQueue {
       done: count('done'),
       duplicates: count('duplicate'),
       failed: count('failed'),
+      assetIds: items.flatMap((item) =>
+        item.step === 'done' && item.assetId ? [item.assetId] : [],
+      ),
+      shared: this.shared(),
     };
   });
+
+  /** Shows the last run's new assets to the family; returns the ids that changed. */
+  async shareLastRun(): Promise<string[]> {
+    const changed = await this.setVisibility(this.lastRun()?.assetIds ?? [], 'family');
+    this.shared.set(true);
+    return changed;
+  }
+
+  /** Undoes a share: makes `ids` private again. */
+  async unshare(ids: readonly string[]): Promise<void> {
+    await this.setVisibility(ids, 'private');
+    this.shared.set(false);
+  }
+
+  private async setVisibility(
+    ids: readonly string[],
+    visibility: 'private' | 'family',
+  ): Promise<string[]> {
+    const changed: string[] = [];
+    for (let i = 0; i < ids.length; i += MAX_IDS) {
+      const part = ids.slice(i, i + MAX_IDS);
+      changed.push(...(await this.api.setVisibility(part, visibility)).changed);
+    }
+    return changed;
+  }
 
   /** Bytes-weighted 0..1 over the current run while anything is active; null when idle. */
   readonly progress = computed<number | null>(() => {
@@ -196,6 +236,7 @@ export class UploadQueue {
         progress: 0,
         error: null,
         stillProcessing: false,
+        assetId: null,
       });
     }
     this.skipped.update((n) => n + skipped);
@@ -226,6 +267,7 @@ export class UploadQueue {
     this.state.set([]);
     this.skipped.set(0);
     this.archives.set([]);
+    this.shared.set(false);
     this.batch.set(new Set());
   }
 
@@ -236,6 +278,7 @@ export class UploadQueue {
 
   private joinBatch(ids: string[]): void {
     const fresh = this.summary().active === 0;
+    if (fresh) this.shared.set(false);
     this.batch.update((batch) => new Set([...(fresh ? [] : batch), ...ids]));
   }
 
@@ -311,7 +354,7 @@ export class UploadQueue {
         this.patch(id, { step: 'failed', error: failureKey(status.errorCode) });
         return;
       }
-      this.patch(id, { step: 'done' });
+      this.patch(id, { step: 'done', assetId: status.assetId ?? null });
       this.hub.notifyChanged();
     } catch (error) {
       this.patch(id, { step: 'failed', error: errorKey(error) });
