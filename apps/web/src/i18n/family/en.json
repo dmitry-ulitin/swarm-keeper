@@ -1,5 +1,4 @@
 {
-  "title": "Members of the family “{family}”",
   "invite": "Invite",
   "twoFactorNote": "To invite and manage members, turn on two-factor authentication.",
   "twoFactorLink": "Go to security settings →",
@@ -63,5 +62,28 @@
     "ru": "Русский"
   },
   "loadError": "Could not load the list.",
-  "retry": "Try again"
+  "retry": "Try again",
+  "role": "Your role:",
+  "none": "You are not in any family.",
+  "birthday": "Birthday: {date}",
+  "leave": {
+    "heading": "Leave the family",
+    "hint": "You lose access to its archive. Files you shared stay with the family.",
+    "button": "Leave the family “{family}”",
+    "title": "Leave the family “{family}”?",
+    "access": "You lose access to its archive at once.",
+    "shared": "Files you shared stay with the family.",
+    "files": "{count, plural, one {Your # private file is} other {Your # private files are}} erased on {date}, unless you are invited back.",
+    "email": "You get an email about it.",
+    "confirm": "Leave",
+    "stay": "Stay",
+    "done": "You left the family “{family}”",
+    "lastOwner": "You are the only owner. Make someone else an owner in the list above before you leave."
+  },
+  "rename": {
+    "edit": "Rename the family",
+    "title": "Family name",
+    "label": "Name",
+    "done": "The family is now called “{name}”"
+  }
 }

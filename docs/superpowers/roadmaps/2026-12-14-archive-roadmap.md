@@ -100,6 +100,12 @@ Split into three steps, each with its own design.
   - **downloading a removed or leaving member's private files from the email, without rejoining.** The owner requires it; it is built with the archive export;
   - deleting an account ("former member").
 
+#### A6d. Settings: profile and family tab
+
+- Design `docs/superpowers/specs/2026-12-16-settings-profile-design.md`.
+- Settings tabs move into the app: Profile (name, birthday), Appearance, Security, Family. The members page moves into the Family tab, which every member sees; invitations and actions stay with owners and admins. Owners and admins rename the family, with an audit event.
+- **Deferred:** an avatar; changing your email; birthdays and ages for people in photos (a later step, separate from accounts).
+
 ### A7. Albums
 
 - `album`, `album_asset`, covers, adding and removing photos, the albums screen.

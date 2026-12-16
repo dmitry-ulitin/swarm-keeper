@@ -1,0 +1,22 @@
+<form (submit)="save($event)">
+  <h2 mat-dialog-title>{{ 'family.rename.title' | transloco }}</h2>
+  <mat-dialog-content>
+    <mat-form-field>
+      <mat-label>{{ 'family.rename.label' | transloco }}</mat-label>
+      <input
+        matInput
+        autocomplete="off"
+        data-test="family-name-input"
+        [formField]="nameForm.name"
+      />
+    </mat-form-field>
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button matButton="text" type="button" data-test="cancel-family-name" (click)="cancel()">
+      {{ 'family.dialog.cancel' | transloco }}
+    </button>
+    <button matButton="filled" type="submit" data-test="save-family-name" [disabled]="!canSave()">
+      {{ 'family.members.save' | transloco }}
+    </button>
+  </mat-dialog-actions>
+</form>

@@ -3,12 +3,15 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 
-/** `/settings`: Appearance, Security and Family, each a tab with its own route. */
+/**
+ * `/settings`: one tab per route. Profile, Appearance and Security come from the settings
+ * feature, Family from the family feature; the app holds the tabs because it may use both.
+ */
 @Component({
-  selector: 'sk-settings-page',
+  selector: 'sk-settings-layout',
   imports: [MatTabsModule, RouterLink, RouterLinkActive, RouterOutlet, TranslocoPipe],
   template: `
-    <h1 class="title">{{ 'settings.title' | transloco }}</h1>
+    <h1 class="title">{{ 'shell.settingsTitle' | transloco }}</h1>
     <nav mat-tab-nav-bar [tabPanel]="panel" class="tabs">
       @for (tab of tabs; track tab) {
         <a
@@ -18,7 +21,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
           #active="routerLinkActive"
           [active]="active.isActive"
           [attr.data-test]="'tab-' + tab"
-          >{{ 'settings.tabs.' + tab | transloco }}</a
+          >{{ 'shell.tabs.' + tab | transloco }}</a
         >
       }
     </nav>
@@ -26,10 +29,10 @@ import { TranslocoPipe } from '@jsverse/transloco';
       <router-outlet />
     </mat-tab-nav-panel>
   `,
-  styleUrl: './settings.scss',
+  styleUrl: './settings-layout.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SettingsPage {
-  /** t(settings.tabs.appearance, settings.tabs.security, settings.tabs.family) */
-  protected readonly tabs = ['appearance', 'security', 'family'] as const;
+export class SettingsLayout {
+  /** t(shell.tabs.profile, shell.tabs.appearance, shell.tabs.security, shell.tabs.family) */
+  protected readonly tabs = ['profile', 'appearance', 'security', 'family'] as const;
 }

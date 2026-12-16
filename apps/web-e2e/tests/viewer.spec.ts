@@ -39,11 +39,9 @@ async function upload(
 /** The timeline tile of the file uploaded as `name`, once its preview is ready. */
 async function readyTile(page: Page, name: string) {
   await page.goto('/');
-  const link = page
-    .locator(hook('photo-link'))
-    .filter({
-      has: page.locator(`${hook('photo-tile')}[data-status="ready"] img[alt^="${name},"]`),
-    });
+  const link = page.locator(hook('photo-link')).filter({
+    has: page.locator(`${hook('photo-tile')}[data-status="ready"] img[alt^="${name},"]`),
+  });
   await expect(async () => {
     await page.reload();
     await expect(link).toHaveCount(1);

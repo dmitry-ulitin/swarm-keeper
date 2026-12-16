@@ -107,11 +107,12 @@ The web app uses Better Auth's httpOnly cookie on the same domain as the API, an
 | `/search` | Search by metadata and OCR | Family members |
 | `/upload` | Upload queue | member and above |
 | `/trash` | Trash | member and above; emptying — admin |
-| `/family/members` | Members, invitations, roles | admin and owner |
-| `/settings` | Tabs: Appearance, Security, Family (opens Appearance) | Signed-in user |
+| `/settings` | Tabs: Profile, Appearance, Security, Family (opens Profile) | Signed-in user |
+| `/settings/profile` | Your name and birthday | Signed-in user |
 | `/settings/appearance` | Interface language and size | Signed-in user |
 | `/settings/security` | Passkeys, 2FA, active sessions | Signed-in user |
-| `/settings/family` | The active family, your role, Leave the family | Signed-in user |
+| `/settings/family` | The family's name, your role, members; invitations and member actions for admins and owners; Leave | Signed-in user |
+| `/family/members` | Redirects to `/settings/family` (old links and emails) | — |
 | `/favorites` | Personal favorites | Family members |
 
 ## Gallery and viewer
@@ -195,12 +196,13 @@ The native app uses its own translation system and the shared glossary from the 
 - **Unit tests — Vitest:** stores, the permission directive, the gallery layout, the upload queue.
 - **End-to-end tests — Playwright** (`apps/web-e2e`, `pnpm e2e`): sign-in via invitation (passkey and password), password + TOTP sign-in, accepting a second family, an expired invitation, turning on 2FA, inviting / resending / cancelling with the email checked in Mailpit, adding / renaming / deleting passkeys (the last one stays), ending another session; later upload with dedup and resume, a viewer doesn't see the Upload button, another family is inaccessible. They run against the real API and the web dev server on their own ports and database, in both languages.
 - **Auth screens** live in `libs/web/features/auth` (`/login`, `/invite/:token`, `/reset-password`, and a signed-in placeholder at `/` until the home exists); mockups in `docs/design/mockups/auth/`.
-- **Signed-in shell** (`apps/web/src/app/shell`, loaded lazily): a header with the user menu (Settings, Members for owners and admins, Trash, Sign out) around every signed-in route; `authGuard` sits on the shell route. The family switcher and archive navigation come later.
-- **`/settings`** (`libs/web/features/settings`, A6c): three tabs, each its own route.
+- **Signed-in shell** (`apps/web/src/app/shell`, loaded lazily): a header with the user menu (Settings, Trash, Sign out) around every signed-in route; `authGuard` sits on the shell route. The family switcher and archive navigation come later.
+- **`/settings`**: four tabs, each its own route. The tab bar is a layout in the app (`apps/web/src/app/settings`), because the tabs come from two features: Profile, Appearance and Security from `libs/web/features/settings`, Family from `libs/web/features/family`.
+  - **Profile:** your name (1–100 characters) and birthday, saved together through `PATCH /api/v1/me/profile`. The birthday uses Material's datepicker; a date typed by hand is read the way the interface language writes it (`31.12.1980`, `12/31/1980`) and sent as `YYYY-MM-DD` with no time-zone shift. Others see only its day and month.
   - **Appearance:** language (English / Русский) and interface size, applied at once and saved through `PATCH /api/v1/me/preferences`; a failed save puts the switch back and says so.
-  - **Family:** the active family's name and your role, and Leave the family. Its danger confirmation (from `GET /api/v1/family/leave-preview`) says that access ends at once, that shared files stay, how many of your private files are erased on which date unless you are invited back (left out when there are none), and that an email follows. The last owner sees a note instead of the button. After leaving, `/me` is reloaded and the home page shows another family, or "You are not in any family. Ask a family member for an invitation."
+  - **Family** (`libs/web/features/family`): the family's name (owners and admins rename it through Edit, `PATCH /api/v1/family`, after which `/me` is reloaded), your role, the members from `GET /api/v1/family/members` with birthdays as day and month, and, for owners and admins only, pending invitations and the member actions described below; members and viewers see the list and nothing to change, and invitations are not even requested for them. Then Leave the family. Its danger confirmation (from `GET /api/v1/family/leave-preview`) says that access ends at once, that shared files stay, how many of your private files are erased on which date unless you are invited back (left out when there are none), and that an email follows. The last owner sees a note instead of the button. After leaving, `/me` is reloaded and the home page shows another family, or "You are not in any family. Ask a family member for an invitation."
 - **`/settings/security`** (`libs/web/features/settings`): passkeys (add, rename, delete; a stale session is asked to sign in again; the last sign-in method is refused by the server), 2FA for people with a password (password → QR code and a code → backup codes shown once), and sessions through our own `/api/v1/me/sessions`.
-- **`/family/members`** (`libs/web/features/family`, `familyGuard` + `permissionGuard('member', 'create')`): members with role badges, pending invitations with Resend and Cancel, the invite dialog (only an owner may grant Owner), and a 2FA note instead of the actions while 2FA is required. **Change role** (A6c) opens a dialog of the roles the caller may grant, the current one chosen; **Remove from family** asks first (access ends at once, shared files stay, private files are erased in 30 days unless the person is invited back, an email follows), with no Undo. Both call `/api/v1/family/members/...`; `LAST_OWNER`, `CANNOT_MANAGE_SELF` and `FORBIDDEN` have their own texts. Mockup: `docs/design/mockups/settings/members-security.html`.
+- **Members on the Family tab** (`libs/web/features/family`): members with role badges, pending invitations with Resend and Cancel, the invite dialog (only an owner may grant Owner), and a 2FA note instead of the actions while 2FA is required. **Change role** (A6c) opens a dialog of the roles the caller may grant, the current one chosen; **Remove from family** asks first (access ends at once, shared files stay, private files are erased in 30 days unless the person is invited back, an email follows), with no Undo. Both call `/api/v1/family/members/...`; `LAST_OWNER`, `CANNOT_MANAGE_SELF` and `FORBIDDEN` have their own texts. Mockup: `docs/design/mockups/settings/members-security.html`.
 
 ## Open questions
 

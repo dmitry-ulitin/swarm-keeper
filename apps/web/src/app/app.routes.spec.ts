@@ -1,16 +1,38 @@
 import { describe, expect, it } from 'vitest';
+import { FAMILY_ROUTES } from '@swarm-keeper/feature-family';
+import { SETTINGS_ROUTES } from '@swarm-keeper/feature-settings';
 import { appRoutes } from './app.routes';
 
+const shell = () => appRoutes(false).find((route) => route.path === '' && route.children);
+const settings = () => shell()?.children?.find((route) => route.path === 'settings');
+
 describe('appRoutes', () => {
-  it('puts home, settings, upload, trash and family under the signed-in shell', () => {
-    const shell = appRoutes(false).find((route) => route.path === '' && route.children);
-    expect(shell?.canMatch).toHaveLength(1);
-    expect(shell?.children?.map((route) => route.path)).toEqual([
+  it('puts home, settings, upload, trash and the old members link under the signed-in shell', () => {
+    expect(shell()?.canMatch).toHaveLength(1);
+    expect(shell()?.children?.map((route) => route.path)).toEqual([
       '',
       'settings',
       'upload',
       'trash',
-      'family',
+      'family/members',
     ]);
+  });
+
+  it('/settings opens Profile', () => {
+    const first = settings()?.children?.[0];
+    expect(first).toMatchObject({ path: '', pathMatch: 'full', redirectTo: 'profile' });
+  });
+
+  it('/settings/family comes from the family feature, the rest from settings', async () => {
+    const children = settings()?.children ?? [];
+    expect(children.map((route) => route.path)).toEqual(['', 'family', '']);
+    const load = (i: number) => (children[i]?.loadChildren as () => Promise<unknown>)();
+    expect(await load(1)).toBe(FAMILY_ROUTES);
+    expect(await load(2)).toBe(SETTINGS_ROUTES);
+  });
+
+  it('/family/members lands on /settings/family', () => {
+    const old = shell()?.children?.find((route) => route.path === 'family/members');
+    expect(old).toMatchObject({ redirectTo: '/settings/family', pathMatch: 'full' });
   });
 });

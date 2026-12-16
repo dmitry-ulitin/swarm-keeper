@@ -22,7 +22,16 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
     properties: {
       user: {
         type: 'object',
-        required: ['id', 'name', 'email', 'locale', 'uiSize', 'twoFactorEnabled', 'hasPassword'],
+        required: [
+          'id',
+          'name',
+          'email',
+          'locale',
+          'uiSize',
+          'twoFactorEnabled',
+          'hasPassword',
+          'birthday',
+        ],
         properties: {
           id: { type: 'string' },
           name: { type: 'string' },
@@ -31,6 +40,7 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
           uiSize: { type: 'string' },
           twoFactorEnabled: { type: 'boolean', nullable: true },
           hasPassword: { type: 'boolean' },
+          birthday: { type: 'string', format: 'date', nullable: true },
         },
       },
       families: {
@@ -110,6 +120,49 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
       locale: { type: 'string', enum: ['en', 'ru'] },
       uiSize: { type: 'string', enum: ['compact', 'large'] },
     },
+  },
+  ProfileInput: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', minLength: 1, maxLength: 100 },
+      birthday: { type: 'string', format: 'date', nullable: true },
+    },
+  },
+  Profile: {
+    type: 'object',
+    required: ['name', 'birthday'],
+    properties: {
+      name: { type: 'string' },
+      birthday: { type: 'string', format: 'date', nullable: true },
+    },
+  },
+  FamilyMember: {
+    type: 'object',
+    required: ['id', 'userId', 'name', 'email', 'role', 'createdAt', 'birthday'],
+    properties: {
+      id: { type: 'string' },
+      userId: { type: 'string' },
+      name: { type: 'string' },
+      email: { type: 'string' },
+      role: { type: 'string' },
+      createdAt: { type: 'string', format: 'date-time' },
+      birthday: {
+        type: 'string',
+        nullable: true,
+        pattern: '^\\d{2}-\\d{2}$',
+        description: 'Month and day (MM-DD); the year stays private',
+      },
+    },
+  },
+  FamilyNameInput: {
+    type: 'object',
+    required: ['name'],
+    properties: { name: { type: 'string', minLength: 1, maxLength: 100 } },
+  },
+  FamilyName: {
+    type: 'object',
+    required: ['id', 'name'],
+    properties: { id: { type: 'string' }, name: { type: 'string' } },
   },
   SessionView: {
     type: 'object',

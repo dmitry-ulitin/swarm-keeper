@@ -16,6 +16,7 @@ const ME: MeResponse = {
     uiSize: 'compact',
     twoFactorEnabled: true,
     hasPassword: true,
+    birthday: null,
   },
   families: [{ id: 'f1', name: 'Ивановы', role: 'owner' }],
   activeFamilyId: 'f1',
@@ -69,15 +70,10 @@ describe('Shell', () => {
     expect(menu()?.querySelector('[data-test="menu-security"]')).toBeNull();
   });
 
-  it('offers Members to an owner', async () => {
+  it('has no Members item: the members live under Settings → Family', async () => {
     const { menu } = await render(ME);
-    expect(menu()?.querySelector('[data-test="menu-members"]')).not.toBeNull();
-    expect(menu()?.querySelector('[data-test="sign-out"]')).not.toBeNull();
-  });
-
-  it('hides Members from a member', async () => {
-    const { menu } = await render({ ...ME, role: 'member', permissions: ['asset:create'] });
     expect(menu()?.querySelector('[data-test="menu-members"]')).toBeNull();
+    expect(menu()?.querySelector('[data-test="sign-out"]')).not.toBeNull();
   });
 
   it('offers the Trash to whoever may delete, not to a viewer', async () => {

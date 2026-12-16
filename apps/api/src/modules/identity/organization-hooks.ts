@@ -17,13 +17,13 @@ const CLOSED_PATHS = new Set([
   '/organization/update-member-role',
   '/organization/remove-member',
   '/organization/leave',
+  '/organization/update',
 ]);
 
 /** Better Auth's family admin routes: the 2FA rule applies to owners and admins on each. */
 const ADMIN_PATHS = new Set([
   '/organization/invite-member',
   '/organization/cancel-invitation',
-  '/organization/update',
   '/organization/delete',
 ]);
 

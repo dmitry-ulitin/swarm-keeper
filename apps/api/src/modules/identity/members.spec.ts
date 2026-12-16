@@ -324,3 +324,65 @@ describe('coming back', () => {
     expect(await asset(owner, mine.id)).toEqual({ deletedAt: null, trashedWithMember: false });
   });
 });
+
+describe('family members and name', () => {
+  it('every member lists the family with birthdays but no years', async () => {
+    const fam = newFamily();
+    const viewer = await fam.person('viewer');
+    const member = await fam.person();
+    await db
+      .updateTable('user')
+      .set({ birthday: '1980-12-31' } as never)
+      .where('id', '=', member.ctx.userId)
+      .execute();
+    const res = await viewer.get('/family/members').expect(200);
+    const row = (res.body as { userId: string; birthday: string | null }[]).find(
+      (m) => m.userId === member.ctx.userId,
+    );
+    expect(row).toMatchObject({ role: 'member', birthday: '12-31' });
+    expect(JSON.stringify(res.body)).not.toContain('1980');
+  });
+
+  const familyName = (who: Person) =>
+    db
+      .selectFrom('organization')
+      .select('name')
+      .where('id', '=', who.ctx.familyId)
+      .executeTakeFirstOrThrow();
+
+  it('an owner renames the family; the audit event names both names', async () => {
+    const fam = newFamily();
+    const owner = await fam.person('owner');
+    const before = (await familyName(owner)).name;
+    const res = await owner.patch('/family', { name: '  Новое имя ' }).expect(200);
+    expect(res.body).toEqual({ id: owner.ctx.familyId, name: 'Новое имя' });
+    expect((await familyName(owner)).name).toBe('Новое имя');
+    expect(await events(owner, 'family.rename')).toEqual([
+      {
+        actorId: owner.ctx.userId,
+        targetId: owner.ctx.familyId,
+        params: { from: before, to: 'Новое имя' },
+      },
+    ]);
+  });
+
+  it('an unchanged name writes no audit event', async () => {
+    const fam = newFamily();
+    const owner = await fam.person('owner');
+    const name = (await familyName(owner)).name;
+    await owner.patch('/family', { name }).expect(200);
+    expect(await events(owner, 'family.rename')).toEqual([]);
+  });
+
+  it('a member may not rename the family', async () => {
+    const member = await newFamily().person();
+    await member.patch('/family', { name: 'Чужое' }).expect(403);
+  });
+
+  it.each(['', '   ', 'x'.repeat(101), 5])('a name of %j is refused', async (name) => {
+    const owner = await newFamily().person('owner');
+    await owner
+      .patch('/family', { name })
+      .expect(400, { code: 'INVALID_REQUEST', params: { field: 'name' } });
+  });
+});

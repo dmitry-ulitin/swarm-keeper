@@ -73,13 +73,14 @@ describe('family admin routes (Better Auth organization)', () => {
   });
 
   describe('member routes are ours (A6c)', () => {
-    it("refuses Better Auth's update-member-role, remove-member and leave for everyone", async () => {
+    it("refuses Better Auth's update-member-role, remove-member, leave and update for everyone", async () => {
       const authorization = await secured('owner');
       const target = await memberId('member');
       for (const [path, body] of [
         ['update-member-role', { memberId: target, role: 'admin' }],
         ['remove-member', { memberIdOrEmail: target }],
         ['leave', { organizationId: familyId }],
+        ['update', { organizationId: familyId, data: { name: 'Bypass' } }],
       ] as const) {
         const res = await post(path, authorization, body);
         expect(res.status, path).toBe(403);
@@ -164,8 +165,9 @@ describe('family admin routes (Better Auth organization)', () => {
         ...extra,
       });
       expect(invite.body.code).toBe('TWO_FACTOR_REQUIRED');
+      // Better Auth's update is closed outright: renaming goes through PATCH /api/v1/family.
       const rename = await post('update', authorization, { data: { name: 'Pwned' }, ...extra });
-      expect(rename.body.code).toBe('TWO_FACTOR_REQUIRED');
+      expect(rename.body.code).toBe('FORBIDDEN');
     });
 
     it('cannot cancel an invitation by pointing organizationId elsewhere', async () => {

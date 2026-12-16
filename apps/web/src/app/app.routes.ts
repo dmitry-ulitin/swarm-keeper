@@ -19,8 +19,20 @@ export function appRoutes(dev: boolean): Routes {
         ...GALLERY_ROUTES,
         {
           path: 'settings',
-          loadChildren: () =>
-            import('@swarm-keeper/feature-settings').then((m) => m.SETTINGS_ROUTES),
+          loadComponent: () => import('./settings/settings-layout').then((m) => m.SettingsLayout),
+          children: [
+            { path: '', pathMatch: 'full', redirectTo: 'profile' },
+            {
+              path: 'family',
+              loadChildren: () =>
+                import('@swarm-keeper/feature-family').then((m) => m.FAMILY_ROUTES),
+            },
+            {
+              path: '',
+              loadChildren: () =>
+                import('@swarm-keeper/feature-settings').then((m) => m.SETTINGS_ROUTES),
+            },
+          ],
         },
         {
           path: 'upload',
@@ -30,10 +42,8 @@ export function appRoutes(dev: boolean): Routes {
           path: 'trash',
           loadChildren: () => import('@swarm-keeper/feature-trash').then((m) => m.TRASH_ROUTES),
         },
-        {
-          path: 'family',
-          loadChildren: () => import('@swarm-keeper/feature-family').then((m) => m.FAMILY_ROUTES),
-        },
+        // The members page used to live here; links in old emails and bookmarks still work.
+        { path: 'family/members', pathMatch: 'full', redirectTo: '/settings/family' },
       ],
     },
   ];

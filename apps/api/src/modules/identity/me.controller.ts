@@ -15,6 +15,7 @@ export interface MeResponse {
     locale: string;
     uiSize: string;
     twoFactorEnabled: boolean | null;
+    birthday: string | null;
     /** Has a password (`credential` account): only then can 2FA be turned on. */
     hasPassword: boolean;
   };
@@ -51,6 +52,50 @@ export function parsePreferences(body: unknown): Partial<Preferences> {
   return out;
 }
 
+export interface Profile {
+  name: string;
+  birthday: string | null;
+}
+
+const NAME_MAX = 100;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A real calendar date `YYYY-MM-DD`, from 1900-01-01 up to `today` (UTC). */
+function isBirthday(value: string, today: string): boolean {
+  const match = ISO_DATE.exec(value);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const real =
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return real && value >= '1900-01-01' && value <= today;
+}
+
+/** `{ name?, birthday? }`: a trimmed name of 1–100 characters, a birthday or null; not empty. */
+export function parseProfile(
+  body: unknown,
+  today = new Date().toISOString().slice(0, 10),
+): Partial<Profile> {
+  const input = (body ?? {}) as Record<string, unknown>;
+  const invalid = (field: string) =>
+    new BadRequestException({ code: 'INVALID_REQUEST', params: { field } });
+  const out: Partial<Profile> = {};
+  if (input['name'] !== undefined) {
+    const name = typeof input['name'] === 'string' ? input['name'].trim() : '';
+    if (name.length === 0 || name.length > NAME_MAX) throw invalid('name');
+    out.name = name;
+  }
+  if (input['birthday'] !== undefined) {
+    const birthday = input['birthday'];
+    if (birthday !== null && (typeof birthday !== 'string' || !isBirthday(birthday, today))) {
+      throw invalid('birthday');
+    }
+    out.birthday = birthday;
+  }
+  if (Object.keys(out).length === 0) throw invalid('body');
+  return out;
+}
+
 /**
  * Who the caller is and what they may do in the active family. The UI hides actions with
  * `permissions`; the server checks every action again.
@@ -67,7 +112,7 @@ export class MeController {
     const userId = session.user.id;
     const user = await this.db
       .selectFrom('user')
-      .select(['id', 'name', 'email', 'locale', 'uiSize', 'twoFactorEnabled'])
+      .select(['id', 'name', 'email', 'locale', 'uiSize', 'twoFactorEnabled', 'birthday'])
       .where('id', '=', userId)
       .executeTakeFirstOrThrow();
     const families = await this.db
@@ -122,6 +167,22 @@ export class MeController {
       .set({ ...changes, updatedAt: new Date() })
       .where('id', '=', userId)
       .returning(['locale', 'uiSize'])
+      .executeTakeFirstOrThrow();
+  }
+
+  /** The caller's name and birthday. Not archive data, so no audit event. */
+  @Patch('profile')
+  @ApiOperation({ operationId: 'setProfile', summary: 'Save your name and birthday' })
+  @ApiBody({ schema: ref('ProfileInput') })
+  @ApiOkResponse({ schema: ref('Profile') })
+  @ApiErrors(400)
+  async setProfile(@Session() session: UserSession, @Body() body: unknown): Promise<Profile> {
+    const changes = parseProfile(body);
+    return this.db
+      .updateTable('user')
+      .set({ ...changes, updatedAt: new Date() })
+      .where('id', '=', session.user.id)
+      .returning(['name', 'birthday'])
       .executeTakeFirstOrThrow();
   }
 }

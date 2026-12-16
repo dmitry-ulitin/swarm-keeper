@@ -8,7 +8,7 @@ test('a new admin turns on 2FA, then may invite', async ({ page, lang }) => {
   await createMember(email, password, lang, 'admin');
   await signInPage(page, email, password);
 
-  await page.goto('/family/members');
+  await page.goto('/settings/family');
   await expect(page.locator(hook('two-factor-note'))).toBeVisible();
   await expect(page.locator(hook('invite'))).toHaveCount(0);
 
@@ -25,7 +25,7 @@ test('a new admin turns on 2FA, then may invite', async ({ page, lang }) => {
   await page.locator(hook('done')).click();
   await expect(page.locator(hook('two-factor-on'))).toBeVisible();
 
-  await page.goto('/family/members');
+  await page.goto('/settings/family');
   await expect(page.locator(hook('invite'))).toBeVisible();
   await expect(page.locator(hook('two-factor-note'))).toHaveCount(0);
 });

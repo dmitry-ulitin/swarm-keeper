@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { type FamilyRole, isFamilyRole } from '@swarm-keeper/permissions';
-import type { Transaction } from 'kysely';
+import { type Transaction, sql } from 'kysely';
 import {
   DATABASE,
   type DB,
@@ -89,6 +89,27 @@ async function memberByUser(
 const lastOwner = () => new ConflictException({ code: LAST_OWNER, params: {} });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface FamilyMemberView {
+  id: string;
+  userId: string;
+  name: string;
+  email: string;
+  role: string;
+  createdAt: string;
+  /** `MM-DD`, or null. */
+  birthday: string | null;
+}
+
+/** `{ name }`: a trimmed family name of 1–100 characters. */
+export function parseFamilyName(body: unknown): string {
+  const value = ((body ?? {}) as Record<string, unknown>)['name'];
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (name.length === 0 || name.length > 100) {
+    throw new BadRequestException({ code: 'INVALID_REQUEST', params: { field: 'name' } });
+  }
+  return name;
+}
 
 export interface ExitResult {
   /** When the member's private files will be erased (the trash's retention). */
@@ -245,6 +266,52 @@ export class MembersService {
         params: { from: target.role, to: role },
       });
       return { id: target.id, role };
+    });
+  }
+
+  /** The family's members, oldest first. Birthdays show month and day only: the year is private. */
+  async list(ctx: FamilyContext): Promise<FamilyMemberView[]> {
+    const rows = await this.familyDb.run(ctx, (trx) =>
+      trx
+        .selectFrom('member')
+        .innerJoin('user', 'user.id', 'member.userId')
+        .select([
+          'member.id',
+          'member.userId',
+          'user.name',
+          'user.email',
+          'member.role',
+          'member.createdAt',
+          sql<string | null>`to_char(${sql.ref('user.birthday')}, 'MM-DD')`.as('birthday'),
+        ])
+        .where('member.organizationId', '=', ctx.familyId)
+        .orderBy('member.createdAt')
+        .orderBy('member.id')
+        .execute(),
+    );
+    return rows.map((row) => ({ ...row, createdAt: new Date(row.createdAt).toISOString() }));
+  }
+
+  /** Renames the active family; an unchanged name writes nothing. */
+  async rename(ctx: FamilyContext, name: string): Promise<{ id: string; name: string }> {
+    return this.familyDb.run(ctx, async (trx) => {
+      const family = await trx
+        .selectFrom('organization')
+        .select(['id', 'name'])
+        .where('id', '=', ctx.familyId)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+      if (family.name === name) return family;
+      await trx.updateTable('organization').set({ name }).where('id', '=', family.id).execute();
+      await recordAuditEvent(trx, {
+        familyId: ctx.familyId,
+        actorId: ctx.userId,
+        action: 'family.rename',
+        targetType: 'family',
+        targetId: family.id,
+        params: { from: family.name, to: name },
+      });
+      return { id: family.id, name };
     });
   }
 }
