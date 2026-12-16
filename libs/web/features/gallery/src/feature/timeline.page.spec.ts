@@ -48,11 +48,9 @@ function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
         anyFamily: chosen.some((item) => item.visibility === 'family'),
       };
     }),
-    setVisibility: vi.fn(
-      async (ids: readonly string[], _visibility: 'private' | 'family'): Promise<string[]> => [
-        ...ids,
-      ],
-    ),
+    setVisibility: vi.fn<
+      (ids: readonly string[], visibility: 'private' | 'family') => Promise<string[]>
+    >(async (ids) => [...ids]),
     items: list,
     months: signal(months),
     loading: signal(false),

@@ -41,9 +41,9 @@ class FakeApi {
   deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
   restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
   /** The server leaves alone what is already at the asked visibility. */
-  setVisibility = vi.fn(async (ids: string[], _visibility: 'private' | 'family') => ({
-    changed: ids.filter((id) => id !== 'already'),
-  }));
+  setVisibility = vi.fn<
+    (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
+  >(async (ids) => ({ changed: ids.filter((id) => id !== 'already') }));
 }
 
 async function settle() {
