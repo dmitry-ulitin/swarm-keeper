@@ -4,7 +4,8 @@ import { ac, roles } from '@swarm-keeper/permissions';
 import { type BetterAuthOptions, betterAuth } from 'better-auth';
 import { getAuthTables } from 'better-auth/db';
 import { bearer, organization, twoFactor } from 'better-auth/plugins';
-import type { Database } from '../../database/index.js';
+import { type Database, FamilyDb } from '../../database/index.js';
+import { restoreMemberFiles } from './member-files.js';
 import type { AuthEnv } from './auth-env.js';
 import { inviteOnlyHooks } from './invite-only.js';
 import { passkeySignUp } from './passkey-sign-up.js';
@@ -82,6 +83,26 @@ function buildOptions(env: AuthEnv, mailer: Mailer, map: Mapping, db?: Database)
         allowUserToCreateOrganization: false,
         invitationExpiresIn: INVITATION_EXPIRES_IN,
         requireEmailVerificationOnInvitation: true,
+        // A member who comes back gets the private files that left with them (A6c). A failure is
+        // logged: the nightly purge restores them before it would erase anything.
+        ...(db
+          ? {
+              organizationHooks: {
+                afterAcceptInvitation: async ({ member, organization: family }) => {
+                  try {
+                    await new FamilyDb(db).run(
+                      { familyId: family.id, userId: member.userId },
+                      (trx) => restoreMemberFiles(trx, family.id, member.userId),
+                    );
+                  } catch (error) {
+                    new Logger('Members').error(
+                      `Restoring files of returning user ${member.userId} failed: ${String(error)}`,
+                    );
+                  }
+                },
+              },
+            }
+          : {}),
         sendInvitationEmail: async (data) => {
           await mailer.invitation({
             email: data.email,

@@ -8,7 +8,8 @@ import { type Person, peopleKit } from '../assets/people.testing.js';
 import { startArchiveApp } from '../assets/testing.js';
 import type { Auth } from './create-auth.js';
 import { MAILER, type Mailer } from './mailer.js';
-import { givePassword } from './testing.js';
+import { clientIp, createInvitation, givePassword } from './testing.js';
+import request from 'supertest';
 import { latestMailTo } from '../mail/index.js';
 import { MembersService } from './members.service.js';
 
@@ -282,5 +283,28 @@ describe('leave a family', () => {
     expect(res.body.privateFiles).toBe(2);
     expect(res.body.lastOwner).toBe(false);
     expect(Object.keys(res.body).sort()).toEqual(['filesDeleteAt', 'lastOwner', 'privateFiles']);
+  });
+});
+
+describe('coming back', () => {
+  it('a removed member accepting a new invitation gets their private files back', async () => {
+    const fam = newFamily();
+    const owner = await fam.person('owner');
+    const member = await fam.person();
+    const mine = await seed(member, { visibility: 'private' });
+    await owner.del(`/family/members/${await memberId(member)}`).expect(200);
+    const invitation = await createInvitation(db, {
+      familyId: owner.ctx.familyId,
+      inviterId: owner.ctx.userId,
+      email: member.name,
+    });
+    const session = await (await auth.$context).internalAdapter.createSession(member.ctx.userId);
+    await request(app.getHttpServer())
+      .post('/api/auth/organization/accept-invitation')
+      .set('Authorization', `Bearer ${session.token}`)
+      .set('x-forwarded-for', clientIp())
+      .send({ invitationId: invitation.id })
+      .expect(200);
+    expect(await asset(owner, mine.id)).toEqual({ deletedAt: null, trashedWithMember: false });
   });
 });
