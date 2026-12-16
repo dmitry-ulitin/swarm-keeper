@@ -30,6 +30,7 @@ const UNDO_MS = 8000;
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
  * t(gallery.trash.moved, gallery.trash.undo, gallery.trash.failed, gallery.trash.restoreFailed)
+ * t(gallery.visibility.shared, gallery.visibility.hidden, gallery.visibility.failed)
  */
 
 /**
@@ -159,6 +160,36 @@ export class ViewerPage {
     else if (event.key === 'Escape') this.close();
     else if (event.key === 'Delete') void this.remove();
     else this.store.togglePanel();
+  }
+
+  /** Shows the asset to the family or makes it private, with an Undo; the timeline follows. */
+  protected async changeVisibility(visibility: 'private' | 'family'): Promise<void> {
+    const changed = await this.applyVisibility(visibility, null);
+    if (changed.length === 0) return;
+    const key = visibility === 'family' ? 'gallery.visibility.shared' : 'gallery.visibility.hidden';
+    // Undo reverts the asset that changed, even when the viewer has paged on since.
+    this.snackBar
+      .open(this.text(key, { count: 1 }), this.text('gallery.trash.undo'), { duration: UNDO_MS })
+      .onAction()
+      .subscribe(
+        () => void this.applyVisibility(visibility === 'family' ? 'private' : 'family', changed),
+      );
+  }
+
+  /** The ids whose visibility changed (`ids`, or the shown asset); a failure says so. */
+  private async applyVisibility(
+    visibility: 'private' | 'family',
+    ids: readonly string[] | null,
+  ): Promise<string[]> {
+    let changed: string[];
+    try {
+      changed = await this.store.setVisibility(visibility, ids);
+    } catch {
+      this.snackBar.open(this.text('gallery.visibility.failed'), undefined, { duration: UNDO_MS });
+      return [];
+    }
+    if (changed.length > 0) this.timeline?.patchVisibility(changed, visibility);
+    return changed;
   }
 
   /** Moves the shown asset to the trash and shows the next one (or the previous, or none). */

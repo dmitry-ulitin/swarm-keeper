@@ -143,6 +143,9 @@ async function photoByAnother(browser: Browser, lang: Lang, tag: string): Promis
   const name = `trash-shared-${tag}.jpg`;
   await signedIn(page, lang, 'trash-up');
   await upload(page, [name], tag);
+  // Uploads are private: show it to the family, as the uploader would.
+  await page.locator(hook('upload-share')).click();
+  await expect(page.locator(hook('upload-share'))).toHaveCount(0);
   await readyTile(page, name);
   await context.close();
   return name;

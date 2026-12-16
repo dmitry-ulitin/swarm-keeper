@@ -45,12 +45,15 @@ describe('preview routes', () => {
     return { ctx, authorization, get };
   }
 
-  /** Uploads a fixture as `who`; verifies it, and processes it unless told not to. */
+  /**
+   * Uploads a fixture as `who`; verifies it, and processes it unless told not to. Uploads are
+   * private; these specs are about the family's previews, so the owner shares it unless told not to.
+   */
   async function asset(
     who: Awaited<ReturnType<typeof person>>,
     name: string,
     mime: string,
-    o: { process?: boolean; originalName?: string } = {},
+    o: { process?: boolean; originalName?: string; visibility?: 'private' | 'family' } = {},
   ) {
     const bytes = await readFile(fixture(name));
     const client = uploadClient(app, who.authorization);
@@ -72,6 +75,13 @@ describe('preview routes', () => {
         .select(['assetId', 'blobId'])
         .where('id', '=', answer.uploadId!)
         .executeTakeFirstOrThrow(),
+    );
+    await familyDb.run(who.ctx, (trx) =>
+      trx
+        .updateTable('asset')
+        .set({ visibility: o.visibility ?? 'family' })
+        .where('id', '=', assetId!)
+        .execute(),
     );
     if (o.process !== false) {
       await app.get(ProcessBlob).run({ familyId: who.ctx.familyId, blobId });

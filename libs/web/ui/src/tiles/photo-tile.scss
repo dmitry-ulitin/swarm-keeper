@@ -40,6 +40,26 @@ img {
   line-height: var(--fa-lh-caption);
 }
 
+// Only the owner sees a private tile: the lock says the family does not. Opposite the check ring.
+.lock {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--scrim);
+  color: var(--on-viewer);
+
+  mat-icon {
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+    font-size: var(--space-4);
+  }
+}
+
 // Selection: the ring shows on hover or focus, and on every tile while the page is selecting.
 .check {
   position: absolute;

@@ -32,6 +32,7 @@ export function item(change: Partial<UploadItemState> = {}): UploadItemState {
     progress: 0.5,
     error: null,
     stillProcessing: false,
+    assetId: null,
     ...change,
   };
 }
@@ -58,10 +59,19 @@ export function fakeQueue(
         .length,
     };
   });
+  const shared = signal(false);
   const lastRun = computed(() => {
     const now = summary();
     if (now.active > 0 || now.total === 0) return null;
-    return { total: now.total, done: now.done, duplicates: now.duplicates, failed: now.failed };
+    const assetIds = items().flatMap((i) => (i.step === 'done' && i.assetId ? [i.assetId] : []));
+    return {
+      total: now.total,
+      done: now.done,
+      duplicates: now.duplicates,
+      failed: now.failed,
+      assetIds,
+      shared: shared(),
+    };
   });
   return {
     items,
@@ -71,6 +81,12 @@ export function fakeQueue(
     add: vi.fn(),
     retry: vi.fn(),
     retryFailed: vi.fn(),
+    shared,
+    shareLastRun: vi.fn(async () => {
+      shared.set(true);
+      return lastRun()?.assetIds ?? [];
+    }),
+    unshare: vi.fn(async () => shared.set(false)),
   };
 }
 

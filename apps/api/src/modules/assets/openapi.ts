@@ -73,6 +73,30 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       purged: { type: 'integer', description: 'How many items were deleted for good' },
     },
   },
+  VisibilityInput: {
+    type: 'object',
+    required: ['ids', 'visibility'],
+    properties: {
+      ids: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 500,
+        items: { type: 'string', format: 'uuid' },
+      },
+      visibility: { type: 'string', enum: ['private', 'family'] },
+    },
+  },
+  VisibilityResult: {
+    type: 'object',
+    required: ['changed'],
+    properties: {
+      changed: {
+        type: 'array',
+        items: { type: 'string', format: 'uuid' },
+        description: 'The assets whose visibility changed',
+      },
+    },
+  },
   DeleteResult: {
     type: 'object',
     required: ['deleted'],
@@ -103,6 +127,8 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       'sortAt',
       'originalName',
       'canDelete',
+      'visibility',
+      'canChangeVisibility',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -124,6 +150,15 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       },
       originalName: { type: 'string' },
       canDelete: { type: 'boolean', description: 'Whether the caller may move it to the trash' },
+      visibility: {
+        type: 'string',
+        enum: ['private', 'family'],
+        description: 'Who sees it: its owner only, or the whole family',
+      },
+      canChangeVisibility: {
+        type: 'boolean',
+        description: 'Whether the caller may change who sees it',
+      },
     },
   },
   TimelinePage: {
@@ -166,6 +201,8 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       'camera',
       'video',
       'canDelete',
+      'visibility',
+      'canChangeVisibility',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -203,6 +240,15 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         },
       },
       canDelete: { type: 'boolean', description: 'Whether the caller may move it to the trash' },
+      visibility: {
+        type: 'string',
+        enum: ['private', 'family'],
+        description: 'Who sees it: its owner only, or the whole family',
+      },
+      canChangeVisibility: {
+        type: 'boolean',
+        description: 'Whether the caller may change who sees it',
+      },
       video: {
         type: 'object',
         nullable: true,

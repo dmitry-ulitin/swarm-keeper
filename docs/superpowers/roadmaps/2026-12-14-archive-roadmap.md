@@ -84,7 +84,8 @@ Split into three steps, each with its own design.
 
 #### A6b. Private and family
 
-- The private / family toggle; private assets visible only to their owner.
+- **Settled** (design `docs/superpowers/specs/2026-12-16-private-family-design.md`): uploads are private until their owner shows them to the family; older assets stayed family; only the owner changes visibility (`POST /assets/visibility`, all or none, `asset.visibility` audit); a lock on private tiles; Show to family / Make private in the viewer and the timeline selection; Show to family in the end-of-upload message and the upload page; Undo after every change.
+- **Deferred:** filters (last import, my private files), choosing visibility before an upload, per-device rules for the native app's sync.
 
 #### A6c. Member lifecycle
 

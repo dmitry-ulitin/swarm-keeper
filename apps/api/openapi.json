@@ -43,6 +43,10 @@
             ],
             "type": "object"
           },
+          "canChangeVisibility": {
+            "description": "Whether the caller may change who sees it",
+            "type": "boolean"
+          },
           "canDelete": {
             "description": "Whether the caller may move it to the trash",
             "type": "boolean"
@@ -135,6 +139,14 @@
             ],
             "type": "object"
           },
+          "visibility": {
+            "description": "Who sees it: its owner only, or the whole family",
+            "enum": [
+              "private",
+              "family"
+            ],
+            "type": "string"
+          },
           "width": {
             "nullable": true,
             "type": "integer"
@@ -155,7 +167,9 @@
           "durationMs",
           "camera",
           "video",
-          "canDelete"
+          "canDelete",
+          "visibility",
+          "canChangeVisibility"
         ],
         "type": "object"
       },
@@ -454,6 +468,10 @@
       },
       "TimelineItem": {
         "properties": {
+          "canChangeVisibility": {
+            "description": "Whether the caller may change who sees it",
+            "type": "boolean"
+          },
           "canDelete": {
             "description": "Whether the caller may move it to the trash",
             "type": "boolean"
@@ -512,6 +530,14 @@
             ],
             "type": "object"
           },
+          "visibility": {
+            "description": "Who sees it: its owner only, or the whole family",
+            "enum": [
+              "private",
+              "family"
+            ],
+            "type": "string"
+          },
           "width": {
             "nullable": true,
             "type": "integer"
@@ -527,7 +553,9 @@
           "takenAt",
           "sortAt",
           "originalName",
-          "canDelete"
+          "canDelete",
+          "visibility",
+          "canChangeVisibility"
         ],
         "type": "object"
       },
@@ -799,6 +827,47 @@
           "status"
         ],
         "type": "object"
+      },
+      "VisibilityInput": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          },
+          "visibility": {
+            "enum": [
+              "private",
+              "family"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "ids",
+          "visibility"
+        ],
+        "type": "object"
+      },
+      "VisibilityResult": {
+        "properties": {
+          "changed": {
+            "description": "The assets whose visibility changed",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -943,6 +1012,68 @@
         "summary": "Bring assets back from the trash",
         "tags": [
           "trash"
+        ]
+      }
+    },
+    "/api/v1/assets/visibility": {
+      "post": {
+        "operationId": "setAssetVisibility",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisibilityInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisibilityResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Change who sees the caller’s own assets, all or none",
+        "tags": [
+          "assets"
         ]
       }
     },

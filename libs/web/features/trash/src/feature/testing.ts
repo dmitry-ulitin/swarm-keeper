@@ -53,6 +53,8 @@ export const trashed = (
   sortAt: '2024-03-02T10:00:00.000',
   originalName: `${id}.jpg`,
   canDelete: true,
+  visibility: 'family',
+  canChangeVisibility: false,
   deletedAt,
   expiresAt: new Date(Date.parse(deletedAt) + 30 * DAY_MS).toISOString(),
   deletedBy: { name: 'Marina' },

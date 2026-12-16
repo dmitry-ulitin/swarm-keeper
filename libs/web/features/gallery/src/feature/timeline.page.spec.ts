@@ -40,6 +40,17 @@ function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
       return ids;
     }),
     restore: vi.fn<(ids: readonly string[]) => Promise<void>>(async () => undefined),
+    selectionVisibility: computed(() => {
+      const chosen = list().filter((item) => selected().has(item.id));
+      return {
+        canChange: chosen.length > 0 && chosen.every((item) => item.canChangeVisibility),
+        anyPrivate: chosen.some((item) => item.visibility === 'private'),
+        anyFamily: chosen.some((item) => item.visibility === 'family'),
+      };
+    }),
+    setVisibility: vi.fn<
+      (ids: readonly string[], visibility: 'private' | 'family') => Promise<string[]>
+    >(async (ids) => [...ids]),
     items: list,
     months: signal(months),
     loading: signal(false),
@@ -378,6 +389,66 @@ describe('TimelinePage', () => {
       const confirm = el.querySelector('[data-test="trash-confirm"]')!;
       expect(confirm.textContent?.trim()).toBe('В корзину');
       expect(confirm.classList.contains('danger')).toBe(false);
+    });
+
+    it('the bar offers Show to family and Make private by what is selected', async () => {
+      const items = [
+        { ...ITEMS[0]!, visibility: 'private' as const },
+        ITEMS[1]!,
+        { ...ITEMS[2]!, canChangeVisibility: false },
+      ];
+      const { el, store, fixture } = await render({ items, lang: 'ru' });
+      const has = (hook: string) => el.querySelector(`[data-test="${hook}"]`) !== null;
+      store.toggle('a');
+      await fixture.whenStable();
+      expect([has('selection-share'), has('selection-hide')]).toEqual([true, false]);
+      expect(el.querySelector('[data-test="selection-share"]')?.textContent?.trim()).toBe(
+        'Показать семье',
+      );
+      store.toggle('b');
+      await fixture.whenStable();
+      expect([has('selection-share'), has('selection-hide')]).toEqual([true, true]);
+      expect(el.querySelector('[data-test="selection-hide"]')?.textContent?.trim()).toBe(
+        'Сделать личными',
+      );
+      store.toggle('c');
+      await fixture.whenStable();
+      expect([has('selection-share'), has('selection-hide')]).toEqual([false, false]);
+    });
+
+    it('sharing a selection clears it, says how many, and Undo makes them private again', async () => {
+      const items = [{ ...ITEMS[0]!, visibility: 'private' as const }, ITEMS[1]!, ITEMS[2]!];
+      const { el, store, snack, fixture } = await render({ items });
+      store.setVisibility.mockResolvedValueOnce(['a']);
+      store.toggle('a');
+      store.toggle('b');
+      await fixture.whenStable();
+      (el.querySelector('[data-test="selection-share"]') as HTMLElement).click();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(store.setVisibility).toHaveBeenCalledWith(['a', 'b'], 'family');
+      expect(store.selectedCount()).toBe(0);
+      expect(snack).toHaveBeenCalledWith('1 item is now visible to the family', 'Undo', {
+        duration: 8000,
+      });
+      // The fake snack-bar presses Undo at once: only what changed goes back.
+      expect(store.setVisibility).toHaveBeenLastCalledWith(['a'], 'private');
+    });
+
+    it('a failed change says so and keeps the selection', async () => {
+      const items = [ITEMS[0]!, ITEMS[1]!, ITEMS[2]!];
+      const { el, store, snack, fixture } = await render({ items });
+      store.setVisibility.mockRejectedValueOnce(new Error('offline'));
+      store.toggle('a');
+      await fixture.whenStable();
+      (el.querySelector('[data-test="selection-hide"]') as HTMLElement).click();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(store.setVisibility).toHaveBeenCalledWith(['a'], 'private');
+      expect(snack).toHaveBeenCalledWith('Could not change who sees them. Try again', undefined, {
+        duration: 8000,
+      });
+      expect(store.selectedCount()).toBe(1);
     });
 
     it('a viewer gets no check rings', async () => {

@@ -158,6 +158,8 @@ export class VerifyUpload {
           kind: upload.mime.startsWith('video/') ? 'video' : 'photo',
           originalName: upload.originalName,
           fileModifiedAt: upload.fileModifiedAt,
+          // A new upload is its owner's until they show it to the family.
+          visibility: 'private',
           ...state,
         })
         .onConflict((oc) =>

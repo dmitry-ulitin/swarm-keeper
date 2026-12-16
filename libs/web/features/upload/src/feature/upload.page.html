@@ -83,6 +83,11 @@
         }}</span>
       }
     </p>
+    @if (canShare()) {
+      <button matButton="filled" type="button" data-test="upload-share" (click)="share()">
+        <mat-icon svgIcon="group" />{{ 'upload.share' | transloco }}
+      </button>
+    }
     @if (summary().failed > 0) {
       <button matButton="text" type="button" data-test="retry-failed" (click)="queue.retryFailed()">
         <mat-icon svgIcon="refresh" />{{ 'upload.retryFailed' | transloco }}

@@ -15,6 +15,7 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { filter } from 'rxjs';
 import { UploadQueue, type UploadRunResult } from '../data-access';
+import { shareLastRun } from './share-run';
 
 /** How long the check mark stays after a run that went well. */
 export const FINISHED_MS = 4000;
@@ -24,7 +25,7 @@ const MESSAGE_MS = 6000;
 /**
  * Keys built in code, listed for transloco-keys-manager:
  * t(shell.uploadDone, shell.uploadNothingNew, shell.uploadDuplicates, shell.uploadFailed,
- *   shell.uploadShow, shell.uploadDetails)
+ *   shell.uploadShow, shell.uploadDetails, shell.uploadShare)
  */
 
 /**
@@ -151,14 +152,24 @@ export class UploadIndicator {
     else if (!failed) parts.push(this.transloco.translate('shell.uploadNothingNew'));
     if (run.duplicates > 0) parts.push(this.text('shell.uploadDuplicates', run.duplicates));
     if (failed) parts.push(this.text('shell.uploadFailed', run.failed));
+    // New files are private: the one action is to show them to the family.
+    const share = !failed && run.assetIds.length > 0 && !run.shared;
+    const action = failed
+      ? 'shell.uploadDetails'
+      : share
+        ? 'shell.uploadShare'
+        : 'shell.uploadShow';
     this.snackBar
       .open(
         parts.join(' · '),
-        this.transloco.translate(failed ? 'shell.uploadDetails' : 'shell.uploadShow'),
+        this.transloco.translate(action),
         failed ? {} : { duration: MESSAGE_MS },
       )
       .onAction()
-      .subscribe(() => void this.router.navigateByUrl(failed ? '/upload' : '/'));
+      .subscribe(() => {
+        if (share) void shareLastRun(this.queue, this.snackBar, this.transloco);
+        else void this.router.navigateByUrl(failed ? '/upload' : '/');
+      });
 
     this.stopTimer();
     this.attention.set(failed ? 'failed' : 'done');

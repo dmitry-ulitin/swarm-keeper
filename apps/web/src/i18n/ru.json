@@ -46,10 +46,15 @@
     "uploadDetails": "Подробнее",
     "uploadFinished": "Загрузка завершена",
     "uploadHasFailures": "Некоторые файлы не загрузились",
-    "trash": "Корзина"
+    "trash": "Корзина",
+    "uploadShare": "Показать семье",
+    "uploadShared": "{count, plural, one {# объект теперь видит семья} few {# объекта теперь видит семья} many {# объектов теперь видит семья} other {# объекта теперь видит семья}}",
+    "uploadUndo": "Отменить",
+    "uploadShareFailed": "Не удалось показать их семье. Попробуйте ещё раз"
   },
   "tiles": {
     "processing": "Обработка…",
-    "select": "Выбрать"
+    "select": "Выбрать",
+    "private": "Личное"
   }
 }

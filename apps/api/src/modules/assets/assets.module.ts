@@ -19,6 +19,8 @@ import { TimelineService } from './timeline.service.js';
 import { DetailsService } from './details.service.js';
 import { TranscodeVideo } from './transcode-video.js';
 import { VerifyUpload } from './verify-upload.js';
+import { VisibilityController } from './visibility.controller.js';
+import { VisibilityService } from './visibility.service.js';
 
 /** Files of the archive: uploads, verification, processing, video renditions, previews and the timeline. Needs JobsModule.forRoot. */
 @Module({
@@ -29,6 +31,7 @@ import { VerifyUpload } from './verify-upload.js';
     TimelineController,
     AssetsController,
     TrashController,
+    VisibilityController,
   ],
   providers: [
     UploadsService,
@@ -45,6 +48,7 @@ import { VerifyUpload } from './verify-upload.js';
     PurgeService,
     TrashService,
     PurgeExpired,
+    VisibilityService,
   ],
 })
 export class AssetsModule {}

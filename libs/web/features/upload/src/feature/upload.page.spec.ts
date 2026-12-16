@@ -1,14 +1,17 @@
 import { TestBed } from '@angular/core/testing';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
-import { describe, expect, it } from 'vitest';
+import { of } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
 import { UploadQueue } from '../data-access';
 import { FEATURE, fakeQueue, fileLoader, item, literalText } from './testing';
 import { UploadPage } from './upload.page';
 
 async function render(queue = fakeQueue(), lang: 'en' | 'ru' = 'en') {
+  const snack = vi.fn(() => ({ onAction: () => of<void>() }));
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
@@ -17,6 +20,7 @@ async function render(queue = fakeQueue(), lang: 'en' | 'ru' = 'en') {
       fileLoader,
       provideTranslocoScope('upload'),
       { provide: UploadQueue, useValue: queue },
+      { provide: MatSnackBar, useValue: { open: snack } },
     ],
   });
   TestBed.inject(AppearanceService).setLang(lang);
@@ -24,7 +28,7 @@ async function render(queue = fakeQueue(), lang: 'en' | 'ru' = 'en') {
   await fixture.whenStable();
   await new Promise((resolve) => setTimeout(resolve));
   await fixture.whenStable();
-  return { el: fixture.nativeElement as HTMLElement, queue, fixture };
+  return { el: fixture.nativeElement as HTMLElement, queue, fixture, snack };
 }
 
 const mixed = () =>
@@ -78,6 +82,30 @@ describe('UploadPage', () => {
         'пропущено 2 архива: распакуйте их и перетащите папки',
       ]),
     );
+  });
+
+  it('a finished run with new files offers Show to family until it is shared', async () => {
+    const queue = fakeQueue([
+      item({ id: 'a', step: 'done', assetId: 'asset-a' }),
+      item({ id: 'b', step: 'duplicate' }),
+    ]);
+    const { el, fixture, snack } = await render(queue, 'ru');
+    const button = () => el.querySelector('[data-test="upload-share"]') as HTMLElement | null;
+    expect(button()?.textContent?.trim()).toBe('Показать семье');
+    button()!.click();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(queue.shareLastRun).toHaveBeenCalled();
+    expect(snack).toHaveBeenCalledWith('1 объект теперь видит семья', 'Отменить', {
+      duration: 8000,
+    });
+    await fixture.whenStable();
+    expect(button()).toBeNull();
+  });
+
+  it('no Show to family without new files', async () => {
+    const { el } = await render(fakeQueue([item({ step: 'duplicate' })]));
+    expect(el.querySelector('[data-test="upload-share"]')).toBeNull();
   });
 
   it('shows a clear result once the batch is finished, in en and ru', async () => {

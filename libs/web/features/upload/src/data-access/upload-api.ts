@@ -6,6 +6,7 @@ import type {
   UploadInitResult,
   UploadPartsResult,
   UploadStatus,
+  VisibilityResult,
 } from '@swarm-keeper/api-client';
 import { filter, firstValueFrom, map, tap } from 'rxjs';
 
@@ -17,6 +18,8 @@ export interface UploadApi {
   status(uploadId: string): Promise<UploadStatus>;
   /** PUTs one part; resolves with its ETag. */
   putPart(url: string, body: Blob, onProgress: (sent: number) => void): Promise<string>;
+  /** Changes who sees the caller's own assets (at most 500 ids). */
+  setVisibility(ids: string[], visibility: 'private' | 'family'): Promise<VisibilityResult>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -42,6 +45,12 @@ export class HttpUploadApi implements UploadApi {
 
   status(uploadId: string): Promise<UploadStatus> {
     return firstValueFrom(this.http.get<UploadStatus>(`/api/v1/uploads/${uploadId}`));
+  }
+
+  setVisibility(ids: string[], visibility: 'private' | 'family'): Promise<VisibilityResult> {
+    return firstValueFrom(
+      this.http.post<VisibilityResult>('/api/v1/assets/visibility', { ids, visibility }),
+    );
   }
 
   putPart(url: string, body: Blob, onProgress: (sent: number) => void): Promise<string> {

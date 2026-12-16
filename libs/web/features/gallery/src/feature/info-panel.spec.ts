@@ -12,6 +12,8 @@ const PHOTO: AssetDetails = {
   kind: 'photo',
   originalName: 'IMG_4127.HEIC',
   canDelete: true,
+  visibility: 'family',
+  canChangeVisibility: true,
   takenAt: { local: '2023-07-15T14:32:00.000', offset: 180 },
   fileModifiedAt: null,
   uploadedAt: '2026-12-02T09:00:00.000Z',
@@ -84,6 +86,13 @@ describe('InfoPanel', () => {
     expect(row('camera')).toBe('Camera Canon EOS R5');
     expect(row('size')).toContain('1:23');
     expect(row('taken')).not.toContain('UTC');
+  });
+
+  it('says who sees it, in en and ru', async () => {
+    const { row } = await render({ ...PHOTO, visibility: 'private' });
+    expect(row('visibility')).toBe('Visible to Only you');
+    const { row: ru } = await render({ ...PHOTO, visibility: 'family' }, 'ru');
+    expect(ru('visibility')).toBe('Кто видит Вся семья');
   });
 
   it('has no literal text in its template', () => {

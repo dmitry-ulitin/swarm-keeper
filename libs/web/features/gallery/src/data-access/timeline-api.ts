@@ -6,6 +6,7 @@ import type {
   TimelineItem,
   TimelinePage,
   TimelineSummary,
+  VisibilityResult,
 } from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
 
@@ -30,6 +31,13 @@ export class TimelineApi {
   /** Moves assets to the trash: all of them, or none (at most 500 ids). */
   deleteAssets(ids: string[]): Promise<DeleteResult> {
     return firstValueFrom(this.http.post<DeleteResult>('/api/v1/assets/delete', { ids }));
+  }
+
+  /** Changes who sees the caller's own assets: all of them, or none (at most 500 ids). */
+  setVisibility(ids: string[], visibility: TimelineItem['visibility']): Promise<VisibilityResult> {
+    return firstValueFrom(
+      this.http.post<VisibilityResult>('/api/v1/assets/visibility', { ids, visibility }),
+    );
   }
 
   /** Brings assets back from the trash (at most 500 ids). */

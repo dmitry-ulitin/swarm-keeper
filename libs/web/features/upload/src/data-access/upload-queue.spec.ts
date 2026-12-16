@@ -40,6 +40,9 @@ class FakeApi implements UploadApi {
   );
   complete = vi.fn(async (): Promise<UploadStatus> => ({ status: 'verifying' }));
   status = vi.fn(async (): Promise<UploadStatus> => ({ status: 'done', assetId: 'x' }));
+  setVisibility = vi.fn<
+    (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
+  >(async (ids) => ({ changed: ids }));
   putPart = vi.fn(async (url: string, body: Blob, onProgress: (sent: number) => void) => {
     onProgress(body.size);
     return `etag-${url}`;
@@ -98,7 +101,12 @@ describe('UploadQueue', () => {
     const before = hub.changed();
     queue.add([file('a.jpg')]);
     await settle();
-    expect(queue.items()[0]).toMatchObject({ name: 'a.jpg', step: 'duplicate', error: null });
+    expect(queue.items()[0]).toMatchObject({
+      name: 'a.jpg',
+      step: 'duplicate',
+      error: null,
+      assetId: null,
+    });
     expect(api.putPart).not.toHaveBeenCalled();
     expect(hub.changed()).toBe(before + 1);
     expect(queue.summary()).toMatchObject({ total: 1, duplicates: 1, active: 0 });
@@ -264,7 +272,9 @@ describe('UploadQueue', () => {
     expect(queue.items()[0]!.step).toBe('verifying');
     await vi.advanceTimersByTimeAsync(60 * 1000);
     await settle();
-    expect(queue.items()[0]).toMatchObject({ step: 'done', stillProcessing: true });
+    expect(queue.items()[0]).toMatchObject({ step: 'done', stillProcessing: true, assetId: null });
+    // Its asset is not known yet, so there is nothing to show to the family.
+    expect(queue.lastRun()?.assetIds).toEqual([]);
   });
 
   it('retry restarts a failed file and skips hashing when the hash is known', async () => {
@@ -392,7 +402,14 @@ describe('UploadQueue', () => {
     await settle();
     expect(queue.lastRun()).toBeNull();
     await finish();
-    expect(queue.lastRun()).toEqual({ total: 3, done: 1, duplicates: 1, failed: 1 });
+    expect(queue.lastRun()).toEqual({
+      total: 3,
+      done: 1,
+      duplicates: 1,
+      failed: 1,
+      assetIds: ['x'],
+      shared: false,
+    });
     api.init.mockImplementation(async (body: UploadInitRequest) => ({
       status: 'upload',
       uploadId: `u-${body.originalName}`,
@@ -402,6 +419,50 @@ describe('UploadQueue', () => {
     queue.retry(queue.items()[2]!.id);
     expect(queue.lastRun()).toBeNull();
     await finish();
-    expect(queue.lastRun()).toEqual({ total: 1, done: 1, duplicates: 0, failed: 0 });
+    expect(queue.lastRun()).toEqual({
+      total: 1,
+      done: 1,
+      duplicates: 0,
+      failed: 0,
+      assetIds: ['x'],
+      shared: false,
+    });
+  });
+
+  it('shows the last run to the family, and Undo makes it private again', async () => {
+    api.status
+      .mockResolvedValueOnce({ status: 'done', assetId: 'asset-a' })
+      .mockResolvedValueOnce({ status: 'done', assetId: 'asset-b' });
+    const { queue } = setup();
+    queue.add([file('a.jpg', 4), file('b.jpg', 4)]);
+    await finish();
+    expect(queue.items().map((i) => i.assetId)).toEqual(['asset-a', 'asset-b']);
+    expect(await queue.shareLastRun()).toEqual(['asset-a', 'asset-b']);
+    expect(api.setVisibility).toHaveBeenCalledWith(['asset-a', 'asset-b'], 'family');
+    expect(queue.lastRun()?.shared).toBe(true);
+    await queue.unshare(['asset-a', 'asset-b']);
+    expect(api.setVisibility).toHaveBeenLastCalledWith(['asset-a', 'asset-b'], 'private');
+    expect(queue.lastRun()?.shared).toBe(false);
+  });
+
+  it('sharing and undoing tell the hub, so the timeline reloads', async () => {
+    const { queue, hub } = setup();
+    queue.add([file('a.jpg', 4)]);
+    await finish();
+    const before = hub.changed();
+    await queue.shareLastRun();
+    expect(hub.changed()).toBe(before + 1);
+    await queue.unshare(['x']);
+    expect(hub.changed()).toBe(before + 2);
+  });
+
+  it('a new run is not shared yet', async () => {
+    const { queue } = setup();
+    queue.add([file('a.jpg', 4)]);
+    await finish();
+    await queue.shareLastRun();
+    queue.add([file('b.jpg', 4)]);
+    await finish();
+    expect(queue.lastRun()).toMatchObject({ total: 1, shared: false });
   });
 });

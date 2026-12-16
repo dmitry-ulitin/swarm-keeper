@@ -34,5 +34,6 @@
     "tooLarge": "The file is too large",
     "damaged": "The upload was damaged, try again",
     "unknown": "Something went wrong, try again"
-  }
+  },
+  "share": "Show to family"
 }

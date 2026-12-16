@@ -126,6 +126,33 @@ describe('UploadIndicator', () => {
     });
   });
 
+  it('offers Show to family for a run that uploaded new files, and Undo makes them private', async () => {
+    const queue = fakeQueue([
+      item({ id: 'a', step: 'verifying' }),
+      item({ id: 'b', step: 'duplicate' }),
+    ]);
+    const { fixture, snack, action } = await render(queue, 'ru');
+    queue.items.update((items) =>
+      items.map((i) => (i.id === 'a' ? { ...i, step: 'done', assetId: 'asset-a' } : i)),
+    );
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenCalledWith(
+      'Загружен 1 файл · 1 уже был в архиве',
+      'Показать семье',
+      { duration: 6000 },
+    );
+    action.next();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(queue.shareLastRun).toHaveBeenCalled();
+    expect(snack.open).toHaveBeenLastCalledWith('1 объект теперь видит семья', 'Отменить', {
+      duration: 8000,
+    });
+    action.next();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(queue.unshare).toHaveBeenCalledWith(['asset-a']);
+  });
+
   it('does not announce a run that had finished before it appeared', async () => {
     const { snack } = await render(fakeQueue([item({ step: 'done' })]));
     expect(snack.open).not.toHaveBeenCalled();

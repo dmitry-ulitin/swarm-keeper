@@ -38,6 +38,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/assets/visibility': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Change who sees the caller’s own assets, all or none */
+    post: operations['setAssetVisibility'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/{id}': {
     parameters: {
       query?: never;
@@ -413,6 +430,8 @@ export interface components {
         make: string | null;
         model: string | null;
       } | null;
+      /** @description Whether the caller may change who sees it */
+      canChangeVisibility: boolean;
       /** @description Whether the caller may move it to the trash */
       canDelete: boolean;
       durationMs: number | null;
@@ -444,6 +463,11 @@ export interface components {
         /** @enum {string} */
         status: 'processing' | 'ready' | 'failed';
       } | null;
+      /**
+       * @description Who sees it: its owner only, or the whole family
+       * @enum {string}
+       */
+      visibility: 'private' | 'family';
       width: number | null;
     };
     AssetNeighbors: {
@@ -529,6 +553,8 @@ export interface components {
       userAgent: string | null;
     };
     TimelineItem: {
+      /** @description Whether the caller may change who sees it */
+      canChangeVisibility: boolean;
       /** @description Whether the caller may move it to the trash */
       canDelete: boolean;
       durationMs: number | null;
@@ -551,6 +577,11 @@ export interface components {
         local: string;
         offset: number | null;
       } | null;
+      /**
+       * @description Who sees it: its owner only, or the whole family
+       * @enum {string}
+       */
+      visibility: 'private' | 'family';
       width: number | null;
     };
     TimelineMonth: {
@@ -628,6 +659,15 @@ export interface components {
       errorCode?: string;
       /** @enum {string} */
       status: 'pending' | 'verifying' | 'done' | 'failed';
+    };
+    VisibilityInput: {
+      ids: string[];
+      /** @enum {string} */
+      visibility: 'private' | 'family';
+    };
+    VisibilityResult: {
+      /** @description The assets whose visibility changed */
+      changed: string[];
     };
   };
   responses: never;
@@ -707,6 +747,56 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['RestoreResult'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  setAssetVisibility: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisibilityInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VisibilityResult'];
         };
       };
       /** @description An error code with params */

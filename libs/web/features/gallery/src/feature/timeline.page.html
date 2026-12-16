@@ -10,8 +10,12 @@
       <sk-selection-bar
         [count]="store.selectedCount()"
         [canDelete]="store.canDeleteSelection()"
+        [canShare]="store.selectionVisibility().canChange && store.selectionVisibility().anyPrivate"
+        [canHide]="store.selectionVisibility().canChange && store.selectionVisibility().anyFamily"
         (clear)="store.clearSelection()"
         (delete)="deleteSelection()"
+        (share)="changeVisibility('family')"
+        (hide)="changeVisibility('private')"
       />
     } @else {
       <h1 class="title" data-test="family">{{ current.name }}</h1>

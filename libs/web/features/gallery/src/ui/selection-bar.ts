@@ -3,7 +3,10 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
 
-/** Takes the page header's place while tiles are selected: how many, clear, and Delete. */
+/**
+ * Takes the page header's place while tiles are selected: how many, clear, who sees them, and
+ * Delete.
+ */
 @Component({
   selector: 'sk-selection-bar',
   imports: [MatButtonModule, MatIconModule, TranslocoPipe],
@@ -15,6 +18,12 @@ export class SelectionBar {
   readonly count = input.required<number>();
   /** Every selected item may be deleted by the caller; otherwise Delete is not offered. */
   readonly canDelete = input(false);
+  /** The caller owns every selected item and some are private: offer Show to family. */
+  readonly canShare = input(false);
+  /** The caller owns every selected item and some are the family's: offer Make private. */
+  readonly canHide = input(false);
   readonly clear = output<void>();
   readonly delete = output<void>();
+  readonly share = output<void>();
+  readonly hide = output<void>();
 }

@@ -3,7 +3,7 @@ import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
 import { isUuid } from './ids.js';
 import { deleteRights, mayDelete } from './trash/rights.js';
-import { visibleAssets } from './visibility.js';
+import { type Visibility, mayChangeVisibility, visibleAssets } from './visibility.js';
 
 /** One photo or video in the timeline. Local times are wall-clock text, never shifted by a zone. */
 export interface TimelineItem {
@@ -20,6 +20,10 @@ export interface TimelineItem {
   originalName: string;
   /** Whether the caller may move it to the trash. */
   canDelete: boolean;
+  /** Who sees it: its owner only, or the whole family. */
+  visibility: Visibility;
+  /** Whether the caller may change who sees it (its owner, while it is not in the trash). */
+  canChangeVisibility: boolean;
 }
 
 export interface TimelinePage {
@@ -102,7 +106,9 @@ export class TimelineService {
       rows: await this.pageQuery(trx, ctx, cursor, limit + 1).execute(),
       rights: await deleteRights(trx, ctx),
     }));
-    const items = rows.slice(0, limit).map((row) => toItem(row, mayDelete(rights, ctx, row)));
+    const items = rows
+      .slice(0, limit)
+      .map((row) => toItem(row, mayDelete(rights, ctx, row), mayChangeVisibility(ctx, row)));
     return {
       items,
       nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!) : null,
@@ -132,7 +138,7 @@ export class TimelineService {
       rights: await deleteRights(trx, ctx),
     }));
     if (!row) throw new NotFoundException({ code: 'NOT_FOUND', params: {} });
-    return toItem(row, mayDelete(rights, ctx, row));
+    return toItem(row, mayDelete(rights, ctx, row), mayChangeVisibility(ctx, row));
   }
 
   /** One page of the timeline, in index order; exposed for the plan test. */
@@ -164,6 +170,7 @@ export class TimelineService {
         'asset.takenAtOffset',
         'asset.originalName',
         'asset.ownerId',
+        'asset.visibility',
         sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
         sql<string>`to_char(asset.sort_at, ${LOCAL_TEXT})`.as('sortAt'),
       ]);
@@ -181,9 +188,14 @@ export interface ItemRow {
   takenAtOffset: number | null;
   sortAt: string;
   originalName: string;
+  visibility: string;
 }
 
-export function toItem(row: ItemRow, canDelete: boolean): TimelineItem {
+export function toItem(
+  row: ItemRow,
+  canDelete: boolean,
+  canChangeVisibility: boolean,
+): TimelineItem {
   return {
     id: row.id,
     kind: row.kind as TimelineItem['kind'],
@@ -195,5 +207,7 @@ export function toItem(row: ItemRow, canDelete: boolean): TimelineItem {
     sortAt: row.sortAt,
     originalName: row.originalName,
     canDelete,
+    visibility: row.visibility as Visibility,
+    canChangeVisibility,
   };
 }

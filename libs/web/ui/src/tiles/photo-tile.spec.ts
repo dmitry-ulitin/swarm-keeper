@@ -129,6 +129,27 @@ describe('PhotoTile', () => {
     expect(long.querySelector('[data-test="duration"]')?.textContent?.trim()).toBe('1:02:05');
   });
 
+  it('marks a private tile with a labelled lock, in en and ru', async () => {
+    const { el } = await render(tile('p', '2024-03-02T10:00:00.000', { visibility: 'private' }));
+    const lock = el.querySelector('[data-test="tile-private"]');
+    expect(lock?.getAttribute('role')).toBe('img');
+    expect(lock?.getAttribute('aria-label')).toBe('Private');
+    const { el: ru } = await render(
+      tile('p', '2024-03-02T10:00:00.000', { visibility: 'private' }),
+      'ru',
+    );
+    expect(ru.querySelector('[data-test="tile-private"]')?.getAttribute('aria-label')).toBe(
+      'Личное',
+    );
+  });
+
+  it('a family tile, or one that does not say, has no lock', async () => {
+    const { el } = await render(tile('f', '2024-03-02T10:00:00.000', { visibility: 'family' }));
+    expect(el.querySelector('[data-test="tile-private"]')).toBeNull();
+    const { el: unknown } = await render(tile('u', '2024-03-02T10:00:00.000'));
+    expect(unknown.querySelector('[data-test="tile-private"]')).toBeNull();
+  });
+
   it('shows the type icon when the thumb fails', async () => {
     const { el, fixture } = await render(tile('v', '2024-03-02T10:00:00.000', { kind: 'video' }));
     el.querySelector('img')!.dispatchEvent(new Event('error'));

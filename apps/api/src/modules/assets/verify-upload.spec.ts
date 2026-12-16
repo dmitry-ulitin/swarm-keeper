@@ -104,7 +104,7 @@ describe('VerifyUpload', () => {
       id: upload.assetId,
       ownerId: who.user.id,
       kind: 'photo',
-      visibility: 'family',
+      visibility: 'private',
       status: 'processing',
       originalName: 'IMG_1.JPG',
     });
@@ -135,6 +135,22 @@ describe('VerifyUpload', () => {
         .where('ownerId', '=', ctx.userId)
         .execute(),
     );
+
+  it('an upload reaching an asset the owner already has keeps its visibility', async () => {
+    const who = await person();
+    const bytes = randomBytes(100);
+    // Both started before either was verified, so init could not answer "exists".
+    const first = await uploaded(who, bytes);
+    const second = await uploaded(who, bytes);
+    await verify.run(first.job);
+    const assetId = (await uploadOf(who.ctx, first.uploadId)).assetId!;
+    await familyDb.run(who.ctx, (trx) =>
+      trx.updateTable('asset').set({ visibility: 'family' }).where('id', '=', assetId).execute(),
+    );
+    await verify.run(second.job);
+    expect(await uploadOf(who.ctx, second.uploadId)).toMatchObject({ status: 'done', assetId });
+    expect((await assetsOn(who.ctx, first.blobId)).map((a) => a.visibility)).toEqual(['family']);
+  });
 
   it('queues processing once for fresh bytes and not for a dedup', async () => {
     const a = await person();
