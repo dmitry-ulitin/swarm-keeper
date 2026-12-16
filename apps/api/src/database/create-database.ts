@@ -6,13 +6,15 @@ import type { DB } from './schema.js';
 const logger = new Logger('Database');
 
 /**
- * `timestamp` (without a zone) is a wall-clock time, such as a capture time as shot: pg would
- * read it as a Date in this process's zone, so it stays the string Postgres sends.
+ * `timestamp` (without a zone) is a wall-clock time, such as a capture time as shot, and `date`
+ * is a calendar day, such as a birthday: pg would read either as a Date in this process's zone,
+ * so both stay the string Postgres sends.
  */
 const TIMESTAMP_OID = 1114;
+const DATE_OID = 1082;
 const types = {
   getTypeParser: ((oid: number, format?: 'text' | 'binary') =>
-    oid === TIMESTAMP_OID
+    oid === TIMESTAMP_OID || oid === DATE_OID
       ? (value: string) => value
       : pg.types.getTypeParser(oid, format)) as typeof pg.types.getTypeParser,
 };

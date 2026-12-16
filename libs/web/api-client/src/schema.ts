@@ -174,6 +174,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/family': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Rename the active family */
+    patch: operations['renameFamily'];
+    trace?: never;
+  };
   '/api/v1/family/leave': {
     parameters: {
       query?: never;
@@ -200,6 +217,23 @@ export interface paths {
     };
     /** What leaving would mean for the caller’s own files */
     get: operations['getLeavePreview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/family/members': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The family’s members, with birthdays as month and day */
+    get: operations['listFamilyMembers'];
     put?: never;
     post?: never;
     delete?: never;
@@ -308,6 +342,23 @@ export interface paths {
     head?: never;
     /** Save the interface language and size */
     patch: operations['setPreferences'];
+    trace?: never;
+  };
+  '/api/v1/me/profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Save your name and birthday */
+    patch: operations['setProfile'];
     trace?: never;
   };
   '/api/v1/me/sessions': {
@@ -574,6 +625,24 @@ export interface components {
       /** @description How many items were deleted for good */
       purged: number;
     };
+    FamilyMember: {
+      /** @description Month and day (MM-DD); the year stays private */
+      birthday: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      email: string;
+      id: string;
+      name: string;
+      role: string;
+      userId: string;
+    };
+    FamilyName: {
+      id: string;
+      name: string;
+    };
+    FamilyNameInput: {
+      name: string;
+    };
     IdsInput: {
       ids: string[];
     };
@@ -619,6 +688,8 @@ export interface components {
       role: 'owner' | 'admin' | 'member' | 'viewer' | null;
       twoFactorRequired: boolean;
       user: {
+        /** Format: date */
+        birthday: string | null;
         email: string;
         hasPassword: boolean;
         id: string;
@@ -663,6 +734,16 @@ export interface components {
       locale?: 'en' | 'ru';
       /** @enum {string} */
       uiSize?: 'compact' | 'large';
+    };
+    Profile: {
+      /** Format: date */
+      birthday: string | null;
+      name: string;
+    };
+    ProfileInput: {
+      /** Format: date */
+      birthday?: string | null;
+      name?: string;
     };
     PurgeResult: {
       purged: string[];
@@ -1175,6 +1256,47 @@ export interface operations {
       };
     };
   };
+  renameFamily: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FamilyNameInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FamilyName'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
   leaveFamily: {
     parameters: {
       query?: never;
@@ -1227,6 +1349,34 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['LeavePreview'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  listFamilyMembers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FamilyMember'][];
         };
       };
       /** @description An error code with params */
@@ -1439,6 +1589,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Preferences'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  setProfile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProfileInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Profile'];
         };
       };
       /** @description An error code with params */

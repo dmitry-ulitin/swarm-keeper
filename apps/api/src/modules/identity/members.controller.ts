@@ -1,16 +1,39 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { FamilyContext } from '../../database/index.js';
 import { Family } from './family-context.js';
-import { MembersService, parseRole } from './members.service.js';
+import { MembersService, parseFamilyName, parseRole } from './members.service.js';
 import { ApiErrors, ref } from './openapi.js';
 import { RequirePermission } from './require-permission.js';
 
-/** The family's members: roles, removal, leaving (A6c). */
+/** The family: its name, its members, roles, removal, leaving. */
 @ApiTags('family')
 @Controller('family')
 export class MembersController {
   constructor(private readonly members: MembersService) {}
+
+  @Patch()
+  @RequirePermission('organization', 'update')
+  @ApiOperation({ operationId: 'renameFamily', summary: 'Rename the active family' })
+  @ApiBody({ schema: ref('FamilyNameInput') })
+  @ApiOkResponse({ schema: ref('FamilyName') })
+  @ApiErrors(400, 403)
+  rename(@Family() ctx: FamilyContext, @Body() body: unknown) {
+    return this.members.rename(ctx, parseFamilyName(body));
+  }
+
+  @Get('members')
+  // Every role may see who is in the family.
+  @RequirePermission('asset', 'read')
+  @ApiOperation({
+    operationId: 'listFamilyMembers',
+    summary: 'The family’s members, with birthdays as month and day',
+  })
+  @ApiOkResponse({ schema: { type: 'array', items: ref('FamilyMember') } })
+  @ApiErrors(403)
+  list(@Family() ctx: FamilyContext) {
+    return this.members.list(ctx);
+  }
 
   @Post('members/:memberId/role')
   @HttpCode(200)

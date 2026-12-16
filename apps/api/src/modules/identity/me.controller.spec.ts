@@ -46,6 +46,7 @@ describe('GET /me', () => {
         uiSize: 'compact',
         twoFactorEnabled: null,
         hasPassword: false,
+        birthday: null,
       },
       families: [{ id: familyId, name: 'Family', role: 'viewer' }],
       activeFamilyId: familyId,
@@ -167,5 +168,65 @@ describe('PATCH /me/preferences', () => {
     const user = await createUser(db, uniqueEmail('lonely'));
     const authorization = await sessionFor(auth, db, user.id, null);
     await patch(authorization, { locale: 'ru' }).expect(200);
+  });
+});
+
+describe('PATCH /me/profile', () => {
+  let app: INestApplication;
+  let db: Database;
+  let auth: Auth;
+
+  beforeAll(async () => {
+    ({ app, db, auth } = await startAuthApp());
+  });
+
+  afterAll(() => app.close());
+
+  const patch = (authorization: string, body: object) =>
+    request(app.getHttpServer())
+      .patch('/me/profile')
+      .set('Authorization', authorization)
+      .set('x-forwarded-for', clientIp())
+      .send(body);
+
+  async function member() {
+    const { familyId } = await createFamily(db);
+    const user = await createMember(db, familyId, 'member');
+    return sessionFor(auth, db, user.id, familyId);
+  }
+
+  it('saves a trimmed name and a birthday, and /me returns them', async () => {
+    const authorization = await member();
+    await patch(authorization, { name: '  Мария ', birthday: '1980-12-31' }).expect(200, {
+      name: 'Мария',
+      birthday: '1980-12-31',
+    });
+    const me = await request(app.getHttpServer())
+      .get('/me')
+      .set('Authorization', authorization)
+      .set('x-forwarded-for', clientIp())
+      .expect(200);
+    expect(me.body.user).toMatchObject({ name: 'Мария', birthday: '1980-12-31' });
+  });
+
+  it('null clears the birthday', async () => {
+    const authorization = await member();
+    await patch(authorization, { birthday: '1980-12-31' }).expect(200);
+    const res = await patch(authorization, { birthday: null }).expect(200);
+    expect(res.body.birthday).toBeNull();
+  });
+
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  it.each([
+    [{ name: '' }, 'name'],
+    [{ name: '   ' }, 'name'],
+    [{ name: 'x'.repeat(101) }, 'name'],
+    [{ birthday: '1980-02-30' }, 'birthday'],
+    [{ birthday: '1899-12-31' }, 'birthday'],
+    [{ birthday: tomorrow }, 'birthday'],
+    [{ birthday: '31.12.1980' }, 'birthday'],
+    [{}, 'body'],
+  ])('refuses %j', async (body, field) => {
+    await patch(await member(), body).expect(400, { code: 'INVALID_REQUEST', params: { field } });
   });
 });

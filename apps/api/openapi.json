@@ -221,6 +221,73 @@
         ],
         "type": "object"
       },
+      "FamilyMember": {
+        "properties": {
+          "birthday": {
+            "description": "Month and day (MM-DD); the year stays private",
+            "nullable": true,
+            "pattern": "^\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "name",
+          "email",
+          "role",
+          "createdAt",
+          "birthday"
+        ],
+        "type": "object"
+      },
+      "FamilyName": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "FamilyNameInput": {
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "IdsInput": {
         "properties": {
           "ids": {
@@ -371,6 +438,11 @@
           },
           "user": {
             "properties": {
+              "birthday": {
+                "format": "date",
+                "nullable": true,
+                "type": "string"
+              },
               "email": {
                 "type": "string"
               },
@@ -401,7 +473,8 @@
               "locale",
               "uiSize",
               "twoFactorEnabled",
-              "hasPassword"
+              "hasPassword",
+              "birthday"
             ],
             "type": "object"
           }
@@ -529,6 +602,38 @@
               "compact",
               "large"
             ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Profile": {
+        "properties": {
+          "birthday": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "birthday"
+        ],
+        "type": "object"
+      },
+      "ProfileInput": {
+        "properties": {
+          "birthday": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -1501,6 +1606,58 @@
         ]
       }
     },
+    "/api/v1/family": {
+      "patch": {
+        "operationId": "renameFamily",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FamilyNameInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyName"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Rename the active family",
+        "tags": [
+          "family"
+        ]
+      }
+    },
     "/api/v1/family/leave": {
       "post": {
         "operationId": "leaveFamily",
@@ -1570,6 +1727,41 @@
           }
         },
         "summary": "What leaving would mean for the caller’s own files",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/v1/family/members": {
+      "get": {
+        "operationId": "listFamilyMembers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FamilyMember"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The family’s members, with birthdays as month and day",
         "tags": [
           "family"
         ]
@@ -1852,6 +2044,48 @@
           }
         },
         "summary": "Save the interface language and size",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/profile": {
+      "patch": {
+        "operationId": "setProfile",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Save your name and birthday",
         "tags": [
           "me"
         ]
