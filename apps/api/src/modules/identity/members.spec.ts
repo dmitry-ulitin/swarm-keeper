@@ -8,6 +8,7 @@ import { type Person, peopleKit } from '../assets/people.testing.js';
 import { startArchiveApp } from '../assets/testing.js';
 import type { Auth } from './create-auth.js';
 import { MAILER, type Mailer } from './mailer.js';
+import { givePassword } from './testing.js';
 import { latestMailTo } from '../mail/index.js';
 import { MembersService } from './members.service.js';
 
@@ -218,5 +219,68 @@ describe('remove a member', () => {
     const owner = await fam.person('owner');
     const res = await admin.del(`/family/members/${await memberId(owner)}`).expect(403);
     expect(res.body.code).toBe('FORBIDDEN');
+  });
+});
+
+describe('2FA on our member routes', () => {
+  it('an owner with a password and no 2FA is asked for it', async () => {
+    const fam = newFamily();
+    const owner = await fam.person('owner');
+    await givePassword(db, owner.ctx.userId);
+    const member = await fam.person();
+    const res = await owner.del(`/family/members/${await memberId(member)}`).expect(403);
+    expect(res.body.code).toBe('TWO_FACTOR_REQUIRED');
+  });
+});
+
+describe('leave a family', () => {
+  it('a member leaves: same hidden trash, member.leave, an email worded for leaving', async () => {
+    const fam = newFamily();
+    const owner = await fam.person('owner');
+    const member = await fam.person();
+    const mine = await seed(member, { visibility: 'private' });
+    const res = await member.post('/family/leave').expect(200);
+    expect(Object.keys(res.body).sort()).toEqual(['filesDeleteAt', 'left']);
+    expect(await memberRow(member)).toBeUndefined();
+    expect(await asset(owner, mine.id)).toMatchObject({ trashedWithMember: true });
+    expect(await events(owner, 'member.leave')).toEqual([
+      { actorId: member.ctx.userId, targetId: member.ctx.userId, params: { role: 'member' } },
+    ]);
+    expect((await latestMailTo(member.name)).text).toContain('You left the family');
+  });
+
+  it('a viewer can leave', async () => {
+    const fam = newFamily();
+    await fam.person('owner');
+    const viewer = await fam.person('viewer');
+    await viewer.post('/family/leave').expect(200);
+  });
+
+  it('the last owner cannot leave, and the preview says so', async () => {
+    const owner = await newFamily().person('owner');
+    await db
+      .updateTable('member')
+      .set({ role: 'member' })
+      .where('organizationId', '=', owner.ctx.familyId)
+      .where('userId', '!=', owner.ctx.userId)
+      .execute();
+    expect((await owner.get('/family/leave-preview').expect(200)).body.lastOwner).toBe(true);
+    const res = await owner.post('/family/leave').expect(409);
+    expect(res.body).toEqual({ code: 'LAST_OWNER', params: {} });
+  });
+
+  it("the preview counts only the caller's own live private files", async () => {
+    const fam = newFamily();
+    const member = await fam.person();
+    const other = await fam.person();
+    await seed(member, { visibility: 'private' });
+    await seed(member, { visibility: 'private' });
+    await seed(member, { visibility: 'family' });
+    await seed(member, { visibility: 'private', deleted: true });
+    await seed(other, { visibility: 'private' });
+    const res = await member.get('/family/leave-preview').expect(200);
+    expect(res.body.privateFiles).toBe(2);
+    expect(res.body.lastOwner).toBe(false);
+    expect(Object.keys(res.body).sort()).toEqual(['filesDeleteAt', 'lastOwner', 'privateFiles']);
   });
 });

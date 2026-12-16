@@ -70,20 +70,27 @@ describe('family admin routes (Better Auth organization)', () => {
       });
       expect(res.status).toBeGreaterThanOrEqual(400);
     });
+  });
 
-    it('does not let an admin promote a member to owner', async () => {
-      const res = await post('update-member-role', await secured('admin'), {
-        memberId: await memberId('member'),
-        role: 'owner',
-      });
-      expect(res.status).toBeGreaterThanOrEqual(400);
-    });
-
-    it('lets an owner promote a member to owner', async () => {
-      await post('update-member-role', await secured('owner'), {
-        memberId: await memberId('member'),
-        role: 'owner',
-      }).expect(200);
+  describe('member routes are ours (A6c)', () => {
+    it("refuses Better Auth's update-member-role, remove-member and leave for everyone", async () => {
+      const authorization = await secured('owner');
+      const target = await memberId('member');
+      for (const [path, body] of [
+        ['update-member-role', { memberId: target, role: 'admin' }],
+        ['remove-member', { memberIdOrEmail: target }],
+        ['leave', { organizationId: familyId }],
+      ] as const) {
+        const res = await post(path, authorization, body);
+        expect(res.status, path).toBe(403);
+        expect(res.body.code, path).toBe('FORBIDDEN');
+      }
+      const row = await db
+        .selectFrom('member')
+        .select('role')
+        .where('id', '=', target)
+        .executeTakeFirst();
+      expect(row?.role).toBe('member');
     });
   });
 
@@ -108,15 +115,6 @@ describe('family admin routes (Better Auth organization)', () => {
       expect(res.status).toBe(400);
       expect(res.body.code).toBe('SINGLE_ROLE_REQUIRED');
     });
-
-    it('rejects a role list on role change', async () => {
-      const res = await post('update-member-role', await secured('owner'), {
-        memberId: await memberId('member'),
-        role: 'admin,member',
-      });
-      expect(res.status).toBe(400);
-      expect(res.body.code).toBe('SINGLE_ROLE_REQUIRED');
-    });
   });
 
   describe('2FA for owners and admins with a password', () => {
@@ -126,7 +124,7 @@ describe('family admin routes (Better Auth organization)', () => {
       return { user, authorization: await sessionFor(auth, db, user.id, familyId) };
     }
 
-    it('blocks inviting and removing members until 2FA is on', async () => {
+    it('blocks inviting members until 2FA is on', async () => {
       const { user, authorization } = await ownerWithoutTwoFactor();
       const invite = await post('invite-member', authorization, {
         email: uniqueEmail('n'),
@@ -135,14 +133,10 @@ describe('family admin routes (Better Auth organization)', () => {
       expect(invite.status).toBe(403);
       expect(invite.body.code).toBe('TWO_FACTOR_REQUIRED');
 
-      const target = await memberId('viewer');
-      const remove = await post('remove-member', authorization, { memberIdOrEmail: target });
-      expect(remove.status).toBe(403);
-      expect(remove.body.code).toBe('TWO_FACTOR_REQUIRED');
-
       await enableTwoFactor(db, user.id);
-      await post('remove-member', await sessionFor(auth, db, user.id, familyId), {
-        memberIdOrEmail: target,
+      await post('invite-member', await sessionFor(auth, db, user.id, familyId), {
+        email: uniqueEmail('n2'),
+        role: 'member',
       }).expect(200);
     });
 
@@ -172,17 +166,6 @@ describe('family admin routes (Better Auth organization)', () => {
       expect(invite.body.code).toBe('TWO_FACTOR_REQUIRED');
       const rename = await post('update', authorization, { data: { name: 'Pwned' }, ...extra });
       expect(rename.body.code).toBe('TWO_FACTOR_REQUIRED');
-      const promote = await post('update-member-role', authorization, {
-        memberId: await memberId('viewer'),
-        role: 'admin',
-        ...extra,
-      });
-      expect(promote.body.code).toBe('TWO_FACTOR_REQUIRED');
-      const remove = await post('remove-member', authorization, {
-        memberIdOrEmail: await memberId('viewer'),
-        ...extra,
-      });
-      expect(remove.body.code).toBe('TWO_FACTOR_REQUIRED');
     });
 
     it('cannot cancel an invitation by pointing organizationId elsewhere', async () => {

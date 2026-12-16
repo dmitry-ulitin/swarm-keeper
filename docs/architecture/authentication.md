@@ -129,7 +129,7 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 | Delete the family, transfer ownership | yes | no | no | no |
 | Mark own favorites | yes | yes | yes | yes |
 
-Private files (`visibility = private`) are visible only to their author, regardless of role. Our service layer and RLS enforce this, not Better Auth. The viewer role suits distant relatives and children. When a member is removed from the family, their shared files stay with the family and their private files are deleted after 30 days (see [backend.md](backend.md), section 6).
+Private files (`visibility = private`) are visible only to their author, regardless of role. Our service layer and RLS enforce this, not Better Auth. The viewer role suits distant relatives and children. When a member is removed from the family or leaves it, their shared files stay with the family and their private files are deleted after 30 days unless they come back (see [backend.md](backend.md), section 6). Role changes, removal and leaving go through our own routes (`/api/v1/family/...`, A6c); Better Auth's `update-member-role`, `remove-member` and `leave` are refused with `403 FORBIDDEN` in `organizationHooks`, so no path skips the private files or the audit log. Anyone may leave; the last owner cannot.
 
 ## Integration with NestJS, Angular and the mobile client
 

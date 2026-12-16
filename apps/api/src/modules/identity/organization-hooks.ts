@@ -8,18 +8,27 @@ import { twoFactorRequired } from './rules.js';
 
 export const SINGLE_ROLE_REQUIRED = 'SINGLE_ROLE_REQUIRED';
 
+/**
+ * Better Auth's member routes, closed for everyone: ours (`/api/v1/family/...`) change roles,
+ * remove and let people leave, so private files always go on the trash's clock and every change
+ * is audited in the same transaction.
+ */
+const CLOSED_PATHS = new Set([
+  '/organization/update-member-role',
+  '/organization/remove-member',
+  '/organization/leave',
+]);
+
 /** Better Auth's family admin routes: the 2FA rule applies to owners and admins on each. */
 const ADMIN_PATHS = new Set([
   '/organization/invite-member',
-  '/organization/update-member-role',
-  '/organization/remove-member',
   '/organization/cancel-invitation',
   '/organization/update',
   '/organization/delete',
 ]);
 
 /** Routes that assign a role: it must be exactly one family role, never a list. */
-const ROLE_PATHS = new Set(['/organization/invite-member', '/organization/update-member-role']);
+const ROLE_PATHS = new Set(['/organization/invite-member']);
 
 type Body = Record<string, unknown>;
 
@@ -40,6 +49,9 @@ export type SessionLookup = (headers: Headers) => Promise<{
  */
 export function organizationHooks(db: Database, lookupSession: SessionLookup) {
   return createAuthMiddleware(async (ctx) => {
+    if (CLOSED_PATHS.has(ctx.path)) {
+      throw new APIError('FORBIDDEN', { code: 'FORBIDDEN', message: 'FORBIDDEN' });
+    }
     if (!ADMIN_PATHS.has(ctx.path)) {
       return;
     }

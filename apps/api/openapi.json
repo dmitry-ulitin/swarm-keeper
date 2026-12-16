@@ -278,6 +278,47 @@
         ],
         "type": "object"
       },
+      "LeavePreview": {
+        "properties": {
+          "filesDeleteAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastOwner": {
+            "description": "The last owner cannot leave",
+            "type": "boolean"
+          },
+          "privateFiles": {
+            "description": "The caller’s own live private files, which would go with them",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "privateFiles",
+          "lastOwner",
+          "filesDeleteAt"
+        ],
+        "type": "object"
+      },
+      "LeaveResult": {
+        "properties": {
+          "filesDeleteAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "left": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "left",
+          "filesDeleteAt"
+        ],
+        "type": "object"
+      },
       "Me": {
         "properties": {
           "activeFamilyId": {
@@ -1415,6 +1456,80 @@
         "summary": "Redirects to a presigned MP4 rendition of a video",
         "tags": [
           "assets"
+        ]
+      }
+    },
+    "/api/v1/family/leave": {
+      "post": {
+        "operationId": "leaveFamily",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Leave the active family; private files are erased after the trash’s 30 days",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/v1/family/leave-preview": {
+      "get": {
+        "operationId": "getLeavePreview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeavePreview"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "What leaving would mean for the caller’s own files",
+        "tags": [
+          "family"
         ]
       }
     },

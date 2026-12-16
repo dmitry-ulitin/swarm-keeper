@@ -17,7 +17,7 @@ import {
 } from '../../database/index.js';
 import { TRASH_DAYS } from './retention.js';
 import { recordAuditEvent } from '../audit/index.js';
-import { trashPrivateFiles } from './member-files.js';
+import { countPrivateFiles, trashPrivateFiles } from './member-files.js';
 import { LAST_OWNER, checkManage } from './member-rules.js';
 import { MAILER, type Mailer } from './mailer.js';
 import { SINGLE_ROLE_REQUIRED } from './organization-hooks.js';
@@ -120,6 +120,43 @@ export class MembersService {
     });
     await this.tell(ctx.familyId, result.userId, 'remove', result.filesDeleteAt);
     return { removed: true, filesDeleteAt: result.filesDeleteAt.toISOString() };
+  }
+
+  /** The caller leaves the family; the last owner cannot. */
+  async leave(ctx: FamilyContext): Promise<{ left: true } & ExitResult> {
+    const result = await this.familyDb.run(ctx, async (trx) => {
+      const owners = await lockOwners(trx, ctx.familyId);
+      const me = await memberByUser(trx, ctx.familyId, ctx.userId);
+      if (me.role === 'owner' && owners <= 1) throw lastOwner();
+      return this.exit(trx, ctx, me, 'leave');
+    });
+    await this.tell(ctx.familyId, result.userId, 'leave', result.filesDeleteAt);
+    return { left: true, filesDeleteAt: result.filesDeleteAt.toISOString() };
+  }
+
+  /** What leaving would mean for the caller: their own private files, and whether they may. */
+  async leavePreview(
+    ctx: FamilyContext,
+  ): Promise<{ privateFiles: number; lastOwner: boolean } & ExitResult> {
+    return this.familyDb.run(ctx, async (trx) => {
+      const me = await trx
+        .selectFrom('member')
+        .select('role')
+        .where('organizationId', '=', ctx.familyId)
+        .where('userId', '=', ctx.userId)
+        .executeTakeFirst();
+      const owners = await trx
+        .selectFrom('member')
+        .select('id')
+        .where('organizationId', '=', ctx.familyId)
+        .where('role', '=', 'owner')
+        .execute();
+      return {
+        privateFiles: await countPrivateFiles(trx, ctx.familyId, ctx.userId),
+        lastOwner: me?.role === 'owner' && owners.length <= 1,
+        filesDeleteAt: new Date(Date.now() + TRASH_DAYS * DAY_MS).toISOString(),
+      };
+    });
   }
 
   /**

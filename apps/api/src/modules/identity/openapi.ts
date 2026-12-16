@@ -76,6 +76,26 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
       },
     },
   },
+  LeaveResult: {
+    type: 'object',
+    required: ['left', 'filesDeleteAt'],
+    properties: {
+      left: { type: 'boolean', enum: [true] },
+      filesDeleteAt: { type: 'string', format: 'date-time' },
+    },
+  },
+  LeavePreview: {
+    type: 'object',
+    required: ['privateFiles', 'lastOwner', 'filesDeleteAt'],
+    properties: {
+      privateFiles: {
+        type: 'integer',
+        description: 'The caller’s own live private files, which would go with them',
+      },
+      lastOwner: { type: 'boolean', description: 'The last owner cannot leave' },
+      filesDeleteAt: { type: 'string', format: 'date-time' },
+    },
+  },
   SessionView: {
     type: 'object',
     required: ['id', 'userAgent', 'ipAddress', 'createdAt', 'updatedAt', 'current'],

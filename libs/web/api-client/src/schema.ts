@@ -174,6 +174,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/family/leave': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Leave the active family; private files are erased after the trash’s 30 days */
+    post: operations['leaveFamily'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/family/leave-preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** What leaving would mean for the caller’s own files */
+    get: operations['getLeavePreview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/family/members/{memberId}': {
     parameters: {
       query?: never;
@@ -536,6 +570,20 @@ export interface components {
       /** @enum {string} */
       locale: 'en' | 'ru';
       role: string;
+    };
+    LeavePreview: {
+      /** Format: date-time */
+      filesDeleteAt: string;
+      /** @description The last owner cannot leave */
+      lastOwner: boolean;
+      /** @description The caller’s own live private files, which would go with them */
+      privateFiles: number;
+    };
+    LeaveResult: {
+      /** Format: date-time */
+      filesDeleteAt: string;
+      /** @enum {boolean} */
+      left: true;
     };
     Me: {
       activeFamilyId: string | null;
@@ -1089,6 +1137,71 @@ export interface operations {
       };
       /** @description An error code with params */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  leaveFamily: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LeaveResult'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getLeavePreview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LeavePreview'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
         headers: {
           [name: string]: unknown;
         };
