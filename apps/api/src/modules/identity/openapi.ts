@@ -51,6 +51,19 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
       twoFactorRequired: { type: 'boolean' },
     },
   },
+  MemberRoleInput: {
+    type: 'object',
+    required: ['role'],
+    properties: { role: { type: 'string', enum: [...FAMILY_ROLES] } },
+  },
+  MemberRoleResult: {
+    type: 'object',
+    required: ['id', 'role'],
+    properties: {
+      id: { type: 'string', description: 'The member row' },
+      role: { type: 'string', enum: [...FAMILY_ROLES] },
+    },
+  },
   SessionView: {
     type: 'object',
     required: ['id', 'userAgent', 'ipAddress', 'createdAt', 'updatedAt', 'current'],
