@@ -27,8 +27,8 @@ import {
 } from '../data-access';
 
 /**
- * Keys passed to the snack-bar, listed for transloco-keys-manager:
- * t(settings.profile.saved)
+ * Keys passed to the snack-bar or built at runtime, listed for transloco-keys-manager:
+ * t(settings.profile.saved, settings.profile.birthdayInvalid, settings.profile.birthdayRange)
  */
 const SAVED = 'settings.profile.saved';
 const NAME_MAX = 100;
@@ -78,25 +78,46 @@ export class ProfilePage {
     maxLength(path.name, NAME_MAX);
   });
 
+  /**
+   * The text last typed in the birthday field. Material hands the form no date (null) for text
+   * it cannot read, the same as for an empty field; this tells the two apart.
+   */
+  private readonly typed = signal('');
+
+  /** What is wrong with the birthday as typed or picked, if anything. */
+  protected readonly birthdayError = computed<'birthdayInvalid' | 'birthdayRange' | null>(() => {
+    const birthday = this.model().birthday;
+    if (birthday === null) return this.typed().trim() ? 'birthdayInvalid' : null;
+    if (!this.dates.isValid(birthday)) return 'birthdayInvalid';
+    const day = toIsoDate(birthday);
+    return day < EARLIEST || day > toIsoDate(this.today) ? 'birthdayRange' : null;
+  });
+
   private readonly input = computed(() => {
     const { name, birthday } = this.model();
-    return { name: name.trim(), birthday: birthday ? toIsoDate(birthday) : null };
+    return {
+      name: name.trim(),
+      birthday: birthday && this.dates.isValid(birthday) ? toIsoDate(birthday) : null,
+    };
   });
   protected readonly canSave = computed(() => {
     const { name, birthday } = this.input();
     const saved = this.saved();
     const validName = name.length > 0 && name.length <= NAME_MAX;
-    const validDay =
-      birthday === null || (birthday >= EARLIEST && birthday <= toIsoDate(this.today));
     const changed = name !== saved.name || birthday !== saved.birthday;
-    return validName && validDay && changed && !this.busy();
+    return validName && !this.birthdayError() && changed && !this.busy();
   });
 
   constructor() {
     effect(() => this.dates.setLocale(this.appearance.lang()));
   }
 
+  protected onBirthdayInput(event: Event): void {
+    this.typed.set((event.target as HTMLInputElement).value);
+  }
+
   protected clearBirthday(): void {
+    this.typed.set('');
     this.model.update((value) => ({ ...value, birthday: null }));
   }
 

@@ -87,6 +87,28 @@ describe('ProfilePage', () => {
     expect(r.api.setProfile).toHaveBeenCalledWith({ name: 'Мария', birthday: null });
   });
 
+  it('a birthday it cannot read blocks Save, says how to write it, and keeps the stored one', async () => {
+    const r = await render();
+    await r.type('profile-birthday', '31.13.1980');
+    expect(r.save().disabled).toBe(true);
+    expect(r.el.querySelector('[data-test="birthday-error"]')?.textContent).toContain(
+      settingsText('ru')['profile']!['birthdayInvalid'],
+    );
+    await r.type('profile-name', 'Мария И.');
+    expect(r.save().disabled).toBe(true);
+    await r.click(r.save());
+    expect(r.api.setProfile).not.toHaveBeenCalled();
+  });
+
+  it('a birthday in the future or before 1900 blocks Save and says so', async () => {
+    const r = await render(null);
+    await r.type('profile-birthday', '01.01.1899');
+    expect(r.save().disabled).toBe(true);
+    expect(r.el.querySelector('[data-test="birthday-error"]')?.textContent).toContain(
+      settingsText('ru')['profile']!['birthdayRange'],
+    );
+  });
+
   it('a blank name keeps Save disabled', async () => {
     const r = await render();
     await r.type('profile-name', '   ');

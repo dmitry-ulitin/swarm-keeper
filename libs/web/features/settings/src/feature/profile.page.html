@@ -10,6 +10,7 @@
       data-test="profile-birthday"
       [matDatepicker]="picker"
       [formField]="profileForm.birthday"
+      (input)="onBirthdayInput($event)"
     />
     <mat-hint>{{ 'settings.profile.birthdayHint' | transloco }}</mat-hint>
     @if (model().birthday) {
@@ -27,6 +28,11 @@
     <mat-datepicker-toggle matIconSuffix [for]="picker" />
     <mat-datepicker #picker startView="multi-year" [startAt]="model().birthday ?? earliest" />
   </mat-form-field>
+  @if (birthdayError(); as error) {
+    <p class="note danger" role="alert" data-test="birthday-error">
+      {{ 'settings.profile.' + error | transloco }}
+    </p>
+  }
   <div>
     <button matButton="filled" type="submit" data-test="save-profile" [disabled]="!canSave()">
       {{ 'settings.profile.save' | transloco }}

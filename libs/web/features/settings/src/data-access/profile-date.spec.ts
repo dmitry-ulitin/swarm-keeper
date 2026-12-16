@@ -17,10 +17,17 @@ describe('ProfileDateAdapter', () => {
     expect(en && toIsoDate(en)).toBe('1980-12-31');
   });
 
-  it('refuses 31.02.1980 and free text', () => {
-    expect(adapter('ru').parse('31.02.1980', null)).toBeNull();
-    expect(adapter('ru').parse('вчера', null)).toBeNull();
-    expect(adapter('en').parse('31.12.1980', null)).toBeNull();
+  it('reads 31.02.1980 and free text as an invalid date, not as no date', () => {
+    for (const [locale, text] of [
+      ['ru', '31.02.1980'],
+      ['ru', 'вчера'],
+      ['en', '31.12.1980'],
+    ] as const) {
+      const a = adapter(locale);
+      const parsed = a.parse(text, null);
+      expect(parsed, text).not.toBeNull();
+      expect(a.isValid(parsed!), text).toBe(false);
+    }
   });
 
   it('an empty field is no date', () => {

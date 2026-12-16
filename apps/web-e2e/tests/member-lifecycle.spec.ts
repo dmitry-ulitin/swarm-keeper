@@ -71,7 +71,12 @@ test('the language switch in Settings applies at once and survives a reload', as
   await signInPage(page, email, password);
   const other = lang === 'ru' ? 'en' : 'ru';
   await page.goto('/settings/appearance');
+  // The switch applies at once and saves in the background: reload only after the save.
+  const saved = page.waitForResponse(
+    (res) => res.url().endsWith('/api/v1/me/preferences') && res.request().method() === 'PATCH',
+  );
   await page.locator(hook(`lang-${other}`)).click();
+  expect((await saved).ok()).toBe(true);
   const tab = t(text(other, 'root'), 'shell.tabs.appearance');
   await expect(page.locator(hook('tab-appearance'))).toHaveText(tab);
   await page.reload();

@@ -29,12 +29,14 @@ export class ProfileDateAdapter extends NativeDateAdapter {
     if (!text) return null;
     const ru = this.locale?.toString().startsWith('ru');
     const match = (ru ? RU : EN).exec(text);
-    if (!match) return null;
+    // Text that is not a date stays an invalid Date, not "no date": Material then reports a
+    // parse error, and the page never takes a typo for a cleared birthday.
+    if (!match) return this.invalid();
     const [a, b, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
     const [day, month] = ru ? [a, b] : [b, a];
     const date = new Date(year, month - 1, day);
     const real =
       date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
-    return real ? date : null;
+    return real ? date : this.invalid();
   }
 }
