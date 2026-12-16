@@ -120,6 +120,67 @@ describe('TimelineStore', () => {
     expect(api.asset).toHaveBeenCalledTimes(25);
   });
 
+  it('moves a processed item to where its new date puts it, and re-reads the month counts', async () => {
+    // Uploaded today: until its EXIF is read it sorts by the upload, at the top.
+    api.pages['first'] = {
+      items: [
+        tile('new', '2026-12-16T08:49:00.000', { status: 'processing' }),
+        tile('a', '2024-03-02T10:00:00.000'),
+        tile('b', '2024-03-01T10:00:00.000'),
+      ],
+      nextCursor: 'c1',
+    };
+    api.asset.mockImplementation(async (id: string) => tile(id, '2024-03-01T12:00:00.000'));
+    const { store } = setup();
+    await store.load();
+    api.summary.mockClear();
+    await store.pollProcessing();
+    expect(store.items().map((i) => i.id)).toEqual(['a', 'new', 'b']);
+    expect(store.groups().map((g) => g.month)).toEqual(['2024-03']);
+    expect(api.summary).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a processed item that moved past the loaded pages to the page that holds it', async () => {
+    api.pages['first'] = {
+      items: [
+        tile('new', '2026-12-16T08:49:00.000', { status: 'processing' }),
+        tile('a', '2024-03-02T10:00:00.000'),
+      ],
+      nextCursor: 'c1',
+    };
+    api.pages['c1'] = {
+      items: [tile('new', '2023-12-25T10:00:00.000'), tile('c', '2023-12-24T10:00:00.000')],
+      nextCursor: null,
+    };
+    api.asset.mockImplementation(async (id: string) => tile(id, '2023-12-25T10:00:00.000'));
+    const { store } = setup();
+    await store.load();
+    await store.pollProcessing();
+    expect(store.items().map((i) => i.id)).toEqual(['a']);
+    await store.loadMore();
+    expect(store.items().map((i) => i.id)).toEqual(['a', 'new', 'c']);
+  });
+
+  it('a page never repeats an item already shown higher up', async () => {
+    // Processed on the server before the poll saw it: the next page holds it at its new place.
+    api.pages['first'] = {
+      items: [
+        tile('new', '2026-12-16T08:49:00.000', { status: 'processing' }),
+        tile('a', '2024-03-02T10:00:00.000'),
+      ],
+      nextCursor: 'c1',
+    };
+    api.pages['c1'] = {
+      items: [tile('new', '2023-12-25T10:00:00.000'), tile('c', '2023-12-24T10:00:00.000')],
+      nextCursor: null,
+    };
+    const { store } = setup();
+    await store.load();
+    await store.loadMore();
+    expect(store.items().map((i) => i.id)).toEqual(['a', 'new', 'c']);
+    expect(store.items()[1]!.status).toBe('ready');
+  });
+
   it('refreshes at most once per 2 s when UploadHub.changed bumps repeatedly', async () => {
     const { store, hub } = setup();
     await store.load();
