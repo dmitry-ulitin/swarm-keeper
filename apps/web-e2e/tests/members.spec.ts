@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
 test('the owner invites, resends and cancels', async ({ page, lang }) => {
   const other: Lang = lang === 'ru' ? 'en' : 'ru';
   const email = uniqueEmail('invited');
-  await page.goto('/family/members');
+  await page.goto('/settings/family');
   await page.locator(hook('invite')).click();
   await page.locator(hook('email')).fill(email);
   await page.locator(hook('locale')).selectOption(other);
@@ -47,7 +47,7 @@ test('an expired invitation can be sent again', async ({ page, lang }) => {
   const id = await invite({ email, locale: lang });
   await sql(`update invitation set expires_at = now() - interval '1 minute' where id = $1`, [id]);
   const before = (await mailSubjects(email)).length;
-  await page.goto('/family/members');
+  await page.goto('/settings/family');
   await expect(invitationRows(page, email).locator(hook('expired'))).toBeVisible();
 
   await invitationRows(page, email).locator(hook('resend')).click();
@@ -64,7 +64,7 @@ test('the owner makes a member admin, then removes them; they get an email', asy
   const email = uniqueEmail('managed');
   const password = 'member password 2026';
   await createMember(email, password, lang);
-  await page.goto('/family/members');
+  await page.goto('/settings/family');
   // The page speaks the owner's language, which need not be the browser's.
   const shown = ((await page.locator('html').getAttribute('lang')) ?? 'en') as Lang;
   const family = text(shown, 'family');
