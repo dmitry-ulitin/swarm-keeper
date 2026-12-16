@@ -29,6 +29,20 @@
     <dt>{{ 'gallery.viewer.panel.file' | transloco }}</dt>
     <dd class="name">{{ details().originalName }}</dd>
   </div>
+  <div class="row" data-test="info-visibility">
+    <mat-icon
+      [svgIcon]="details().visibility === 'private' ? 'lock' : 'group'"
+      aria-hidden="true"
+    />
+    <dt>{{ 'gallery.viewer.panel.visibleTo' | transloco }}</dt>
+    <dd>
+      @if (details().visibility === 'private') {
+        {{ 'gallery.viewer.panel.onlyYou' | transloco }}
+      } @else {
+        {{ 'gallery.viewer.panel.wholeFamily' | transloco }}
+      }
+    </dd>
+  </div>
   <div class="row" data-test="info-uploader">
     <mat-icon svgIcon="person" aria-hidden="true" />
     <dt>{{ 'gallery.viewer.panel.uploadedBy' | transloco }}</dt>

@@ -17,6 +17,7 @@ export interface PanelDetails {
   height: number | null;
   durationMs: number | null;
   camera: { make: string | null; model: string | null; lens: string | null } | null;
+  visibility: 'private' | 'family';
 }
 
 /** The viewer's "Information": a row per known fact, beside the media or as a bottom sheet. */

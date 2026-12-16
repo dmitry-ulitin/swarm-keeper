@@ -35,9 +35,14 @@
       "size": "Размер",
       "file": "Файл",
       "uploadedBy": "Загрузил",
-      "formerMember": "Бывший участник"
+      "formerMember": "Бывший участник",
+      "visibleTo": "Кто видит",
+      "onlyYou": "Только вы",
+      "wholeFamily": "Вся семья"
     },
-    "delete": "Переместить в корзину"
+    "delete": "Переместить в корзину",
+    "share": "Показать семье",
+    "hide": "Сделать личным"
   },
   "selection": {
     "count": "Выбрано: {count}",

@@ -9,7 +9,7 @@ import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PRELOAD, ViewerApi, ViewerStore } from '../data-access';
+import { PRELOAD, TimelineStore, ViewerApi, ViewerStore } from '../data-access';
 import { FEATURE, UI, fileLoader, literalText } from './testing';
 import { ViewerPage } from './viewer.page';
 
@@ -48,6 +48,9 @@ class FakeApi {
   neighbors = vi.fn(async (id: string) => this.neighborsOf[id] ?? { previous: null, next: null });
   deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
   restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
+  setVisibility = vi.fn<
+    (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
+  >(async (ids) => ({ changed: ids }));
 }
 
 async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru' } = {}) {
@@ -55,6 +58,13 @@ async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru' } = {}) 
   const api = o.api ?? new FakeApi();
   const undo = new Subject<void>();
   const snack = vi.fn(() => ({ onAction: () => undo }));
+  // The timeline beneath, as the viewer finds it.
+  const timeline = {
+    removeLocally: vi.fn(),
+    refreshSummary: vi.fn(async () => undefined),
+    load: vi.fn(async () => undefined),
+    patchVisibility: vi.fn(),
+  };
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
@@ -68,6 +78,7 @@ async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru' } = {}) 
       { provide: ViewerApi, useValue: api },
       { provide: PRELOAD, useValue: () => undefined },
       { provide: MatSnackBar, useValue: { open: snack } },
+      { provide: TimelineStore, useValue: timeline },
     ],
   });
   TestBed.inject(AppearanceService).setLang(o.lang ?? 'en');
@@ -91,7 +102,7 @@ async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru' } = {}) 
     (q('viewer-delete') as HTMLElement).click();
     await settle();
   };
-  return { api, harness, router, settle, el, q, key, snack, undo, remove };
+  return { api, harness, router, settle, el, q, key, snack, undo, remove, timeline };
 }
 
 describe('ViewerPage', () => {
@@ -240,6 +251,51 @@ describe('ViewerPage', () => {
   it('no literal text in templates', () => {
     expect(literalText(`${FEATURE}/viewer.page.html`)).toBe('');
     expect(literalText(`${UI}/media-view.html`)).toBe('');
+  });
+
+  describe('visibility', () => {
+    it('the owner sees Show to family on a private asset, Make private on a family one', async () => {
+      const api = new FakeApi();
+      api.detailsOf['a'] = async () => details('a', { visibility: 'private' });
+      api.detailsOf['c'] = async () => details('c', { canChangeVisibility: false });
+      const v = await open('/photos/a', { api, lang: 'ru' });
+      expect(v.q('viewer-share')?.getAttribute('aria-label')).toBe('Показать семье');
+      expect(v.q('viewer-hide')).toBeNull();
+      const b = await open('/photos/b', { api });
+      expect(b.q('viewer-hide')?.getAttribute('aria-label')).toBe('Make private');
+      expect(b.q('viewer-share')).toBeNull();
+      const c = await open('/photos/c', { api });
+      expect([c.q('viewer-share'), c.q('viewer-hide')]).toEqual([null, null]);
+    });
+
+    it('sharing flips the button, updates the timeline beneath, and Undo hides it again', async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = async () => details('b', { visibility: 'private' });
+      const v = await open('/photos/b', { api });
+      (v.q('viewer-share') as HTMLElement).click();
+      await v.settle();
+      expect(api.setVisibility).toHaveBeenCalledWith(['b'], 'family');
+      expect(v.q('viewer-share')).toBeNull();
+      expect(v.q('viewer-hide')).not.toBeNull();
+      expect(v.timeline.patchVisibility).toHaveBeenCalledWith(['b'], 'family');
+      expect(v.snack).toHaveBeenCalledWith('1 item is now visible to the family', 'Undo', {
+        duration: 8000,
+      });
+      v.undo.next();
+      await v.settle();
+      expect(api.setVisibility).toHaveBeenLastCalledWith(['b'], 'private');
+      expect(v.timeline.patchVisibility).toHaveBeenLastCalledWith(['b'], 'private');
+      expect(v.q('viewer-share')).not.toBeNull();
+    });
+
+    it('says nothing when nothing changed', async () => {
+      const api = new FakeApi();
+      api.setVisibility.mockResolvedValueOnce({ changed: [] });
+      const v = await open('/photos/b', { api });
+      (v.q('viewer-hide') as HTMLElement).click();
+      await v.settle();
+      expect(v.snack).not.toHaveBeenCalled();
+    });
   });
 
   describe('delete', () => {

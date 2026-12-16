@@ -36,6 +36,29 @@
       >
         <mat-icon svgIcon="info" />
       </button>
+      @if (store.details()?.canChangeVisibility) {
+        @if (store.details()?.visibility === 'private') {
+          <button
+            matIconButton
+            type="button"
+            data-test="viewer-share"
+            [attr.aria-label]="'gallery.viewer.share' | transloco"
+            (click)="changeVisibility('family')"
+          >
+            <mat-icon svgIcon="group" />
+          </button>
+        } @else {
+          <button
+            matIconButton
+            type="button"
+            data-test="viewer-hide"
+            [attr.aria-label]="'gallery.viewer.hide' | transloco"
+            (click)="changeVisibility('private')"
+          >
+            <mat-icon svgIcon="lock" />
+          </button>
+        }
+      }
       @if (store.details()?.canDelete) {
         <button
           matIconButton

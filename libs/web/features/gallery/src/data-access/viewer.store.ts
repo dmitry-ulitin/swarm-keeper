@@ -155,6 +155,27 @@ export const ViewerStore = signalStore(
       neighborCache.clear();
     }
 
-    return { show, togglePanel, remove, restore };
+    /**
+     * Changes who sees the shown asset and returns `[id]` when it changed (else `[]`). The cached
+     * details follow, so paging back does not show the old value.
+     */
+    async function setVisibility(visibility: AssetDetails['visibility']): Promise<string[]> {
+      const id = store.id();
+      if (!id) return [];
+      const { changed } = await api.setVisibility([id], visibility);
+      if (changed.includes(id)) {
+        const details = store.details();
+        if (details?.id === id) {
+          const next = { ...details, visibility };
+          patchState(store, { details: next });
+          cache.set(id, Promise.resolve(next));
+        } else {
+          cache.delete(id);
+        }
+      }
+      return changed;
+    }
+
+    return { show, togglePanel, remove, restore, setVisibility };
   }),
 );

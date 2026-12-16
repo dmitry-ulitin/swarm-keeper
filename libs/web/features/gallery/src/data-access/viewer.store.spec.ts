@@ -37,6 +37,9 @@ class FakeApi {
   neighbors = vi.fn(async (id: string) => this.neighborsOf[id] ?? { previous: null, next: null });
   deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
   restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
+  setVisibility = vi.fn<
+    (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
+  >(async (ids) => ({ changed: ids }));
 }
 
 async function settle() {
@@ -197,6 +200,30 @@ describe('ViewerStore', () => {
     await store.show('c');
     await settle();
     expect(store.previousId()).toBe('a');
+  });
+
+  it('setVisibility changes the shown asset and what was cached about it', async () => {
+    const store = setup();
+    await store.show('b');
+    await settle();
+    expect(await store.setVisibility('private')).toEqual(['b']);
+    expect(api.setVisibility).toHaveBeenCalledWith(['b'], 'private');
+    expect(store.details()?.visibility).toBe('private');
+    await store.show('c');
+    await settle();
+    await store.show('b');
+    await settle();
+    expect(store.details()?.visibility).toBe('private');
+    expect(api.details.mock.calls.filter(([id]) => id === 'b')).toHaveLength(1);
+  });
+
+  it('setVisibility leaves the details alone when nothing changed', async () => {
+    const store = setup();
+    await store.show('b');
+    await settle();
+    api.setVisibility.mockResolvedValueOnce({ changed: [] });
+    expect(await store.setVisibility('private')).toEqual([]);
+    expect(store.details()?.visibility).toBe('family');
   });
 
   it('restore brings an asset back', async () => {

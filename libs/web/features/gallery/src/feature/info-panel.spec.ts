@@ -88,6 +88,13 @@ describe('InfoPanel', () => {
     expect(row('taken')).not.toContain('UTC');
   });
 
+  it('says who sees it, in en and ru', async () => {
+    const { row } = await render({ ...PHOTO, visibility: 'private' });
+    expect(row('visibility')).toBe('Visible to Only you');
+    const { row: ru } = await render({ ...PHOTO, visibility: 'family' }, 'ru');
+    expect(ru('visibility')).toBe('Кто видит Вся семья');
+  });
+
   it('has no literal text in its template', () => {
     expect(literalText(`${UI}/info-panel.html`)).toBe('');
   });

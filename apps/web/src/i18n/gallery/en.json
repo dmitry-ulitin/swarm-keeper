@@ -35,9 +35,14 @@
       "size": "Size",
       "file": "File",
       "uploadedBy": "Uploaded by",
-      "formerMember": "Former member"
+      "formerMember": "Former member",
+      "visibleTo": "Visible to",
+      "onlyYou": "Only you",
+      "wholeFamily": "The whole family"
     },
-    "delete": "Move to trash"
+    "delete": "Move to trash",
+    "share": "Show to family",
+    "hide": "Make private"
   },
   "selection": {
     "count": "Selected: {count}",

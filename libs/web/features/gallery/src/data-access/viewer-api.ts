@@ -5,6 +5,7 @@ import type {
   AssetNeighbors,
   DeleteResult,
   RestoreResult,
+  VisibilityResult,
 } from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
 
@@ -23,6 +24,12 @@ export class ViewerApi {
 
   deleteAssets(ids: string[]): Promise<DeleteResult> {
     return firstValueFrom(this.http.post<DeleteResult>('/api/v1/assets/delete', { ids }));
+  }
+
+  setVisibility(ids: string[], visibility: AssetDetails['visibility']): Promise<VisibilityResult> {
+    return firstValueFrom(
+      this.http.post<VisibilityResult>('/api/v1/assets/visibility', { ids, visibility }),
+    );
   }
 
   restoreAssets(ids: string[]): Promise<RestoreResult> {
