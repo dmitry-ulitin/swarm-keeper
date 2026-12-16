@@ -82,6 +82,43 @@ describe('VerifyUpload', () => {
       trx.selectFrom('auditEvent').selectAll().where('targetId', '=', assetId).execute(),
     );
 
+  it('an upload finishing while its owner is being removed leaves no live file behind', async () => {
+    const who = await person();
+    const up = await uploaded(who, randomBytes(100));
+    // The removal holds the member row, as MembersService.exit does, while the verify runs.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const lockTaken = new Promise<void>((resolve) => (locked = resolve));
+    const removal = db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('member')
+        .select('id')
+        .where('organizationId', '=', familyId)
+        .where('userId', '=', who.user.id)
+        .forUpdate()
+        .execute();
+      locked();
+      await held;
+      await trx
+        .deleteFrom('member')
+        .where('organizationId', '=', familyId)
+        .where('userId', '=', who.user.id)
+        .execute();
+    });
+    await lockTaken;
+    const verifying = verify.run(up.job);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    release();
+    await removal;
+    await verifying;
+    expect(await uploadOf(who.ctx, up.uploadId)).toMatchObject({
+      status: 'failed',
+      errorCode: 'FORBIDDEN',
+    });
+    expect(await assetsOn(who.ctx, up.blobId)).toEqual([]);
+  });
+
   it('turns fresh bytes into a blob, an asset and an audit event', async () => {
     const who = await person();
     const bytes = randomBytes(100);

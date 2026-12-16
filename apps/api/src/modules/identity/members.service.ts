@@ -172,9 +172,17 @@ export class MembersService {
     const now = new Date();
     await trashPrivateFiles(trx, ctx.familyId, target.userId, ctx.userId, now);
     await trx.deleteFrom('member').where('id', '=', target.id).execute();
+    // Their open sessions move to the family they joined first among those left, or to none.
+    const next = await trx
+      .selectFrom('member')
+      .select('organizationId')
+      .where('userId', '=', target.userId)
+      .orderBy('createdAt')
+      .orderBy('id')
+      .executeTakeFirst();
     await trx
       .updateTable('session')
-      .set({ activeOrganizationId: null })
+      .set({ activeOrganizationId: next?.organizationId ?? null })
       .where('userId', '=', target.userId)
       .where('activeOrganizationId', '=', ctx.familyId)
       .execute();

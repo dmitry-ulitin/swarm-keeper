@@ -8,7 +8,7 @@ import { type Person, peopleKit } from '../assets/people.testing.js';
 import { startArchiveApp } from '../assets/testing.js';
 import type { Auth } from './create-auth.js';
 import { MAILER, type Mailer } from './mailer.js';
-import { clientIp, createInvitation, givePassword } from './testing.js';
+import { addMember, clientIp, createInvitation, givePassword } from './testing.js';
 import request from 'supertest';
 import { latestMailTo } from '../mail/index.js';
 import { MembersService } from './members.service.js';
@@ -189,6 +189,22 @@ describe('remove a member', () => {
     await member.get('/timeline').expect(403);
     const mail = await latestMailTo(member.name);
     expect(mail.text).toContain('removed');
+  });
+
+  it("a removed member's sessions move to their other family", async () => {
+    const fam = newFamily();
+    const owner = await fam.person('owner');
+    const member = await fam.person();
+    const other = await newFamily().person();
+    await addMember(db, other.ctx.familyId, member.ctx.userId, 'member');
+    await owner.del(`/family/members/${await memberId(member)}`).expect(200);
+    const sessions = await db
+      .selectFrom('session')
+      .select('activeOrganizationId')
+      .where('userId', '=', member.ctx.userId)
+      .execute();
+    expect(sessions.length).toBeGreaterThan(0);
+    expect(sessions.every((s) => s.activeOrganizationId === other.ctx.familyId)).toBe(true);
   });
 
   it('a failed email does not fail the removal', async () => {
