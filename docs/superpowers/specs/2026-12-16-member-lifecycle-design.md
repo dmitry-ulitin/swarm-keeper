@@ -18,14 +18,15 @@ Removing someone must never be a silent loss for that person. Their private file
   - emails them the date of that erasure.
 - A removed member who is invited back within those 30 days gets their private files back.
 - Every role change and removal is in the audit log, in the same transaction as the change.
+- Anyone can **leave a family** on their own (an invitation accepted by mistake, or a decision to go), with the same handling of their files and the same email.
+- A **Settings** page reachable from the user menu, with the language and interface size switches that `frontend.md` promised (`/settings/appearance`) and never got, the existing Security page, and a Family tab with "Leave family".
 - The deferred 6b minors on the same screens are fixed (see the last section).
 
 ## Non-goals
 
-- **Leaving a family on your own.** There is no "Leave family" button; only owners and admins remove people.
 - **Deleting an account.** The "former member" case in `backend.md` section 6 stays for later.
 - **Downloading a removed member's private files.** The owner requires it later (with the archive export): a link in the removal email that lets the person take their private files without rejoining. Until then the only way back to those files is being invited again. This item must stay on the roadmap.
-- **Changing your own role** or removing yourself.
+- **Changing your own role.** Removing yourself is done by leaving (below), not through the members page.
 - **Emails about role changes.** The person sees the new role the next time they open the app.
 
 ## Anti-goals
@@ -64,7 +65,7 @@ Rules, checked in the service. A failure is `403 FORBIDDEN` unless noted.
 - **The family always keeps at least one owner:** demoting or removing the last owner is `409 LAST_OWNER`. Since nobody can act on themselves, this only bites when a second owner is involved, and it guards against races.
 - **Unchanged role:** `{ id, role }` with no audit event.
 
-Better Auth's `/organization/update-member-role`, `/organization/remove-member` and `/organization/leave` are refused (leaving on your own is a non-goal, and `leave` would delete the member row without our code) in our `organizationHooks` with `403 FORBIDDEN`, so the web and the native app use our routes only. Because these routes never answered with our codes, refusing them is not an API change under `/api/v1`. `organization-hooks.spec.ts` tests that rely on those paths change accordingly.
+Better Auth's `/organization/update-member-role`, `/organization/remove-member` and `/organization/leave` are refused (`leave` would delete the member row without our code; our own leave route replaces it) in our `organizationHooks` with `403 FORBIDDEN`, so the web and the native app use our routes only. Because these routes never answered with our codes, refusing them is not an API change under `/api/v1`. `organization-hooks.spec.ts` tests that rely on those paths change accordingly.
 
 ### Removing a member — one transaction
 
@@ -83,6 +84,15 @@ After the commit, mail the removed person (below). A failed send is logged and d
 Family files stay as they are: owner and author unchanged. Admins and owners can already edit and delete them.
 
 Hidden trash: trashed private assets are visible to their owner only, and the owner is no longer a member, so nobody sees them in any trash. The existing nightly purge deletes them `TRASH_DAYS` (30) after `deleted_at`, the same as any trash item. `filesDeleteAt` = `deleted_at` + 30 days, matching that purge's cut-off.
+
+### Leaving a family — one transaction
+
+**`POST /family/leave`** (any member of the active family, any role; no 2FA, it is not an admin action) answers `{ left: true, filesDeleteAt }`.
+
+- The last owner cannot leave: `409 LAST_OWNER` (they make someone else owner first).
+- Otherwise exactly the removal transaction above, with the caller as both actor and member, and the audit event `member.leave` with params `{ role }`.
+- After the commit the same email, worded for leaving ("You left the family …"), with the date the private files will be erased and how to get them back (be invited again).
+- **`GET /family/leave-preview`** answers `{ privateFiles, filesDeleteAt }` for the caller: how many of their own live private assets would go to the hidden trash. It is about the caller's own files, so it reveals nothing to anyone else; the confirmation shows the count.
 
 ### Changing a role — one transaction
 
@@ -133,6 +143,14 @@ The email does not say whether the person has any private files. The remover can
 - All texts are in en and ru, with ICU where a count appears.
 - The data access calls the generated api-client, not the Better Auth client.
 
+### Settings (`/settings`, feature `settings`)
+
+- The user menu's "Security" item becomes **Settings** (`/settings`, which opens the Appearance tab). Members, Trash and Sign out stay.
+- `/settings` has three tabs, each its own route: **Appearance** (`/settings/appearance`), **Security** (`/settings/security`, the existing page, URL kept), **Family** (`/settings/family`).
+- **Appearance:** language (English / Русский) and interface size (compact / large). A change applies at once, without a reload (`AppearanceService.setLang` / `setUiSize`), and is saved in the profile, so other devices follow at their next sign-in. Saved through **`PATCH /me/preferences`** `{ locale?, uiSize? }` (`locale` ∈ en, ru; `uiSize` ∈ compact, large; anything else `400 INVALID_REQUEST { field }`), answering the saved values; a failed save puts the switch back and says so.
+- **Family:** the active family's name and the caller's role badge, and a danger button "Leave the family «<name>»". It opens a confirmation that uses the leave preview: you lose access at once; files you shared stay with the family; your N private files are erased on <date> unless you are invited back (with N = 0, the line about private files is left out); you get an email about it. The last owner sees, instead of the button, a note that they must first make someone else an owner.
+- **After leaving** the app reloads `/me`: if the user has another family it becomes active and the timeline opens; with none, the home page shows "You are not in any family. Ask a family member for an invitation." instead of today's bare "You're signed in".
+
 ### Deferred 6b minors fixed here
 
 1. Settings → Security: the sessions list reloads after 2FA is turned on or off.
@@ -154,6 +172,7 @@ Per-asset audit events (`asset.delete`, `asset.restore`, `asset.purge`) and tomb
 - **Tenancy:** RLS everywhere and `FamilyDb.run` for family work. The `member` and `session` tables are Better Auth tables outside RLS, so the service scopes every query on them by `organization_id` = the caller's family explicitly.
 - **Audit:** in the same transaction as the change.
 - **Errors:** codes with params only. New codes: `CANNOT_MANAGE_SELF`, `LAST_OWNER`.
+- **Preferences:** `PATCH /me/preferences` is the only way the web app changes `locale` and `uiSize`.
 - **API:** additive only under `/api/v1`. `oasdiff` must pass.
 - **Privacy:** nothing tells the remover or the audit log how many private files a removed member had.
 
@@ -161,7 +180,7 @@ Per-asset audit events (`asset.delete`, `asset.restore`, `asset.purge`) and tomb
 
 - **`backend.md` section 6:** the leaving-member paragraph describes the hidden trash, the mark, the restore, and the email. Also the new routes.
 - **`authentication.md`:** the roles table and the checklist name our routes and the closed Better Auth ones.
-- **`frontend.md`:** the members page.
+- **`frontend.md`:** the members page, the Settings page with its tabs, the user menu, the no-family home page.
 - **Roadmap:** A6c settled, and the deferred download of a removed member's private files.
 
 ## Left to the builder
