@@ -87,28 +87,6 @@
     "large": "Large",
     "saveFailed": "Could not save the setting. Try again"
   },
-  "family": {
-    "role": "Your role:",
-    "roles": {
-      "owner": "Owner",
-      "admin": "Admin",
-      "member": "Member",
-      "viewer": "Viewer"
-    },
-    "leaveHeading": "Leave the family",
-    "leaveHint": "You lose access to its archive. Files you shared stay with the family.",
-    "leave": "Leave the family “{family}”",
-    "leaveTitle": "Leave the family “{family}”?",
-    "leaveAccess": "You lose access to its archive at once.",
-    "leaveShared": "Files you shared stay with the family.",
-    "leaveFiles": "{count, plural, one {Your # private file is} other {Your # private files are}} erased on {date}, unless you are invited back.",
-    "leaveEmail": "You get an email about it.",
-    "leaveConfirm": "Leave",
-    "stay": "Stay",
-    "left": "You left the family “{family}”",
-    "lastOwner": "You are the only owner. Make someone else an owner on the Members page before you leave.",
-    "none": "You are not in any family."
-  },
   "profile": {
     "title": "Profile"
   }

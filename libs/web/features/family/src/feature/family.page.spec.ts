@@ -7,19 +7,25 @@ import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/we
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { MembersApi } from '../data-access';
+import { Router } from '@angular/router';
+import { FamilyApi, MembersApi } from '../data-access';
 import { ConfirmDialog } from './confirm.dialog';
 import { InviteDialog } from './invite.dialog';
 import { RoleDialog } from './role.dialog';
-import { MembersPage } from './members.page';
-import { FEATURE, ME, errorText, familyText, fakeAuth, fileLoader, literalText } from './testing';
-
-function fakeApi() {
-  return {
-    setRole: vi.fn(async (id: string, role: string) => ({ id, role })),
-    remove: vi.fn(async () => ({ removed: true, filesDeleteAt: '2027-01-15T10:00:00.000Z' })),
-  };
-}
+import { FamilyPage } from './family.page';
+import { LeaveDialog } from './leave.dialog';
+import {
+  FEATURE,
+  ME,
+  PREVIEW,
+  VIEWER,
+  errorText,
+  fakeApi,
+  familyText,
+  fakeAuth,
+  fileLoader,
+  literalText,
+} from './testing';
 
 async function render(auth = fakeAuth(), dialogResult: unknown = true, api = fakeApi()) {
   const open = vi.fn(() => ({ afterClosed: () => of(dialogResult) }));
@@ -35,10 +41,12 @@ async function render(auth = fakeAuth(), dialogResult: unknown = true, api = fak
       { provide: MatDialog, useValue: { open } },
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: MembersApi, useValue: api },
+      { provide: FamilyApi, useValue: api },
     ],
   });
   TestBed.inject(AppearanceService).setLang('ru');
-  const fixture = TestBed.createComponent(MembersPage);
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+  const fixture = TestBed.createComponent(FamilyPage);
   await fixture.whenStable();
   await new Promise((resolve) => setTimeout(resolve));
   await fixture.whenStable();
@@ -49,15 +57,16 @@ async function render(auth = fakeAuth(), dialogResult: unknown = true, api = fak
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
   };
-  return { auth, api, open, snack, fixture, el, click };
+  return { auth, api, open, snack, navigate, fixture, el, click };
 }
 
 const text = familyText('ru');
 
-describe('MembersPage', () => {
+describe('FamilyPage', () => {
   it('names the family and lists members and pending invitations only', async () => {
     const { el } = await render();
-    expect(el.querySelector('[data-test="title"]')?.textContent).toContain('Ивановы');
+    expect(el.querySelector('[data-test="family-name"]')?.textContent).toContain('Ивановы');
+    expect(el.querySelector('[data-test="family-role"]')?.textContent).toContain('Владелец');
     expect(el.querySelectorAll('[data-test="member"]')).toHaveLength(2);
     expect(el.querySelectorAll('[data-test="invitation"]')).toHaveLength(2);
   });
@@ -86,7 +95,7 @@ describe('MembersPage', () => {
 
   it('Change role saves through the API, says so and reloads', async () => {
     const r = await render(fakeAuth(), 'admin');
-    r.auth.listMembers.mockClear();
+    r.api.list.mockClear();
     await onAnna(r, 'change-role');
     expect(r.open).toHaveBeenCalledWith(
       RoleDialog,
@@ -94,7 +103,7 @@ describe('MembersPage', () => {
     );
     expect(r.api.setRole).toHaveBeenCalledWith('m2', 'admin');
     expect(r.snack).toHaveBeenCalledWith('Анна: роль «Админ»', undefined, expect.anything());
-    expect(r.auth.listMembers).toHaveBeenCalled();
+    expect(r.api.list).toHaveBeenCalled();
   });
 
   it('closing the role dialog, or keeping the role, saves nothing', async () => {
@@ -117,12 +126,12 @@ describe('MembersPage', () => {
 
   it('Remove asks first, then removes, says so and reloads', async () => {
     const r = await render(fakeAuth(), true);
-    r.auth.listMembers.mockClear();
+    r.api.list.mockClear();
     await onAnna(r, 'remove-member');
     expect(r.open).toHaveBeenCalledWith(ConfirmDialog, expect.anything());
     expect(r.api.remove).toHaveBeenCalledWith('m2');
     expect(r.snack).toHaveBeenCalledWith('Анна больше не в семье', undefined, expect.anything());
-    expect(r.auth.listMembers).toHaveBeenCalled();
+    expect(r.api.list).toHaveBeenCalled();
   });
 
   it('declining the removal calls nothing', async () => {
@@ -168,17 +177,82 @@ describe('MembersPage', () => {
 
   it('shows an error with a retry when the lists fail to load', async () => {
     const auth = fakeAuth();
-    auth.listMembers.mockImplementation(() => Promise.reject(new Error('down')));
+    const api = fakeApi();
+    api.list.mockImplementation(() => Promise.reject(new Error('down')));
     auth.listInvitations.mockImplementation(() => Promise.reject(new Error('down')));
-    const { el, click } = await render(auth);
+    const { el, click } = await render(auth, true, api);
     expect(el.querySelector('[data-test="members-error"]')).not.toBeNull();
     expect(el.querySelector('[data-test="invitations-error"]')).not.toBeNull();
-    auth.listMembers.mockClear();
+    api.list.mockClear();
     await click(el.querySelector('[data-test="members-error"] button'));
-    expect(auth.listMembers).toHaveBeenCalled();
+    expect(api.list).toHaveBeenCalled();
+  });
+
+  it('a viewer sees the members but no invitations, menus or Edit, and no invitations request', async () => {
+    const auth = fakeAuth(VIEWER);
+    const { el } = await render(auth);
+    expect(el.querySelectorAll('[data-test="member"]')).toHaveLength(2);
+    expect(el.querySelector('[data-test="member-menu"]')).toBeNull();
+    expect(el.querySelector('[data-test="invite"]')).toBeNull();
+    expect(el.querySelector('[data-test="invitations"]')).toBeNull();
+    expect(el.querySelector('[data-test="edit-family-name"]')).toBeNull();
+    expect(el.querySelector('[data-test="two-factor-note"]')).toBeNull();
+    expect(auth.listInvitations).not.toHaveBeenCalled();
+  });
+
+  it('birthdays show day and month in the interface language', async () => {
+    const { el } = await render();
+    const anna = el.querySelectorAll('[data-test="member"]')[1]!;
+    expect(anna.querySelector('[data-test="birthday"]')?.textContent).toContain('31 декабря');
+    const self = el.querySelectorAll('[data-test="member"]')[0]!;
+    expect(self.querySelector('[data-test="birthday"]')).toBeNull();
+  });
+
+  it('no active family shows the no-family text only', async () => {
+    const auth = fakeAuth({
+      ...ME,
+      families: [],
+      activeFamilyId: null,
+      role: null,
+      permissions: [],
+    });
+    const api = fakeApi();
+    const { el } = await render(auth, true, api);
+    expect(el.querySelector('[data-test="no-family"]')?.textContent).toContain(
+      familyText('ru').none,
+    );
+    expect(el.querySelector('[data-test="member"]')).toBeNull();
+    expect(api.list).not.toHaveBeenCalled();
+    expect(api.leavePreview).not.toHaveBeenCalled();
+  });
+
+  it('leaving shows the preview, then leaves, reloads /me and goes home', async () => {
+    const r = await render(fakeAuth(VIEWER), true);
+    await r.click(r.el.querySelector('[data-test="leave"]'));
+    expect(r.open).toHaveBeenCalledWith(
+      LeaveDialog,
+      expect.objectContaining({
+        data: { family: 'Ивановы', privateFiles: 3, filesDeleteAt: PREVIEW.filesDeleteAt },
+      }),
+    );
+    expect(r.api.leave).toHaveBeenCalled();
+    expect(r.auth.refresh).toHaveBeenCalled();
+    expect(r.navigate).toHaveBeenCalledWith('/');
+  });
+
+  it('declining to leave leaves nothing', async () => {
+    const r = await render(fakeAuth(VIEWER), false);
+    await r.click(r.el.querySelector('[data-test="leave"]'));
+    expect(r.api.leave).not.toHaveBeenCalled();
+  });
+
+  it('the last owner sees the note, not the button', async () => {
+    const r = await render(fakeAuth(), true, fakeApi({ ...PREVIEW, lastOwner: true }));
+    expect(r.el.querySelector('[data-test="last-owner"]')).not.toBeNull();
+    expect(r.el.querySelector('[data-test="leave"]')).toBeNull();
   });
 
   it('has no literal text in its template', () => {
-    expect(literalText(`${FEATURE}/members.page.html`)).toBe('');
+    expect(literalText(`${FEATURE}/family.page.html`)).toBe('');
   });
 });

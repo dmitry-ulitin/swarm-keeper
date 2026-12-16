@@ -16,7 +16,7 @@ export interface LeaveDialogData {
   selector: 'sk-leave-dialog',
   imports: [MatButtonModule, MatDialogModule, TranslocoPipe],
   templateUrl: './leave.dialog.html',
-  styleUrl: './settings.scss',
+  styleUrl: './family.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LeaveDialog {

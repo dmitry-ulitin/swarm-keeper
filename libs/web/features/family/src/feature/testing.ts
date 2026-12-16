@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { signal } from '@angular/core';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
-import type { InvitationRow, MeResponse, MemberView } from '@swarm-keeper/web-core';
+import type { FamilyMember } from '../data-access';
+import type { InvitationRow, MeResponse } from '@swarm-keeper/web-core';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 
@@ -17,6 +18,8 @@ const files: Record<string, Translation> = {
 export const familyText = (lang: 'en' | 'ru') =>
   files[`family/${lang}`] as {
     invitations: Record<string, string>;
+    leave: Record<string, string>;
+    none: string;
   };
 export const errorText = (lang: 'en' | 'ru') =>
   (files[lang] as { errors: { auth: Record<string, string> } }).errors.auth;
@@ -41,26 +44,55 @@ export const ME: MeResponse = {
   families: [{ id: 'f1', name: 'Ивановы', role: 'owner' }],
   activeFamilyId: 'f1',
   role: 'owner',
-  permissions: ['member:create', 'invitation:create', 'invitation:cancel'],
+  permissions: [
+    'member:create',
+    'member:update',
+    'member:delete',
+    'invitation:create',
+    'invitation:cancel',
+    'organization:update',
+  ],
   twoFactorRequired: false,
 };
 
-export const MEMBERS: MemberView[] = [
+export const MEMBERS: FamilyMember[] = [
   {
     id: 'm1',
     userId: 'u-owner',
+    name: 'Дмитрий',
+    email: 'owner@example.test',
     role: 'owner',
     createdAt: '2026-11-23T10:00:00.000Z',
-    user: { name: 'Дмитрий', email: 'owner@example.test' },
+    birthday: null,
   },
   {
     id: 'm2',
     userId: 'u-anna',
+    name: 'Анна',
+    email: 'anna@example.test',
     role: 'member',
     createdAt: '2026-11-24T10:00:00.000Z',
-    user: { name: 'Анна', email: 'anna@example.test' },
+    birthday: '12-31',
   },
 ];
+
+export const PREVIEW = {
+  privateFiles: 3,
+  lastOwner: false,
+  filesDeleteAt: '2027-01-15T10:00:00.000Z',
+};
+
+/** A stand-in FamilyApi and MembersApi in one: every method is a vi.fn. */
+export function fakeApi(preview = PREVIEW) {
+  return {
+    list: vi.fn(async () => MEMBERS),
+    leavePreview: vi.fn(async () => preview),
+    leave: vi.fn(async () => ({ left: true, filesDeleteAt: preview.filesDeleteAt })),
+    rename: vi.fn(async (name: string) => ({ id: 'f1', name })),
+    setRole: vi.fn(async (id: string, role: string) => ({ id, role })),
+    remove: vi.fn(async () => ({ removed: true, filesDeleteAt: preview.filesDeleteAt })),
+  };
+}
 
 const day = 86_400_000;
 export const INVITATIONS: InvitationRow[] = [
@@ -90,6 +122,14 @@ export const INVITATIONS: InvitationRow[] = [
   },
 ];
 
+/** The same person as a viewer: sees the family, changes nothing. */
+export const VIEWER: MeResponse = {
+  ...ME,
+  role: 'viewer',
+  families: [{ id: 'f1', name: 'Ивановы', role: 'viewer' }],
+  permissions: ['asset:read'],
+};
+
 /** A stand-in AuthService: every method is a vi.fn, signals are writable. */
 export function fakeAuth(me: MeResponse = ME) {
   const state = signal<MeResponse | null>(me);
@@ -100,7 +140,7 @@ export function fakeAuth(me: MeResponse = ME) {
     activeFamily: () => state()?.families.find((f) => f.id === state()?.activeFamilyId) ?? null,
     permissions: () => state()?.permissions ?? [],
     twoFactorRequired: () => state()?.twoFactorRequired ?? false,
-    listMembers: vi.fn(async () => MEMBERS),
+    refresh: vi.fn(async () => undefined),
     listInvitations: vi.fn(async () => INVITATIONS),
     invite: vi.fn(async (input: { email: string; role: string; locale: string }) => void input),
     resendInvitation: vi.fn(async (row: InvitationRow) => void row),

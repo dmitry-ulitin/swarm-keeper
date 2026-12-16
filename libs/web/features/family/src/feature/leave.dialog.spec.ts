@@ -11,7 +11,7 @@ async function render(data: LeaveDialogData) {
     providers: [
       provideWebCore(),
       fileLoader,
-      provideTranslocoScope('settings'),
+      provideTranslocoScope('family'),
       { provide: MAT_DIALOG_DATA, useValue: data },
     ],
   });
