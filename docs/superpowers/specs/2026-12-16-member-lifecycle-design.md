@@ -31,7 +31,7 @@ Removing someone must never be a silent loss for that person. Their private file
 ## Anti-goals
 
 - A person removed without their private files being put on the 30-day clock, for example by any path that bypasses our code. That would leave files nobody can see, kept forever.
-- The remover learning anything about the removed person's private files, such as their count or their names. The audit event and the screens must not reveal it either.
+- The remover learning anything about the removed person's private files, such as their count or their names. The member's audit event and the screens must not reveal it either.
 - A returning member finding their own private files gone because the removal trashed them and the return did not restore them.
 
 ## Approaches
@@ -64,7 +64,7 @@ Rules, checked in the service. A failure is `403 FORBIDDEN` unless noted.
 - **The family always keeps at least one owner:** demoting or removing the last owner is `409 LAST_OWNER`. Since nobody can act on themselves, this only bites when a second owner is involved, and it guards against races.
 - **Unchanged role:** `{ id, role }` with no audit event.
 
-Better Auth's `/organization/update-member-role` and `/organization/remove-member` are refused in our `organizationHooks` with `403 FORBIDDEN`, so the web and the native app use our routes only. Because these routes never answered with our codes, refusing them is not an API change under `/api/v1`. `organization-hooks.spec.ts` tests that rely on those paths change accordingly.
+Better Auth's `/organization/update-member-role`, `/organization/remove-member` and `/organization/leave` are refused (leaving on your own is a non-goal, and `leave` would delete the member row without our code) in our `organizationHooks` with `403 FORBIDDEN`, so the web and the native app use our routes only. Because these routes never answered with our codes, refusing them is not an API change under `/api/v1`. `organization-hooks.spec.ts` tests that rely on those paths change accordingly.
 
 ### Removing a member — one transaction
 
@@ -76,7 +76,7 @@ Better Auth's `/organization/update-member-role` and `/organization/remove-membe
    Private assets the member had already trashed themselves keep their own `deleted_at` and get no mark. They expire on their own clock and are not restored on return.
 3. Delete the `member` row.
 4. Clear `active_organization_id` on that user's sessions that point to this family. The next request falls back to their first remaining family, or to none.
-5. Write the audit event `member.remove` with params `{ role }`. Only the role: no file counts.
+5. Write the audit event `member.remove` with params `{ role }`. Only the role: no file counts. Each trashed asset also gets its `asset.delete` event, as every move to the trash does, and the nightly purge later writes its usual `tombstone` and `asset.purge` per asset. The invariants hold; privacy is kept where the log is read (see Audit and private assets).
 
 After the commit, mail the removed person (below). A failed send is logged and does not fail the request, since the removal already happened.
 
@@ -95,7 +95,7 @@ The member's assets and visibility do not change. A member made viewer keeps the
 When the same user account becomes a member of the family again (an invitation accepted by any path, including the passkey sign-up), their assets with `trashed_with_member = true` that still exist are restored:
 - `deleted_at`, `deleted_by` and the mark are cleared;
 - `updated_at` is set;
-- the audit event `member.restore-files` is written, with no count.
+- each restored asset gets its usual `asset.restore` audit event, with the returning member as actor. There is no member-level "files restored" event.
 
 Placement is the builder's call. Two parts are required:
 - the restore runs when the member row is created (for example in the organization plugin's after-add-member / after-accept-invitation hooks, in a family transaction);
@@ -140,6 +140,14 @@ The email does not say whether the person has any private files. The remover can
 3. Resending an invitation keeps the invitation's `uiSize` (and `locale`).
 4. `TOTP_ALREADY_ENABLED` gets its own text instead of "unknown error".
 5. The backup-codes download no longer revokes its object URL before the browser has started the download.
+
+### Audit and private assets *(my call, from the builder check)*
+
+Per-asset audit events (`asset.delete`, `asset.restore`, `asset.purge`) and tombstones are written for private assets as for any asset; this is already so today when a member deletes their own private files. The privacy rule lives where the log is read: **the future activity-log screen, and any API that lists audit events, never shows an event about a private asset to anyone but that asset's owner.** `backend.md` records this rule now, so the screen is built with it.
+
+### Unchanged
+
+`/organization/delete` (deleting a whole family) stays as it is and is out of scope. The operator scripts do not remove members.
 
 ## Constraints
 
