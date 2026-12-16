@@ -88,6 +88,11 @@
     "saveFailed": "Could not save the setting. Try again"
   },
   "profile": {
-    "title": "Profile"
+    "name": "Name",
+    "birthday": "Birthday",
+    "birthdayHint": "Family members see the day and month, not the year",
+    "clearBirthday": "Clear the birthday",
+    "save": "Save",
+    "saved": "Profile saved"
   }
 }

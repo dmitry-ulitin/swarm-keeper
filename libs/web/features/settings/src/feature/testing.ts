@@ -35,6 +35,7 @@ export const ME: MeResponse = {
     uiSize: 'compact',
     twoFactorEnabled: false,
     hasPassword: true,
+    birthday: null,
   },
   families: [{ id: 'f1', name: 'Ивановы', role: 'owner' }],
   activeFamilyId: 'f1',

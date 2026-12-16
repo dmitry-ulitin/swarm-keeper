@@ -21,6 +21,8 @@ export interface MeResponse {
     twoFactorEnabled: boolean | null;
     /** Has a password: only then can 2FA be turned on. */
     hasPassword: boolean;
+    /** `YYYY-MM-DD`, or null. */
+    birthday: string | null;
   };
   families: { id: string; name: string; role: string }[];
   activeFamilyId: string | null;

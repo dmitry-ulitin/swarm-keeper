@@ -1,0 +1,35 @@
+<form class="section pad fields" (submit)="save($event)">
+  <mat-form-field>
+    <mat-label>{{ 'settings.profile.name' | transloco }}</mat-label>
+    <input matInput autocomplete="name" data-test="profile-name" [formField]="profileForm.name" />
+  </mat-form-field>
+  <mat-form-field>
+    <mat-label>{{ 'settings.profile.birthday' | transloco }}</mat-label>
+    <input
+      matInput
+      data-test="profile-birthday"
+      [matDatepicker]="picker"
+      [formField]="profileForm.birthday"
+    />
+    <mat-hint>{{ 'settings.profile.birthdayHint' | transloco }}</mat-hint>
+    @if (model().birthday) {
+      <button
+        matIconButton
+        matSuffix
+        type="button"
+        data-test="clear-birthday"
+        [attr.aria-label]="'settings.profile.clearBirthday' | transloco"
+        (click)="clearBirthday()"
+      >
+        <mat-icon svgIcon="close" />
+      </button>
+    }
+    <mat-datepicker-toggle matIconSuffix [for]="picker" />
+    <mat-datepicker #picker startView="multi-year" [startAt]="model().birthday ?? earliest" />
+  </mat-form-field>
+  <div>
+    <button matButton="filled" type="submit" data-test="save-profile" [disabled]="!canSave()">
+      {{ 'settings.profile.save' | transloco }}
+    </button>
+  </div>
+</form>
