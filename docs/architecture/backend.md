@@ -168,6 +168,11 @@ There are two clients: the Angular web app and a separate native app with auto-u
       - an admin cannot touch an owner nor grant the owner role (`403 FORBIDDEN`);
       - taking away the last owner, by demotion, removal or leaving, is `409 LAST_OWNER`. Every such change first locks the family's owner rows in id order, so two owners demoting each other cannot leave none.
     - Better Auth's `/organization/update-member-role`, `/organization/remove-member` and `/organization/leave` answer `403 FORBIDDEN` for everyone.
+13. **Profile and family name.**
+    - `PATCH /me/profile` `{ name?, birthday? }` answers `{ name, birthday }`. The name is trimmed, 1–100 characters; `birthday` is `YYYY-MM-DD` (a real date from 1900-01-01 to today, UTC) or `null`. Anything else, or an empty body, is `400 INVALID_REQUEST { field }`. Not archive data, so no audit event. `GET /me` returns `user.birthday`.
+    - `user.birthday` is a `date` column, read as text (`YYYY-MM-DD`) like `timestamp`, never shifted by a time zone.
+    - `GET /family/members` (any role, `asset:read`) lists the family's members, oldest first: `{ id, userId, name, email, role, createdAt, birthday }`, where `birthday` is `MM-DD` or null. The year is never sent to anyone else.
+    - `PATCH /family` `{ name }` (`organization:update`: owners and admins, with the 2FA rule) answers `{ id, name }`; a trimmed name of 1–100 characters, else `400 INVALID_REQUEST { field: "name" }`. Audit: `family.rename { from, to }`; an unchanged name writes nothing. Better Auth's `/organization/update` answers `403 FORBIDDEN` for everyone.
 
 **Languages: English and Russian from day one.** Clients translate; the backend returns data and codes (see [i18n.md](i18n.md)).
 
