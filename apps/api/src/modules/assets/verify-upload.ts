@@ -82,7 +82,8 @@ export class VerifyUpload {
     if (actual === null) {
       return fail('UPLOAD_MISSING');
     }
-    if (!(await memberCan(trx, job.familyId, job.userId, 'asset', 'create'))) {
+    // Locked: a removal running now either sees this asset or leaves no member row to find.
+    if (!(await memberCan(trx, job.familyId, job.userId, 'asset', 'create', { lock: true }))) {
       return fail('FORBIDDEN');
     }
     if (actual !== upload.claimedSha256) {

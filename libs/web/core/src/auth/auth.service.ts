@@ -241,6 +241,8 @@ export class AuthService {
       role: row.role,
       organizationId: this.familyId(),
       locale: row.locale ?? 'en',
+      // Better Auth rewrites the row from this input: without it the size went back to default.
+      ...(row.uiSize ? { uiSize: row.uiSize } : {}),
     };
     if (new Date(row.expiresAt).getTime() > Date.now()) {
       await this.call(this.client.organization.inviteMember({ ...input, resend: true }));

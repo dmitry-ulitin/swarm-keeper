@@ -44,6 +44,41 @@ describe('PurgeExpired', () => {
     expect(audit).toEqual([{ action: 'asset.purge', actorId: null }]);
   });
 
+  it('restores marked files of an owner who is a member again, before purging', async () => {
+    const fam = newFamily();
+    const back = await fam.person();
+    const gone = await fam.person();
+    const now = new Date();
+    const old = new Date(now.getTime() - 31 * DAY);
+    const kept = await seed(back, { visibility: 'private', deleted: old });
+    const lost = await seed(gone, { visibility: 'private', deleted: old });
+    await app
+      .get(FamilyDb)
+      .run(back.ctx, (trx) =>
+        trx
+          .updateTable('asset')
+          .set({ trashedWithMember: true })
+          .where('id', 'in', [kept.id, lost.id])
+          .execute(),
+      );
+    await db
+      .deleteFrom('member')
+      .where('organizationId', '=', gone.ctx.familyId)
+      .where('userId', '=', gone.ctx.userId)
+      .execute();
+    await app.get(PurgeExpired).run(now);
+    const left = await app
+      .get(FamilyDb)
+      .run(back.ctx, (trx) =>
+        trx
+          .selectFrom('asset')
+          .select(['id', 'deletedAt'])
+          .where('id', 'in', [kept.id, lost.id])
+          .execute(),
+      );
+    expect(left).toEqual([{ id: kept.id, deletedAt: null }]);
+  });
+
   it('retries orphaned objects of any family', async () => {
     const member = await newFamily().person();
     const storage = app.get<BlobStorage>(BLOB_STORAGE);

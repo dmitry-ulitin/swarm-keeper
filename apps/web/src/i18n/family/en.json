@@ -1,7 +1,6 @@
 {
   "title": "Members of the family “{family}”",
   "invite": "Invite",
-  "notImplemented": "Not implemented yet",
   "twoFactorNote": "To invite and manage members, turn on two-factor authentication.",
   "twoFactorLink": "Go to security settings →",
   "members": {
@@ -10,7 +9,14 @@
     "since": "since {date}",
     "menu": "Actions for {name}",
     "changeRole": "Change role",
-    "remove": "Remove from family"
+    "remove": "Remove from family",
+    "roleTitle": "Role of {name}",
+    "save": "Save",
+    "roleChanged": "{name} is now {role}",
+    "removeTitle": "Remove {name} from the family?",
+    "removeText": "They lose access to the archive at once. Files they shared stay with the family. Their private files are erased in 30 days unless they are invited back. They get an email about it.",
+    "removeConfirm": "Remove",
+    "removed": "{name} is no longer in the family"
   },
   "invitations": {
     "title": "Invitations",

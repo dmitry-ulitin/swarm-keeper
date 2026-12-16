@@ -7,12 +7,22 @@ import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/we
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { MembersApi } from '../data-access';
+import { ConfirmDialog } from './confirm.dialog';
 import { InviteDialog } from './invite.dialog';
+import { RoleDialog } from './role.dialog';
 import { MembersPage } from './members.page';
-import { FEATURE, ME, familyText, fakeAuth, fileLoader, literalText } from './testing';
+import { FEATURE, ME, errorText, familyText, fakeAuth, fileLoader, literalText } from './testing';
 
-async function render(auth = fakeAuth()) {
-  const open = vi.fn(() => ({ afterClosed: () => of(true) }));
+function fakeApi() {
+  return {
+    setRole: vi.fn(async (id: string, role: string) => ({ id, role })),
+    remove: vi.fn(async () => ({ removed: true, filesDeleteAt: '2027-01-15T10:00:00.000Z' })),
+  };
+}
+
+async function render(auth = fakeAuth(), dialogResult: unknown = true, api = fakeApi()) {
+  const open = vi.fn(() => ({ afterClosed: () => of(dialogResult) }));
   const snack = vi.fn();
   TestBed.configureTestingModule({
     providers: [
@@ -24,6 +34,7 @@ async function render(auth = fakeAuth()) {
       { provide: AuthService, useValue: auth },
       { provide: MatDialog, useValue: { open } },
       { provide: MatSnackBar, useValue: { open: snack } },
+      { provide: MembersApi, useValue: api },
     ],
   });
   TestBed.inject(AppearanceService).setLang('ru');
@@ -38,7 +49,7 @@ async function render(auth = fakeAuth()) {
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
   };
-  return { auth, open, snack, fixture, el, click };
+  return { auth, api, open, snack, fixture, el, click };
 }
 
 const text = familyText('ru');
@@ -67,12 +78,57 @@ describe('MembersPage', () => {
     );
   });
 
-  it('says "not implemented" for Change role', async () => {
-    const { el, snack, click } = await render();
-    const anna = el.querySelectorAll('[data-test="member"]')[1]!;
-    await click(anna.querySelector('[data-test="member-menu"]'));
-    await click(document.querySelector('[data-test="change-role"]'));
-    expect(snack).toHaveBeenCalledWith(text.notImplemented, undefined, expect.anything());
+  async function onAnna(r: Awaited<ReturnType<typeof render>>, item: string) {
+    const anna = r.el.querySelectorAll('[data-test="member"]')[1]!;
+    await r.click(anna.querySelector('[data-test="member-menu"]'));
+    await r.click(document.querySelector(`[data-test="${item}"]`));
+  }
+
+  it('Change role saves through the API, says so and reloads', async () => {
+    const r = await render(fakeAuth(), 'admin');
+    r.auth.listMembers.mockClear();
+    await onAnna(r, 'change-role');
+    expect(r.open).toHaveBeenCalledWith(
+      RoleDialog,
+      expect.objectContaining({ data: expect.objectContaining({ current: 'member' }) }),
+    );
+    expect(r.api.setRole).toHaveBeenCalledWith('m2', 'admin');
+    expect(r.snack).toHaveBeenCalledWith('Анна: роль «Админ»', undefined, expect.anything());
+    expect(r.auth.listMembers).toHaveBeenCalled();
+  });
+
+  it('closing the role dialog, or keeping the role, saves nothing', async () => {
+    const r = await render(fakeAuth(), null);
+    await onAnna(r, 'change-role');
+    expect(r.api.setRole).not.toHaveBeenCalled();
+  });
+
+  it('LAST_OWNER shows its text', async () => {
+    const api = fakeApi();
+    api.setRole.mockRejectedValue({ error: { code: 'LAST_OWNER', params: {} }, status: 409 });
+    const r = await render(fakeAuth(), 'admin', api);
+    await onAnna(r, 'change-role');
+    expect(r.snack).toHaveBeenCalledWith(
+      errorText('ru')['LAST_OWNER'],
+      undefined,
+      expect.anything(),
+    );
+  });
+
+  it('Remove asks first, then removes, says so and reloads', async () => {
+    const r = await render(fakeAuth(), true);
+    r.auth.listMembers.mockClear();
+    await onAnna(r, 'remove-member');
+    expect(r.open).toHaveBeenCalledWith(ConfirmDialog, expect.anything());
+    expect(r.api.remove).toHaveBeenCalledWith('m2');
+    expect(r.snack).toHaveBeenCalledWith('Анна больше не в семье', undefined, expect.anything());
+    expect(r.auth.listMembers).toHaveBeenCalled();
+  });
+
+  it('declining the removal calls nothing', async () => {
+    const r = await render(fakeAuth(), false);
+    await onAnna(r, 'remove-member');
+    expect(r.api.remove).not.toHaveBeenCalled();
   });
 
   it('replaces the actions with a 2FA note when 2FA is required', async () => {

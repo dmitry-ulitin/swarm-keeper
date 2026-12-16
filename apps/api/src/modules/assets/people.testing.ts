@@ -35,6 +35,8 @@ export interface Person {
   name: string;
   get: (path: string) => request.Test;
   post: (path: string, body?: object) => request.Test;
+  patch: (path: string, body?: object) => request.Test;
+  del: (path: string) => request.Test;
 }
 
 /** Families of people and seeded assets, for an archive app the spec starts (read lazily). */
@@ -58,6 +60,17 @@ export function peopleKit(env: () => { app: INestApplication; db: Database; auth
             .set('Authorization', authorization)
             .set('x-forwarded-for', clientIp())
             .send(body),
+        patch: (path, body) =>
+          server()
+            .patch(path)
+            .set('Authorization', authorization)
+            .set('x-forwarded-for', clientIp())
+            .send(body),
+        del: (path) =>
+          server()
+            .delete(path)
+            .set('Authorization', authorization)
+            .set('x-forwarded-for', clientIp()),
       };
     },
   });

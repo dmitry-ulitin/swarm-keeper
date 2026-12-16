@@ -1,7 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { MAIL_TRANSPORT, type MailTransport } from '../mail/index.js';
-import { invitationEmail, resetPasswordEmail, verifyEmailEmail } from './auth-emails.js';
-import type { InvitationMail, LinkMail, Mailer } from './mailer.js';
+import {
+  invitationEmail,
+  memberLeftEmail,
+  memberRemovedEmail,
+  resetPasswordEmail,
+  verifyEmailEmail,
+} from './auth-emails.js';
+import type { FamilyExitMail, InvitationMail, LinkMail, Mailer } from './mailer.js';
 
 /** Auth emails in the recipient's language, over the mail module's SMTP transport. */
 @Injectable()
@@ -18,5 +24,13 @@ export class SmtpMailer implements Mailer {
 
   async resetPassword({ email, url, locale }: LinkMail) {
     await this.transport.send(resetPasswordEmail({ to: email, url, locale }));
+  }
+
+  async memberRemoved({ email, ...rest }: FamilyExitMail) {
+    await this.transport.send(memberRemovedEmail({ to: email, ...rest }));
+  }
+
+  async memberLeft({ email, ...rest }: FamilyExitMail) {
+    await this.transport.send(memberLeftEmail({ to: email, ...rest }));
   }
 }

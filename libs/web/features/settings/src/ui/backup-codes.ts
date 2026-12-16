@@ -61,6 +61,7 @@ export class BackupCodes {
     link.href = url;
     link.download = 'swarm-keeper-backup-codes.txt';
     link.click();
-    URL.revokeObjectURL(url);
+    // Revoked right away, some browsers had not read the blob yet and saved nothing.
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 }

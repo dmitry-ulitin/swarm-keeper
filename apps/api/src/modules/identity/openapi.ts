@@ -51,6 +51,66 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
       twoFactorRequired: { type: 'boolean' },
     },
   },
+  MemberRoleInput: {
+    type: 'object',
+    required: ['role'],
+    properties: { role: { type: 'string', enum: [...FAMILY_ROLES] } },
+  },
+  MemberRoleResult: {
+    type: 'object',
+    required: ['id', 'role'],
+    properties: {
+      id: { type: 'string', description: 'The member row' },
+      role: { type: 'string', enum: [...FAMILY_ROLES] },
+    },
+  },
+  MemberRemoved: {
+    type: 'object',
+    required: ['removed', 'filesDeleteAt'],
+    properties: {
+      removed: { type: 'boolean', enum: [true] },
+      filesDeleteAt: {
+        type: 'string',
+        format: 'date-time',
+        description: 'When the member’s private files will be erased, unless they come back',
+      },
+    },
+  },
+  LeaveResult: {
+    type: 'object',
+    required: ['left', 'filesDeleteAt'],
+    properties: {
+      left: { type: 'boolean', enum: [true] },
+      filesDeleteAt: { type: 'string', format: 'date-time' },
+    },
+  },
+  LeavePreview: {
+    type: 'object',
+    required: ['privateFiles', 'lastOwner', 'filesDeleteAt'],
+    properties: {
+      privateFiles: {
+        type: 'integer',
+        description: 'The caller’s own live private files, which would go with them',
+      },
+      lastOwner: { type: 'boolean', description: 'The last owner cannot leave' },
+      filesDeleteAt: { type: 'string', format: 'date-time' },
+    },
+  },
+  PreferencesInput: {
+    type: 'object',
+    properties: {
+      locale: { type: 'string', enum: ['en', 'ru'] },
+      uiSize: { type: 'string', enum: ['compact', 'large'] },
+    },
+  },
+  Preferences: {
+    type: 'object',
+    required: ['locale', 'uiSize'],
+    properties: {
+      locale: { type: 'string', enum: ['en', 'ru'] },
+      uiSize: { type: 'string', enum: ['compact', 'large'] },
+    },
+  },
   SessionView: {
     type: 'object',
     required: ['id', 'userAgent', 'ipAddress', 'createdAt', 'updatedAt', 'current'],

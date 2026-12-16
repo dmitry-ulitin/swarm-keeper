@@ -7,7 +7,13 @@ import { clientIp, createUser, givePassword, startAuthApp, uniqueEmail } from '.
 
 /** Never delivers: stands in for a slow or hanging SMTP server. */
 const never = () => new Promise<void>(() => {});
-const hangingMailer: Mailer = { invitation: never, verifyEmail: never, resetPassword: never };
+const hangingMailer: Mailer = {
+  invitation: never,
+  verifyEmail: never,
+  resetPassword: never,
+  memberRemoved: never,
+  memberLeft: never,
+};
 
 describe('auth emails do not hold up account-revealing responses', () => {
   let app: INestApplication;

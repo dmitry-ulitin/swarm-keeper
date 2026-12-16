@@ -1,0 +1,135 @@
+import type { INestApplication } from '@nestjs/common';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Database, FamilyDb } from '../../database/index.js';
+// Test helpers of the assets module: tests only.
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { type Person, peopleKit } from '../assets/people.testing.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { startArchiveApp } from '../assets/testing.js';
+import type { Auth } from './create-auth.js';
+import { countPrivateFiles, restoreMemberFiles, trashPrivateFiles } from './member-files.js';
+
+let app: INestApplication;
+let db: Database;
+let auth: Auth;
+const { newFamily, seed } = peopleKit(() => ({ app, db, auth }));
+
+beforeAll(async () => {
+  ({ app, db, auth } = await startArchiveApp());
+});
+afterAll(() => app.close());
+
+const run = <T>(who: Person, fn: Parameters<FamilyDb['run']>[1]) =>
+  app.get(FamilyDb).run(who.ctx, fn) as Promise<T>;
+
+const row = (who: Person, id: string) =>
+  run<{ deletedAt: Date | null; deletedBy: string | null; trashedWithMember: boolean }>(
+    who,
+    (trx) =>
+      trx
+        .selectFrom('asset')
+        .select(['deletedAt', 'deletedBy', 'trashedWithMember'])
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow(),
+  );
+
+const events = (who: Person, action: string) =>
+  run<{ targetId: string | null; actorId: string | null }[]>(who, (trx) =>
+    trx
+      .selectFrom('auditEvent')
+      .select(['targetId', 'actorId'])
+      .where('familyId', '=', who.ctx.familyId)
+      .where('action', '=', action)
+      .execute(),
+  );
+
+describe('member files', () => {
+  it("trashes only the member's live private assets and marks them", async () => {
+    const fam = newFamily();
+    const member = await fam.person();
+    const admin = await fam.person('admin');
+    const a = await seed(member, { visibility: 'private' });
+    const b = await seed(member, { visibility: 'family' });
+    const c = await seed(member, { visibility: 'private', deleted: true });
+    const trashed = await run<number>(member, (trx) =>
+      trashPrivateFiles(trx, member.ctx.familyId, member.ctx.userId, admin.ctx.userId, new Date()),
+    );
+    expect(trashed).toBe(1);
+    expect(await row(member, a.id)).toMatchObject({
+      deletedBy: admin.ctx.userId,
+      trashedWithMember: true,
+    });
+    expect((await row(member, a.id)).deletedAt).not.toBeNull();
+    expect(await row(member, b.id)).toMatchObject({ deletedAt: null, trashedWithMember: false });
+    expect(await row(member, c.id)).toMatchObject({
+      deletedBy: member.ctx.userId,
+      trashedWithMember: false,
+    });
+    expect(await events(member, 'asset.delete')).toEqual([
+      { targetId: a.id, actorId: admin.ctx.userId },
+    ]);
+  });
+
+  it('restores marked assets and writes asset.restore', async () => {
+    const fam = newFamily();
+    const member = await fam.person();
+    const a = await seed(member, { visibility: 'private' });
+    const c = await seed(member, { visibility: 'private', deleted: true });
+    await run(member, (trx) =>
+      trashPrivateFiles(trx, member.ctx.familyId, member.ctx.userId, member.ctx.userId, new Date()),
+    );
+    const restored = await run<string[]>(member, (trx) =>
+      restoreMemberFiles(trx, member.ctx.familyId, member.ctx.userId),
+    );
+    expect(restored).toEqual([a.id]);
+    expect(await row(member, a.id)).toEqual({
+      deletedAt: null,
+      deletedBy: null,
+      trashedWithMember: false,
+    });
+    expect((await row(member, c.id)).deletedAt).not.toBeNull();
+    expect(await events(member, 'asset.restore')).toEqual([
+      { targetId: a.id, actorId: member.ctx.userId },
+    ]);
+  });
+
+  it('leaves a marked asset in the trash, unmarked, when the owner has the same bytes live', async () => {
+    const member = await newFamily().person();
+    const a = await seed(member, { visibility: 'private' });
+    await run(member, (trx) =>
+      trashPrivateFiles(trx, member.ctx.familyId, member.ctx.userId, member.ctx.userId, new Date()),
+    );
+    await seed(member, { visibility: 'private', blobId: a.blobId });
+    const restored = await run<string[]>(member, (trx) =>
+      restoreMemberFiles(trx, member.ctx.familyId, member.ctx.userId),
+    );
+    expect(restored).toEqual([]);
+    const after = await row(member, a.id);
+    expect(after.deletedAt).not.toBeNull();
+    expect(after.trashedWithMember).toBe(false);
+  });
+
+  it('does nothing in another family', async () => {
+    const member = await newFamily().person();
+    const other = await newFamily().person();
+    const a = await seed(member, { visibility: 'private' });
+    const trashed = await run<number>(other, (trx) =>
+      trashPrivateFiles(trx, other.ctx.familyId, member.ctx.userId, other.ctx.userId, new Date()),
+    );
+    expect(trashed).toBe(0);
+    expect((await row(member, a.id)).deletedAt).toBeNull();
+  });
+
+  it('counts live private files only', async () => {
+    const member = await newFamily().person();
+    await seed(member, { visibility: 'private' });
+    await seed(member, { visibility: 'private' });
+    await seed(member, { visibility: 'family' });
+    await seed(member, { visibility: 'private', deleted: true });
+    expect(
+      await run<number>(member, (trx) =>
+        countPrivateFiles(trx, member.ctx.familyId, member.ctx.userId),
+      ),
+    ).toBe(2);
+  });
+});

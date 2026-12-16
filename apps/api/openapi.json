@@ -278,6 +278,47 @@
         ],
         "type": "object"
       },
+      "LeavePreview": {
+        "properties": {
+          "filesDeleteAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastOwner": {
+            "description": "The last owner cannot leave",
+            "type": "boolean"
+          },
+          "privateFiles": {
+            "description": "The caller’s own live private files, which would go with them",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "privateFiles",
+          "lastOwner",
+          "filesDeleteAt"
+        ],
+        "type": "object"
+      },
+      "LeaveResult": {
+        "properties": {
+          "filesDeleteAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "left": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "left",
+          "filesDeleteAt"
+        ],
+        "type": "object"
+      },
       "Me": {
         "properties": {
           "activeFamilyId": {
@@ -375,6 +416,65 @@
         ],
         "type": "object"
       },
+      "MemberRemoved": {
+        "properties": {
+          "filesDeleteAt": {
+            "description": "When the member’s private files will be erased, unless they come back",
+            "format": "date-time",
+            "type": "string"
+          },
+          "removed": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed",
+          "filesDeleteAt"
+        ],
+        "type": "object"
+      },
+      "MemberRoleInput": {
+        "properties": {
+          "role": {
+            "enum": [
+              "owner",
+              "admin",
+              "member",
+              "viewer"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "type": "object"
+      },
+      "MemberRoleResult": {
+        "properties": {
+          "id": {
+            "description": "The member row",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "admin",
+              "member",
+              "viewer"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role"
+        ],
+        "type": "object"
+      },
       "PartUrl": {
         "properties": {
           "partNumber": {
@@ -390,6 +490,48 @@
           "partNumber",
           "url"
         ],
+        "type": "object"
+      },
+      "Preferences": {
+        "properties": {
+          "locale": {
+            "enum": [
+              "en",
+              "ru"
+            ],
+            "type": "string"
+          },
+          "uiSize": {
+            "enum": [
+              "compact",
+              "large"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "locale",
+          "uiSize"
+        ],
+        "type": "object"
+      },
+      "PreferencesInput": {
+        "properties": {
+          "locale": {
+            "enum": [
+              "en",
+              "ru"
+            ],
+            "type": "string"
+          },
+          "uiSize": {
+            "enum": [
+              "compact",
+              "large"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "PurgeResult": {
@@ -1359,6 +1501,222 @@
         ]
       }
     },
+    "/api/v1/family/leave": {
+      "post": {
+        "operationId": "leaveFamily",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Leave the active family; private files are erased after the trash’s 30 days",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/v1/family/leave-preview": {
+      "get": {
+        "operationId": "getLeavePreview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeavePreview"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "What leaving would mean for the caller’s own files",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/v1/family/members/{memberId}": {
+      "delete": {
+        "operationId": "removeMember",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "memberId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberRemoved"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Remove a member; their private files are erased after the trash’s 30 days",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/v1/family/members/{memberId}/role": {
+      "post": {
+        "operationId": "setMemberRole",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "memberId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberRoleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberRoleResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Change a member’s role",
+        "tags": [
+          "family"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "getHealth",
@@ -1452,6 +1810,48 @@
           }
         },
         "summary": "The caller, their families and permissions",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/preferences": {
+      "patch": {
+        "operationId": "setPreferences",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferencesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Save the interface language and size",
         "tags": [
           "me"
         ]

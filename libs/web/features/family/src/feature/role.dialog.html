@@ -1,0 +1,24 @@
+<h2 mat-dialog-title>{{ 'family.members.roleTitle' | transloco: { name: data.name } }}</h2>
+<mat-dialog-content>
+  <mat-radio-group
+    class="roles"
+    [value]="chosen()"
+    (change)="chosen.set($event.value)"
+    [attr.aria-label]="'family.dialog.role' | transloco"
+  >
+    @for (role of roles(); track role) {
+      <mat-radio-button data-test="role-option" [value]="role">
+        <span class="role-name">{{ 'family.roles.' + role | transloco }}</span>
+        <small class="role-hint">{{ 'family.roleHints.' + role | transloco }}</small>
+      </mat-radio-button>
+    }
+  </mat-radio-group>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" data-test="cancel-role" (click)="cancel()">
+    {{ 'family.dialog.cancel' | transloco }}
+  </button>
+  <button matButton="filled" type="button" data-test="save-role" (click)="save()">
+    {{ 'family.members.save' | transloco }}
+  </button>
+</mat-dialog-actions>

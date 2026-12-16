@@ -27,3 +27,24 @@ mat-form-field {
   background: var(--warning-container);
   color: var(--on-warning-container);
 }
+
+/* A destructive confirm: the filled button takes the danger color. */
+.danger-fill {
+  --mat-button-filled-container-color: var(--danger);
+  --mat-button-filled-label-text-color: var(--on-danger);
+}
+
+.roles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.role-name {
+  display: block;
+}
+
+.role-hint {
+  display: block;
+  color: var(--ink-muted);
+}

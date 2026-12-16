@@ -56,15 +56,44 @@ test('an expired invitation can be sent again', async ({ page, lang }) => {
   await expect(invitationRows(page, email).locator(hook('expired'))).toHaveCount(0);
 });
 
-test('Change role is not implemented yet', async ({ page }) => {
-  const email = uniqueEmail('member');
-  await createMember(email, 'member password 2026', 'en');
+test('the owner makes a member admin, then removes them; they get an email', async ({
+  page,
+  browser,
+  lang,
+}) => {
+  const email = uniqueEmail('managed');
+  const password = 'member password 2026';
+  await createMember(email, password, lang);
   await page.goto('/family/members');
+  // The page speaks the owner's language, which need not be the browser's.
   const shown = ((await page.locator('html').getAttribute('lang')) ?? 'en') as Lang;
+  const family = text(shown, 'family');
   const row = page.locator(hook('member')).filter({ hasText: email });
+
   await row.locator(hook('member-menu')).click();
   await page.locator(hook('change-role')).click();
-  await expect(page.locator('[matsnackbarlabel]')).toHaveText(
-    t(text(shown, 'family'), 'notImplemented'),
-  );
+  await page
+    .locator(hook('role-option'))
+    .filter({ hasText: t(family, 'roles.admin') })
+    .click();
+  await page.locator(hook('save-role')).click();
+  await expect(row).toContainText(t(family, 'roles.admin'));
+
+  await row.locator(hook('member-menu')).click();
+  await page.locator(hook('remove-member')).click();
+  await page.locator(hook('confirm')).click();
+  await expect(row).toHaveCount(0);
+  const removed =
+    lang === 'ru'
+      ? `Вас удалили из семьи «${OWNER.family}»`
+      : `You were removed from the family “${OWNER.family}”`;
+  await expect.poll(() => mailSubjects(email)).toContain(removed);
+
+  // Their own browser: the archive is gone, the home page says how to get back in.
+  const context = await browser.newContext({ locale: lang });
+  const theirs = await context.newPage();
+  await signInPage(theirs, email, password);
+  await theirs.goto('/');
+  await expect(theirs.locator(hook('family'))).toHaveText(t(text(lang, 'gallery'), 'noFamily'));
+  await context.close();
 });

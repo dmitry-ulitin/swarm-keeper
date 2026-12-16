@@ -26,7 +26,8 @@ export interface LayoutInput {
   lang: string;
   heading: string;
   paragraphs: string[];
-  action: { label: string; url: string };
+  /** A button; an email with nothing to click leaves it out. */
+  action?: { label: string; url: string };
   notes: string[];
   footer: string;
 }
@@ -58,7 +59,7 @@ export function renderLayout(input: LayoutInput): string {
 <p style="margin:0 0 16px;font-size:13px;font-weight:600;color:${c['ink-muted']};">Swarm Keeper</p>
 <h1 style="margin:0 0 16px;font-size:18px;line-height:24px;font-weight:600;">${e(input.heading)}</h1>
 ${paragraphs}
-<p style="margin:24px 0;"><a href="${e(input.action.url)}" style="display:inline-block;padding:12px 20px;background:${c.brand};color:${c['on-brand']};border-radius:6px;font-size:15px;font-weight:600;text-decoration:none;">${e(input.action.label)}</a></p>
+${input.action ? `<p style="margin:24px 0;"><a href="${e(input.action.url)}" style="display:inline-block;padding:12px 20px;background:${c.brand};color:${c['on-brand']};border-radius:6px;font-size:15px;font-weight:600;text-decoration:none;">${e(input.action.label)}</a></p>` : ''}
 ${notes}
 </td></tr>
 </table>

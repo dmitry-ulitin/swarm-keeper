@@ -108,3 +108,64 @@ describe('GET /me', () => {
     expect(res.body).toMatchObject({ activeFamilyId: null, role: null, permissions: [] });
   });
 });
+
+describe('PATCH /me/preferences', () => {
+  let app: INestApplication;
+  let db: Database;
+  let auth: Auth;
+
+  beforeAll(async () => {
+    ({ app, db, auth } = await startAuthApp());
+  });
+
+  afterAll(() => app.close());
+
+  const patch = (authorization: string, body: object) =>
+    request(app.getHttpServer())
+      .patch('/me/preferences')
+      .set('Authorization', authorization)
+      .set('x-forwarded-for', clientIp())
+      .send(body);
+
+  async function member() {
+    const { familyId } = await createFamily(db);
+    const user = await createMember(db, familyId, 'member');
+    return sessionFor(auth, db, user.id, familyId);
+  }
+
+  it('saves the language and size, and /me shows them', async () => {
+    const authorization = await member();
+    await patch(authorization, { locale: 'ru', uiSize: 'large' }).expect(200, {
+      locale: 'ru',
+      uiSize: 'large',
+    });
+    const me = await request(app.getHttpServer())
+      .get('/me')
+      .set('Authorization', authorization)
+      .set('x-forwarded-for', clientIp())
+      .expect(200);
+    expect(me.body.user).toMatchObject({ locale: 'ru', uiSize: 'large' });
+    await patch(authorization, { uiSize: 'compact' }).expect(200, {
+      locale: 'ru',
+      uiSize: 'compact',
+    });
+  });
+
+  it('refuses an unknown language or size', async () => {
+    const authorization = await member();
+    await patch(authorization, { locale: 'de' }).expect(400, {
+      code: 'INVALID_REQUEST',
+      params: { field: 'locale' },
+    });
+    await patch(authorization, { uiSize: 'huge' }).expect(400, {
+      code: 'INVALID_REQUEST',
+      params: { field: 'uiSize' },
+    });
+  });
+
+  it('works for a user in no family', async () => {
+    const user = await createUser(db, uniqueEmail('lonely'));
+    const authorization = await sessionFor(auth, db, user.id, null);
+    await patch(authorization, { locale: 'ru' }).expect(200);
+  });
+});

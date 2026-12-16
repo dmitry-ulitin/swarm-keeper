@@ -7,6 +7,7 @@ import {
 import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../../database/index.js';
 import { recordAuditEvent } from '../../audit/index.js';
+import { TRASH_DAYS } from '../../identity/index.js';
 import { LOCAL_TEXT, type TimelineItem, parseLimit, toItem } from '../timeline.service.js';
 import { visibleAssets } from '../visibility.js';
 import { PurgeService, purgeAssets } from './purge.service.js';
@@ -23,7 +24,7 @@ export interface RestoreResult {
 }
 
 /** Items stay in the trash this long, then the nightly purge deletes them for good. */
-export const TRASH_DAYS = 30;
+export { TRASH_DAYS };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface TrashItem extends TimelineItem {

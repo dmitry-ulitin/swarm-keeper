@@ -1,9 +1,9 @@
-import { Controller, Get, Inject } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Inject, Patch } from '@nestjs/common';
 import { type FamilyRole, isFamilyRole } from '@swarm-keeper/permissions';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { DATABASE, type Database } from '../../database/index.js';
-import { ref } from './openapi.js';
+import { ApiErrors, ref } from './openapi.js';
 import { hasPassword } from './require-permission.js';
 import { permissionsOf, twoFactorRequired } from './rules.js';
 
@@ -23,6 +23,32 @@ export interface MeResponse {
   role: FamilyRole | null;
   permissions: string[];
   twoFactorRequired: boolean;
+}
+
+const LOCALES = ['en', 'ru'];
+const UI_SIZES = ['compact', 'large'];
+
+export interface Preferences {
+  locale: string;
+  uiSize: string;
+}
+
+/** `{ locale?, uiSize? }`, each one of the known values if present. */
+export function parsePreferences(body: unknown): Partial<Preferences> {
+  const input = (body ?? {}) as Record<string, unknown>;
+  const out: Partial<Preferences> = {};
+  for (const [field, allowed] of [
+    ['locale', LOCALES],
+    ['uiSize', UI_SIZES],
+  ] as const) {
+    const value = input[field];
+    if (value === undefined) continue;
+    if (typeof value !== 'string' || !allowed.includes(value)) {
+      throw new BadRequestException({ code: 'INVALID_REQUEST', params: { field } });
+    }
+    out[field] = value;
+  }
+  return out;
 }
 
 /**
@@ -70,5 +96,32 @@ export class MeController {
       permissions: role ? permissionsOf(role) : [],
       twoFactorRequired: isAdmin && twoFactorRequired(user, password),
     };
+  }
+
+  /** The interface language and size, kept in the profile so every device follows. */
+  @Patch('preferences')
+  @ApiOperation({ operationId: 'setPreferences', summary: 'Save the interface language and size' })
+  @ApiBody({ schema: ref('PreferencesInput') })
+  @ApiOkResponse({ schema: ref('Preferences') })
+  @ApiErrors(400)
+  async setPreferences(
+    @Session() session: UserSession,
+    @Body() body: unknown,
+  ): Promise<Preferences> {
+    const changes = parsePreferences(body);
+    const userId = session.user.id;
+    if (Object.keys(changes).length === 0) {
+      return this.db
+        .selectFrom('user')
+        .select(['locale', 'uiSize'])
+        .where('id', '=', userId)
+        .executeTakeFirstOrThrow();
+    }
+    return this.db
+      .updateTable('user')
+      .set({ ...changes, updatedAt: new Date() })
+      .where('id', '=', userId)
+      .returning(['locale', 'uiSize'])
+      .executeTakeFirstOrThrow();
   }
 }

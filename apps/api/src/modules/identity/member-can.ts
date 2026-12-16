@@ -14,13 +14,15 @@ export async function memberCan(
   userId: string,
   resource: Resource,
   action: string,
+  { lock = false }: { lock?: boolean } = {},
 ): Promise<boolean> {
-  const member = await db
+  const query = db
     .selectFrom('member')
     .select('role')
     .where('organizationId', '=', familyId)
-    .where('userId', '=', userId)
-    .executeTakeFirst();
+    .where('userId', '=', userId);
+  // `lock` holds the row until the transaction ends, so a removal waits for it (or it for the removal).
+  const member = await (lock ? query.forShare() : query).executeTakeFirst();
   if (!member || !isFamilyRole(member.role)) {
     return false;
   }

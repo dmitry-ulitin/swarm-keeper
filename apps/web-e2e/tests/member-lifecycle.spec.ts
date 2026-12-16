@@ -1,0 +1,80 @@
+import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
+import { BASE_URL } from '../env.js';
+import { clientIp, createMember, invite, signInPage, uniqueEmail } from '../support/api.js';
+import { expect, hook, t, test, text } from '../support/fixtures.js';
+
+const fixture = (name: string) =>
+  readFileSync(new URL(`../../api/test/fixtures/${name}`, import.meta.url));
+
+/** Bytes after a JPEG's end marker are ignored by decoders: a fresh sha256, the same image. */
+const uniqueJpeg = (tag: string) => Buffer.concat([fixture('no-offset.jpg'), Buffer.from(tag)]);
+
+const timelineTile = (page: Page, name: string) =>
+  page.locator(hook('photo-link')).filter({
+    has: page.locator(`${hook('photo-tile')}[data-status="ready"] img[alt^="${name},"]`),
+  });
+
+test('a member leaves with a private file and gets it back on return', async ({
+  page,
+  lang,
+}, info) => {
+  const tag = `${info.project.name}-${Date.now()}`;
+  const name = `leaving-${tag}.jpg`;
+  const email = uniqueEmail('leaving');
+  const password = 'leaving password 2026';
+  await createMember(email, password, lang);
+  await signInPage(page, email, password);
+
+  await page.goto('/upload');
+  await page.locator(hook('files-input')).setInputFiles({
+    name,
+    mimeType: 'image/jpeg',
+    buffer: uniqueJpeg(tag),
+  });
+  await expect(page.locator(hook('upload-share'))).toBeVisible({ timeout: 60_000 });
+  await page.goto('/');
+  await expect(async () => {
+    await page.reload();
+    await expect(timelineTile(page, name)).toHaveCount(1);
+  }).toPass({ timeout: 60_000 });
+
+  // Leave from Settings → Family: the dialog counts the one private file.
+  await page.goto('/settings/family');
+  await page.locator(hook('leave')).click();
+  await expect(page.locator(hook('leave-files'))).toContainText('1');
+  await page.locator(hook('confirm-leave')).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator(hook('family'))).toHaveText(t(text(lang, 'gallery'), 'noFamily'));
+
+  // Invited again and accepted: the private file is back.
+  const id = await invite({ email, locale: lang });
+  const accepted = await page.context().request.post('/api/auth/organization/accept-invitation', {
+    data: { invitationId: id },
+    headers: { origin: BASE_URL, 'x-forwarded-for': clientIp() },
+  });
+  expect(accepted.ok(), await accepted.text()).toBe(true);
+  await page.goto('/');
+  await expect(async () => {
+    await page.reload();
+    await expect(timelineTile(page, name)).toHaveCount(1);
+  }).toPass({ timeout: 30_000 });
+});
+
+test('the language switch in Settings applies at once and survives a reload', async ({
+  page,
+  lang,
+}) => {
+  const email = uniqueEmail('appearance');
+  const password = 'appearance password 2026';
+  await createMember(email, password, lang);
+  await signInPage(page, email, password);
+  const other = lang === 'ru' ? 'en' : 'ru';
+  await page.goto('/settings');
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
+  await page.locator(hook(`lang-${other}`)).click();
+  const tab = t(text(other, 'settings'), 'tabs.appearance');
+  await expect(page.locator(hook('tab-appearance'))).toHaveText(tab);
+  await page.reload();
+  await expect(page.locator(hook('tab-appearance'))).toHaveText(tab);
+});

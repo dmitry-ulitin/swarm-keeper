@@ -41,6 +41,10 @@ class RecordingMailer implements Mailer {
   async verifyEmail() {}
 
   async resetPassword() {}
+
+  async memberRemoved() {}
+
+  async memberLeft() {}
 }
 
 describe('family operator', () => {

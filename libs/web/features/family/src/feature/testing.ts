@@ -16,7 +16,6 @@ const files: Record<string, Translation> = {
 };
 export const familyText = (lang: 'en' | 'ru') =>
   files[`family/${lang}`] as {
-    notImplemented: string;
     invitations: Record<string, string>;
   };
 export const errorText = (lang: 'en' | 'ru') =>

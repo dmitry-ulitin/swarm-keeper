@@ -56,6 +56,7 @@ export interface Asset {
   status: Generated<string>;
   takenAtLocal: string | null;
   takenAtOffset: number | null;
+  trashedWithMember: Generated<boolean>;
   updatedAt: Generated<Timestamp>;
   visibility: Generated<string>;
 }

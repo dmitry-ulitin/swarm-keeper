@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   emailLocale,
   invitationEmail,
+  memberLeftEmail,
+  memberRemovedEmail,
   resetPasswordEmail,
   verifyEmailEmail,
 } from './auth-emails.js';
@@ -132,5 +134,36 @@ describe('every email', () => {
         }
       }
     }
+  });
+});
+
+describe('memberRemovedEmail and memberLeftEmail', () => {
+  const filesDeleteAt = new Date('2027-01-15T10:00:00Z');
+
+  it('the removal email in ru names the family and the erase date, and offers no link', () => {
+    const mail = memberRemovedEmail({
+      to: 'a@example.test',
+      locale: 'ru',
+      familyName: 'Ивановы',
+      filesDeleteAt,
+    });
+    expect(mail.subject).toContain('Ивановы');
+    expect(mail.text).toContain('Ивановы');
+    expect(mail.text).toContain('15 января 2027');
+    expect(mail.html).not.toContain('<a href');
+    expect(mail.text).not.toContain('http');
+  });
+
+  it('the leave email in en', () => {
+    const mail = memberLeftEmail({
+      to: 'a@example.test',
+      locale: 'en',
+      familyName: 'Smiths',
+      filesDeleteAt,
+    });
+    expect(mail.subject).toContain('Smiths');
+    expect(mail.text).toContain('You left the family');
+    expect(mail.text).toContain('January 15, 2027');
+    expect(mail.html).not.toContain('<a href');
   });
 });

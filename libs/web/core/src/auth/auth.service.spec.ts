@@ -150,6 +150,15 @@ describe('AuthService', () => {
       expect(cancelInvitation).not.toHaveBeenCalled();
     });
 
+    it("keeps the invitation's interface size and language", async () => {
+      const inviteMember = vi.fn<(input: object) => ReturnType<typeof ok>>(() => ok({}));
+      const auth = await withFamily(fakeClient({ organization: organization({ inviteMember }) }));
+      await auth.resendInvitation({ ...ROW, locale: 'ru', uiSize: 'large', expiresAt: future });
+      expect(inviteMember).toHaveBeenCalledWith(
+        expect.objectContaining({ locale: 'ru', uiSize: 'large' }),
+      );
+    });
+
     it('replaces an expired invitation with a new one, then cancels the old', async () => {
       const calls: string[] = [];
       const inviteMember = vi.fn((input: object) => {

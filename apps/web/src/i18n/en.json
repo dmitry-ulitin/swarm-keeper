@@ -27,13 +27,16 @@
       "YOU_ARE_NOT_ALLOWED_TO_INVITE_USER_WITH_THIS_ROLE": "You cannot invite with this role",
       "SINGLE_ROLE_REQUIRED": "Choose one role",
       "TWO_FACTOR_REQUIRED": "Turn on two-factor authentication first",
-      "UNKNOWN": "Something went wrong. Try again"
+      "UNKNOWN": "Something went wrong. Try again",
+      "LAST_OWNER": "The family must keep at least one owner. Make someone else an owner first",
+      "CANNOT_MANAGE_SELF": "You cannot do this to yourself",
+      "FORBIDDEN": "You are not allowed to do this",
+      "TOTP_ALREADY_ENABLED": "Two-factor authentication is already on"
     }
   },
   "shell": {
     "appName": "Swarm Keeper",
     "userMenu": "Account menu",
-    "security": "Security",
     "members": "Members",
     "signOut": "Sign out",
     "upload": "Upload",
@@ -50,7 +53,8 @@
     "uploadShare": "Show to family",
     "uploadShared": "{count, plural, one {# item is now visible to the family} other {# items are now visible to the family}}",
     "uploadUndo": "Undo",
-    "uploadShareFailed": "Could not show them to the family. Try again"
+    "uploadShareFailed": "Could not show them to the family. Try again",
+    "settings": "Settings"
   },
   "tiles": {
     "processing": "Processing…",

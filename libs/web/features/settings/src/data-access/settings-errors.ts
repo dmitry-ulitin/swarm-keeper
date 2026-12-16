@@ -1,6 +1,6 @@
 /**
  * Keys built at runtime, listed for transloco-keys-manager:
- * t(errors.auth.LAST_SIGN_IN_METHOD, errors.auth.SESSION_NOT_FRESH, errors.auth.CURRENT_SESSION, errors.auth.SESSION_NOT_FOUND, errors.auth.INVALID_PASSWORD, errors.auth.INVALID_CODE, errors.auth.NAME_TOO_LONG, errors.auth.TOO_MANY_REQUESTS, errors.auth.PASSKEY_CANCELLED, errors.auth.UNKNOWN)
+ * t(errors.auth.LAST_SIGN_IN_METHOD, errors.auth.SESSION_NOT_FRESH, errors.auth.CURRENT_SESSION, errors.auth.SESSION_NOT_FOUND, errors.auth.INVALID_PASSWORD, errors.auth.INVALID_CODE, errors.auth.NAME_TOO_LONG, errors.auth.TOO_MANY_REQUESTS, errors.auth.PASSKEY_CANCELLED, errors.auth.TOTP_ALREADY_ENABLED, errors.auth.UNKNOWN)
  */
 const KNOWN = new Set([
   'LAST_SIGN_IN_METHOD',
@@ -11,6 +11,7 @@ const KNOWN = new Set([
   'INVALID_CODE',
   'NAME_TOO_LONG',
   'TOO_MANY_REQUESTS',
+  'TOTP_ALREADY_ENABLED',
 ]);
 
 /** What the browser or Better Auth report when the person closes the passkey prompt. */

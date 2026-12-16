@@ -1,0 +1,32 @@
+<section class="section pad">
+  <h2>{{ 'settings.appearance.language' | transloco }}</h2>
+  <mat-button-toggle-group
+    [value]="appearance.lang()"
+    [attr.aria-label]="'settings.appearance.language' | transloco"
+    (change)="setLang($event.value)"
+  >
+    <mat-button-toggle value="en" data-test="lang-en">{{
+      'settings.appearance.en' | transloco
+    }}</mat-button-toggle>
+    <mat-button-toggle value="ru" data-test="lang-ru">{{
+      'settings.appearance.ru' | transloco
+    }}</mat-button-toggle>
+  </mat-button-toggle-group>
+</section>
+
+<section class="section pad">
+  <h2>{{ 'settings.appearance.size' | transloco }}</h2>
+  <p class="hint">{{ 'settings.appearance.sizeHint' | transloco }}</p>
+  <mat-button-toggle-group
+    [value]="appearance.uiSize()"
+    [attr.aria-label]="'settings.appearance.size' | transloco"
+    (change)="setSize($event.value)"
+  >
+    <mat-button-toggle value="compact" data-test="size-compact">{{
+      'settings.appearance.compact' | transloco
+    }}</mat-button-toggle>
+    <mat-button-toggle value="large" data-test="size-large">{{
+      'settings.appearance.large' | transloco
+    }}</mat-button-toggle>
+  </mat-button-toggle-group>
+</section>

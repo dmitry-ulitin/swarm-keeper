@@ -62,16 +62,21 @@ describe('Shell', () => {
     expect(menu()?.textContent).toContain('owner@example.test');
   });
 
+  it('offers Settings, not Security, in the menu', async () => {
+    const { menu } = await render(ME);
+    const settings = menu()?.querySelector('[data-test="menu-settings"]');
+    expect(settings?.getAttribute('href')).toBe('/settings');
+    expect(menu()?.querySelector('[data-test="menu-security"]')).toBeNull();
+  });
+
   it('offers Members to an owner', async () => {
     const { menu } = await render(ME);
-    expect(menu()?.querySelector('[data-test="menu-security"]')).not.toBeNull();
     expect(menu()?.querySelector('[data-test="menu-members"]')).not.toBeNull();
     expect(menu()?.querySelector('[data-test="sign-out"]')).not.toBeNull();
   });
 
   it('hides Members from a member', async () => {
     const { menu } = await render({ ...ME, role: 'member', permissions: ['asset:create'] });
-    expect(menu()?.querySelector('[data-test="menu-security"]')).not.toBeNull();
     expect(menu()?.querySelector('[data-test="menu-members"]')).toBeNull();
   });
 

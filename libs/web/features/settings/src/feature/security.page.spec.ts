@@ -11,7 +11,16 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { PasswordDialog } from './password.dialog';
 import { SecurityPage } from './security.page';
-import { FEATURE, ME, errorText, fakeAuth, fileLoader, literalText, rejectWith } from './testing';
+import {
+  FEATURE,
+  ME,
+  errorText,
+  fakeAuth,
+  fileLoader,
+  literalText,
+  rejectWith,
+  settingsText,
+} from './testing';
 import { TwoFactorDialog } from './two-factor.dialog';
 
 const SESSIONS = [
@@ -65,7 +74,21 @@ async function render(auth = fakeAuth(), confirm = true, sessions: object | 500 
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
   };
-  return { auth, open, snack, navigate, fixture, el, click };
+  const http = TestBed.inject(HttpTestingController);
+  /** Clicks a 2FA switch, answers the sessions reload it causes, then settles. */
+  const toggle2fa = async (selector: string) => {
+    (el.querySelector(selector) as HTMLElement).click();
+    let reloads: ReturnType<typeof http.match> = [];
+    for (let i = 0; i < 10 && reloads.length === 0; i++) {
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      reloads = http.match('/api/v1/me/sessions');
+    }
+    for (const req of reloads) req.flush(SESSIONS);
+    await fixture.whenStable();
+    return reloads.length;
+  };
+  return { auth, open, snack, navigate, fixture, el, click, http, toggle2fa };
 }
 
 describe('SecurityPage', () => {
@@ -76,22 +99,37 @@ describe('SecurityPage', () => {
   });
 
   it('offers to enable 2FA to a password user without it', async () => {
-    const { el, open, click } = await render();
-    await click('[data-test="enable-2fa"]');
+    const { el, open, toggle2fa } = await render();
+    await toggle2fa('[data-test="enable-2fa"]');
     expect(open).toHaveBeenCalledWith(TwoFactorDialog, expect.anything());
     expect(el.querySelector('[data-test="disable-2fa"]')).toBeNull();
   });
 
   it('warns an owner before disabling 2FA', async () => {
-    const { open, click } = await render(
+    const { open, toggle2fa } = await render(
       fakeAuth({ ...ME, user: { ...ME.user, twoFactorEnabled: true } }),
     );
-    await click('[data-test="disable-2fa"]');
+    await toggle2fa('[data-test="disable-2fa"]');
     expect(open).toHaveBeenCalledWith(
       PasswordDialog,
       expect.objectContaining({
         data: expect.objectContaining({ warningKey: expect.any(String) }),
       }),
+    );
+  });
+
+  it('turning 2FA on or off reloads the sessions', async () => {
+    const on = await render();
+    expect(await on.toggle2fa('[data-test="enable-2fa"]')).toBe(1);
+    TestBed.resetTestingModule();
+    const off = await render(fakeAuth({ ...ME, user: { ...ME.user, twoFactorEnabled: true } }));
+    expect(await off.toggle2fa('[data-test="disable-2fa"]')).toBe(1);
+  });
+
+  it('an empty IP shows the unknown text', async () => {
+    const { el } = await render(fakeAuth(), true, [{ ...SESSIONS[1], ipAddress: '' }]);
+    expect(el.querySelector('[data-test="session"]')?.textContent).toContain(
+      settingsText('ru')['sessions']!['unknownIp'],
     );
   });
 

@@ -226,7 +226,9 @@ describe('TimelinePage', () => {
 
   it('says so when there is no family', async () => {
     const { el, store } = await render({ family: null });
-    expect(el.querySelector('[data-test="family"]')?.textContent?.trim()).toBe('You are signed in');
+    expect(el.querySelector('[data-test="family"]')?.textContent?.trim()).toBe(
+      'You are not in any family. Ask a family member for an invitation.',
+    );
     expect(store.load).not.toHaveBeenCalled();
   });
 

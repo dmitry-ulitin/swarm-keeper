@@ -1,5 +1,3 @@
-<h1 class="title">{{ 'settings.security.title' | transloco }}</h1>
-
 <section class="section" data-test="passkeys">
   <header class="section-head">
     <h2>{{ 'settings.passkeys.title' | transloco }}</h2>
@@ -108,7 +106,7 @@
         <span class="main">
           <span>{{ device(session) ?? ('settings.sessions.unknownDevice' | transloco) }}</span>
           <small>
-            <span>{{ session.ipAddress ?? ('settings.sessions.unknownIp' | transloco) }}</span>
+            <span>{{ session.ipAddress || ('settings.sessions.unknownIp' | transloco) }}</span>
             <span>{{
               active.today
                 ? ('settings.sessions.today' | transloco: { time: active.text })

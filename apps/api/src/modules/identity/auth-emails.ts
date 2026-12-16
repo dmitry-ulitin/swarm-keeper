@@ -87,3 +87,63 @@ export function resetPasswordEmail(input: {
   const locale = emailLocale(input.locale);
   return compose(input.to, input.url, locale, TEXTS[locale].resetPassword, {});
 }
+
+interface ExitParts {
+  subject: string;
+  heading: string;
+  body: string;
+  files: string;
+  back: string;
+}
+
+/** Leaving a family, by one's own choice or not: no link, the date the private files go. */
+function exitEmail(
+  to: string,
+  locale: EmailLocale,
+  parts: ExitParts,
+  familyName: string,
+  filesDeleteAt: Date,
+): OutgoingMail {
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(
+    filesDeleteAt,
+  );
+  const t = (s: string) => fill(s, { family: familyName, date });
+  const heading = t(parts.heading);
+  const paragraphs = [t(parts.body), t(parts.files), t(parts.back)];
+  const footer = TEXTS[locale].footer;
+  return {
+    to,
+    subject: t(parts.subject).replace(/[\r\n]+/g, ' '),
+    html: renderLayout({ lang: locale, heading, paragraphs, notes: [], footer }),
+    text: [heading, ...paragraphs, footer].join('\n\n') + '\n',
+  };
+}
+
+export interface FamilyExitInput {
+  to: string;
+  locale: unknown;
+  familyName: string;
+  filesDeleteAt: Date;
+}
+
+export function memberRemovedEmail(input: FamilyExitInput): OutgoingMail {
+  const locale = emailLocale(input.locale);
+  return exitEmail(
+    input.to,
+    locale,
+    TEXTS[locale].memberRemoved,
+    input.familyName,
+    input.filesDeleteAt,
+  );
+}
+
+export function memberLeftEmail(input: FamilyExitInput): OutgoingMail {
+  const locale = emailLocale(input.locale);
+  return exitEmail(
+    input.to,
+    locale,
+    TEXTS[locale].memberLeft,
+    input.familyName,
+    input.filesDeleteAt,
+  );
+}

@@ -30,6 +30,8 @@ export interface InvitationRow {
   status: string;
   expiresAt: string;
   locale: string | null;
+  /** The interface size the invitee starts with. */
+  uiSize?: string | null;
 }
 
 type Call<I = unknown, T = unknown> = (input: I) => Promise<AuthResult<T>>;
