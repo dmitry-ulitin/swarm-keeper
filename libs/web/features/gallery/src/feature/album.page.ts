@@ -16,6 +16,7 @@ import { MatButtonModule } from '@angular/material/button';
 import type { ComponentType } from '@angular/cdk/portal';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
@@ -72,6 +73,7 @@ function errorCode(error: unknown): string | null {
     RouterOutlet,
     SelectionBar,
     TranslocoPipe,
+    MatTooltipModule,
   ],
   templateUrl: './album.page.html',
   styleUrl: './album.page.scss',

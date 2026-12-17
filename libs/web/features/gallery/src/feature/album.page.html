@@ -38,6 +38,7 @@
           routerLink="/albums"
           data-test="album-back"
           [attr.aria-label]="'gallery.album.back' | transloco"
+          [matTooltip]="'gallery.album.back' | transloco"
         >
           <mat-icon svgIcon="arrow_back" />
         </a>
@@ -64,6 +65,7 @@
             type="button"
             data-test="album-menu"
             [attr.aria-label]="'gallery.album.menu' | transloco"
+            [matTooltip]="'gallery.album.menu' | transloco"
             [matMenuTriggerFor]="menu"
           >
             <mat-icon svgIcon="more_vert" />

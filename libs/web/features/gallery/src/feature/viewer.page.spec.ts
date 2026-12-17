@@ -296,6 +296,20 @@ describe('ViewerPage', () => {
     }
   });
 
+  it('every icon-only button has a tooltip', async () => {
+    const v = await open('/albums/a/photos/x');
+    const icons = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-test="viewer"] .mat-mdc-icon-button, [data-test="viewer"] .arrow',
+      ),
+    ];
+    expect(icons.length).toBeGreaterThan(5);
+    for (const button of icons) {
+      expect(button.classList, button.dataset['test']).toContain('mat-mdc-tooltip-trigger');
+    }
+    v.harness.fixture.destroy();
+  });
+
   it('no literal text in templates', () => {
     expect(literalText(`${FEATURE}/viewer.page.html`)).toBe('');
     expect(literalText(`${UI}/media-view.html`)).toBe('');

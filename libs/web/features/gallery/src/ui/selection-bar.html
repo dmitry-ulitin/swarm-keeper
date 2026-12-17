@@ -4,6 +4,7 @@
     type="button"
     data-test="selection-clear"
     [attr.aria-label]="'gallery.selection.clear' | transloco"
+    [matTooltip]="'gallery.selection.clear' | transloco"
     (click)="clear.emit()"
   >
     <mat-icon svgIcon="close" />

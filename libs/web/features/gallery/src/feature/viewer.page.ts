@@ -14,6 +14,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MAT_TOOLTIP_DEFAULT_OPTIONS, MatTooltipModule } from '@angular/material/tooltip';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -46,8 +47,23 @@ const UNDO_MS = 8000;
  */
 @Component({
   selector: 'sk-viewer-page',
-  imports: [InfoPanel, MatButtonModule, MatIconModule, MatMenuModule, MediaView, TranslocoPipe],
+  imports: [
+    InfoPanel,
+    MatButtonModule,
+    MatIconModule,
+    MatMenuModule,
+    MediaView,
+    TranslocoPipe,
+    MatTooltipModule,
+  ],
   templateUrl: './viewer.page.html',
+  // The viewer is dark in both themes: its tooltips take the viewer's colors (styles.scss).
+  providers: [
+    {
+      provide: MAT_TOOLTIP_DEFAULT_OPTIONS,
+      useValue: { tooltipClass: 'sk-viewer-tooltip', showDelay: 300 },
+    },
+  ],
   styleUrl: './viewer.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'key($event)' },

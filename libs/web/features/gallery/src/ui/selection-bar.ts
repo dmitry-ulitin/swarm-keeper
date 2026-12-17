@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 /**
@@ -9,7 +10,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
  */
 @Component({
   selector: 'sk-selection-bar',
-  imports: [MatButtonModule, MatIconModule, TranslocoPipe],
+  imports: [MatButtonModule, MatIconModule, TranslocoPipe, MatTooltipModule],
   templateUrl: './selection-bar.html',
   styleUrl: './selection-bar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

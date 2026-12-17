@@ -14,6 +14,7 @@
       type="button"
       data-test="viewer-close"
       [attr.aria-label]="'gallery.viewer.close' | transloco"
+      [matTooltip]="'gallery.viewer.close' | transloco"
       (click)="close()"
     >
       <mat-icon svgIcon="close" />
@@ -32,6 +33,7 @@
         [class.on]="store.panelOpen()"
         [attr.aria-pressed]="store.panelOpen()"
         [attr.aria-label]="'gallery.viewer.info' | transloco"
+        [matTooltip]="'gallery.viewer.info' | transloco"
         (click)="store.togglePanel()"
       >
         <mat-icon svgIcon="info" />
@@ -42,6 +44,7 @@
           type="button"
           data-test="viewer-delete"
           [attr.aria-label]="'gallery.viewer.delete' | transloco"
+          [matTooltip]="'gallery.viewer.delete' | transloco"
           (click)="remove()"
         >
           <mat-icon svgIcon="delete" />
@@ -55,6 +58,7 @@
             type="button"
             data-test="viewer-add"
             [attr.aria-label]="'gallery.viewer.addToAlbum' | transloco"
+            [matTooltip]="'gallery.viewer.addToAlbum' | transloco"
             (click)="addToAlbum()"
           >
             <mat-icon svgIcon="library_add" />
@@ -66,6 +70,7 @@
             type="button"
             data-test="viewer-remove"
             [attr.aria-label]="'gallery.viewer.removeFromAlbum' | transloco"
+            [matTooltip]="'gallery.viewer.removeFromAlbum' | transloco"
             (click)="removeFromAlbum()"
           >
             <mat-icon svgIcon="playlist_remove" />
@@ -77,6 +82,7 @@
             type="button"
             data-test="viewer-cover"
             [attr.aria-label]="'gallery.viewer.makeCover' | transloco"
+            [matTooltip]="'gallery.viewer.makeCover' | transloco"
             (click)="makeCover()"
           >
             <mat-icon svgIcon="wallpaper" />
@@ -127,6 +133,7 @@
         type="button"
         data-test="viewer-more"
         [attr.aria-label]="'gallery.viewer.more' | transloco"
+        [matTooltip]="'gallery.viewer.more' | transloco"
         [matMenuTriggerFor]="more"
       >
         <mat-icon svgIcon="more_vert" />
@@ -203,6 +210,7 @@
           type="button"
           data-test="viewer-previous"
           [attr.aria-label]="'gallery.viewer.previous' | transloco"
+          [matTooltip]="'gallery.viewer.previous' | transloco"
           (click)="previous()"
         >
           <mat-icon svgIcon="chevron_left" />
@@ -214,6 +222,7 @@
           type="button"
           data-test="viewer-next"
           [attr.aria-label]="'gallery.viewer.next' | transloco"
+          [matTooltip]="'gallery.viewer.next' | transloco"
           (click)="next()"
         >
           <mat-icon svgIcon="chevron_right" />

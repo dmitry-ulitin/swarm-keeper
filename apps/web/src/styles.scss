@@ -133,3 +133,14 @@ body {
   font: var(--fa-fs-body) / var(--fa-lh-body) var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
+
+// The viewer is always dark: its tooltips (rendered in the overlay, ViewerPage sets the class)
+// invert the viewer's own colors in both themes.
+.sk-viewer-tooltip {
+  @include mat.tooltip-overrides(
+    (
+      container-color: var(--on-viewer),
+      supporting-text-color: var(--viewer-bg),
+    )
+  );
+}
