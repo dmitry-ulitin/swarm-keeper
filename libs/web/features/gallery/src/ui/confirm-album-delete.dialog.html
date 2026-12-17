@@ -1,0 +1,17 @@
+<h2 mat-dialog-title>{{ 'gallery.album.delete.title' | transloco: { title: data.title } }}</h2>
+<mat-dialog-content>
+  <p>{{ 'gallery.album.delete.text' | transloco }}</p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" [mat-dialog-close]="false">
+    {{ 'gallery.album.delete.cancel' | transloco }}
+  </button>
+  <button
+    matButton="filled"
+    type="button"
+    data-test="album-delete-confirm"
+    [mat-dialog-close]="true"
+  >
+    {{ 'gallery.album.delete.confirm' | transloco }}
+  </button>
+</mat-dialog-actions>

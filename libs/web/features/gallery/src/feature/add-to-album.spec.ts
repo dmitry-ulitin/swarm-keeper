@@ -1,0 +1,140 @@
+import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Router, provideRouter } from '@angular/router';
+import { TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
+import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
+import { Subject, firstValueFrom, of } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Album, AlbumsApi } from '../data-access';
+import { AddToAlbumDialog, SharePrivateDialog } from '../ui';
+import { AddToAlbum } from './add-to-album';
+import { anAlbum, fileLoader } from './testing';
+
+class FakeAlbumsApi {
+  albums: Album[] = [
+    anAlbum('fam', { title: 'Summer', visibility: 'family' }),
+    anAlbum('mine', { title: 'Mine', visibility: 'private' }),
+    anAlbum('theirs', { title: 'Not mine', visibility: 'family', canAdd: false }),
+  ];
+  list = vi.fn(async () => this.albums);
+  create = vi.fn(async (input: { title: string; visibility: 'private' | 'family' }) =>
+    anAlbum('new', input),
+  );
+  add = vi.fn(async (_id: string, ids: string[], share: boolean) => ({
+    added: ids.length,
+    alreadyThere: 0,
+    shared: share ? ids.filter((id) => id.startsWith('p')) : [],
+  }));
+}
+
+describe('AddToAlbum', () => {
+  let api: FakeAlbumsApi;
+  let answers: unknown[];
+  let dialog: ReturnType<typeof vi.fn<(c: unknown, config: { data: unknown }) => unknown>>;
+  let snack: ReturnType<typeof vi.fn>;
+  let open: Subject<void>;
+
+  beforeEach(async () => {
+    TestBed.resetTestingModule();
+    api = new FakeAlbumsApi();
+    answers = [];
+    open = new Subject<void>();
+    dialog = vi.fn(() => ({ afterClosed: () => of(answers.shift()) }));
+    snack = vi.fn(() => ({ onAction: () => open }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideWebCore(),
+        provideRouter([]),
+        fileLoader,
+        provideTranslocoScope('gallery'),
+        { provide: AlbumsApi, useValue: api },
+        { provide: MatDialog, useValue: { open: dialog } },
+        { provide: MatSnackBar, useValue: { open: snack } },
+      ],
+    });
+    TestBed.inject(AppearanceService).setLang('en');
+    // The gallery pages that run the flow have loaded their scope by then.
+    await firstValueFrom(TestBed.inject(TranslocoService).load('gallery/en'));
+  });
+
+  const run = (items: { id: string; ownPrivate: boolean }[]) =>
+    TestBed.inject(AddToAlbum).run(items);
+
+  it('offers only the albums the caller may add to', async () => {
+    answers = [undefined];
+    expect(await run([{ id: 'a', ownPrivate: false }])).toBeNull();
+    expect(dialog.mock.calls[0]?.[0]).toBe(AddToAlbumDialog);
+    const data = dialog.mock.calls[0]?.[1].data as { albums: Album[] };
+    expect(data.albums.map((a) => a.id)).toEqual(['fam', 'mine']);
+    expect(api.add).not.toHaveBeenCalled();
+  });
+
+  it('asks to share when the target is family and some are own private; keep sends share:false', async () => {
+    answers = [{ albumId: 'fam' }, 'keep'];
+    const result = await run([
+      { id: 'p1', ownPrivate: true },
+      { id: 'a', ownPrivate: false },
+    ]);
+    expect(dialog.mock.calls[1]?.[0]).toBe(SharePrivateDialog);
+    expect(dialog.mock.calls[1]?.[1]).toEqual({ data: { count: 1, mode: 'add' } });
+    expect(api.add).toHaveBeenCalledWith('fam', ['p1', 'a'], false);
+    expect(result).toEqual({ albumId: 'fam', shared: [] });
+  });
+
+  it('share sends share:true and returns the ids made family', async () => {
+    answers = [{ albumId: 'fam' }, 'share'];
+    const result = await run([{ id: 'p1', ownPrivate: true }]);
+    expect(api.add).toHaveBeenCalledWith('fam', ['p1'], true);
+    expect(result).toEqual({ albumId: 'fam', shared: ['p1'] });
+  });
+
+  it('cancelling the share question adds nothing', async () => {
+    answers = [{ albumId: 'fam' }, undefined];
+    expect(await run([{ id: 'p1', ownPrivate: true }])).toBeNull();
+    expect(api.add).not.toHaveBeenCalled();
+  });
+
+  it('no question for a private album', async () => {
+    answers = [{ albumId: 'mine' }];
+    await run([{ id: 'p1', ownPrivate: true }]);
+    expect(dialog).toHaveBeenCalledTimes(1);
+    expect(api.add).toHaveBeenCalledWith('mine', ['p1'], false);
+  });
+
+  it('creates the album first when chosen', async () => {
+    answers = [{ create: { title: 'Trip', visibility: 'private' } }];
+    const result = await run([{ id: 'a', ownPrivate: false }]);
+    expect(api.create).toHaveBeenCalledWith({ title: 'Trip', visibility: 'private' });
+    expect(api.add).toHaveBeenCalledWith('new', ['a'], false);
+    expect(result?.albumId).toBe('new');
+  });
+
+  it('splits 600 ids into requests of 500', async () => {
+    answers = [{ albumId: 'mine' }];
+    const items = Array.from({ length: 600 }, (_, i) => ({ id: `a${i}`, ownPrivate: false }));
+    await run(items);
+    expect(api.add.mock.calls.map((call) => call[1].length)).toEqual([500, 100]);
+  });
+
+  it('says where they went, and Open goes to the album', async () => {
+    answers = [{ albumId: 'fam' }];
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await run([
+      { id: 'a', ownPrivate: false },
+      { id: 'b', ownPrivate: false },
+    ]);
+    expect(snack).toHaveBeenCalledWith('2 photos added to «Summer»', 'Open', { duration: 8000 });
+    open.next();
+    expect(navigate).toHaveBeenCalledWith(['/albums', 'fam']);
+  });
+
+  it('a failure says so', async () => {
+    answers = [{ albumId: 'fam' }];
+    api.add.mockRejectedValueOnce({ status: 500 });
+    expect(await run([{ id: 'a', ownPrivate: false }])).toBeNull();
+    expect(snack).toHaveBeenCalledWith('Could not add to the album. Try again', undefined, {
+      duration: 8000,
+    });
+  });
+});

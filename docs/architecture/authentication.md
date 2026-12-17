@@ -129,6 +129,14 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 | Delete the family, transfer ownership | yes | no | no | no |
 | Mark own favorites | yes | yes | yes | yes |
 
+**Albums** (A7) follow the same matrix, with these rules in the service layer:
+
+- Whoever may create albums (member and above) may add photos they see to any family album; the family's albums are shared work.
+- Renaming an album, picking its cover and deleting it is for its author, or for admins and owners on someone else's family album.
+- Only the author switches an album between private and family. A family album others have added to cannot become private (`ALBUM_HAS_OTHERS_PHOTOS`).
+- A photo leaves an album by the hand of whoever added it, the album's author, or an admin or owner.
+- A private album, like a private file, is its author's alone: admins and owners don't see it.
+
 Private files (`visibility = private`) are visible only to their author, regardless of role. Our service layer and RLS enforce this, not Better Auth. The viewer role suits distant relatives and children. When a member is removed from the family or leaves it, their shared files stay with the family and their private files are deleted after 30 days unless they come back (see [backend.md](backend.md), section 6). Role changes, removal, leaving and renaming the family go through our own routes (`/api/v1/family/...`); Better Auth's `update-member-role`, `remove-member`, `leave` and `update` are refused with `403 FORBIDDEN` in `organizationHooks`, so no path skips the private files or the audit log. Anyone may leave; the last owner cannot.
 
 ## Integration with NestJS, Angular and the mobile client

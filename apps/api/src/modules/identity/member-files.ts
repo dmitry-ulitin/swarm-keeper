@@ -45,7 +45,30 @@ export async function trashPrivateFiles(
 }
 
 /**
- * A member is back: the private assets that went to the trash with them come back. One whose
+ * A member who leaves or is removed: their private albums are hidden from everyone until they
+ * come back, or the nightly purge erases them. Their family albums stay with the family.
+ * Returns how many were hidden.
+ */
+export async function hidePrivateAlbums(
+  trx: Transaction<DB>,
+  familyId: string,
+  memberUserId: string,
+  now: Date,
+): Promise<number> {
+  const hidden = await trx
+    .updateTable('album')
+    .set({ hiddenWithMemberAt: now, updatedAt: now })
+    .where('familyId', '=', familyId)
+    .where('authorId', '=', memberUserId)
+    .where('visibility', '=', 'private')
+    .where('hiddenWithMemberAt', 'is', null)
+    .returning('id')
+    .execute();
+  return hidden.length;
+}
+
+/**
+ * A member is back: their hidden albums return, and the private assets that went to the trash with them come back. One whose
  * owner already has the same bytes live stays in the trash, unmarked, and expires as usual.
  * Returns the restored ids.
  */
@@ -54,6 +77,13 @@ export async function restoreMemberFiles(
   familyId: string,
   memberUserId: string,
 ): Promise<string[]> {
+  await trx
+    .updateTable('album')
+    .set({ hiddenWithMemberAt: null, updatedAt: new Date() })
+    .where('familyId', '=', familyId)
+    .where('authorId', '=', memberUserId)
+    .where('hiddenWithMemberAt', 'is not', null)
+    .execute();
   const rows = await trx
     .selectFrom('asset')
     .select(['id', 'blobId'])

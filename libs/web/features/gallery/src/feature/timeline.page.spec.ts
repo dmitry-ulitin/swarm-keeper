@@ -13,6 +13,7 @@ import { TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
 import { TimelinePage } from './timeline.page';
+import { AddToAlbum } from './add-to-album';
 
 function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
   const list = signal(items);
@@ -51,6 +52,7 @@ function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
     setVisibility: vi.fn<
       (ids: readonly string[], visibility: 'private' | 'family') => Promise<string[]>
     >(async (ids) => [...ids]),
+    patchVisibility: vi.fn(),
     items: list,
     months: signal(months),
     loading: signal(false),
@@ -96,6 +98,7 @@ async function render(
     family?: string | null;
     /** What the move-to-trash confirmation answers. */
     confirm?: boolean;
+    add?: { run: ReturnType<typeof vi.fn> };
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
@@ -117,6 +120,7 @@ async function render(
       },
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: MatDialog, useValue: { open: dialog } },
+      { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
     ],
   });
   TestBed.overrideComponent(TimelinePage, {
@@ -298,6 +302,37 @@ describe('TimelinePage', () => {
       }
     });
 
+    it('Add to album is offered to whoever may add, and the selection goes to the flow', async () => {
+      const items = [ITEMS[0]!, { ...ITEMS[1]!, visibility: 'private' as const }];
+      const add = { run: vi.fn(async () => ({ albumId: 'x', shared: ['b'] })) };
+      const { el, store, fixture } = await render({
+        items,
+        permissions: ['asset:read', 'asset:delete', 'album:create'],
+        add,
+      });
+      store.toggle('a');
+      store.toggle('b');
+      await fixture.whenStable();
+      (el.querySelector('[data-test="selection-add"]') as HTMLElement).click();
+      await fixture.whenStable();
+      expect(add.run).toHaveBeenCalledWith([
+        { id: 'a', ownPrivate: false },
+        { id: 'b', ownPrivate: true },
+      ]);
+      expect(store.patchVisibility).toHaveBeenCalledWith(['b'], 'family');
+      expect(store.clearSelection).toHaveBeenCalled();
+    });
+
+    it('no Add to album without album:create', async () => {
+      const { el, store, fixture } = await render({
+        permissions: ['asset:read', 'asset:delete'],
+      });
+      store.toggle('a');
+      await fixture.whenStable();
+      expect(el.querySelector('[data-test="selection-bar"]')).not.toBeNull();
+      expect(el.querySelector('[data-test="selection-add"]')).toBeNull();
+    });
+
     it('Esc clears the selection', async () => {
       const { store, fixture } = await render();
       store.toggle('a');
@@ -319,10 +354,15 @@ describe('TimelinePage', () => {
       expect(bar.querySelector('[data-test="selection-count"]')?.textContent?.trim()).toBe(
         'Selected: 1',
       );
-      expect(bar.querySelector('[data-test="selection-delete"]')).not.toBeNull();
+      expect(bar.querySelector('[data-test="selection-delete"]')).toBeNull();
+      await openMore(el, fixture);
+      expect(document.querySelector('[data-test="selection-delete"]')).not.toBeNull();
+      await closeMore(fixture);
       store.toggle('b');
       await fixture.whenStable();
-      expect(bar.querySelector('[data-test="selection-delete"]')).toBeNull();
+      await openMore(el, fixture);
+      expect(document.querySelector('[data-test="selection-delete"]')).toBeNull();
+      await closeMore(fixture);
       (bar.querySelector('[data-test="selection-clear"]') as HTMLElement).click();
       expect(store.clearSelection).toHaveBeenCalled();
     });
@@ -332,7 +372,8 @@ describe('TimelinePage', () => {
       store.toggle('a');
       store.toggle('c');
       await fixture.whenStable();
-      (el.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
+      await openMore(el, fixture);
+      (document.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve));
       expect(dialog).toHaveBeenCalledWith(ConfirmTrashDialog, { data: { count: 2 } });
@@ -346,7 +387,8 @@ describe('TimelinePage', () => {
       const ru = await render({ lang: 'ru' });
       ru.store.toggle('a');
       await ru.fixture.whenStable();
-      (ru.el.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
+      await openMore(ru.el, ru.fixture);
+      (document.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
       await new Promise((resolve) => setTimeout(resolve));
       expect(ru.snack).toHaveBeenCalledWith('1 объект перемещён в корзину', 'Отменить', {
         duration: 8000,
@@ -360,7 +402,8 @@ describe('TimelinePage', () => {
       store.toggle('a');
       store.toggle('c');
       await fixture.whenStable();
-      (el.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
+      await openMore(el, fixture);
+      (document.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve));
       expect(dialog).toHaveBeenCalled();
@@ -393,29 +436,37 @@ describe('TimelinePage', () => {
       expect(confirm.classList.contains('danger')).toBe(false);
     });
 
-    it('the bar offers Show to family and Make private by what is selected', async () => {
+    it('the bar keeps Show to family and Make private in its More menu, by what is selected', async () => {
       const items = [
         { ...ITEMS[0]!, visibility: 'private' as const },
         ITEMS[1]!,
         { ...ITEMS[2]!, canChangeVisibility: false },
       ];
       const { el, store, fixture } = await render({ items, lang: 'ru' });
-      const has = (hook: string) => el.querySelector(`[data-test="${hook}"]`) !== null;
+      const inBar = (hook: string) => el.querySelector(`[data-test="${hook}"]`) !== null;
+      const inMenu = (hook: string) => document.querySelector(`[data-test="${hook}"]`) !== null;
       store.toggle('a');
       await fixture.whenStable();
-      expect([has('selection-share'), has('selection-hide')]).toEqual([true, false]);
-      expect(el.querySelector('[data-test="selection-share"]')?.textContent?.trim()).toBe(
+      expect([inBar('selection-share'), inBar('selection-more')]).toEqual([false, true]);
+      await openMore(el, fixture);
+      expect([inMenu('selection-share'), inMenu('selection-hide')]).toEqual([true, false]);
+      expect(document.querySelector('[data-test="selection-share"]')?.textContent?.trim()).toBe(
         'Показать семье',
       );
+      await closeMore(fixture);
       store.toggle('b');
       await fixture.whenStable();
-      expect([has('selection-share'), has('selection-hide')]).toEqual([true, true]);
-      expect(el.querySelector('[data-test="selection-hide"]')?.textContent?.trim()).toBe(
+      await openMore(el, fixture);
+      expect([inMenu('selection-share'), inMenu('selection-hide')]).toEqual([true, true]);
+      expect(document.querySelector('[data-test="selection-hide"]')?.textContent?.trim()).toBe(
         'Сделать личными',
       );
+      await closeMore(fixture);
       store.toggle('c');
       await fixture.whenStable();
-      expect([has('selection-share'), has('selection-hide')]).toEqual([false, false]);
+      await openMore(el, fixture);
+      expect([inMenu('selection-share'), inMenu('selection-hide')]).toEqual([false, false]);
+      await closeMore(fixture);
     });
 
     it('sharing a selection clears it, says how many, and Undo makes them private again', async () => {
@@ -425,7 +476,8 @@ describe('TimelinePage', () => {
       store.toggle('a');
       store.toggle('b');
       await fixture.whenStable();
-      (el.querySelector('[data-test="selection-share"]') as HTMLElement).click();
+      await openMore(el, fixture);
+      (document.querySelector('[data-test="selection-share"]') as HTMLElement).click();
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve));
       expect(store.setVisibility).toHaveBeenCalledWith(['a', 'b'], 'family');
@@ -443,7 +495,8 @@ describe('TimelinePage', () => {
       store.setVisibility.mockRejectedValueOnce(new Error('offline'));
       store.toggle('a');
       await fixture.whenStable();
-      (el.querySelector('[data-test="selection-hide"]') as HTMLElement).click();
+      await openMore(el, fixture);
+      (document.querySelector('[data-test="selection-hide"]') as HTMLElement).click();
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve));
       expect(store.setVisibility).toHaveBeenCalledWith(['a'], 'private');
@@ -509,3 +562,18 @@ describe('TimelinePage', () => {
     }
   });
 });
+
+async function openMore(
+  el: HTMLElement,
+  fixture: { whenStable(): Promise<unknown> },
+): Promise<void> {
+  (el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+  await fixture.whenStable();
+}
+
+async function closeMore(fixture: { whenStable(): Promise<unknown> }): Promise<void> {
+  // Not Escape: on the timeline Escape also clears the selection.
+  (document.querySelector('.cdk-overlay-backdrop') as HTMLElement | null)?.click();
+  await fixture.whenStable();
+  await new Promise((resolve) => setTimeout(resolve, 200));
+}

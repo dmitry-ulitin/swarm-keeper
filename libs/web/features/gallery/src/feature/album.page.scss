@@ -1,0 +1,92 @@
+// Tokens only; rows take their widths from the layout, never from fixed sizes here.
+.album {
+  min-block-size: 50dvh;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+}
+
+.heading {
+  flex: 1;
+  min-inline-size: 0;
+  padding-block-start: var(--space-1);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+}
+
+.lock {
+  inline-size: var(--fa-fs-caption);
+  block-size: var(--fa-fs-caption);
+}
+
+.row {
+  display: flex;
+  margin-block-end: var(--space-0);
+  overflow: hidden;
+}
+
+.row > .tile-link {
+  display: block;
+  // A long press selects: no text selection or link callout on touch.
+  user-select: none;
+  -webkit-touch-callout: none;
+  flex: none;
+  block-size: 100%;
+  color: inherit;
+}
+
+.tile-link:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--space-1));
+}
+
+.tile-link > sk-photo-tile {
+  block-size: 100%;
+}
+
+.message {
+  padding: var(--space-8) var(--space-4);
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.message h2 {
+  margin: var(--space-2) 0;
+  color: var(--ink);
+  font-size: var(--fa-fs-title);
+}
+
+.note {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fa-fs-caption);
+}
+
+.danger-note {
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+}
+
+.more {
+  display: block;
+  margin: var(--space-4) auto;
+}

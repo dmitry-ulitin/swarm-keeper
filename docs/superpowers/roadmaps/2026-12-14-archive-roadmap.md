@@ -108,7 +108,9 @@ Split into three steps, each with its own design.
 
 ### A7. Albums
 
-- `album`, `album_asset`, covers, adding and removing photos, the albums screen.
+- Design `docs/superpowers/specs/2026-12-17-albums-design.md`, plan `docs/superpowers/plans/2026-12-17-albums.md`. Went ahead of A5 on 2026-12-17, like A6.
+- `album` and `album_asset` under family RLS. An album is the family's or private to its author (admins and owners don't see private ones); family → private is refused once others added photos. Anyone who uploads adds their own and the family's photos; adding their own private ones to a family album asks first. The cover is automatic (first added photo the caller sees) or chosen with Make cover. Albums list, album page, the viewer paging inside an album, Add to album from the timeline and the viewer, and Photos | Albums in the header. A leaving member's private albums are hidden and erased after 30 days with their files, and come back if they return.
+- **Deferred:** manual order inside an album, sharing an album outside the family, album descriptions and dates, adding from the upload page, Shift+click ranges.
 
 ### A8. Documents, OCR, search
 

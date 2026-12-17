@@ -1,7 +1,28 @@
 <header class="bar">
   <a class="brand" routerLink="/">
-    <span class="mark" aria-hidden="true"></span>{{ 'shell.appName' | transloco }}
+    <span class="mark" aria-hidden="true"></span
+    ><span class="name">{{ 'shell.appName' | transloco }}</span>
   </a>
+  <nav class="sections" [attr.aria-label]="'shell.sections' | transloco">
+    <a
+      class="section"
+      routerLink="/"
+      data-test="nav-photos"
+      [class.active]="section() === 'photos'"
+      [attr.aria-current]="section() === 'photos' ? 'page' : null"
+    >
+      {{ 'shell.photos' | transloco }}
+    </a>
+    <a
+      class="section"
+      routerLink="/albums"
+      data-test="nav-albums"
+      [class.active]="section() === 'albums'"
+      [attr.aria-current]="section() === 'albums' ? 'page' : null"
+    >
+      {{ 'shell.albums' | transloco }}
+    </a>
+  </nav>
   <span class="spacer"></span>
   <sk-upload-indicator />
   <sk-upload-button *skCan="['asset', 'create']" />

@@ -5,6 +5,7 @@ import {
   type SchemaObject,
   SwaggerModule,
 } from '@nestjs/swagger';
+import { ALBUMS_SCHEMAS } from '../modules/albums/index.js';
 import { ASSETS_SCHEMAS } from '../modules/assets/index.js';
 import { IDENTITY_SCHEMAS } from '../modules/identity/index.js';
 
@@ -41,6 +42,7 @@ export function buildOpenApi(app: INestApplication): OpenAPIObject {
       ApiError: API_ERROR,
       ...IDENTITY_SCHEMAS,
       ...ASSETS_SCHEMAS,
+      ...ALBUMS_SCHEMAS,
     },
   };
   return doc;

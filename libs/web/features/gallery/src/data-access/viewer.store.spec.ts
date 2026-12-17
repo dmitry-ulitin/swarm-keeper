@@ -34,7 +34,15 @@ class FakeApi {
   };
   overrides: Record<string, () => Promise<AssetDetails>> = {};
   details = vi.fn((id: string) => this.overrides[id]?.() ?? Promise.resolve(details(id)));
-  neighbors = vi.fn(async (id: string) => this.neighborsOf[id] ?? { previous: null, next: null });
+  albumNeighbors: Record<string, AssetNeighbors & { canRemove: boolean; isCover: boolean }> = {};
+  neighbors = vi.fn(async (id: string, albumId?: string | null) => {
+    if (albumId) {
+      const found = this.albumNeighbors[id];
+      if (!found) throw { status: 404 };
+      return found;
+    }
+    return this.neighborsOf[id] ?? { previous: null, next: null };
+  });
   deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
   restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
   setVisibility = vi.fn<
@@ -230,5 +238,40 @@ describe('ViewerStore', () => {
     const store = setup();
     await store.restore('b');
     expect(api.restoreAssets).toHaveBeenCalledWith(['b']);
+  });
+
+  describe('in an album', () => {
+    beforeEach(() => {
+      api.albumNeighbors = {
+        a: { previous: null, next: 'c', canRemove: true, isCover: false },
+        c: { previous: 'a', next: null, canRemove: false, isCover: true },
+      };
+    });
+
+    it("pages in the album's order and knows what the caller may do", async () => {
+      const store = setup();
+      store.setAlbum('alb');
+      store.show('a');
+      await settle();
+      expect(api.neighbors).toHaveBeenCalledWith('a', 'alb');
+      expect(store.nextId()).toBe('c');
+      expect(store.albumActions()).toEqual({ canRemove: true, isCover: false });
+    });
+
+    it('a photo no longer in the album is missing', async () => {
+      const store = setup();
+      store.setAlbum('alb');
+      store.show('b');
+      await settle();
+      expect(store.status()).toBe('missing');
+    });
+
+    it('the timeline has no album actions', async () => {
+      const store = setup();
+      store.show('b');
+      await settle();
+      expect(store.albumActions()).toBeNull();
+      expect(api.neighbors).toHaveBeenCalledWith('b', null);
+    });
   });
 });

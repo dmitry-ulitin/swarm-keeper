@@ -55,6 +55,8 @@
   --icon-size-large: 24px;
   --tile-size: 120px;
   --tile-size-large: 180px;
+  --album-card-min: 160px;
+  --album-card-min-large: 220px;
   --hit-target-touch: 40px;
   --focus-ring-width: 2px;
   --selection-width: 3px;

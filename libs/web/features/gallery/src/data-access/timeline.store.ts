@@ -19,7 +19,7 @@ export const REFRESH_MS = 2000;
 /** The most ids one delete or restore request carries. */
 export const MAX_IDS = 500;
 
-function chunks<T>(list: readonly T[], size: number): T[][] {
+export function chunks<T>(list: readonly T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
   return out;

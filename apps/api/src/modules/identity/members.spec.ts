@@ -31,6 +31,14 @@ const memberRow = (who: Person) =>
     .where('userId', '=', who.ctx.userId)
     .executeTakeFirst();
 
+const hiddenAlbums = async (who: Person) =>
+  (
+    await app
+      .get(FamilyDb)
+      .run(who.ctx, (trx) =>
+        trx.selectFrom('album').select('id').where('hiddenWithMemberAt', 'is not', null).execute(),
+      )
+  ).map((a) => a.id);
 const memberId = async (who: Person) => (await memberRow(who))!.id;
 
 const events = (who: Person, action: string) =>
@@ -167,6 +175,21 @@ describe('remove a member', () => {
     const member = await fam.person();
     const mine = await seed(member, { visibility: 'private' });
     const shared = await seed(member, { visibility: 'family' });
+    const albumOf = (visibility: 'private' | 'family') =>
+      app.get(FamilyDb).run(member.ctx, (trx) =>
+        trx
+          .insertInto('album')
+          .values({
+            familyId: member.ctx.familyId,
+            authorId: member.ctx.userId,
+            title: 'A',
+            visibility,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow(),
+      );
+    const privateAlbum = await albumOf('private');
+    await albumOf('family');
     const res = await owner.del(`/family/members/${await memberId(member)}`).expect(200);
     expect(Object.keys(res.body).sort()).toEqual(['filesDeleteAt', 'removed']);
     expect(res.body.removed).toBe(true);
@@ -183,6 +206,7 @@ describe('remove a member', () => {
     expect(await asset(owner, mine.id)).toMatchObject({ trashedWithMember: true });
     expect((await asset(owner, mine.id)).deletedAt).not.toBeNull();
     expect(await asset(owner, shared.id)).toEqual({ deletedAt: null, trashedWithMember: false });
+    expect(await hiddenAlbums(owner)).toEqual([privateAlbum.id]);
     expect(await events(owner, 'member.remove')).toEqual([
       { actorId: owner.ctx.userId, targetId: member.ctx.userId, params: { role: 'member' } },
     ]);

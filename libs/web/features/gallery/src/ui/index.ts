@@ -4,3 +4,25 @@ export { type MediaItem, MediaView } from './media-view';
 export { cameraName, formatInstant, formatOffset, formatTaken } from './viewer-format';
 export { SelectionBar } from './selection-bar';
 export { ConfirmTrashDialog, type ConfirmTrashData } from './confirm-trash.dialog';
+export {
+  ALBUM_TITLE_MAX,
+  AlbumFormDialog,
+  type AlbumFormData,
+  type AlbumFormResult,
+} from './album-form.dialog';
+export { AlbumCard, type AlbumCardData } from './album-card';
+export {
+  ConfirmAlbumDeleteDialog,
+  type ConfirmAlbumDeleteData,
+} from './confirm-album-delete.dialog';
+export {
+  SharePrivateDialog,
+  type SharePrivateData,
+  type SharePrivateResult,
+} from './share-private.dialog';
+export {
+  AddToAlbumDialog,
+  type AddToAlbumData,
+  type AddToAlbumOption,
+  type AddToAlbumResult,
+} from './add-to-album.dialog';

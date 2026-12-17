@@ -1,7 +1,7 @@
 // Test helpers for the gallery feature (not exported from the library).
 import { readFileSync } from 'node:fs';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
-import type { TimelineItem } from '../data-access';
+import type { Album, TimelineItem } from '../data-access';
 import { of } from 'rxjs';
 
 // ng test runs from apps/web.
@@ -54,3 +54,19 @@ export function literalText(path: string): string {
 
 export const FEATURE = '../../libs/web/features/gallery/src/feature';
 export const UI = '../../libs/web/features/gallery/src/ui';
+
+export const anAlbum = (id: string, change: Partial<Album> = {}): Album => ({
+  id,
+  title: `Album ${id}`,
+  visibility: 'family',
+  authorId: 'me',
+  coverAssetId: null,
+  count: 0,
+  ownPrivateCount: 0,
+  createdAt: '2026-12-01T10:00:00.000Z',
+  canEdit: true,
+  canDelete: true,
+  canAdd: true,
+  canChangeVisibility: true,
+  ...change,
+});

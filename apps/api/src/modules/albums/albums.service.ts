@@ -1,0 +1,294 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { type Transaction, sql } from 'kysely';
+import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
+import { type Visibility, isUuid, setVisibilityIn, visibleAssets } from '../assets/index.js';
+import { recordAuditEvent } from '../audit/index.js';
+import type { AlbumInput, AlbumPatch } from './album-input.js';
+import {
+  type AlbumRights,
+  albumRights,
+  mayAdd,
+  mayChangeAlbumVisibility,
+  mayDeleteAlbum,
+  mayEdit,
+} from './album-rights.js';
+
+/** An album as one caller sees it: count and cover leave out what they may not see. */
+export interface Album {
+  id: string;
+  title: string;
+  visibility: Visibility;
+  authorId: string | null;
+  coverAssetId: string | null;
+  count: number;
+  ownPrivateCount: number;
+  createdAt: string;
+  canEdit: boolean;
+  canDelete: boolean;
+  canAdd: boolean;
+  canChangeVisibility: boolean;
+}
+
+export interface AlbumRow {
+  id: string;
+  authorId: string | null;
+  title: string;
+  visibility: string;
+  coverAssetId: string | null;
+}
+
+export const albumNotFound = () => new NotFoundException({ code: 'ALBUM_NOT_FOUND', params: {} });
+const forbidden = () => new ForbiddenException({ code: 'FORBIDDEN', params: {} });
+
+/** `a` is an asset the caller may see in a list: live, a photo or video, theirs or the family's. */
+const seen = (me: string) =>
+  sql`a.deleted_at is null and a.kind in ('photo', 'video')
+    and (a.owner_id = ${me}::uuid or a.visibility = 'family')`;
+
+/**
+ * The albums the caller may see: the family's, and their own private ones; never a hidden one.
+ * Use inside `FamilyDb.run`.
+ */
+export function visibleAlbums(trx: Transaction<DB>, ctx: FamilyContext) {
+  return trx
+    .selectFrom('album')
+    .where('album.familyId', '=', ctx.familyId)
+    .where('album.hiddenWithMemberAt', 'is', null)
+    .where((eb) =>
+      eb.or([eb('album.visibility', '=', 'family'), eb('album.authorId', '=', ctx.userId)]),
+    );
+}
+
+/** Albums of the family, created, changed and deleted, each as the caller may see it. */
+@Injectable()
+export class AlbumsService {
+  constructor(private readonly familyDb: FamilyDb) {}
+
+  list(ctx: FamilyContext): Promise<{ albums: Album[] }> {
+    return this.familyDb.run(ctx, async (trx) => {
+      const rights = await albumRights(trx, ctx);
+      const rows = await this.summaries(trx, ctx)
+        .orderBy('album.createdAt', 'desc')
+        .orderBy('album.id', 'desc')
+        .execute();
+      return { albums: rows.map((row) => toAlbum(row, rights, ctx)) };
+    });
+  }
+
+  get(ctx: FamilyContext, id: string): Promise<Album> {
+    return this.familyDb.run(ctx, async (trx) => {
+      await findVisible(trx, ctx, id);
+      return this.read(trx, ctx, id);
+    });
+  }
+
+  create(ctx: FamilyContext, input: AlbumInput): Promise<Album> {
+    return this.familyDb.run(ctx, async (trx) => {
+      const rights = await albumRights(trx, ctx);
+      if (!rights.create) throw forbidden();
+      const { id } = await trx
+        .insertInto('album')
+        .values({
+          familyId: ctx.familyId,
+          authorId: ctx.userId,
+          title: input.title,
+          visibility: input.visibility,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await audit(trx, ctx, id, 'album.create', { visibility: input.visibility });
+      return this.read(trx, ctx, id);
+    });
+  }
+
+  update(ctx: FamilyContext, id: string, patch: AlbumPatch): Promise<Album> {
+    return this.familyDb.run(ctx, async (trx) => {
+      const album = await findVisible(trx, ctx, id, { forUpdate: true });
+      const rights = await albumRights(trx, ctx);
+      const changes: { title?: string; visibility?: Visibility } = {};
+      if (patch.title !== undefined) {
+        if (!mayEdit(rights, ctx, album)) throw forbidden();
+        if (patch.title !== album.title) {
+          changes.title = patch.title;
+          await audit(trx, ctx, id, 'album.rename', { from: album.title, to: patch.title });
+        }
+      }
+      if (patch.visibility !== undefined) {
+        if (!mayChangeAlbumVisibility(rights, ctx, album)) throw forbidden();
+        if (patch.visibility !== album.visibility) {
+          if (patch.visibility === 'private') await refuseOthersPhotos(trx, ctx, id);
+          if (patch.visibility === 'family' && patch.share) {
+            await shareOwnPrivate(trx, ctx, id);
+          }
+          changes.visibility = patch.visibility;
+          await audit(trx, ctx, id, 'album.visibility', {
+            from: album.visibility,
+            to: patch.visibility,
+          });
+        }
+      }
+      if (patch.coverAssetId !== undefined) {
+        if (!mayEdit(rights, ctx, album)) throw forbidden();
+        const inside = await visibleAssets(trx, ctx)
+          .innerJoin('albumAsset', 'albumAsset.assetId', 'asset.id')
+          .where('albumAsset.albumId', '=', id)
+          .where('asset.id', '=', patch.coverAssetId)
+          .where('asset.kind', 'in', ['photo', 'video'])
+          .select('asset.id')
+          .executeTakeFirst();
+        if (!inside) {
+          throw new BadRequestException({
+            code: 'INVALID_REQUEST',
+            params: { field: 'coverAssetId' },
+          });
+        }
+        if (patch.coverAssetId !== album.coverAssetId) {
+          await trx
+            .updateTable('album')
+            .set({ coverAssetId: patch.coverAssetId, updatedAt: new Date() })
+            .where('id', '=', id)
+            .execute();
+          await audit(trx, ctx, id, 'album.cover', { assetId: patch.coverAssetId });
+        }
+      }
+      if (Object.keys(changes).length > 0) {
+        await trx
+          .updateTable('album')
+          .set({ ...changes, updatedAt: new Date() })
+          .where('id', '=', id)
+          .execute();
+      }
+      return this.read(trx, ctx, id);
+    });
+  }
+
+  remove(ctx: FamilyContext, id: string): Promise<void> {
+    return this.familyDb.run(ctx, async (trx) => {
+      const album = await findVisible(trx, ctx, id, { forUpdate: true });
+      const rights = await albumRights(trx, ctx);
+      if (!mayDeleteAlbum(rights, ctx, album)) throw forbidden();
+      await trx.deleteFrom('album').where('id', '=', id).execute();
+      await trx
+        .insertInto('tombstone')
+        .values({ familyId: ctx.familyId, entityType: 'album', entityId: id })
+        .execute();
+      await audit(trx, ctx, id, 'album.delete');
+    });
+  }
+
+  /** One album as the caller sees it, inside a transaction that already checked it. */
+  async read(trx: Transaction<DB>, ctx: FamilyContext, id: string): Promise<Album> {
+    const rights = await albumRights(trx, ctx);
+    const row = await this.summaries(trx, ctx).where('album.id', '=', id).executeTakeFirstOrThrow();
+    return toAlbum(row, rights, ctx);
+  }
+
+  /** The visible albums with the caller's count, own private count and cover, in one query. */
+  private summaries(trx: Transaction<DB>, ctx: FamilyContext) {
+    const me = ctx.userId;
+    const links = sql`album_asset aa join asset a on a.id = aa.asset_id where aa.album_id = album.id`;
+    return visibleAlbums(trx, ctx).select([
+      'album.id',
+      'album.title',
+      'album.visibility',
+      'album.authorId',
+      'album.createdAt',
+      sql<number>`(select count(*)::int from ${links} and ${seen(me)})`.as('count'),
+      sql<number>`(select count(*)::int from ${links} and a.deleted_at is null
+        and a.kind in ('photo', 'video') and a.owner_id = ${me}::uuid
+        and a.visibility = 'private')`.as('ownPrivateCount'),
+      sql<string | null>`coalesce(
+        (select a.id from asset a where a.id = album.cover_asset_id and ${seen(me)}),
+        (select a.id from ${links} and ${seen(me)} order by aa.added_at, aa.id limit 1)
+      )`.as('coverAssetId'),
+    ]);
+  }
+}
+
+/** An album the caller may see, else ALBUM_NOT_FOUND; `forUpdate` locks its row. */
+export async function findVisible(
+  trx: Transaction<DB>,
+  ctx: FamilyContext,
+  id: string,
+  { forUpdate = false }: { forUpdate?: boolean } = {},
+): Promise<AlbumRow> {
+  if (!isUuid(id)) throw albumNotFound();
+  const query = visibleAlbums(trx, ctx)
+    .select(['album.id', 'album.authorId', 'album.title', 'album.visibility', 'album.coverAssetId'])
+    .where('album.id', '=', id);
+  const row = await (forUpdate ? query.forUpdate() : query).executeTakeFirst();
+  if (!row) throw albumNotFound();
+  return row;
+}
+
+export function audit(
+  trx: Transaction<DB>,
+  ctx: FamilyContext,
+  albumId: string,
+  action: string,
+  params?: Record<string, unknown>,
+): Promise<void> {
+  return recordAuditEvent(trx, {
+    familyId: ctx.familyId,
+    actorId: ctx.userId,
+    action,
+    targetType: 'album',
+    targetId: albumId,
+    ...(params && { params }),
+  });
+}
+
+/** A family album others added to stays the family's: making it private would take their work. */
+async function refuseOthersPhotos(trx: Transaction<DB>, ctx: FamilyContext, albumId: string) {
+  const others = await trx
+    .selectFrom('albumAsset')
+    .select('id')
+    .where('albumId', '=', albumId)
+    .where((eb) => eb.or([eb('addedBy', 'is', null), eb('addedBy', '!=', ctx.userId)]))
+    .limit(1)
+    .executeTakeFirst();
+  if (others) throw new ConflictException({ code: 'ALBUM_HAS_OTHERS_PHOTOS', params: {} });
+}
+
+async function shareOwnPrivate(trx: Transaction<DB>, ctx: FamilyContext, albumId: string) {
+  const ids = (
+    await trx
+      .selectFrom('albumAsset')
+      .innerJoin('asset', 'asset.id', 'albumAsset.assetId')
+      .select('asset.id')
+      .where('albumAsset.albumId', '=', albumId)
+      .where('asset.ownerId', '=', ctx.userId)
+      .where('asset.visibility', '=', 'private')
+      .where('asset.deletedAt', 'is', null)
+      .orderBy('asset.id')
+      .execute()
+  ).map((r) => r.id);
+  if (ids.length > 0) await setVisibilityIn(trx, ctx, ids, 'family');
+}
+
+function toAlbum(
+  row: AlbumRow & { createdAt: Date; count: number; ownPrivateCount: number },
+  rights: AlbumRights,
+  ctx: FamilyContext,
+): Album {
+  return {
+    id: row.id,
+    title: row.title,
+    visibility: row.visibility as Visibility,
+    authorId: row.authorId,
+    coverAssetId: row.coverAssetId,
+    count: row.count,
+    ownPrivateCount: row.ownPrivateCount,
+    createdAt: row.createdAt.toISOString(),
+    canEdit: mayEdit(rights, ctx, row),
+    canDelete: mayDeleteAlbum(rights, ctx, row),
+    canAdd: mayAdd(rights, ctx, row),
+    canChangeVisibility: mayChangeAlbumVisibility(rights, ctx, row),
+  };
+}

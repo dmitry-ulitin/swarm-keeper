@@ -79,6 +79,7 @@ test('a member deletes two photos, undoes, deletes again and restores one from t
     await expect(page).toHaveURL(/\/$/);
   };
   await select();
+  await page.locator(hook('selection-more')).click();
   await page.locator(hook('selection-delete')).click();
   await page.locator(hook('trash-confirm')).click();
   await expect(a).toHaveCount(0);
@@ -88,6 +89,7 @@ test('a member deletes two photos, undoes, deletes again and restores one from t
   await expect(b).toHaveCount(1);
 
   await select();
+  await page.locator(hook('selection-more')).click();
   await page.locator(hook('selection-delete')).click();
   await page.locator(hook('trash-confirm')).click();
   await expect(a).toHaveCount(0);

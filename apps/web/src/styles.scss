@@ -112,6 +112,13 @@ html {
   );
 
   @include mat.theme-overrides($overrides);
+  // Material draws menu dividers in surface-variant, the same tone as the menu itself here, so
+  // they vanished: use the token meant for thin dividers.
+  @include mat.menu-overrides(
+    (
+      divider-color: var(--border),
+    )
+  );
 }
 
 // Compact (the default) is density -3. Large mode keeps the base density 0: a density-0 theme
@@ -132,4 +139,15 @@ body {
   color: var(--ink);
   font: var(--fa-fs-body) / var(--fa-lh-body) var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+// The viewer is always dark: its tooltips (rendered in the overlay, ViewerPage sets the class)
+// invert the viewer's own colors in both themes.
+.sk-viewer-tooltip {
+  @include mat.tooltip-overrides(
+    (
+      container-color: var(--on-viewer),
+      supporting-text-color: var(--viewer-bg),
+    )
+  );
 }

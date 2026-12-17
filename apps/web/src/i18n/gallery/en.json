@@ -42,14 +42,21 @@
     },
     "delete": "Move to trash",
     "share": "Show to family",
-    "hide": "Make private"
+    "hide": "Make private",
+    "removeFromAlbum": "Remove from album",
+    "makeCover": "Make cover",
+    "addToAlbum": "Add to album",
+    "more": "More actions"
   },
   "selection": {
     "count": "Selected: {count}",
     "clear": "Clear selection",
     "delete": "Delete",
     "share": "Show to family",
-    "hide": "Make private"
+    "hide": "Make private",
+    "addToAlbum": "Add to album",
+    "remove": "Remove from album",
+    "more": "More actions"
   },
   "trash": {
     "moved": "{count, plural, one {# item moved to trash} other {# items moved to trash}}",
@@ -67,5 +74,75 @@
     "shared": "{count, plural, one {# item is now visible to the family} other {# items are now visible to the family}}",
     "hidden": "{count, plural, one {# item is now private} other {# items are now private}}",
     "failed": "Could not change who sees them. Try again"
+  },
+  "albums": {
+    "title": "Albums",
+    "new": "New album",
+    "count": "{count, plural, =0 {No photos} one {# photo} other {# photos}}",
+    "private": "Only you see this album",
+    "loadError": "Could not load the albums.",
+    "empty": {
+      "title": "No albums yet",
+      "text": "Gather the photos of a trip or a celebration in one place. Select photos in Photos and choose Add to album."
+    }
+  },
+  "albumForm": {
+    "createTitle": "New album",
+    "renameTitle": "Rename album",
+    "label": "Title",
+    "tooLong": "At most {max} characters",
+    "who": "Who sees the album",
+    "family": "Family",
+    "familyHint": "Everyone in the family sees it and can add photos",
+    "private": "Only me",
+    "privateHint": "Only you see it",
+    "cancel": "Cancel",
+    "create": "Create",
+    "save": "Save"
+  },
+  "share": {
+    "title": "Show to family?",
+    "text": "{count, plural, one {# photo is visible only to you. Show it to the family?} other {# photos are visible only to you. Show them to the family?}}",
+    "cancel": "Cancel",
+    "addKeep": "Add, keep private",
+    "addShare": "Show and add",
+    "albumKeep": "Keep private",
+    "albumShare": "Show to family"
+  },
+  "album": {
+    "back": "Back to albums",
+    "menu": "Album actions",
+    "rename": "Rename",
+    "makeFamily": "Show to family",
+    "makePrivate": "Make private",
+    "delete": {
+      "action": "Delete album",
+      "title": "Delete «{title}»?",
+      "text": "The photos stay in the archive.",
+      "cancel": "Cancel",
+      "confirm": "Delete"
+    },
+    "empty": {
+      "title": "No photos in this album yet",
+      "text": "Select photos in Photos and choose Add to album.",
+      "toPhotos": "Go to photos"
+    },
+    "missing": "This album isn't available. It may have been deleted, or it is private.",
+    "toAlbums": "To albums",
+    "loadError": "Could not load the album.",
+    "removed": "{count, plural, one {# photo removed from the album} other {# photos removed from the album}}",
+    "failed": "Could not change the album. Try again",
+    "othersPhotos": "Other people added photos to this album, so it stays with the family",
+    "coverChanged": "Cover changed"
+  },
+  "addToAlbum": {
+    "title": "Add to album",
+    "newTitle": "New album",
+    "empty": "No albums yet. Create the first one.",
+    "new": "New album",
+    "create": "Create and add",
+    "done": "{count, plural, one {# photo added to «{title}»} other {# photos added to «{title}»}}",
+    "open": "Open",
+    "failed": "Could not add to the album. Try again"
   }
 }

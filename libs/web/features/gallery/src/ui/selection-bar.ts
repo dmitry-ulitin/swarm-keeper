@@ -1,15 +1,30 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatDividerModule } from '@angular/material/divider';
+import { MatMenuModule } from '@angular/material/menu';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { map } from 'rxjs';
 
 /**
- * Takes the page header's place while tiles are selected: how many, clear, who sees them, and
- * Delete.
+ * Takes the page header's place while tiles are selected: how many, clear, the page's main action
+ * (Add to album or Remove from album) as a labelled button, and the rest in a More menu (who sees
+ * them, then Delete last, set apart: it is not an action to keep in plain sight), so the row
+ * never overflows however many actions there are. On a phone the main action becomes an icon.
  */
 @Component({
   selector: 'sk-selection-bar',
-  imports: [MatButtonModule, MatIconModule, TranslocoPipe],
+  imports: [
+    MatButtonModule,
+    MatDividerModule,
+    MatIconModule,
+    MatMenuModule,
+    MatTooltipModule,
+    TranslocoPipe,
+  ],
   templateUrl: './selection-bar.html',
   styleUrl: './selection-bar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -22,8 +37,47 @@ export class SelectionBar {
   readonly canShare = input(false);
   /** The caller owns every selected item and some are the family's: offer Make private. */
   readonly canHide = input(false);
+  /** In an album: the caller may take every selected item out of it. */
+  readonly canRemove = input(false);
+  /** Offer Add to album (the timeline). */
+  readonly canAddToAlbum = input(false);
   readonly clear = output<void>();
   readonly delete = output<void>();
   readonly share = output<void>();
   readonly hide = output<void>();
+  readonly remove = output<void>();
+  readonly addToAlbum = output<void>();
+
+  /** Wider than a phone (37.5em, as in the viewer and the shell): actions show their labels. */
+  protected readonly wide = toSignal(
+    inject(BreakpointObserver)
+      .observe('(min-width: 37.5em)')
+      .pipe(map((state) => state.matches)),
+    { initialValue: true },
+  );
+
+  /**
+   * The labelled action: the page's main one. Delete is kept out of sight, last in More.
+   * t(gallery.selection.addToAlbum, gallery.selection.remove)
+   */
+  protected readonly actions = computed(() => {
+    const list: { hook: string; icon: string; label: string; run: () => void }[] = [];
+    if (this.canAddToAlbum()) {
+      list.push({
+        hook: 'selection-add',
+        icon: 'library_add',
+        label: 'gallery.selection.addToAlbum',
+        run: () => this.addToAlbum.emit(),
+      });
+    }
+    if (this.canRemove()) {
+      list.push({
+        hook: 'selection-remove',
+        icon: 'playlist_remove',
+        label: 'gallery.selection.remove',
+        run: () => this.remove.emit(),
+      });
+    }
+    return list;
+  });
 }

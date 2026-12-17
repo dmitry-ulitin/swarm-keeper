@@ -1,0 +1,109 @@
+import type { ComponentType } from '@angular/cdk/portal';
+import { Injectable, inject } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Router } from '@angular/router';
+import { TranslocoService } from '@jsverse/transloco';
+import { firstValueFrom } from 'rxjs';
+import { type Album, AlbumsApi, MAX_IDS } from '../data-access';
+import {
+  AddToAlbumDialog,
+  type AddToAlbumData,
+  type AddToAlbumResult,
+  SharePrivateDialog,
+  type SharePrivateData,
+  type SharePrivateResult,
+} from '../ui';
+
+/**
+ * Keys passed to the snack-bar, listed for transloco-keys-manager:
+ * t(gallery.addToAlbum.done, gallery.addToAlbum.open, gallery.addToAlbum.failed)
+ */
+
+/** The snack-bar with its Open action stays this long. */
+const SNACK_MS = 8000;
+
+/** One photo to add: whether it is the caller's own and private (sharing it needs a yes). */
+export interface AddItem {
+  id: string;
+  ownPrivate: boolean;
+}
+
+/** Where the photos went, and which of them the caller showed to the family on the way. */
+export interface AddOutcome {
+  albumId: string;
+  shared: string[];
+}
+
+/**
+ * Add to album, from the timeline's selection or the viewer: pick or create the album, ask
+ * before the caller's private photos are shown to a family album, add, and say where they went.
+ */
+@Injectable({ providedIn: 'root' })
+export class AddToAlbum {
+  private readonly api = inject(AlbumsApi);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly router = inject(Router);
+  private readonly transloco = inject(TranslocoService);
+
+  /** Null when nothing was added: cancelled, or failed (which the snack-bar says). */
+  async run(items: readonly AddItem[]): Promise<AddOutcome | null> {
+    if (items.length === 0) return null;
+    try {
+      const albums = (await this.api.list()).filter((album) => album.canAdd);
+      const answer = await this.ask<AddToAlbumDialog, AddToAlbumData, AddToAlbumResult>(
+        AddToAlbumDialog,
+        { albums },
+      );
+      if (!answer) return null;
+      const album =
+        'create' in answer
+          ? await this.api.create(answer.create)
+          : albums.find((a) => a.id === answer.albumId);
+      if (!album) return null;
+      const share = await this.askShare(album, items);
+      if (share === null) return null;
+      const ids = items.map((item) => item.id);
+      const shared: string[] = [];
+      for (let i = 0; i < ids.length; i += MAX_IDS) {
+        const result = await this.api.add(album.id, ids.slice(i, i + MAX_IDS), share);
+        shared.push(...result.shared);
+      }
+      this.snackBar
+        .open(
+          this.text('gallery.addToAlbum.done', { count: ids.length, title: album.title }),
+          this.text('gallery.addToAlbum.open'),
+          { duration: SNACK_MS },
+        )
+        .onAction()
+        .subscribe(() => void this.router.navigate(['/albums', album.id]));
+      return { albumId: album.id, shared };
+    } catch {
+      this.snackBar.open(this.text('gallery.addToAlbum.failed'), undefined, {
+        duration: SNACK_MS,
+      });
+      return null;
+    }
+  }
+
+  /** Whether to show the caller's private photos to the family; null when the question is cancelled. */
+  private async askShare(album: Album, items: readonly AddItem[]): Promise<boolean | null> {
+    const count = items.filter((item) => item.ownPrivate).length;
+    if (album.visibility !== 'family' || count === 0) return false;
+    const answer = await this.ask<SharePrivateDialog, SharePrivateData, SharePrivateResult>(
+      SharePrivateDialog,
+      { count, mode: 'add' },
+    );
+    return answer === undefined ? null : answer === 'share';
+  }
+
+  private ask<C, D, R>(component: ComponentType<C>, data: D): Promise<R | undefined> {
+    return firstValueFrom(this.dialog.open<C, D, R>(component, { data }).afterClosed());
+  }
+
+  /** A scoped key for the snack-bar; the keys are listed at the top for transloco-keys-manager. */
+  private text(key: string, params?: Record<string, unknown>): string {
+    return this.transloco.translate(key, params);
+  }
+}

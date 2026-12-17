@@ -4,6 +4,7 @@
     type="button"
     data-test="selection-clear"
     [attr.aria-label]="'gallery.selection.clear' | transloco"
+    [matTooltip]="'gallery.selection.clear' | transloco"
     (click)="clear.emit()"
   >
     <mat-icon svgIcon="close" />
@@ -11,19 +12,59 @@
   <span class="count" data-test="selection-count" aria-live="polite">
     {{ 'gallery.selection.count' | transloco: { count: count() } }}
   </span>
-  @if (canShare()) {
-    <button matButton="outlined" type="button" data-test="selection-share" (click)="share.emit()">
-      <mat-icon svgIcon="group" />{{ 'gallery.selection.share' | transloco }}
-    </button>
+  @for (action of actions(); track action.hook) {
+    @if (wide()) {
+      <button
+        matButton="outlined"
+        type="button"
+        [attr.data-test]="action.hook"
+        (click)="action.run()"
+      >
+        <mat-icon [svgIcon]="action.icon" />{{ action.label | transloco }}
+      </button>
+    } @else {
+      <button
+        matIconButton
+        type="button"
+        [attr.data-test]="action.hook"
+        [attr.aria-label]="action.label | transloco"
+        [matTooltip]="action.label | transloco"
+        (click)="action.run()"
+      >
+        <mat-icon [svgIcon]="action.icon" />
+      </button>
+    }
   }
-  @if (canHide()) {
-    <button matButton="outlined" type="button" data-test="selection-hide" (click)="hide.emit()">
-      <mat-icon svgIcon="lock" />{{ 'gallery.selection.hide' | transloco }}
+  @if (canShare() || canHide() || canDelete()) {
+    <button
+      matIconButton
+      type="button"
+      data-test="selection-more"
+      [attr.aria-label]="'gallery.selection.more' | transloco"
+      [matTooltip]="'gallery.selection.more' | transloco"
+      [matMenuTriggerFor]="moreMenu"
+    >
+      <mat-icon svgIcon="more_vert" />
     </button>
-  }
-  @if (canDelete()) {
-    <button matButton="outlined" type="button" data-test="selection-delete" (click)="delete.emit()">
-      <mat-icon svgIcon="delete" />{{ 'gallery.selection.delete' | transloco }}
-    </button>
+    <mat-menu #moreMenu="matMenu" xPosition="before">
+      @if (canShare()) {
+        <button mat-menu-item type="button" data-test="selection-share" (click)="share.emit()">
+          <mat-icon svgIcon="group" /><span>{{ 'gallery.selection.share' | transloco }}</span>
+        </button>
+      }
+      @if (canHide()) {
+        <button mat-menu-item type="button" data-test="selection-hide" (click)="hide.emit()">
+          <mat-icon svgIcon="lock" /><span>{{ 'gallery.selection.hide' | transloco }}</span>
+        </button>
+      }
+      @if (canDelete()) {
+        @if (canShare() || canHide()) {
+          <mat-divider />
+        }
+        <button mat-menu-item type="button" data-test="selection-delete" (click)="delete.emit()">
+          <mat-icon svgIcon="delete" /><span>{{ 'gallery.selection.delete' | transloco }}</span>
+        </button>
+      }
+    </mat-menu>
   }
 </div>

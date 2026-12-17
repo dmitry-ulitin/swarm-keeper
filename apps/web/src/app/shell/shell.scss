@@ -15,6 +15,38 @@
   border-block-end: thin solid var(--border);
 }
 
+.sections {
+  display: flex;
+  gap: var(--space-1);
+  margin-inline-start: var(--space-3);
+}
+
+.section {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--fa-control-h);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-label);
+  font-weight: var(--type-body-strong-weight);
+  text-decoration: none;
+}
+
+.section:hover {
+  color: var(--ink);
+}
+
+.section.active {
+  background: var(--brand-container);
+  color: var(--on-brand-container);
+}
+
+.section:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--space-0);
+}
+
 .spacer {
   flex: 1;
 }
@@ -60,4 +92,29 @@
   margin-inline: auto;
   padding: var(--space-5) var(--space-4);
   box-sizing: border-box;
+}
+
+// Narrow screens: the sections take their own row under the header, so long names and large
+// mode never push the user menu off screen.
+@media (max-width: 37.5em) {
+  .bar {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  .sections {
+    order: 1;
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+
+  // The mark alone keeps the user menu on the first row; the name stays for screen readers.
+  .name {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }

@@ -1,0 +1,21 @@
+<a class="card" data-test="album-card" [routerLink]="['/albums', album().id]">
+  <span class="cover">
+    @if (cover(); as src) {
+      <img [src]="src" alt="" loading="lazy" />
+    } @else {
+      <mat-icon svgIcon="photo_album" aria-hidden="true" />
+    }
+  </span>
+  <span class="title" data-test="album-title-text">{{ album().title }}</span>
+  <span class="meta">
+    @if (album().visibility === 'private') {
+      <mat-icon
+        class="lock"
+        svgIcon="lock"
+        data-test="album-private"
+        [attr.aria-label]="'gallery.albums.private' | transloco"
+      />
+    }
+    {{ 'gallery.albums.count' | transloco: { count: album().count } }}
+  </span>
+</a>

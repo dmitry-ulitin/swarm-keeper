@@ -1,5 +1,6 @@
 [
   "add",
+  "arrow_back",
   "aspect_ratio",
   "check",
   "check_circle",
@@ -19,18 +20,23 @@
   "image",
   "info",
   "key",
+  "library_add",
   "lock",
   "logout",
   "more_vert",
   "movie",
   "person",
   "person_add",
+  "photo_album",
   "photo_camera",
+  "photo_library",
+  "playlist_remove",
   "refresh",
   "restore_from_trash",
   "schedule",
   "send",
   "settings",
   "shield",
-  "upload"
+  "upload",
+  "wallpaper"
 ]

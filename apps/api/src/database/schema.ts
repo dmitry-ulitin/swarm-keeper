@@ -41,6 +41,28 @@ export interface Account {
   userId: string;
 }
 
+export interface Album {
+  authorId: string | null;
+  coverAssetId: string | null;
+  createdAt: Generated<Timestamp>;
+  familyId: string;
+  hiddenWithMemberAt: Timestamp | null;
+  id: Generated<string>;
+  title: string;
+  updatedAt: Generated<Timestamp>;
+  visibility: string;
+}
+
+export interface AlbumAsset {
+  addedAt: Generated<Timestamp>;
+  addedBy: string | null;
+  albumId: string;
+  assetId: string;
+  familyId: string;
+  id: Generated<string>;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Asset {
   blobId: string;
   createdAt: Generated<Timestamp>;
@@ -250,6 +272,8 @@ export interface Verification {
 
 export interface DB {
   account: Account;
+  album: Album;
+  albumAsset: AlbumAsset;
   asset: Asset;
   auditEvent: AuditEvent;
   blob: Blob;

@@ -7,7 +7,12 @@ import { type Person, peopleKit } from '../assets/people.testing.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { startArchiveApp } from '../assets/testing.js';
 import type { Auth } from './create-auth.js';
-import { countPrivateFiles, restoreMemberFiles, trashPrivateFiles } from './member-files.js';
+import {
+  countPrivateFiles,
+  hidePrivateAlbums,
+  restoreMemberFiles,
+  trashPrivateFiles,
+} from './member-files.js';
 
 let app: INestApplication;
 let db: Database;
@@ -131,5 +136,40 @@ describe('member files', () => {
         countPrivateFiles(trx, member.ctx.familyId, member.ctx.userId),
       ),
     ).toBe(2);
+  });
+
+  it("hides the member's private albums, never their family ones, and brings them back", async () => {
+    const fam = newFamily();
+    const member = await fam.person();
+    const other = await fam.person();
+    const makeAlbum = (who: Person, visibility: 'private' | 'family') =>
+      run<{ id: string }>(who, (trx) =>
+        trx
+          .insertInto('album')
+          .values({ familyId: who.ctx.familyId, authorId: who.ctx.userId, title: 'A', visibility })
+          .returning('id')
+          .executeTakeFirstOrThrow(),
+      );
+    const mine = await makeAlbum(member, 'private');
+    const ours = await makeAlbum(member, 'family');
+    const theirs = await makeAlbum(other, 'private');
+    const hiddenAt = (id: string) =>
+      run<{ hiddenWithMemberAt: Date | null }>(member, (trx) =>
+        trx
+          .selectFrom('album')
+          .select('hiddenWithMemberAt')
+          .where('id', '=', id)
+          .executeTakeFirstOrThrow(),
+      );
+    const now = new Date();
+    const hidden = await run<number>(member, (trx) =>
+      hidePrivateAlbums(trx, member.ctx.familyId, member.ctx.userId, now),
+    );
+    expect(hidden).toBe(1);
+    expect((await hiddenAt(mine.id)).hiddenWithMemberAt).toEqual(now);
+    expect((await hiddenAt(ours.id)).hiddenWithMemberAt).toBeNull();
+    expect((await hiddenAt(theirs.id)).hiddenWithMemberAt).toBeNull();
+    await run(member, (trx) => restoreMemberFiles(trx, member.ctx.familyId, member.ctx.userId));
+    expect((await hiddenAt(mine.id)).hiddenWithMemberAt).toBeNull();
   });
 });

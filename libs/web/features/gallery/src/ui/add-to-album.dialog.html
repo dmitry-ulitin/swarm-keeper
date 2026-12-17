@@ -1,0 +1,93 @@
+<form (submit)="create($event)">
+  <h2 mat-dialog-title>
+    {{ (creating() ? 'gallery.addToAlbum.newTitle' : 'gallery.addToAlbum.title') | transloco }}
+  </h2>
+  <mat-dialog-content>
+    @if (creating()) {
+      <mat-form-field>
+        <mat-label>{{ 'gallery.albumForm.label' | transloco }}</mat-label>
+        <input
+          matInput
+          autocomplete="off"
+          data-test="add-new-title"
+          [formField]="titleForm.title"
+        />
+        @if (tooLong()) {
+          <mat-error data-test="add-too-long">{{
+            'gallery.albumForm.tooLong' | transloco: { max: max }
+          }}</mat-error>
+        }
+      </mat-form-field>
+      <mat-radio-group
+        class="choices"
+        [value]="visibility()"
+        (change)="visibility.set($event.value)"
+        [attr.aria-label]="'gallery.albumForm.who' | transloco"
+      >
+        <mat-radio-button value="family">
+          <span class="choice">{{ 'gallery.albumForm.family' | transloco }}</span>
+          <small class="hint">{{ 'gallery.albumForm.familyHint' | transloco }}</small>
+        </mat-radio-button>
+        <mat-radio-button value="private" data-test="add-private-choice">
+          <span class="choice">{{ 'gallery.albumForm.private' | transloco }}</span>
+          <small class="hint">{{ 'gallery.albumForm.privateHint' | transloco }}</small>
+        </mat-radio-button>
+      </mat-radio-group>
+    } @else {
+      @if (data.albums.length === 0) {
+        <p class="empty" data-test="add-empty">{{ 'gallery.addToAlbum.empty' | transloco }}</p>
+      }
+      <ul class="list">
+        @for (album of data.albums; track album.id) {
+          <li>
+            <button
+              class="option"
+              type="button"
+              data-test="add-album-option"
+              (click)="pick(album.id)"
+            >
+              <span class="thumb">
+                @if (thumb(album); as src) {
+                  <img alt="" [src]="src" />
+                } @else {
+                  <mat-icon svgIcon="photo_album" aria-hidden="true" />
+                }
+              </span>
+              <span class="text">
+                <span class="name">{{ album.title }}</span>
+                <small class="meta">
+                  @if (album.visibility === 'private') {
+                    <mat-icon
+                      class="lock"
+                      svgIcon="lock"
+                      role="img"
+                      data-test="album-private"
+                      [attr.aria-label]="'gallery.albums.private' | transloco"
+                    />
+                  }
+                  {{ 'gallery.albums.count' | transloco: { count: album.count } }}
+                </small>
+              </span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions>
+    @if (!creating()) {
+      <button matButton="outlined" type="button" data-test="add-new" (click)="creating.set(true)">
+        <mat-icon svgIcon="add" />{{ 'gallery.addToAlbum.new' | transloco }}
+      </button>
+    }
+    <span class="spacer"></span>
+    <button matButton="text" type="button" data-test="add-cancel" (click)="cancel()">
+      {{ 'gallery.albumForm.cancel' | transloco }}
+    </button>
+    @if (creating()) {
+      <button matButton="filled" type="submit" data-test="add-create" [disabled]="!canCreate()">
+        {{ 'gallery.addToAlbum.create' | transloco }}
+      </button>
+    }
+  </mat-dialog-actions>
+</form>

@@ -14,6 +14,7 @@
       type="button"
       data-test="viewer-close"
       [attr.aria-label]="'gallery.viewer.close' | transloco"
+      [matTooltip]="'gallery.viewer.close' | transloco"
       (click)="close()"
     >
       <mat-icon svgIcon="close" />
@@ -32,6 +33,7 @@
         [class.on]="store.panelOpen()"
         [attr.aria-pressed]="store.panelOpen()"
         [attr.aria-label]="'gallery.viewer.info' | transloco"
+        [matTooltip]="'gallery.viewer.info' | transloco"
         (click)="store.togglePanel()"
       >
         <mat-icon svgIcon="info" />
@@ -42,49 +44,131 @@
           type="button"
           data-test="viewer-delete"
           [attr.aria-label]="'gallery.viewer.delete' | transloco"
+          [matTooltip]="'gallery.viewer.delete' | transloco"
           (click)="remove()"
         >
           <mat-icon svgIcon="delete" />
         </button>
       }
-      @if (store.details()?.canChangeVisibility) {
-        @if (store.details()?.visibility === 'private') {
+      <!-- Wide screens: every action in the bar. Narrow ones: the same actions in More. -->
+      <div class="wide">
+        @if (canAddToAlbum()) {
           <button
-            class="labelled"
-            matButton="outlined"
+            matIconButton
             type="button"
-            data-test="viewer-share"
-            [attr.aria-label]="'gallery.viewer.share' | transloco"
-            (click)="changeVisibility('family')"
+            data-test="viewer-add"
+            [attr.aria-label]="'gallery.viewer.addToAlbum' | transloco"
+            [matTooltip]="'gallery.viewer.addToAlbum' | transloco"
+            (click)="addToAlbum()"
           >
-            <mat-icon svgIcon="group" />
-            <span class="label">{{ 'gallery.viewer.share' | transloco }}</span>
-          </button>
-        } @else {
-          <button
-            class="labelled"
-            matButton="outlined"
-            type="button"
-            data-test="viewer-hide"
-            [attr.aria-label]="'gallery.viewer.hide' | transloco"
-            (click)="changeVisibility('private')"
-          >
-            <mat-icon svgIcon="lock" />
-            <span class="label">{{ 'gallery.viewer.hide' | transloco }}</span>
+            <mat-icon svgIcon="library_add" />
           </button>
         }
-      }
-      <a
-        class="download"
-        matButton="outlined"
-        data-test="viewer-download"
-        download
-        [href]="original()"
-        [attr.aria-label]="'gallery.viewer.download' | transloco"
+        @if (store.albumActions()?.canRemove) {
+          <button
+            matIconButton
+            type="button"
+            data-test="viewer-remove"
+            [attr.aria-label]="'gallery.viewer.removeFromAlbum' | transloco"
+            [matTooltip]="'gallery.viewer.removeFromAlbum' | transloco"
+            (click)="removeFromAlbum()"
+          >
+            <mat-icon svgIcon="playlist_remove" />
+          </button>
+        }
+        @if (canMakeCover()) {
+          <button
+            matIconButton
+            type="button"
+            data-test="viewer-cover"
+            [attr.aria-label]="'gallery.viewer.makeCover' | transloco"
+            [matTooltip]="'gallery.viewer.makeCover' | transloco"
+            (click)="makeCover()"
+          >
+            <mat-icon svgIcon="wallpaper" />
+          </button>
+        }
+        @if (store.details()?.canChangeVisibility) {
+          @if (store.details()?.visibility === 'private') {
+            <button
+              class="labelled"
+              matButton="outlined"
+              type="button"
+              data-test="viewer-share"
+              [attr.aria-label]="'gallery.viewer.share' | transloco"
+              (click)="changeVisibility('family')"
+            >
+              <mat-icon svgIcon="group" />
+              <span class="label">{{ 'gallery.viewer.share' | transloco }}</span>
+            </button>
+          } @else {
+            <button
+              class="labelled"
+              matButton="outlined"
+              type="button"
+              data-test="viewer-hide"
+              [attr.aria-label]="'gallery.viewer.hide' | transloco"
+              (click)="changeVisibility('private')"
+            >
+              <mat-icon svgIcon="lock" />
+              <span class="label">{{ 'gallery.viewer.hide' | transloco }}</span>
+            </button>
+          }
+        }
+        <a
+          class="download"
+          matButton="outlined"
+          data-test="viewer-download"
+          download
+          [href]="original()"
+          [attr.aria-label]="'gallery.viewer.download' | transloco"
+        >
+          <mat-icon svgIcon="download" />
+          <span class="label">{{ 'gallery.viewer.download' | transloco }}</span>
+        </a>
+      </div>
+      <button
+        class="more"
+        matIconButton
+        type="button"
+        data-test="viewer-more"
+        [attr.aria-label]="'gallery.viewer.more' | transloco"
+        [matTooltip]="'gallery.viewer.more' | transloco"
+        [matMenuTriggerFor]="more"
       >
-        <mat-icon svgIcon="download" />
-        <span class="label">{{ 'gallery.viewer.download' | transloco }}</span>
-      </a>
+        <mat-icon svgIcon="more_vert" />
+      </button>
+      <mat-menu #more="matMenu" xPosition="before">
+        @if (canAddToAlbum()) {
+          <button mat-menu-item type="button" (click)="addToAlbum()">
+            <mat-icon svgIcon="library_add" />{{ 'gallery.viewer.addToAlbum' | transloco }}
+          </button>
+        }
+        @if (store.albumActions()?.canRemove) {
+          <button mat-menu-item type="button" (click)="removeFromAlbum()">
+            <mat-icon svgIcon="playlist_remove" />{{ 'gallery.viewer.removeFromAlbum' | transloco }}
+          </button>
+        }
+        @if (canMakeCover()) {
+          <button mat-menu-item type="button" (click)="makeCover()">
+            <mat-icon svgIcon="wallpaper" />{{ 'gallery.viewer.makeCover' | transloco }}
+          </button>
+        }
+        @if (store.details()?.canChangeVisibility) {
+          @if (store.details()?.visibility === 'private') {
+            <button mat-menu-item type="button" (click)="changeVisibility('family')">
+              <mat-icon svgIcon="group" />{{ 'gallery.viewer.share' | transloco }}
+            </button>
+          } @else {
+            <button mat-menu-item type="button" (click)="changeVisibility('private')">
+              <mat-icon svgIcon="lock" />{{ 'gallery.viewer.hide' | transloco }}
+            </button>
+          }
+        }
+        <a mat-menu-item download [href]="original()">
+          <mat-icon svgIcon="download" />{{ 'gallery.viewer.download' | transloco }}
+        </a>
+      </mat-menu>
     }
   </header>
 
@@ -126,6 +210,7 @@
           type="button"
           data-test="viewer-previous"
           [attr.aria-label]="'gallery.viewer.previous' | transloco"
+          [matTooltip]="'gallery.viewer.previous' | transloco"
           (click)="previous()"
         >
           <mat-icon svgIcon="chevron_left" />
@@ -137,6 +222,7 @@
           type="button"
           data-test="viewer-next"
           [attr.aria-label]="'gallery.viewer.next' | transloco"
+          [matTooltip]="'gallery.viewer.next' | transloco"
           (click)="next()"
         >
           <mat-icon svgIcon="chevron_right" />

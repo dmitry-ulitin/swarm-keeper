@@ -4,7 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { type FamilyContext, FamilyDb } from '../../database/index.js';
+import type { Transaction } from 'kysely';
+import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { parseIds } from './trash/ids-input.js';
 import { type Visibility, mayChangeVisibility, visibleAssets } from './visibility.js';
@@ -34,39 +35,53 @@ export class VisibilityService {
    * family's, a deleted or unknown one) is NOT_FOUND; a visible one they do not own is FORBIDDEN.
    */
   async set(ctx: FamilyContext, ids: string[], visibility: Visibility): Promise<VisibilityResult> {
-    return this.familyDb.run(ctx, async (trx) => {
-      const rows = await visibleAssets(trx, ctx)
-        .where('asset.familyId', '=', ctx.familyId)
-        .where('asset.id', 'in', ids)
-        .select(['asset.id', 'asset.ownerId', 'asset.visibility'])
-        .forUpdate()
-        .execute();
-      const found = new Map(rows.map((r) => [r.id, r]));
-      for (const id of ids) {
-        const row = found.get(id);
-        if (!row) throw new NotFoundException({ code: 'NOT_FOUND', params: { id } });
-        if (!mayChangeVisibility(ctx, row)) {
-          throw new ForbiddenException({ code: 'FORBIDDEN', params: { id } });
-        }
-      }
-      const changed = ids.filter((id) => found.get(id)!.visibility !== visibility);
-      if (changed.length === 0) return { changed };
-      await trx
-        .updateTable('asset')
-        .set({ visibility, updatedAt: new Date() })
-        .where('id', 'in', changed)
-        .execute();
-      for (const id of changed) {
-        await recordAuditEvent(trx, {
-          familyId: ctx.familyId,
-          actorId: ctx.userId,
-          action: 'asset.visibility',
-          targetType: 'asset',
-          targetId: id,
-          params: { from: found.get(id)!.visibility, to: visibility },
-        });
-      }
-      return { changed };
+    const changed = await this.familyDb.run(ctx, (trx) =>
+      setVisibilityIn(trx, ctx, ids, visibility),
+    );
+    return { changed };
+  }
+}
+
+/**
+ * `VisibilityService.set` inside the caller's transaction: all or nothing, with the audit
+ * events. Returns the ids whose visibility changed.
+ */
+export async function setVisibilityIn(
+  trx: Transaction<DB>,
+  ctx: FamilyContext,
+  ids: string[],
+  visibility: Visibility,
+): Promise<string[]> {
+  const rows = await visibleAssets(trx, ctx)
+    .where('asset.familyId', '=', ctx.familyId)
+    .where('asset.id', 'in', ids)
+    .select(['asset.id', 'asset.ownerId', 'asset.visibility'])
+    .forUpdate()
+    .execute();
+  const found = new Map(rows.map((r) => [r.id, r]));
+  for (const id of ids) {
+    const row = found.get(id);
+    if (!row) throw new NotFoundException({ code: 'NOT_FOUND', params: { id } });
+    if (!mayChangeVisibility(ctx, row)) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', params: { id } });
+    }
+  }
+  const changed = ids.filter((id) => found.get(id)!.visibility !== visibility);
+  if (changed.length === 0) return changed;
+  await trx
+    .updateTable('asset')
+    .set({ visibility, updatedAt: new Date() })
+    .where('id', 'in', changed)
+    .execute();
+  for (const id of changed) {
+    await recordAuditEvent(trx, {
+      familyId: ctx.familyId,
+      actorId: ctx.userId,
+      action: 'asset.visibility',
+      targetType: 'asset',
+      targetId: id,
+      params: { from: found.get(id)!.visibility, to: visibility },
     });
   }
+  return changed;
 }

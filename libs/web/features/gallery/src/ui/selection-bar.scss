@@ -19,8 +19,7 @@
 }
 
 .count {
-  flex: 1;
-  min-inline-size: 0;
+  // Never narrower than its text: on a narrow screen the actions wrap to the next line instead.
+  flex: 1 0 auto;
   font-weight: var(--type-body-strong-weight);
-  overflow-wrap: anywhere;
 }
