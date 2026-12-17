@@ -354,10 +354,15 @@ describe('TimelinePage', () => {
       expect(bar.querySelector('[data-test="selection-count"]')?.textContent?.trim()).toBe(
         'Selected: 1',
       );
-      expect(bar.querySelector('[data-test="selection-delete"]')).not.toBeNull();
+      expect(bar.querySelector('[data-test="selection-delete"]')).toBeNull();
+      await openMore(el, fixture);
+      expect(document.querySelector('[data-test="selection-delete"]')).not.toBeNull();
+      await closeMore(fixture);
       store.toggle('b');
       await fixture.whenStable();
-      expect(bar.querySelector('[data-test="selection-delete"]')).toBeNull();
+      await openMore(el, fixture);
+      expect(document.querySelector('[data-test="selection-delete"]')).toBeNull();
+      await closeMore(fixture);
       (bar.querySelector('[data-test="selection-clear"]') as HTMLElement).click();
       expect(store.clearSelection).toHaveBeenCalled();
     });
@@ -367,7 +372,8 @@ describe('TimelinePage', () => {
       store.toggle('a');
       store.toggle('c');
       await fixture.whenStable();
-      (el.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
+      await openMore(el, fixture);
+      (document.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve));
       expect(dialog).toHaveBeenCalledWith(ConfirmTrashDialog, { data: { count: 2 } });
@@ -381,7 +387,8 @@ describe('TimelinePage', () => {
       const ru = await render({ lang: 'ru' });
       ru.store.toggle('a');
       await ru.fixture.whenStable();
-      (ru.el.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
+      await openMore(ru.el, ru.fixture);
+      (document.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
       await new Promise((resolve) => setTimeout(resolve));
       expect(ru.snack).toHaveBeenCalledWith('1 объект перемещён в корзину', 'Отменить', {
         duration: 8000,
@@ -395,7 +402,8 @@ describe('TimelinePage', () => {
       store.toggle('a');
       store.toggle('c');
       await fixture.whenStable();
-      (el.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
+      await openMore(el, fixture);
+      (document.querySelector('[data-test="selection-delete"]') as HTMLElement).click();
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve));
       expect(dialog).toHaveBeenCalled();
@@ -456,7 +464,9 @@ describe('TimelinePage', () => {
       await closeMore(fixture);
       store.toggle('c');
       await fixture.whenStable();
-      expect(inBar('selection-more')).toBe(false);
+      await openMore(el, fixture);
+      expect([inMenu('selection-share'), inMenu('selection-hide')]).toEqual([false, false]);
+      await closeMore(fixture);
     });
 
     it('sharing a selection clears it, says how many, and Undo makes them private again', async () => {

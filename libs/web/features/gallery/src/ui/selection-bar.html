@@ -35,7 +35,7 @@
       </button>
     }
   }
-  @if (canShare() || canHide()) {
+  @if (canShare() || canHide() || canDelete()) {
     <button
       matIconButton
       type="button"
@@ -55,6 +55,14 @@
       @if (canHide()) {
         <button mat-menu-item type="button" data-test="selection-hide" (click)="hide.emit()">
           <mat-icon svgIcon="lock" /><span>{{ 'gallery.selection.hide' | transloco }}</span>
+        </button>
+      }
+      @if (canDelete()) {
+        @if (canShare() || canHide()) {
+          <mat-divider />
+        }
+        <button mat-menu-item type="button" data-test="selection-delete" (click)="delete.emit()">
+          <mat-icon svgIcon="delete" /><span>{{ 'gallery.selection.delete' | transloco }}</span>
         </button>
       }
     </mat-menu>

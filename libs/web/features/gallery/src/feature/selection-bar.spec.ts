@@ -1,4 +1,5 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
@@ -32,34 +33,39 @@ async function render(wide: boolean) {
 }
 
 describe('SelectionBar', () => {
-  it('shows the main action and Delete with their labels, the rest behind More', async () => {
+  it('shows only the main action with its label; Delete and the rest are behind More', async () => {
     const el = await render(true);
     const hooks = [...el.querySelectorAll('button[data-test]')].map((b) =>
       b.getAttribute('data-test'),
     );
-    expect(hooks).toEqual([
-      'selection-clear',
-      'selection-remove',
-      'selection-delete',
-      'selection-more',
-    ]);
+    expect(hooks).toEqual(['selection-clear', 'selection-remove', 'selection-more']);
     expect(el.querySelector('[data-test="selection-remove"]')?.textContent?.trim()).toBe(
       'Убрать из альбома',
     );
-    expect(el.querySelector('[data-test="selection-delete"]')?.textContent?.trim()).toBe('Удалить');
   });
 
-  it('on a phone turns them into icons that still name themselves', async () => {
+  it('on a phone turns the main action into an icon that still names itself', async () => {
     const el = await render(false);
-    for (const [hook, name] of [
-      ['selection-remove', 'Убрать из альбома'],
-      ['selection-delete', 'Удалить'],
-    ] as const) {
+    for (const [hook, name] of [['selection-remove', 'Убрать из альбома']] as const) {
       const button = el.querySelector(`[data-test="${hook}"]`) as HTMLElement;
       expect(button.textContent?.trim()).toBe('');
       expect(button.getAttribute('aria-label')).toBe(name);
       expect(button.classList).toContain('mat-mdc-tooltip-trigger');
     }
     expect(el.querySelector('[data-test="selection-more"]')).not.toBeNull();
+  });
+
+  it('keeps Delete last in the More menu, apart from the rest', async () => {
+    const el = await render(true);
+    (el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    const items = [...document.querySelectorAll('.mat-mdc-menu-panel [data-test]')].map((i) =>
+      i.getAttribute('data-test'),
+    );
+    expect(items).toEqual(['selection-share', 'selection-delete']);
+    expect(document.querySelector('.mat-mdc-menu-panel mat-divider')).not.toBeNull();
+    expect(document.querySelector('[data-test="selection-delete"]')?.textContent?.trim()).toBe(
+      'Удалить',
+    );
   });
 });

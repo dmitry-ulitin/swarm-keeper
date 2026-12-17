@@ -112,6 +112,13 @@ html {
   );
 
   @include mat.theme-overrides($overrides);
+  // Material draws menu dividers in surface-variant, the same tone as the menu itself here, so
+  // they vanished: use the token meant for thin dividers.
+  @include mat.menu-overrides(
+    (
+      divider-color: var(--border),
+    )
+  );
 }
 
 // Compact (the default) is density -3. Large mode keeps the base density 0: a density-0 theme

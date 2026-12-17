@@ -196,6 +196,7 @@ describe('AlbumPage', () => {
     r.store.toggle('x');
     r.store.toggle('y');
     await r.settle();
+    await r.click('selection-more');
     await r.click('selection-delete');
     expect(r.dialog.mock.calls[0]?.[0]).toBe(ConfirmTrashDialog);
     expect(r.store.deleteSelected).toHaveBeenCalled();

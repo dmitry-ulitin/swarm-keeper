@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatDividerModule } from '@angular/material/divider';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -10,13 +11,20 @@ import { map } from 'rxjs';
 
 /**
  * Takes the page header's place while tiles are selected: how many, clear, the page's main action
- * (Add to album or Remove from album) and Delete as labelled buttons, and the rest (who sees them)
- * in a More menu, so the row never overflows however many actions there are. On a phone the
- * labelled buttons become icons with tooltips.
+ * (Add to album or Remove from album) as a labelled button, and the rest in a More menu (who sees
+ * them, then Delete last, set apart: it is not an action to keep in plain sight), so the row
+ * never overflows however many actions there are. On a phone the main action becomes an icon.
  */
 @Component({
   selector: 'sk-selection-bar',
-  imports: [MatButtonModule, MatIconModule, MatMenuModule, MatTooltipModule, TranslocoPipe],
+  imports: [
+    MatButtonModule,
+    MatDividerModule,
+    MatIconModule,
+    MatMenuModule,
+    MatTooltipModule,
+    TranslocoPipe,
+  ],
   templateUrl: './selection-bar.html',
   styleUrl: './selection-bar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,8 +57,8 @@ export class SelectionBar {
   );
 
   /**
-   * The labelled actions, in order: the page's main one, then Delete.
-   * t(gallery.selection.addToAlbum, gallery.selection.remove, gallery.selection.delete)
+   * The labelled action: the page's main one. Delete is kept out of sight, last in More.
+   * t(gallery.selection.addToAlbum, gallery.selection.remove)
    */
   protected readonly actions = computed(() => {
     const list: { hook: string; icon: string; label: string; run: () => void }[] = [];
@@ -68,14 +76,6 @@ export class SelectionBar {
         icon: 'playlist_remove',
         label: 'gallery.selection.remove',
         run: () => this.remove.emit(),
-      });
-    }
-    if (this.canDelete()) {
-      list.push({
-        hook: 'selection-delete',
-        icon: 'delete',
-        label: 'gallery.selection.delete',
-        run: () => this.delete.emit(),
       });
     }
     return list;
