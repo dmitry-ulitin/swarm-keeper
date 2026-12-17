@@ -55,7 +55,8 @@
     "share": "Show to family",
     "hide": "Make private",
     "addToAlbum": "Add to album",
-    "remove": "Remove from album"
+    "remove": "Remove from album",
+    "more": "More actions"
   },
   "trash": {
     "moved": "{count, plural, one {# item moved to trash} other {# items moved to trash}}",
