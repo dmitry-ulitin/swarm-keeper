@@ -1,12 +1,18 @@
 import type { Routes } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { ViewerStore } from '../data-access';
+import { AlbumsStore, ViewerStore } from '../data-access';
 
 /**
- * `/`, the timeline, and `/photos/:id`, the viewer over it: a child, so the timeline stays
- * rendered and scrolled beneath. Children of the signed-in shell (which holds authGuard).
+ * `/albums`, the albums; `/`, the timeline, and `/photos/:id`, the viewer over it: a child, so
+ * the timeline stays rendered and scrolled beneath. Children of the signed-in shell (which holds authGuard).
  */
 export const GALLERY_ROUTES: Routes = [
+  {
+    path: 'albums',
+    pathMatch: 'full',
+    providers: [provideTranslocoScope('gallery'), AlbumsStore],
+    loadComponent: () => import('./albums.page').then((m) => m.AlbumsPage),
+  },
   {
     path: '',
     providers: [provideTranslocoScope('gallery')],

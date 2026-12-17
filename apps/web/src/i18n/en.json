@@ -60,7 +60,10 @@
       "appearance": "Appearance",
       "security": "Security",
       "family": "Family"
-    }
+    },
+    "photos": "Photos",
+    "albums": "Albums",
+    "sections": "Sections"
   },
   "tiles": {
     "processing": "Processing…",

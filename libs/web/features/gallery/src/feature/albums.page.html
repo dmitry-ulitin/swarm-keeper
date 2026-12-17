@@ -1,0 +1,35 @@
+<section class="albums" data-test="albums">
+  <header class="head">
+    <h1 class="title">{{ 'gallery.albums.title' | transloco }}</h1>
+    <button
+      *skCan="['album', 'create']"
+      matButton="filled"
+      type="button"
+      data-test="new-album"
+      (click)="create()"
+    >
+      <mat-icon svgIcon="add" />{{ 'gallery.albums.new' | transloco }}
+    </button>
+  </header>
+
+  @if (store.status() === 'error') {
+    <p class="note danger-note" role="alert">
+      {{ 'gallery.albums.loadError' | transloco }}
+      <button matButton="text" type="button" data-test="albums-retry" (click)="store.load()">
+        {{ 'gallery.retry' | transloco }}
+      </button>
+    </p>
+  } @else if (store.status() === 'ready' && store.albums().length === 0) {
+    <div class="empty" data-test="albums-empty">
+      <mat-icon svgIcon="photo_album" aria-hidden="true" />
+      <h2>{{ 'gallery.albums.empty.title' | transloco }}</h2>
+      <p>{{ 'gallery.albums.empty.text' | transloco }}</p>
+    </div>
+  }
+
+  <div class="grid">
+    @for (album of store.albums(); track album.id) {
+      <sk-album-card [album]="album" />
+    }
+  </div>
+</section>

@@ -1,0 +1,45 @@
+<form (submit)="save($event)">
+  <h2 mat-dialog-title>
+    {{
+      (data.mode === 'create' ? 'gallery.albumForm.createTitle' : 'gallery.albumForm.renameTitle')
+        | transloco
+    }}
+  </h2>
+  <mat-dialog-content>
+    <mat-form-field>
+      <mat-label>{{ 'gallery.albumForm.label' | transloco }}</mat-label>
+      <input matInput autocomplete="off" data-test="album-title" [formField]="titleForm.title" />
+      @if (tooLong()) {
+        <mat-error>{{ 'gallery.albumForm.tooLong' | transloco: { max: max } }}</mat-error>
+      }
+    </mat-form-field>
+    @if (data.mode === 'create') {
+      <mat-radio-group
+        class="choices"
+        data-test="album-visibility"
+        [value]="visibility()"
+        (change)="visibility.set($event.value)"
+        [attr.aria-label]="'gallery.albumForm.who' | transloco"
+      >
+        <mat-radio-button value="family" data-test="album-family-choice">
+          <span class="name">{{ 'gallery.albumForm.family' | transloco }}</span>
+          <small class="hint">{{ 'gallery.albumForm.familyHint' | transloco }}</small>
+        </mat-radio-button>
+        <mat-radio-button value="private" data-test="album-private-choice">
+          <span class="name">{{ 'gallery.albumForm.private' | transloco }}</span>
+          <small class="hint">{{ 'gallery.albumForm.privateHint' | transloco }}</small>
+        </mat-radio-button>
+      </mat-radio-group>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button matButton="text" type="button" data-test="album-cancel" (click)="cancel()">
+      {{ 'gallery.albumForm.cancel' | transloco }}
+    </button>
+    <button matButton="filled" type="submit" data-test="album-save" [disabled]="!canSave()">
+      {{
+        (data.mode === 'create' ? 'gallery.albumForm.create' : 'gallery.albumForm.save') | transloco
+      }}
+    </button>
+  </mat-dialog-actions>
+</form>

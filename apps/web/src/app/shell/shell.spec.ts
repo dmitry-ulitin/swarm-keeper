@@ -108,4 +108,44 @@ describe('Shell', () => {
       .trim();
     expect(text).toBe('');
   });
+
+  describe('navigation', () => {
+    async function at(url: string) {
+      TestBed.configureTestingModule({
+        providers: [
+          provideWebCore(),
+          provideRouter([{ path: '**', children: [] }]),
+          provideIcons(),
+          { provide: AuthService, useValue: fakeAuth(ME) },
+        ],
+      });
+      await TestBed.inject(Router).navigateByUrl(url);
+      const fixture = TestBed.createComponent(Shell);
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      const link = (name: string) => el.querySelector(`[data-test="nav-${name}"]`);
+      return { photos: link('photos'), albums: link('albums') };
+    }
+
+    it('links Photos and Albums', async () => {
+      const { photos, albums } = await at('/');
+      expect(photos?.getAttribute('href')).toBe('/');
+      expect(albums?.getAttribute('href')).toBe('/albums');
+      expect(photos?.getAttribute('aria-current')).toBe('page');
+      expect(albums?.getAttribute('aria-current')).toBeNull();
+    });
+
+    it('marks Albums on an album and its viewer, Photos on the viewer over the timeline', async () => {
+      const inAlbum = await at('/albums/x/photos/y');
+      expect(inAlbum.albums?.getAttribute('aria-current')).toBe('page');
+      expect(inAlbum.photos?.getAttribute('aria-current')).toBeNull();
+      TestBed.resetTestingModule();
+      const viewer = await at('/photos/y');
+      expect(viewer.photos?.getAttribute('aria-current')).toBe('page');
+      TestBed.resetTestingModule();
+      const settings = await at('/settings/profile');
+      expect(settings.photos?.getAttribute('aria-current')).toBeNull();
+      expect(settings.albums?.getAttribute('aria-current')).toBeNull();
+    });
+  });
 });

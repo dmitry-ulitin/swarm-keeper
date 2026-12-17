@@ -60,7 +60,10 @@
       "appearance": "Внешний вид",
       "security": "Безопасность",
       "family": "Семья"
-    }
+    },
+    "photos": "Фото",
+    "albums": "Альбомы",
+    "sections": "Разделы"
   },
   "tiles": {
     "processing": "Обработка…",

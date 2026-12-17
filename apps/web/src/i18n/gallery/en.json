@@ -67,5 +67,30 @@
     "shared": "{count, plural, one {# item is now visible to the family} other {# items are now visible to the family}}",
     "hidden": "{count, plural, one {# item is now private} other {# items are now private}}",
     "failed": "Could not change who sees them. Try again"
+  },
+  "albums": {
+    "title": "Albums",
+    "new": "New album",
+    "count": "{count, plural, =0 {No photos} one {# photo} other {# photos}}",
+    "private": "Only you see this album",
+    "loadError": "Could not load the albums.",
+    "empty": {
+      "title": "No albums yet",
+      "text": "Gather the photos of a trip or a celebration in one place. Select photos in Photos and choose Add to album."
+    }
+  },
+  "albumForm": {
+    "createTitle": "New album",
+    "renameTitle": "Rename album",
+    "label": "Title",
+    "tooLong": "At most {max} characters",
+    "who": "Who sees the album",
+    "family": "Family",
+    "familyHint": "Everyone in the family sees it and can add photos",
+    "private": "Only me",
+    "privateHint": "Only you see it",
+    "cancel": "Cancel",
+    "create": "Create",
+    "save": "Save"
   }
 }
