@@ -42,6 +42,9 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Person | Человек | `person` — a family member in the archive; may have no account. |
 | Timeline | Лента | All of the family's photos and videos by date. |
 | Album | Альбом | A hand-picked collection of photos. |
+| Family album · Private album | Семейный альбом · Личный альбом | Who sees an album: the whole family, or only its author. |
+| Make cover | Сделать обложкой | Pick the photo shown on an album's card. |
+| Add to album · Remove from album | В альбом / Добавить в альбом · Убрать из альбома | Photos join or leave an album; leaving an album never deletes them. |
 | Document | Документ | A scan or file with metadata: type, people, expiry date. |
 | Trash | Корзина | Deleted items; kept for 30 days, then deleted forever. |
 | Favorites | Избранное | A member's personal picks: each member has their own. |
