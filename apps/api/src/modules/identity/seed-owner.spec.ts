@@ -23,6 +23,8 @@ describe('seedOwner', () => {
         'tombstone',
         'orphan_object',
         'upload',
+        'album_asset',
+        'album',
         'asset',
         'photo_meta',
         'blob_derivative',
