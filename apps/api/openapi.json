@@ -171,6 +171,37 @@
         ],
         "type": "object"
       },
+      "AlbumNeighbors": {
+        "properties": {
+          "canRemove": {
+            "description": "May take it out of the album",
+            "type": "boolean"
+          },
+          "isCover": {
+            "description": "It is the cover the caller sees",
+            "type": "boolean"
+          },
+          "next": {
+            "description": "Newer",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "description": "Older",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "previous",
+          "next",
+          "canRemove",
+          "isCover"
+        ],
+        "type": "object"
+      },
       "AlbumPage": {
         "properties": {
           "items": {
@@ -1807,6 +1838,55 @@
           }
         },
         "summary": "Take photos and videos out of an album, all or none",
+        "tags": [
+          "albums"
+        ]
+      }
+    },
+    "/api/v1/albums/{id}/assets/{assetId}/neighbors": {
+      "get": {
+        "operationId": "getAlbumAssetNeighbors",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumNeighbors"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The photos either side of one in the album's order, and what the caller may do",
         "tags": [
           "albums"
         ]

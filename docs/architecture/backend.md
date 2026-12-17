@@ -183,6 +183,8 @@ There are two clients: the Angular web app and a separate native app with auto-u
     - `GET /albums/:id/assets?cursor=&limit=` pages the album oldest first (`(sort_at, id)` ascending), items as the timeline's plus `canRemove`.
     - `POST /albums/:id/assets` `{ ids, share? }` (`album:create`) adds photos and videos the caller sees, all or none (`404 NOT_FOUND { id }`), and answers `{ added, alreadyThere, shared }`; with `share` on a family album the caller's own private ones become family first. Audit: `album.add { assetIds, shared }`.
     - `POST /albums/:id/assets/remove` `{ ids }` takes them out, all or none (`404 NOT_FOUND { id }` when not in the album, `403 FORBIDDEN { id }` when the caller may not), with an `album_asset` tombstone per link. Audit: `album.remove { assetIds }`.
+    - `GET /albums/:id/assets/:assetId/neighbors` answers `{ previous, next, canRemove, isCover }`: the photos just older and just newer in the album's order among those the caller sees, for a viewer opened from a link; a photo not in the album (or trashed, or not seen) is `404 NOT_FOUND`.
+    - When a member leaves or is removed, their private albums are hidden (`hidden_with_member_at`); they come back with the member, and the nightly purge erases them (with a tombstone) 30 days after. Their family albums stay with the family.
     - An album the caller cannot see (another family's, someone's private one, a hidden one, a malformed id) is `404 ALBUM_NOT_FOUND`. Rights: [authentication.md](authentication.md).
 
 **Languages: English and Russian from day one.** Clients translate; the backend returns data and codes (see [i18n.md](i18n.md)).

@@ -2,7 +2,9 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { sql } from 'kysely';
 import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import {
+  LOCAL_TEXT,
   type TimelineItem,
+  isUuid,
   deleteRights,
   encodeCursor,
   mayChangeVisibility,
@@ -15,7 +17,7 @@ import {
   visibleAssets,
 } from '../assets/index.js';
 import { albumRights, mayAdd, mayRemove } from './album-rights.js';
-import { audit, findVisible } from './albums.service.js';
+import { AlbumsService, audit, findVisible } from './albums.service.js';
 
 export interface AlbumItem extends TimelineItem {
   /** Whether the caller may take it out of the album. */
@@ -27,6 +29,15 @@ export interface AlbumPage {
   nextCursor: string | null;
 }
 
+export interface AlbumNeighbors {
+  /** The one before, in the album's order (older). */
+  previous: string | null;
+  /** The one after (newer). */
+  next: string | null;
+  canRemove: boolean;
+  isCover: boolean;
+}
+
 export interface AddResult {
   added: number;
   alreadyThere: number;
@@ -34,12 +45,16 @@ export interface AddResult {
   shared: string[];
 }
 
+const missing = () => new NotFoundException({ code: 'NOT_FOUND', params: {} });
 const notFound = (id: string) => new NotFoundException({ code: 'NOT_FOUND', params: { id } });
 
 /** What is in an album, as the caller may see it; adding and taking out photos. */
 @Injectable()
 export class AlbumAssetsService {
-  constructor(private readonly familyDb: FamilyDb) {}
+  constructor(
+    private readonly familyDb: FamilyDb,
+    private readonly albums: AlbumsService,
+  ) {}
 
   /** Oldest first, `(sort_at, id)` ascending, in cursor pages like the timeline's. */
   page(
@@ -75,6 +90,52 @@ export class AlbumAssetsService {
       return {
         items,
         nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!) : null,
+      };
+    });
+  }
+
+  /**
+   * The photos either side of one, in the album's order, among those the caller sees; for a
+   * viewer opened from a link. A photo not in the album or not seen is NOT_FOUND.
+   */
+  neighbors(ctx: FamilyContext, albumId: string, assetId: string): Promise<AlbumNeighbors> {
+    return this.familyDb.run(ctx, async (trx) => {
+      const album = await findVisible(trx, ctx, albumId);
+      if (!isUuid(assetId)) throw missing();
+      const listed = () =>
+        visibleAssets(trx, ctx)
+          .innerJoin('albumAsset', 'albumAsset.assetId', 'asset.id')
+          .where('albumAsset.albumId', '=', album.id)
+          .where('asset.kind', 'in', ['photo', 'video']);
+      const anchor = await listed()
+        .where('asset.id', '=', assetId)
+        .select([
+          'albumAsset.addedBy',
+          sql<string>`to_char(asset.sort_at, ${LOCAL_TEXT})`.as('sortAt'),
+        ])
+        .executeTakeFirst();
+      if (!anchor) throw missing();
+      const key = sql`(${anchor.sortAt}::timestamp, ${assetId}::uuid)`;
+      const previous = await listed()
+        .where(sql<boolean>`(asset.sort_at, asset.id) < ${key}`)
+        .orderBy('asset.sortAt', 'desc')
+        .orderBy('asset.id', 'desc')
+        .select('asset.id')
+        .limit(1)
+        .executeTakeFirst();
+      const next = await listed()
+        .where(sql<boolean>`(asset.sort_at, asset.id) > ${key}`)
+        .orderBy('asset.sortAt', 'asc')
+        .orderBy('asset.id', 'asc')
+        .select('asset.id')
+        .limit(1)
+        .executeTakeFirst();
+      const cover = await this.albums.read(trx, ctx, album.id);
+      return {
+        previous: previous?.id ?? null,
+        next: next?.id ?? null,
+        canRemove: mayRemove(await albumRights(trx, ctx), ctx, album, anchor.addedBy),
+        isCover: cover.coverAssetId === assetId,
       };
     });
   }

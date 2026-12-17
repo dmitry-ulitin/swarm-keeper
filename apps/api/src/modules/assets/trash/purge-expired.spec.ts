@@ -99,4 +99,65 @@ describe('PurgeExpired', () => {
       .run(member.ctx, (trx) => trx.selectFrom('orphanObject').select('id').execute());
     expect(rows).toEqual([]);
   });
+
+  const hiddenAlbum = (
+    who: Awaited<ReturnType<ReturnType<typeof newFamily>['person']>>,
+    at: Date,
+  ) =>
+    app.get(FamilyDb).run(who.ctx, (trx) =>
+      trx
+        .insertInto('album')
+        .values({
+          familyId: who.ctx.familyId,
+          authorId: who.ctx.userId,
+          title: 'A',
+          visibility: 'private',
+          hiddenWithMemberAt: at,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow(),
+    );
+
+  it('erases hidden albums after 30 days with a tombstone, keeps younger ones', async () => {
+    const fam = newFamily();
+    const gone = await fam.person();
+    const stay = await fam.person();
+    const now = new Date();
+    const old = await hiddenAlbum(gone, new Date(now.getTime() - 30 * DAY - MIN));
+    const young = await hiddenAlbum(gone, new Date(now.getTime() - 30 * DAY + 60 * MIN));
+    await db
+      .deleteFrom('member')
+      .where('organizationId', '=', gone.ctx.familyId)
+      .where('userId', '=', gone.ctx.userId)
+      .execute();
+    await app.get(PurgeExpired).run(now);
+    const left = await app.get(FamilyDb).run(stay.ctx, async (trx) => ({
+      albums: (await trx.selectFrom('album').select('id').execute()).map((a) => a.id),
+      tombstones: await trx
+        .selectFrom('tombstone')
+        .select(['entityType', 'entityId'])
+        .where('entityId', 'in', [old.id, young.id])
+        .execute(),
+    }));
+    expect(left).toEqual({
+      albums: [young.id],
+      tombstones: [{ entityType: 'album', entityId: old.id }],
+    });
+  });
+
+  it('gives a member who came back their hidden albums, even with no files', async () => {
+    const back = await newFamily().person();
+    const album = await hiddenAlbum(back, new Date(Date.now() - 40 * DAY));
+    await app.get(PurgeExpired).run(new Date());
+    const row = await app
+      .get(FamilyDb)
+      .run(back.ctx, (trx) =>
+        trx
+          .selectFrom('album')
+          .select('hiddenWithMemberAt')
+          .where('id', '=', album.id)
+          .executeTakeFirst(),
+      );
+    expect(row).toEqual({ hiddenWithMemberAt: null });
+  });
 });

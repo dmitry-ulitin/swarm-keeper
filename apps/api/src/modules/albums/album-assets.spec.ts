@@ -320,3 +320,60 @@ describe('album contents', () => {
     expect(added.body).toEqual({ added: 2, alreadyThere: 0, shared: [] });
   });
 });
+
+describe('neighbours in an album', () => {
+  const near = async (who: Person, albumId: string, assetId: string) =>
+    (await who.get(`/albums/${albumId}/assets/${assetId}/neighbors`).expect(200)).body as {
+      previous: string | null;
+      next: string | null;
+      canRemove: boolean;
+      isCover: boolean;
+    };
+
+  it("walk the album's order, skipping what the caller can't see", async () => {
+    const f = newFamily();
+    const author = await f.person('member');
+    const other = await f.person('member');
+    const a = await album(author);
+    const d1 = await seed(author, { takenAtLocal: at(1) });
+    const d2 = await seed(author, { takenAtLocal: at(2), visibility: 'private' });
+    const d3 = await seed(author, { takenAtLocal: at(3) });
+    const outside = await seed(author, { takenAtLocal: at(2) });
+    await author.post(`/albums/${a.id}/assets`, { ids: [d3.id, d1.id, d2.id] }).expect(200);
+    expect(await near(author, a.id, d2.id)).toMatchObject({ previous: d1.id, next: d3.id });
+    expect(await near(author, a.id, d1.id)).toMatchObject({ previous: null, next: d2.id });
+    expect(await near(other, a.id, d1.id)).toMatchObject({ previous: null, next: d3.id });
+    expect(await near(other, a.id, d3.id)).toMatchObject({ previous: d1.id, next: null });
+    expect(outside.id).toBeTruthy();
+  });
+
+  it('say whether the caller may remove it and whether it is the cover', async () => {
+    const f = newFamily();
+    const author = await f.person('member');
+    const other = await f.person('member');
+    const a = await album(author);
+    const p = await seed(author);
+    await author.post(`/albums/${a.id}/assets`, { ids: [p.id] }).expect(200);
+    await author.patch(`/albums/${a.id}`, { coverAssetId: p.id }).expect(200);
+    expect(await near(author, a.id, p.id)).toMatchObject({ canRemove: true, isCover: true });
+    expect(await near(other, a.id, p.id)).toMatchObject({ canRemove: false, isCover: true });
+  });
+
+  it('a photo not in the album, or trashed, is NOT_FOUND; a hidden album ALBUM_NOT_FOUND', async () => {
+    const f = newFamily();
+    const author = await f.person('member');
+    const other = await f.person('member');
+    const a = await album(author);
+    const inside = await seed(author);
+    const outside = await seed(author);
+    await author.post(`/albums/${a.id}/assets`, { ids: [inside.id] }).expect(200);
+    const res = await author.get(`/albums/${a.id}/assets/${outside.id}/neighbors`).expect(404);
+    expect(res.body).toEqual({ code: 'NOT_FOUND', params: {} });
+    await author.post('/assets/delete', { ids: [inside.id] }).expect(200);
+    await author.get(`/albums/${a.id}/assets/${inside.id}/neighbors`).expect(404);
+    await author.get(`/albums/${a.id}/assets/not-a-uuid/neighbors`).expect(404);
+    const mine = await album(author, { visibility: 'private' });
+    const hidden = await other.get(`/albums/${mine.id}/assets/${inside.id}/neighbors`).expect(404);
+    expect(hidden.body).toEqual({ code: 'ALBUM_NOT_FOUND', params: {} });
+  });
+});

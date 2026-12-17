@@ -50,7 +50,7 @@ A6 is done (trash, private/family, member lifecycle, settings); A5 waits for the
 | `GET /albums/:id/assets?cursor=` | Pages of 200 in the timeline's item shape, plus `canRemove` per item |
 | `POST /albums/:id/assets` `{assetIds, share}` | Add. When `share` is true, the caller's own private photos among them become family in the same transaction (reuse the A6b visibility service). Returns `{added, alreadyThere}` |
 | `POST /albums/:id/assets/remove` `{assetIds}` | Remove (the trash routes use this POST style) |
-| `GET /assets/:id/neighbors?album=:albumId` | Neighbours in the album's order. Additive: without `album` it works as today |
+| `GET /albums/:id/assets/:assetId/neighbors` | Neighbours in the album's order (`previous` older, `next` newer) among the photos the caller sees, plus `canRemove` and `isCover`. In the albums module, so assets never depends on albums (decided while building, replacing `?album=` on the assets route) |
 
 - An album the caller can't see answers `ALBUM_NOT_FOUND` (404), whether it's another family's, someone's private album, or a hidden one. All work goes through `FamilyDb.run` and `visibleAssets` (`apps/api/src/modules/assets/visibility.ts`, exported through the assets `index.ts`).
 - The albums module depends on assets and identity, never the reverse. The member-leave/return hooks in identity update the `album` table directly, as `member-files.ts` does for `asset`.
@@ -62,7 +62,7 @@ A6 is done (trash, private/family, member lifecycle, settings); A5 waits for the
 - **Albums page:** a grid of cards (cover, title, "N photos" as an ICU plural, a lock for private ones), "New album" behind `*skCan="['album','create']"`. Empty state from the `EmptyState` component.
 - **Album page:** a header (title, count, visibility, a menu with Rename / Make private or family / Delete according to `canEdit`/`canDelete`), a justified grid of `PhotoTile`s, paging at the end of the list, and selection with the shared selection bar: Remove from album (`canRemove` on every selected item), Delete (to the trash), Show to family / Hide.
 - **Selection bar:** made configurable (the page passes which actions it shows). The timeline adds **Add to album**.
-- **Viewer:** the `ViewerStore` gets a source (`family` | `album:<id>`) from the route, and neighbours use `?album=`. In both places: **Add to album**. Inside an album: **Remove from album** and **Make cover** (when allowed).
+- **Viewer:** the `ViewerStore` gets a source (`family` | `album:<id>`) from the route, and neighbours come from the album's neighbours route. In both places: **Add to album**. Inside an album: **Remove from album** and **Make cover** (when allowed).
 - **Add-to-album dialog** (gallery `ui`): the albums the caller can add to (family albums plus their own private ones), with "New album…" inline (title + visibility). The private-photos question runs before adding to a family album. The snack says "Added to «X»" with an Open action.
 - **Album dialogs:** create/rename (Signal Forms), confirm delete, and the refusal text for `ALBUM_HAS_OTHERS_PHOTOS`. All strings go in `i18n/gallery/en.json` + `ru.json`.
 - **Shell:** "Photos | Albums" in the header, with tokens only and no fixed widths.
@@ -77,7 +77,7 @@ The SQL for the per-caller cover and count (a lateral or window query), the curs
 
 ## Tests
 
-- API: create, list and see by role and visibility; a viewer can't create or add; someone else's private album is 404; another family's album is inaccessible; adding with `share` flips only the caller's private photos; family→private is refused when others added photos; a trashed photo disappears and comes back on restore; a purge cascades; cover fallback per caller; neighbours `?album=`; audit and tombstones are written; leave/return hides and restores private albums; the nightly purge erases them.
+- API: create, list and see by role and visibility; a viewer can't create or add; someone else's private album is 404; another family's album is inaccessible; adding with `share` flips only the caller's private photos; family→private is refused when others added photos; a trashed photo disappears and comes back on restore; a purge cascades; cover fallback per caller; neighbours in an album; audit and tombstones are written; leave/return hides and restores private albums; the nightly purge erases them.
 - Web unit: the stores (paging, selection, remove), the dialogs, the viewer source.
 - e2e (en + ru): create an album from a timeline selection (with the private question), open it, page through it in the viewer, make a cover, remove a photo, switch visibility, delete the album.
 - UI verification per CLAUDE.md: `/albums` (empty, list, long titles), `/albums/:id` (empty, selection, menu), the add dialog, the viewer in an album, and the shell nav, at 1440 and 375, light/dark and large mode.

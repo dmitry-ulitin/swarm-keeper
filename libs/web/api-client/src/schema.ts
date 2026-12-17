@@ -76,6 +76,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/albums/{id}/assets/{assetId}/neighbors': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The photos either side of one in the album's order, and what the caller may do */
+    get: operations['getAlbumAssetNeighbors'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/delete': {
     parameters: {
       query?: never;
@@ -674,6 +691,22 @@ export interface components {
     };
     AlbumList: {
       albums: components['schemas']['Album'][];
+    };
+    AlbumNeighbors: {
+      /** @description May take it out of the album */
+      canRemove: boolean;
+      /** @description It is the cover the caller sees */
+      isCover: boolean;
+      /**
+       * Format: uuid
+       * @description Newer
+       */
+      next: string | null;
+      /**
+       * Format: uuid
+       * @description Older
+       */
+      previous: string | null;
     };
     AlbumPage: {
       items: components['schemas']['AlbumItem'][];
@@ -1349,6 +1382,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getAlbumAssetNeighbors: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        assetId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AlbumNeighbors'];
         };
       };
       /** @description An error code with params */

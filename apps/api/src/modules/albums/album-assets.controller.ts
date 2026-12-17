@@ -32,6 +32,22 @@ export class AlbumAssetsController {
     return this.contents.page(ctx, id, { cursor, limit });
   }
 
+  @Get(':assetId/neighbors')
+  @RequirePermission('album', 'read')
+  @ApiOperation({
+    operationId: 'getAlbumAssetNeighbors',
+    summary: "The photos either side of one in the album's order, and what the caller may do",
+  })
+  @ApiOkResponse({ schema: ref('AlbumNeighbors') })
+  @ApiErrors(404)
+  neighbors(
+    @Family() ctx: FamilyContext,
+    @Param('id') id: string,
+    @Param('assetId') assetId: string,
+  ) {
+    return this.contents.neighbors(ctx, id, assetId);
+  }
+
   @Post()
   @HttpCode(200)
   @RequirePermission('album', 'create')

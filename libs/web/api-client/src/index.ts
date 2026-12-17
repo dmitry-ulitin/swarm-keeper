@@ -49,3 +49,4 @@ export type AlbumPage = Schemas['AlbumPage'];
 export type AddAlbumAssetsInput = Schemas['AddAlbumAssetsInput'];
 export type AddAlbumAssetsResult = Schemas['AddAlbumAssetsResult'];
 export type RemoveAlbumAssetsResult = Schemas['RemoveAlbumAssetsResult'];
+export type AlbumNeighbors = Schemas['AlbumNeighbors'];

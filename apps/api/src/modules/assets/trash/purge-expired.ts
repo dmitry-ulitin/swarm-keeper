@@ -8,7 +8,8 @@ const BATCH = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The nightly purge: items in the trash for more than 30 days are deleted for good, and objects
+ * The nightly purge: items in the trash for more than 30 days are deleted for good, so are the
+ * hidden private albums of members who left that long ago, and objects
  * an earlier purge could not delete are tried again. Runs per family as the system actor.
  */
 @Injectable()
@@ -30,20 +31,31 @@ export class PurgeExpired {
       const ctx = { familyId, userId: SYSTEM_ACTOR };
       // Members who came back get their files first, should the hook on their return have failed.
       await this.familyDb.run(ctx, async (trx) => {
-        const owners = await trx
+        const withFiles = await trx
           .selectFrom('asset')
           .innerJoin('member', (join) =>
             join
               .onRef('member.userId', '=', 'asset.ownerId')
               .on('member.organizationId', '=', familyId),
           )
-          .select('asset.ownerId')
-          .distinct()
+          .select('asset.ownerId as userId')
           .where('asset.familyId', '=', familyId)
           .where('asset.trashedWithMember', '=', true)
           .execute();
-        for (const { ownerId } of owners) {
-          if (ownerId) await restoreMemberFiles(trx, familyId, ownerId);
+        const withAlbums = await trx
+          .selectFrom('album')
+          .innerJoin('member', (join) =>
+            join
+              .onRef('member.userId', '=', 'album.authorId')
+              .on('member.organizationId', '=', familyId),
+          )
+          .select('album.authorId as userId')
+          .where('album.familyId', '=', familyId)
+          .where('album.hiddenWithMemberAt', 'is not', null)
+          .execute();
+        const back = new Set([...withFiles, ...withAlbums].map((r) => r.userId));
+        for (const userId of [...back].sort()) {
+          if (userId) await restoreMemberFiles(trx, familyId, userId);
         }
       });
       for (;;) {
@@ -64,6 +76,21 @@ export class PurgeExpired {
         purged += batch;
         if (batch < BATCH) break;
       }
+      // Private albums of members who did not come back go after the same 30 days.
+      await this.familyDb.run(ctx, async (trx) => {
+        const erased = await trx
+          .deleteFrom('album')
+          .where('familyId', '=', familyId)
+          .where('hiddenWithMemberAt', '<', before)
+          .returning('id')
+          .execute();
+        if (erased.length > 0) {
+          await trx
+            .insertInto('tombstone')
+            .values(erased.map(({ id }) => ({ familyId, entityType: 'album', entityId: id })))
+            .execute();
+        }
+      });
       await this.purger.sweep(familyId);
     }
     if (purged > 0) this.logger.log(`Deleted ${purged} expired items for good`);

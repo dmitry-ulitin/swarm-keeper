@@ -119,4 +119,14 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
     required: ['removed'],
     properties: { removed: { type: 'array', items: { type: 'string', format: 'uuid' } } },
   },
+  AlbumNeighbors: {
+    type: 'object',
+    required: ['previous', 'next', 'canRemove', 'isCover'],
+    properties: {
+      previous: { type: 'string', format: 'uuid', nullable: true, description: 'Older' },
+      next: { type: 'string', format: 'uuid', nullable: true, description: 'Newer' },
+      canRemove: { type: 'boolean', description: 'May take it out of the album' },
+      isCover: { type: 'boolean', description: 'It is the cover the caller sees' },
+    },
+  },
 };
