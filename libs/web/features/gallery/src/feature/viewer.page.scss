@@ -24,6 +24,16 @@
   color: var(--on-viewer);
 }
 
+.wide {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.more {
+  display: none;
+}
+
 .top .on {
   background: color-mix(in srgb, var(--on-viewer) 16%, transparent);
 }
@@ -124,8 +134,11 @@
     border-start-end-radius: var(--radius-lg);
   }
 
-  .download .label,
-  .labelled .label {
+  .wide {
     display: none;
+  }
+
+  .top .more {
+    display: inline-flex;
   }
 }

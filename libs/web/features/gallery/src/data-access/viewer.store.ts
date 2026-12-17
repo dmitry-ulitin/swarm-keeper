@@ -184,7 +184,13 @@ export const ViewerStore = signalStore(
       const targets = ids ?? (store.id() ? [store.id()!] : []);
       if (targets.length === 0) return [];
       const { changed } = await api.setVisibility([...targets], visibility);
-      for (const id of changed) {
+      patchVisibility(changed, visibility);
+      return changed;
+    }
+
+    /** Who sees `ids` changed elsewhere (adding to an album): the shown details and the cache follow. */
+    function patchVisibility(ids: readonly string[], visibility: AssetDetails['visibility']): void {
+      for (const id of ids) {
         const details = store.details();
         if (details?.id === id) {
           const next = { ...details, visibility };
@@ -194,7 +200,6 @@ export const ViewerStore = signalStore(
           cache.delete(id);
         }
       }
-      return changed;
     }
 
     /** Pages through an album (its id) or the timeline (null); call before `show`. */
@@ -231,6 +236,7 @@ export const ViewerStore = signalStore(
       remove,
       restore,
       setVisibility,
+      patchVisibility,
       setAlbum,
       removeFromAlbum,
       makeCover,

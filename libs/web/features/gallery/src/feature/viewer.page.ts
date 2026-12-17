@@ -14,13 +14,15 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { AppearanceService } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
 import { map } from 'rxjs';
 import { AlbumStore, TimelineStore, ViewerStore } from '../data-access';
 import { InfoPanel, type MediaItem, MediaView, formatOffset, formatTaken } from '../ui';
+import { AddToAlbum } from './add-to-album';
 
 /** Keys the viewer answers to, unless a field or a playing video has focus. */
 const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Escape', 'i', 'I', 'Delete']);
@@ -44,7 +46,7 @@ const UNDO_MS = 8000;
  */
 @Component({
   selector: 'sk-viewer-page',
-  imports: [InfoPanel, MatButtonModule, MatIconModule, MediaView, TranslocoPipe],
+  imports: [InfoPanel, MatButtonModule, MatIconModule, MatMenuModule, MediaView, TranslocoPipe],
   templateUrl: './viewer.page.html',
   styleUrl: './viewer.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,6 +59,11 @@ export class ViewerPage {
   protected readonly lang = inject(AppearanceService).lang;
   private readonly snackBar = inject(MatSnackBar);
   private readonly transloco = inject(TranslocoService);
+  private readonly adder = inject(AddToAlbum);
+  private readonly auth = inject(AuthService);
+  protected readonly canAddToAlbum = computed(() =>
+    this.auth.permissions().includes('album:create'),
+  );
   /** The timeline beneath (the viewer is its child route): a deleted tile leaves it at once. */
   private readonly timeline = inject(TimelineStore, { optional: true });
   /** The album the viewer pages through (its route's parent), or null on the timeline. */
@@ -240,6 +247,18 @@ export class ViewerPage {
       .subscribe(() => void this.undo(id));
     if (next) this.go(next);
     else this.close();
+  }
+
+  /** Adds the shown photo to an album; shown to the family on the way, it flips here too. */
+  protected async addToAlbum(): Promise<void> {
+    const details = this.store.details();
+    if (!details) return;
+    const ownPrivate = details.canChangeVisibility && details.visibility === 'private';
+    const outcome = await this.adder.run([{ id: details.id, ownPrivate }]);
+    if (!outcome || outcome.shared.length === 0) return;
+    this.store.patchVisibility(outcome.shared, 'family');
+    if (this.album) this.album.patchVisibility(outcome.shared, 'family');
+    else this.timeline?.patchVisibility(outcome.shared, 'family');
   }
 
   /** Takes the shown photo out of the album and shows the next one (or the previous, or none). */

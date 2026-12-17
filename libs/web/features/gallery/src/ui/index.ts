@@ -20,3 +20,9 @@ export {
   type SharePrivateData,
   type SharePrivateResult,
 } from './share-private.dialog';
+export {
+  AddToAlbumDialog,
+  type AddToAlbumData,
+  type AddToAlbumOption,
+  type AddToAlbumResult,
+} from './add-to-album.dialog';

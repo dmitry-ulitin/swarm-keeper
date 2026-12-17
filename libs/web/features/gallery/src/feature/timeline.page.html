@@ -9,10 +9,12 @@
     @if (selecting()) {
       <sk-selection-bar
         [count]="store.selectedCount()"
+        [canAddToAlbum]="canAddToAlbum()"
         [canDelete]="store.canDeleteSelection()"
         [canShare]="store.selectionVisibility().canChange && store.selectionVisibility().anyPrivate"
         [canHide]="store.selectionVisibility().canChange && store.selectionVisibility().anyFamily"
         (clear)="store.clearSelection()"
+        (addToAlbum)="addSelection()"
         (delete)="deleteSelection()"
         (share)="changeVisibility('family')"
         (hide)="changeVisibility('private')"

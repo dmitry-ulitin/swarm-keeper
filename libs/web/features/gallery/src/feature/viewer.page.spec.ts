@@ -5,13 +5,14 @@ import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import type { AlbumNeighbors, AssetDetails, AssetNeighbors } from '../data-access';
-import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AlbumStore, PRELOAD, TimelineStore, ViewerApi, ViewerStore } from '../data-access';
 import { FEATURE, UI, anAlbum, fileLoader, literalText } from './testing';
 import { ViewerPage } from './viewer.page';
+import { AddToAlbum } from './add-to-album';
 
 @Component({ template: '' })
 class Timeline {}
@@ -69,7 +70,16 @@ class FakeApi {
   >(async (ids) => ({ changed: ids }));
 }
 
-async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru'; canEdit?: boolean } = {}) {
+async function open(
+  url: string,
+  o: {
+    api?: FakeApi;
+    lang?: 'en' | 'ru';
+    canEdit?: boolean;
+    permissions?: string[];
+    add?: { run: ReturnType<typeof vi.fn> };
+  } = {},
+) {
   TestBed.resetTestingModule();
   const api = o.api ?? new FakeApi();
   const undo = new Subject<void>();
@@ -112,6 +122,11 @@ async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru'; canEdit
       { provide: PRELOAD, useValue: () => undefined },
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: TimelineStore, useValue: timeline },
+      { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
+      {
+        provide: AuthService,
+        useValue: { permissions: () => o.permissions ?? ['asset:delete', 'album:create'] },
+      },
     ],
   });
   TestBed.inject(AppearanceService).setLang(o.lang ?? 'en');
@@ -480,6 +495,36 @@ describe('ViewerPage', () => {
       await v.settle();
       expect(v.album.reload).toHaveBeenCalled();
       expect(v.router.url).toBe('/albums/a/photos/x');
+    });
+  });
+
+  describe('add to album', () => {
+    it('sends the shown photo, and a photo shown to the family on the way flips', async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = async () => details('b', { visibility: 'private' });
+      const add = { run: vi.fn(async () => ({ albumId: 'x', shared: ['b'] })) };
+      const v = await open('/photos/b', { api, add });
+      (v.q('viewer-add') as HTMLElement).click();
+      await v.settle();
+      expect(add.run).toHaveBeenCalledWith([{ id: 'b', ownPrivate: true }]);
+      expect(v.q('viewer-hide')).not.toBeNull();
+      expect(v.timeline.patchVisibility).toHaveBeenCalledWith(['b'], 'family');
+    });
+
+    it("someone else's private photo is not own private", async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = async () =>
+        details('b', { visibility: 'private', canChangeVisibility: false });
+      const add = { run: vi.fn(async () => null) };
+      const v = await open('/photos/b', { api, add });
+      (v.q('viewer-add') as HTMLElement).click();
+      await v.settle();
+      expect(add.run).toHaveBeenCalledWith([{ id: 'b', ownPrivate: false }]);
+    });
+
+    it('no Add to album without album:create', async () => {
+      const v = await open('/photos/b', { permissions: ['asset:read'] });
+      expect(v.q('viewer-add')).toBeNull();
     });
   });
 });

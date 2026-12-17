@@ -28,6 +28,7 @@ import {
 import { TimelineStore } from '../data-access';
 import { PhotoTile, justify } from '@swarm-keeper/web-ui';
 import { ConfirmTrashDialog, type ConfirmTrashData, MonthHeading, SelectionBar } from '../ui';
+import { AddToAlbum } from './add-to-album';
 import { TilePress, tokenPx } from './tile-press';
 
 /**
@@ -77,6 +78,7 @@ export class TimelinePage {
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
+  private readonly addToAlbum = inject(AddToAlbum);
 
   protected readonly lang = this.appearance.lang;
   protected readonly family = computed(() => this.auth.activeFamily());
@@ -84,6 +86,9 @@ export class TimelinePage {
   /** Tiles can be selected by whoever may delete something; viewers get no check rings. */
   protected readonly canSelect = computed(() => this.auth.permissions().includes('asset:delete'));
   protected readonly selecting = computed(() => this.store.selectedCount() > 0);
+  protected readonly canAddToAlbum = computed(() =>
+    this.auth.permissions().includes('album:create'),
+  );
 
   protected readonly press = new TilePress({
     canSelect: () => this.canSelect(),
@@ -150,6 +155,22 @@ export class TimelinePage {
         destroyRef.onDestroy(() => resize.disconnect());
       }
     });
+  }
+
+  /** Adds the selection to an album; photos shown to the family on the way flip here too. */
+  protected async addSelection(): Promise<void> {
+    const selected = this.store.selected();
+    const items = this.store
+      .items()
+      .filter((item) => selected.has(item.id))
+      .map((item) => ({
+        id: item.id,
+        ownPrivate: item.canChangeVisibility && item.visibility === 'private',
+      }));
+    const outcome = await this.addToAlbum.run(items);
+    if (!outcome) return;
+    if (outcome.shared.length > 0) this.store.patchVisibility(outcome.shared, 'family');
+    this.store.clearSelection();
   }
 
   protected escape(): void {

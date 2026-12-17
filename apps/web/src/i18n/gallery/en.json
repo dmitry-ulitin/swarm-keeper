@@ -44,7 +44,9 @@
     "share": "Show to family",
     "hide": "Make private",
     "removeFromAlbum": "Remove from album",
-    "makeCover": "Make cover"
+    "makeCover": "Make cover",
+    "addToAlbum": "Add to album",
+    "more": "More actions"
   },
   "selection": {
     "count": "Selected: {count}",
@@ -99,7 +101,7 @@
   },
   "share": {
     "title": "Show to family?",
-    "text": "{count, plural, one {# of them is visible only to you. Show it to the family?} other {# of them are visible only to you. Show them to the family?}}",
+    "text": "{count, plural, one {# photo is visible only to you. Show it to the family?} other {# photos are visible only to you. Show them to the family?}}",
     "cancel": "Cancel",
     "addKeep": "Add, keep private",
     "addShare": "Show and add",
@@ -131,5 +133,15 @@
     "failed": "Could not change the album. Try again",
     "othersPhotos": "Other people added photos to this album, so it stays with the family",
     "coverChanged": "Cover changed"
+  },
+  "addToAlbum": {
+    "title": "Add to album",
+    "newTitle": "New album",
+    "empty": "No albums yet. Create the first one.",
+    "new": "New album",
+    "create": "Create and add",
+    "done": "{count, plural, one {# photo added to «{title}»} other {# photos added to «{title}»}}",
+    "open": "Open",
+    "failed": "Could not add to the album. Try again"
   }
 }

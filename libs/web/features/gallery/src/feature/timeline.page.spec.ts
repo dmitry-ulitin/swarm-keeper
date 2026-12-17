@@ -13,6 +13,7 @@ import { TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
 import { TimelinePage } from './timeline.page';
+import { AddToAlbum } from './add-to-album';
 
 function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
   const list = signal(items);
@@ -51,6 +52,7 @@ function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
     setVisibility: vi.fn<
       (ids: readonly string[], visibility: 'private' | 'family') => Promise<string[]>
     >(async (ids) => [...ids]),
+    patchVisibility: vi.fn(),
     items: list,
     months: signal(months),
     loading: signal(false),
@@ -96,6 +98,7 @@ async function render(
     family?: string | null;
     /** What the move-to-trash confirmation answers. */
     confirm?: boolean;
+    add?: { run: ReturnType<typeof vi.fn> };
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
@@ -117,6 +120,7 @@ async function render(
       },
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: MatDialog, useValue: { open: dialog } },
+      { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
     ],
   });
   TestBed.overrideComponent(TimelinePage, {
@@ -296,6 +300,37 @@ describe('TimelinePage', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('Add to album is offered to whoever may add, and the selection goes to the flow', async () => {
+      const items = [ITEMS[0]!, { ...ITEMS[1]!, visibility: 'private' as const }];
+      const add = { run: vi.fn(async () => ({ albumId: 'x', shared: ['b'] })) };
+      const { el, store, fixture } = await render({
+        items,
+        permissions: ['asset:read', 'asset:delete', 'album:create'],
+        add,
+      });
+      store.toggle('a');
+      store.toggle('b');
+      await fixture.whenStable();
+      (el.querySelector('[data-test="selection-add"]') as HTMLElement).click();
+      await fixture.whenStable();
+      expect(add.run).toHaveBeenCalledWith([
+        { id: 'a', ownPrivate: false },
+        { id: 'b', ownPrivate: true },
+      ]);
+      expect(store.patchVisibility).toHaveBeenCalledWith(['b'], 'family');
+      expect(store.clearSelection).toHaveBeenCalled();
+    });
+
+    it('no Add to album without album:create', async () => {
+      const { el, store, fixture } = await render({
+        permissions: ['asset:read', 'asset:delete'],
+      });
+      store.toggle('a');
+      await fixture.whenStable();
+      expect(el.querySelector('[data-test="selection-bar"]')).not.toBeNull();
+      expect(el.querySelector('[data-test="selection-add"]')).toBeNull();
     });
 
     it('Esc clears the selection', async () => {
