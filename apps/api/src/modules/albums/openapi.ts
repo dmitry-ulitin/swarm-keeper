@@ -70,4 +70,53 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
       coverAssetId: { type: 'string', format: 'uuid' },
     },
   },
+  AlbumItem: {
+    allOf: [
+      ref('TimelineItem'),
+      {
+        type: 'object',
+        required: ['canRemove'],
+        properties: {
+          canRemove: { type: 'boolean', description: 'May take it out of the album' },
+        },
+      },
+    ],
+  },
+  AlbumPage: {
+    type: 'object',
+    required: ['items', 'nextCursor'],
+    properties: {
+      items: { type: 'array', items: ref('AlbumItem') },
+      nextCursor: { type: 'string', nullable: true },
+    },
+  },
+  AddAlbumAssetsInput: {
+    type: 'object',
+    required: ['ids'],
+    properties: {
+      ids: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'string', format: 'uuid' } },
+      share: {
+        type: 'boolean',
+        description: "On a family album: the caller's own private ones become the family's",
+      },
+    },
+  },
+  AddAlbumAssetsResult: {
+    type: 'object',
+    required: ['added', 'alreadyThere', 'shared'],
+    properties: {
+      added: { type: 'integer' },
+      alreadyThere: { type: 'integer' },
+      shared: {
+        type: 'array',
+        items: { type: 'string', format: 'uuid' },
+        description: 'Ids that became visible to the family',
+      },
+    },
+  },
+  RemoveAlbumAssetsResult: {
+    type: 'object',
+    required: ['removed'],
+    properties: { removed: { type: 'array', items: { type: 'string', format: 'uuid' } } },
+  },
 };

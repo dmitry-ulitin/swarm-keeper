@@ -175,6 +175,15 @@ There are two clients: the Angular web app and a separate native app with auto-u
     - `user.birthday` is a `date` column, read as text (`YYYY-MM-DD`) like `timestamp`, never shifted by a time zone.
     - `GET /family/members` (any role, `asset:read`) lists the family's members, oldest first: `{ id, userId, name, email, role, createdAt, birthday }`, where `birthday` is `MM-DD` or null. The year is never sent to anyone else.
     - `PATCH /family` `{ name }` (`organization:update`: owners and admins, with the 2FA rule) answers `{ id, name }`; a trimmed name of 1–100 characters, else `400 INVALID_REQUEST { field: "name" }`. Audit: `family.rename { from, to }`; an unchanged name writes nothing. Better Auth's `/organization/update` answers `403 FORBIDDEN` for everyone.
+14. **Albums (A7).** In the `albums` module; every change is one transaction with its audit event (`targetType: album`).
+    - `GET /albums` answers `{ albums }`, newest first; `GET /albums/:id` one album. Each is shown as the caller sees it: `count` and `ownPrivateCount` (their own private photos in it), `coverAssetId` (the chosen cover if they see it, else the first photo added that they see, else null), `canEdit`, `canDelete`, `canAdd`, `canChangeVisibility`.
+    - `POST /albums` `{ title, visibility }` (`album:create`; title trimmed, 1–200 characters) answers 201. Audit: `album.create { visibility }`.
+    - `PATCH /albums/:id` `{ title?, visibility?, share?, coverAssetId? }`: rename (`album.rename { from, to }`), switch visibility (the author only; `409 ALBUM_HAS_OTHERS_PHOTOS` when others added photos to a family album; `share: true` with `family` makes the author's private photos in it family too; `album.visibility { from, to }`), pick the cover (a photo of the album the caller sees, else `400 INVALID_REQUEST { field: "coverAssetId" }`; `album.cover { assetId }`).
+    - `DELETE /albums/:id` answers 204; the photos stay, the links go, an `album` tombstone is written. Audit: `album.delete`.
+    - `GET /albums/:id/assets?cursor=&limit=` pages the album oldest first (`(sort_at, id)` ascending), items as the timeline's plus `canRemove`.
+    - `POST /albums/:id/assets` `{ ids, share? }` (`album:create`) adds photos and videos the caller sees, all or none (`404 NOT_FOUND { id }`), and answers `{ added, alreadyThere, shared }`; with `share` on a family album the caller's own private ones become family first. Audit: `album.add { assetIds, shared }`.
+    - `POST /albums/:id/assets/remove` `{ ids }` takes them out, all or none (`404 NOT_FOUND { id }` when not in the album, `403 FORBIDDEN { id }` when the caller may not), with an `album_asset` tombstone per link. Audit: `album.remove { assetIds }`.
+    - An album the caller cannot see (another family's, someone's private one, a hidden one, a malformed id) is `404 ALBUM_NOT_FOUND`. Rights: [authentication.md](authentication.md).
 
 **Languages: English and Russian from day one.** Clients translate; the backend returns data and codes (see [i18n.md](i18n.md)).
 

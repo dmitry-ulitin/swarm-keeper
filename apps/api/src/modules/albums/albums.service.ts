@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
-import { type Visibility, isUuid, setVisibilityIn } from '../assets/index.js';
+import { type Visibility, isUuid, setVisibilityIn, visibleAssets } from '../assets/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import type { AlbumInput, AlbumPatch } from './album-input.js';
 import {
@@ -135,10 +135,27 @@ export class AlbumsService {
       }
       if (patch.coverAssetId !== undefined) {
         if (!mayEdit(rights, ctx, album)) throw forbidden();
-        throw new BadRequestException({
-          code: 'INVALID_REQUEST',
-          params: { field: 'coverAssetId' },
-        });
+        const inside = await visibleAssets(trx, ctx)
+          .innerJoin('albumAsset', 'albumAsset.assetId', 'asset.id')
+          .where('albumAsset.albumId', '=', id)
+          .where('asset.id', '=', patch.coverAssetId)
+          .where('asset.kind', 'in', ['photo', 'video'])
+          .select('asset.id')
+          .executeTakeFirst();
+        if (!inside) {
+          throw new BadRequestException({
+            code: 'INVALID_REQUEST',
+            params: { field: 'coverAssetId' },
+          });
+        }
+        if (patch.coverAssetId !== album.coverAssetId) {
+          await trx
+            .updateTable('album')
+            .set({ coverAssetId: patch.coverAssetId, updatedAt: new Date() })
+            .where('id', '=', id)
+            .execute();
+          await audit(trx, ctx, id, 'album.cover', { assetId: patch.coverAssetId });
+        }
       }
       if (Object.keys(changes).length > 0) {
         await trx

@@ -43,10 +43,7 @@ export function parseAlbumPatch(body: unknown): AlbumPatch {
   const patch: AlbumPatch = { share: false };
   if (b['title'] !== undefined) patch.title = parseTitle(b['title']);
   if (b['visibility'] !== undefined) patch.visibility = parseVisibility(b['visibility']);
-  if (b['share'] !== undefined) {
-    if (typeof b['share'] !== 'boolean') throw invalid('share');
-    patch.share = b['share'];
-  }
+  patch.share = parseShare(body);
   if (b['coverAssetId'] !== undefined) {
     const id = b['coverAssetId'];
     if (typeof id !== 'string' || !isUuid(id)) throw invalid('coverAssetId');
@@ -56,4 +53,12 @@ export function parseAlbumPatch(body: unknown): AlbumPatch {
     throw invalid('body');
   }
   return patch;
+}
+
+/** The optional `share` flag of a request body. */
+export function parseShare(body: unknown): boolean {
+  const share = (body as { share?: unknown } | null)?.share;
+  if (share === undefined) return false;
+  if (typeof share !== 'boolean') throw invalid('share');
+  return share;
 }
