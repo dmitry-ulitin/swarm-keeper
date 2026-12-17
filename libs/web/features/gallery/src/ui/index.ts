@@ -11,3 +11,12 @@ export {
   type AlbumFormResult,
 } from './album-form.dialog';
 export { AlbumCard, type AlbumCardData } from './album-card';
+export {
+  ConfirmAlbumDeleteDialog,
+  type ConfirmAlbumDeleteData,
+} from './confirm-album-delete.dialog';
+export {
+  SharePrivateDialog,
+  type SharePrivateData,
+  type SharePrivateResult,
+} from './share-private.dialog';

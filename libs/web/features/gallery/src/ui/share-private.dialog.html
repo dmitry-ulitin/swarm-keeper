@@ -1,0 +1,15 @@
+<h2 mat-dialog-title>{{ 'gallery.share.title' | transloco }}</h2>
+<mat-dialog-content>
+  <p>{{ 'gallery.share.text' | transloco: { count: data.count } }}</p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" data-test="share-cancel" [mat-dialog-close]="undefined">
+    {{ 'gallery.share.cancel' | transloco }}
+  </button>
+  <button matButton="outlined" type="button" data-test="share-keep" [mat-dialog-close]="'keep'">
+    {{ (data.mode === 'add' ? 'gallery.share.addKeep' : 'gallery.share.albumKeep') | transloco }}
+  </button>
+  <button matButton="filled" type="button" data-test="share-yes" [mat-dialog-close]="'share'">
+    {{ (data.mode === 'add' ? 'gallery.share.addShare' : 'gallery.share.albumShare') | transloco }}
+  </button>
+</mat-dialog-actions>

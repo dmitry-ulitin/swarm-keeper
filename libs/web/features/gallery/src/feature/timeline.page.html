@@ -70,12 +70,12 @@
                 [routerLink]="['/photos', tile.item.id]"
                 [state]="{ fromTimeline: true }"
                 [style.inline-size.px]="tile.width"
-                (pointerdown)="startPress($event, tile.item.id)"
-                (pointermove)="movePress($event)"
-                (pointerup)="cancelPress()"
-                (pointercancel)="cancelPress()"
-                (pointerleave)="cancelPress()"
-                (contextmenu)="contextMenu($event)"
+                (pointerdown)="press.start($event, tile.item.id)"
+                (pointermove)="press.move($event)"
+                (pointerup)="press.cancel()"
+                (pointercancel)="press.cancel()"
+                (pointerleave)="press.cancel()"
+                (contextmenu)="press.contextMenu($event)"
               >
                 <sk-photo-tile
                   [item]="tile.item"

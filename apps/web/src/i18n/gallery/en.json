@@ -42,14 +42,18 @@
     },
     "delete": "Move to trash",
     "share": "Show to family",
-    "hide": "Make private"
+    "hide": "Make private",
+    "removeFromAlbum": "Remove from album",
+    "makeCover": "Make cover"
   },
   "selection": {
     "count": "Selected: {count}",
     "clear": "Clear selection",
     "delete": "Delete",
     "share": "Show to family",
-    "hide": "Make private"
+    "hide": "Make private",
+    "addToAlbum": "Add to album",
+    "remove": "Remove from album"
   },
   "trash": {
     "moved": "{count, plural, one {# item moved to trash} other {# items moved to trash}}",
@@ -92,5 +96,40 @@
     "cancel": "Cancel",
     "create": "Create",
     "save": "Save"
+  },
+  "share": {
+    "title": "Show to family?",
+    "text": "{count, plural, one {# of them is visible only to you. Show it to the family?} other {# of them are visible only to you. Show them to the family?}}",
+    "cancel": "Cancel",
+    "addKeep": "Add, keep private",
+    "addShare": "Show and add",
+    "albumKeep": "Keep private",
+    "albumShare": "Show to family"
+  },
+  "album": {
+    "back": "Back to albums",
+    "menu": "Album actions",
+    "rename": "Rename",
+    "makeFamily": "Show to family",
+    "makePrivate": "Make private",
+    "delete": {
+      "action": "Delete album",
+      "title": "Delete «{title}»?",
+      "text": "The photos stay in the archive.",
+      "cancel": "Cancel",
+      "confirm": "Delete"
+    },
+    "empty": {
+      "title": "No photos in this album yet",
+      "text": "Select photos in Photos and choose Add to album.",
+      "toPhotos": "Go to photos"
+    },
+    "missing": "This album isn't available. It may have been deleted, or it is private.",
+    "toAlbums": "To albums",
+    "loadError": "Could not load the album.",
+    "removed": "{count, plural, one {# photo removed from the album} other {# photos removed from the album}}",
+    "failed": "Could not change the album. Try again",
+    "othersPhotos": "Other people added photos to this album, so it stays with the family",
+    "coverChanged": "Cover changed"
   }
 }

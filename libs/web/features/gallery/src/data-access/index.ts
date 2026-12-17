@@ -15,6 +15,7 @@ export { PANEL_KEY, PRELOAD, VIEWER_POLL_MS, type ViewerStatus, ViewerStore } fr
 export type {
   Album,
   AlbumItem,
+  AlbumNeighbors,
   AssetDetails,
   AssetNeighbors,
   TimelineItem,

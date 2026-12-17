@@ -11,6 +11,21 @@
   <span class="count" data-test="selection-count" aria-live="polite">
     {{ 'gallery.selection.count' | transloco: { count: count() } }}
   </span>
+  @if (canAddToAlbum()) {
+    <button
+      matButton="outlined"
+      type="button"
+      data-test="selection-add"
+      (click)="addToAlbum.emit()"
+    >
+      <mat-icon svgIcon="library_add" />{{ 'gallery.selection.addToAlbum' | transloco }}
+    </button>
+  }
+  @if (canRemove()) {
+    <button matButton="outlined" type="button" data-test="selection-remove" (click)="remove.emit()">
+      <mat-icon svgIcon="playlist_remove" />{{ 'gallery.selection.remove' | transloco }}
+    </button>
+  }
   @if (canShare()) {
     <button matButton="outlined" type="button" data-test="selection-share" (click)="share.emit()">
       <mat-icon svgIcon="group" />{{ 'gallery.selection.share' | transloco }}

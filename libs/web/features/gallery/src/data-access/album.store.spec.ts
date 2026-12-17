@@ -130,4 +130,24 @@ describe('AlbumStore', () => {
     expect(timeline.deleteAssets).toHaveBeenCalledWith(['a']);
     expect(store.items().map((i) => i.id)).toEqual(['b']);
   });
+
+  it('changes who sees the selection, or the ids given (for Undo), and the tiles follow', async () => {
+    const store = setup();
+    await store.open('x');
+    store.toggle('a');
+    expect(await store.setPhotoVisibility('private')).toEqual(['a']);
+    expect(timeline.setVisibility).toHaveBeenLastCalledWith(['a'], 'private');
+    store.clearSelection();
+    expect(await store.setPhotoVisibility('family', ['a'])).toEqual(['a']);
+    expect(timeline.setVisibility).toHaveBeenLastCalledWith(['a'], 'family');
+    expect(store.items().find((i) => i.id === 'a')?.visibility).toBe('family');
+  });
+
+  it('follows a visibility change made in the viewer', async () => {
+    const store = setup();
+    await store.open('x');
+    store.patchVisibility(['b'], 'private');
+    expect(store.items().map((i) => i.visibility)).toEqual(['family', 'private']);
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
 });

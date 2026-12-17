@@ -125,6 +125,15 @@ export const AlbumStore = signalStore(
         }
       },
 
+      /** The viewer changed who sees these photos: the tiles follow, and so does the count. */
+      patchVisibility(ids: readonly string[], visibility: Visibility): void {
+        const set = new Set(ids);
+        patchState(store, {
+          items: store.items().map((item) => (set.has(item.id) ? { ...item, visibility } : item)),
+        });
+        void refreshHeader();
+      },
+
       toggle(assetId: string): void {
         const next = new Set(store.selected());
         if (!next.delete(assetId)) next.add(assetId);
@@ -162,11 +171,17 @@ export const AlbumStore = signalStore(
         return deleted;
       },
 
-      /** Changes who sees the selected photos (the caller's own); returns the ids that changed. */
-      async setPhotoVisibility(visibility: Visibility): Promise<string[]> {
+      /**
+       * Changes who sees `ids` (the selection by default; the caller's own photos) and returns
+       * the ids that changed.
+       */
+      async setPhotoVisibility(
+        visibility: Visibility,
+        ids: readonly string[] = [...store.selected()],
+      ): Promise<string[]> {
         const changed: string[] = [];
         try {
-          for (const part of chunks([...store.selected()], MAX_IDS)) {
+          for (const part of chunks(ids, MAX_IDS)) {
             changed.push(...(await assets.setVisibility(part, visibility)).changed);
           }
         } finally {

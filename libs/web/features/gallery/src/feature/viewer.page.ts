@@ -19,7 +19,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AppearanceService } from '@swarm-keeper/web-core';
 import { map } from 'rxjs';
-import { TimelineStore, ViewerStore } from '../data-access';
+import { AlbumStore, TimelineStore, ViewerStore } from '../data-access';
 import { InfoPanel, type MediaItem, MediaView, formatOffset, formatTaken } from '../ui';
 
 /** Keys the viewer answers to, unless a field or a playing video has focus. */
@@ -31,12 +31,16 @@ const UNDO_MS = 8000;
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
  * t(gallery.trash.moved, gallery.trash.undo, gallery.trash.failed, gallery.trash.restoreFailed)
  * t(gallery.visibility.shared, gallery.visibility.hidden, gallery.visibility.failed)
+ * t(gallery.album.removed, gallery.album.failed, gallery.album.coverChanged)
  */
 
 /**
  * `/photos/:id`: one photo or video full screen over the timeline, which stays rendered (and
  * scrolled) beneath. Arrows, ← →, and a swipe page through the timeline's order; paging replaces
  * the URL, so Back leaves the viewer. Esc or close returns to the timeline.
+ *
+ * Under `/albums/:albumId/photos/:id` the same viewer pages through the album instead, over the
+ * album page, and offers Remove from album and Make cover.
  */
 @Component({
   selector: 'sk-viewer-page',
@@ -55,11 +59,22 @@ export class ViewerPage {
   private readonly transloco = inject(TranslocoService);
   /** The timeline beneath (the viewer is its child route): a deleted tile leaves it at once. */
   private readonly timeline = inject(TimelineStore, { optional: true });
+  /** The album the viewer pages through (its route's parent), or null on the timeline. */
+  private readonly albumId =
+    inject(ActivatedRoute).parent?.snapshot.paramMap.get('albumId') ?? null;
+  /** The album page beneath, when there is one. */
+  private readonly album = this.albumId ? inject(AlbumStore, { optional: true }) : null;
+  /** Make cover: the caller may edit the album and the photo is not its cover already. */
+  protected readonly canMakeCover = computed(() => {
+    const actions = this.store.albumActions();
+    return !!actions && !actions.isCover && this.album?.album()?.canEdit === true;
+  });
   private removing = false;
 
-  /** Opened from a tile: closing goes back in history, so the timeline keeps its place. */
-  private readonly fromTimeline =
-    this.router.currentNavigation()?.extras.state?.['fromTimeline'] === true;
+  /** Opened from a tile: closing goes back in history, so the page beneath keeps its place. */
+  private readonly fromTile =
+    this.router.currentNavigation()?.extras.state?.['fromTimeline'] === true ||
+    this.router.currentNavigation()?.extras.state?.['fromAlbum'] === true;
   private readonly id = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('id') ?? '')),
     { requireSync: true },
@@ -98,6 +113,7 @@ export class ViewerPage {
   protected readonly original = computed(() => `/api/v1/assets/${this.id()}/original`);
 
   constructor() {
+    this.store.setAlbum(this.albumId);
     effect(() => {
       const id = this.id();
       untracked(() => void this.store.show(id));
@@ -122,10 +138,9 @@ export class ViewerPage {
       root.style.overflow = '';
       const shown = this.store.id();
       // Once the timeline is back, focus returns to the tile of what was shown last.
+      const href = this.path(shown ?? '').join('/');
       setTimeout(() =>
-        document
-          .querySelector<HTMLElement>(`a[data-test="photo-link"][href="/photos/${shown}"]`)
-          ?.focus(),
+        document.querySelector<HTMLElement>(`a[data-test="photo-link"][href="${href}"]`)?.focus(),
       );
     });
     afterNextRender(() => this.dialog()?.nativeElement.focus());
@@ -140,8 +155,8 @@ export class ViewerPage {
   }
 
   protected close(): void {
-    if (this.fromTimeline) this.location.back();
-    else void this.router.navigateByUrl('/');
+    if (this.fromTile) this.location.back();
+    else void this.router.navigateByUrl(this.albumId ? `/albums/${this.albumId}` : '/');
   }
 
   protected retry(): void {
@@ -188,7 +203,10 @@ export class ViewerPage {
       this.snackBar.open(this.text('gallery.visibility.failed'), undefined, { duration: UNDO_MS });
       return [];
     }
-    if (changed.length > 0) this.timeline?.patchVisibility(changed, visibility);
+    if (changed.length > 0) {
+      if (this.album) this.album.patchVisibility(changed, visibility);
+      else this.timeline?.patchVisibility(changed, visibility);
+    }
     return changed;
   }
 
@@ -209,8 +227,11 @@ export class ViewerPage {
     } finally {
       this.removing = false;
     }
-    this.timeline?.removeLocally([id]);
-    void this.timeline?.refreshSummary();
+    if (this.album) void this.album.drop([id]);
+    else {
+      this.timeline?.removeLocally([id]);
+      void this.timeline?.refreshSummary();
+    }
     this.snackBar
       .open(this.text('gallery.trash.moved', { count: 1 }), this.text('gallery.trash.undo'), {
         duration: UNDO_MS,
@@ -219,6 +240,47 @@ export class ViewerPage {
       .subscribe(() => void this.undo(id));
     if (next) this.go(next);
     else this.close();
+  }
+
+  /** Takes the shown photo out of the album and shows the next one (or the previous, or none). */
+  protected async removeFromAlbum(): Promise<void> {
+    if (!this.store.albumActions()?.canRemove || this.removing) return;
+    const id = this.store.id();
+    if (!id || id !== this.id()) return;
+    const next = this.store.nextId() ?? this.store.previousId();
+    this.removing = true;
+    try {
+      await this.store.removeFromAlbum();
+    } catch {
+      this.say(this.text('gallery.album.failed'));
+      return;
+    } finally {
+      this.removing = false;
+    }
+    void this.album?.drop([id]);
+    this.say(this.text('gallery.album.removed', { count: 1 }));
+    if (next) this.go(next);
+    else this.close();
+  }
+
+  protected async makeCover(): Promise<void> {
+    try {
+      await this.store.makeCover();
+    } catch {
+      this.say(this.text('gallery.album.failed'));
+      return;
+    }
+    void this.album?.refreshHeader();
+    this.say(this.text('gallery.album.coverChanged'));
+  }
+
+  private say(message: string): void {
+    this.snackBar.open(message, undefined, { duration: UNDO_MS });
+  }
+
+  /** The viewer's route for `id`: under the album, or under the timeline. */
+  private path(id: string): string[] {
+    return this.albumId ? ['/albums', this.albumId, 'photos', id] : ['/photos', id];
   }
 
   /** A scoped key for the snack-bar; the keys are listed at the top for transloco-keys-manager. */
@@ -235,8 +297,9 @@ export class ViewerPage {
       });
       return;
     }
-    void this.timeline?.load();
-    void this.router.navigate(['/photos', id], { replaceUrl: true });
+    if (this.album) void this.album.reload();
+    else void this.timeline?.load();
+    void this.router.navigate(this.path(id), { replaceUrl: true });
   }
 
   protected pointerDown(event: PointerEvent): void {
@@ -273,7 +336,7 @@ export class ViewerPage {
   private go(id: string): void {
     this.navigating = true;
     void this.router
-      .navigate(['/photos', id], { replaceUrl: true })
+      .navigate(this.path(id), { replaceUrl: true })
       .finally(() => (this.navigating = false));
   }
 }

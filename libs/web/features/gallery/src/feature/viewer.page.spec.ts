@@ -1,20 +1,23 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { Router, provideRouter } from '@angular/router';
+import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import type { AssetDetails, AssetNeighbors } from '../data-access';
+import type { AlbumNeighbors, AssetDetails, AssetNeighbors } from '../data-access';
 import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PRELOAD, TimelineStore, ViewerApi, ViewerStore } from '../data-access';
-import { FEATURE, UI, fileLoader, literalText } from './testing';
+import { AlbumStore, PRELOAD, TimelineStore, ViewerApi, ViewerStore } from '../data-access';
+import { FEATURE, UI, anAlbum, fileLoader, literalText } from './testing';
 import { ViewerPage } from './viewer.page';
 
 @Component({ template: '' })
 class Timeline {}
+
+@Component({ template: '<router-outlet />', imports: [RouterOutlet] })
+class AlbumHost {}
 
 const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails => ({
   id,
@@ -45,7 +48,20 @@ class FakeApi {
   };
   detailsOf: Record<string, () => Promise<AssetDetails>> = {};
   details = vi.fn((id: string) => this.detailsOf[id]?.() ?? Promise.resolve(details(id)));
-  neighbors = vi.fn(async (id: string) => this.neighborsOf[id] ?? { previous: null, next: null });
+  /** Neighbours in album `a`; an id missing here is not in the album (404). */
+  albumNeighborsOf: Record<string, AlbumNeighbors> = {
+    x: { previous: null, next: 'y', canRemove: true, isCover: false },
+    y: { previous: 'x', next: 'z', canRemove: true, isCover: true },
+    z: { previous: 'y', next: null, canRemove: false, isCover: false },
+  };
+  neighbors = vi.fn(async (id: string, albumId: string | null = null) => {
+    if (albumId === null) return this.neighborsOf[id] ?? { previous: null, next: null };
+    const found = this.albumNeighborsOf[id];
+    if (!found) throw { status: 404, error: { code: 'NOT_FOUND', params: {} } };
+    return found;
+  });
+  removeFromAlbum = vi.fn(async () => undefined);
+  makeCover = vi.fn(async () => undefined);
   deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
   restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
   setVisibility = vi.fn<
@@ -53,7 +69,7 @@ class FakeApi {
   >(async (ids) => ({ changed: ids }));
 }
 
-async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru' } = {}) {
+async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru'; canEdit?: boolean } = {}) {
   TestBed.resetTestingModule();
   const api = o.api ?? new FakeApi();
   const undo = new Subject<void>();
@@ -65,6 +81,14 @@ async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru' } = {}) 
     load: vi.fn(async () => undefined),
     patchVisibility: vi.fn(),
   };
+  // The album page beneath, as the viewer finds it under /albums/a.
+  const album = {
+    album: signal(anAlbum('a', { canEdit: o.canEdit ?? true })),
+    drop: vi.fn(async () => undefined),
+    patchVisibility: vi.fn(),
+    refreshHeader: vi.fn(async () => undefined),
+    reload: vi.fn(async () => undefined),
+  };
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
@@ -74,6 +98,15 @@ async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru' } = {}) 
       provideRouter([
         { path: '', component: Timeline },
         { path: 'photos/:id', component: ViewerPage, providers: [ViewerStore] },
+        {
+          path: 'albums/:albumId',
+          component: AlbumHost,
+          providers: [{ provide: AlbumStore, useValue: album }],
+          children: [
+            { path: '', pathMatch: 'full', children: [] },
+            { path: 'photos/:id', component: ViewerPage, providers: [ViewerStore] },
+          ],
+        },
       ]),
       { provide: ViewerApi, useValue: api },
       { provide: PRELOAD, useValue: () => undefined },
@@ -102,7 +135,7 @@ async function open(url: string, o: { api?: FakeApi; lang?: 'en' | 'ru' } = {}) 
     (q('viewer-delete') as HTMLElement).click();
     await settle();
   };
-  return { api, harness, router, settle, el, q, key, snack, undo, remove, timeline };
+  return { api, harness, router, settle, el, q, key, snack, undo, remove, timeline, album };
 }
 
 describe('ViewerPage', () => {
@@ -372,6 +405,81 @@ describe('ViewerPage', () => {
       await v.settle();
       expect(v.api.restoreAssets).toHaveBeenCalledWith(['b']);
       expect(v.router.url).toBe('/photos/b');
+    });
+  });
+
+  describe('in an album', () => {
+    it('pages through the album and navigates under /albums/a/photos', async () => {
+      const v = await open('/albums/a/photos/x');
+      expect(v.api.neighbors).toHaveBeenCalledWith('x', 'a');
+      const navigate = vi.spyOn(v.router, 'navigate');
+      await v.key('ArrowRight');
+      expect(v.router.url).toBe('/albums/a/photos/y');
+      expect(navigate).toHaveBeenLastCalledWith(['/albums', 'a', 'photos', 'y'], {
+        replaceUrl: true,
+      });
+      await v.key('ArrowLeft');
+      expect(v.router.url).toBe('/albums/a/photos/x');
+    });
+
+    it('closing a cold link goes to the album', async () => {
+      const v = await open('/albums/a/photos/x');
+      await v.key('Escape');
+      expect(v.router.url).toBe('/albums/a');
+    });
+
+    it('a cold link to a photo not in the album shows the missing state', async () => {
+      const v = await open('/albums/a/photos/gone');
+      expect(v.q('viewer-missing')).not.toBeNull();
+      expect(v.q('viewer-next')).toBeNull();
+      expect(v.api.neighbors).not.toHaveBeenCalledWith('gone', null);
+    });
+
+    it('Make cover is offered to an editor unless the photo is the cover', async () => {
+      let v = await open('/albums/a/photos/x');
+      expect(v.q('viewer-cover')).not.toBeNull();
+      (v.q('viewer-cover') as HTMLElement).click();
+      await v.settle();
+      expect(v.api.makeCover).toHaveBeenCalledWith('a', 'x');
+      expect(v.album.refreshHeader).toHaveBeenCalled();
+      expect(v.snack).toHaveBeenCalledWith('Cover changed', undefined, { duration: 8000 });
+      expect(v.q('viewer-cover')).toBeNull();
+
+      v = await open('/albums/a/photos/y');
+      expect(v.q('viewer-cover')).toBeNull();
+
+      v = await open('/albums/a/photos/x', { canEdit: false });
+      expect(v.q('viewer-cover')).toBeNull();
+    });
+
+    it('Remove from album takes it out, drops it from the album and shows the next', async () => {
+      const v = await open('/albums/a/photos/x');
+      (v.q('viewer-remove') as HTMLElement).click();
+      await v.settle();
+      expect(v.api.removeFromAlbum).toHaveBeenCalledWith('a', 'x');
+      expect(v.album.drop).toHaveBeenCalledWith(['x']);
+      expect(v.snack).toHaveBeenCalledWith('1 photo removed from the album', undefined, {
+        duration: 8000,
+      });
+      expect(v.router.url).toBe('/albums/a/photos/y');
+    });
+
+    it('no Remove from album without canRemove', async () => {
+      const v = await open('/albums/a/photos/z');
+      expect(v.q('viewer-remove')).toBeNull();
+    });
+
+    it('deleting in an album drops the photo from the album and pages within it', async () => {
+      const v = await open('/albums/a/photos/x');
+      await v.remove();
+      expect(v.api.deleteAssets).toHaveBeenCalledWith(['x']);
+      expect(v.album.drop).toHaveBeenCalledWith(['x']);
+      expect(v.timeline.removeLocally).not.toHaveBeenCalled();
+      expect(v.router.url).toBe('/albums/a/photos/y');
+      v.undo.next();
+      await v.settle();
+      expect(v.album.reload).toHaveBeenCalled();
+      expect(v.router.url).toBe('/albums/a/photos/x');
     });
   });
 });

@@ -1,0 +1,162 @@
+<section #container class="album" data-test="album">
+  @switch (store.status()) {
+    @case ('missing') {
+      <div class="message" data-test="album-missing" role="alert">
+        <mat-icon svgIcon="photo_album" aria-hidden="true" />
+        <p>{{ 'gallery.album.missing' | transloco }}</p>
+        <a matButton="filled" routerLink="/albums">{{ 'gallery.album.toAlbums' | transloco }}</a>
+      </div>
+    }
+    @case ('error') {
+      <p class="note danger-note" role="alert">
+        {{ 'gallery.album.loadError' | transloco }}
+        <button matButton="text" type="button" data-test="album-retry" (click)="store.reload()">
+          {{ 'gallery.retry' | transloco }}
+        </button>
+      </p>
+    }
+  }
+
+  @if (store.album(); as album) {
+    @if (selecting()) {
+      <sk-selection-bar
+        [count]="store.selectedCount()"
+        [canRemove]="store.canRemoveSelection()"
+        [canDelete]="store.canDeleteSelection()"
+        [canShare]="store.selectionVisibility().canChange && store.selectionVisibility().anyPrivate"
+        [canHide]="store.selectionVisibility().canChange && store.selectionVisibility().anyFamily"
+        (clear)="store.clearSelection()"
+        (remove)="removeSelection()"
+        (delete)="deleteSelection()"
+        (share)="changeVisibility('family')"
+        (hide)="changeVisibility('private')"
+      />
+    } @else {
+      <header class="head">
+        <a
+          matIconButton
+          routerLink="/albums"
+          data-test="album-back"
+          [attr.aria-label]="'gallery.album.back' | transloco"
+        >
+          <mat-icon svgIcon="arrow_back" />
+        </a>
+        <div class="heading">
+          <h1 class="title" data-test="album-title">{{ album.title }}</h1>
+          <p class="meta">
+            @if (album.visibility === 'private') {
+              <mat-icon
+                class="lock"
+                svgIcon="lock"
+                data-test="album-private"
+                [attr.aria-label]="'gallery.albums.private' | transloco"
+                role="img"
+              />
+            }
+            <span data-test="album-count">{{
+              'gallery.albums.count' | transloco: { count: album.count }
+            }}</span>
+          </p>
+        </div>
+        @if (hasMenu()) {
+          <button
+            matIconButton
+            type="button"
+            data-test="album-menu"
+            [attr.aria-label]="'gallery.album.menu' | transloco"
+            [matMenuTriggerFor]="menu"
+          >
+            <mat-icon svgIcon="more_vert" />
+          </button>
+          <mat-menu #menu="matMenu" xPosition="before">
+            @if (album.canEdit) {
+              <button mat-menu-item type="button" data-test="album-rename" (click)="rename()">
+                <mat-icon svgIcon="edit" />{{ 'gallery.album.rename' | transloco }}
+              </button>
+            }
+            @if (album.canChangeVisibility) {
+              @if (album.visibility === 'private') {
+                <button
+                  mat-menu-item
+                  type="button"
+                  data-test="album-make-family"
+                  (click)="makeFamily()"
+                >
+                  <mat-icon svgIcon="group" />{{ 'gallery.album.makeFamily' | transloco }}
+                </button>
+              } @else {
+                <button
+                  mat-menu-item
+                  type="button"
+                  data-test="album-make-private"
+                  (click)="makePrivate()"
+                >
+                  <mat-icon svgIcon="lock" />{{ 'gallery.album.makePrivate' | transloco }}
+                </button>
+              }
+            }
+            @if (album.canDelete) {
+              <button mat-menu-item type="button" data-test="album-delete" (click)="deleteAlbum()">
+                <mat-icon svgIcon="delete" />{{ 'gallery.album.delete.action' | transloco }}
+              </button>
+            }
+          </mat-menu>
+        }
+      </header>
+    }
+
+    @if (store.status() === 'ready' && store.items().length === 0) {
+      <div class="message" data-test="album-empty">
+        <mat-icon svgIcon="photo_library" aria-hidden="true" />
+        <h2>{{ 'gallery.album.empty.title' | transloco }}</h2>
+        <p>{{ 'gallery.album.empty.text' | transloco }}</p>
+        <a matButton="outlined" routerLink="/">{{ 'gallery.album.empty.toPhotos' | transloco }}</a>
+      </div>
+    }
+
+    @for (row of rows(); track $index) {
+      <div class="row" [style.block-size.px]="row.height" [style.gap.px]="gapPx">
+        @for (tile of row.tiles; track tile.item.id) {
+          <a
+            class="tile-link"
+            data-test="photo-link"
+            [attr.data-id]="tile.item.id"
+            [routerLink]="['/albums', albumId(), 'photos', tile.item.id]"
+            [state]="{ fromAlbum: true }"
+            [style.inline-size.px]="tile.width"
+            (pointerdown)="press.start($event, tile.item.id)"
+            (pointermove)="press.move($event)"
+            (pointerup)="press.cancel()"
+            (pointercancel)="press.cancel()"
+            (pointerleave)="press.cancel()"
+            (contextmenu)="press.contextMenu($event)"
+          >
+            <sk-photo-tile
+              [item]="tile.item"
+              [lang]="lang()"
+              [selectable]="canSelect()"
+              [selected]="store.selected().has(tile.item.id)"
+              [selecting]="selecting()"
+              (toggled)="store.toggle(tile.item.id)"
+            />
+          </a>
+        }
+      </div>
+    }
+
+    @if (!store.done() && store.items().length > 0) {
+      <button
+        #sentinel
+        class="more"
+        matButton="text"
+        type="button"
+        data-test="load-more"
+        (click)="store.loadMore()"
+      >
+        {{ 'gallery.loadMore' | transloco }}
+      </button>
+    }
+  }
+</section>
+
+<router-outlet />

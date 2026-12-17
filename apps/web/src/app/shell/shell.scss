@@ -107,4 +107,14 @@
     flex-basis: 100%;
     margin-inline-start: 0;
   }
+
+  // The mark alone keeps the user menu on the first row; the name stays for screen readers.
+  .name {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }

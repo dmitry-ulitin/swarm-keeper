@@ -36,6 +36,28 @@
       >
         <mat-icon svgIcon="info" />
       </button>
+      @if (store.albumActions()?.canRemove) {
+        <button
+          matIconButton
+          type="button"
+          data-test="viewer-remove"
+          [attr.aria-label]="'gallery.viewer.removeFromAlbum' | transloco"
+          (click)="removeFromAlbum()"
+        >
+          <mat-icon svgIcon="playlist_remove" />
+        </button>
+      }
+      @if (canMakeCover()) {
+        <button
+          matIconButton
+          type="button"
+          data-test="viewer-cover"
+          [attr.aria-label]="'gallery.viewer.makeCover' | transloco"
+          (click)="makeCover()"
+        >
+          <mat-icon svgIcon="wallpaper" />
+        </button>
+      }
       @if (store.details()?.canDelete) {
         <button
           matIconButton
