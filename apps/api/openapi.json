@@ -1,6 +1,138 @@
 {
   "components": {
     "schemas": {
+      "Album": {
+        "properties": {
+          "authorId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "canAdd": {
+            "description": "May add photos to it",
+            "type": "boolean"
+          },
+          "canChangeVisibility": {
+            "description": "The author: may switch who sees it",
+            "type": "boolean"
+          },
+          "canDelete": {
+            "type": "boolean"
+          },
+          "canEdit": {
+            "description": "May rename it and pick its cover",
+            "type": "boolean"
+          },
+          "count": {
+            "description": "Photos and videos in it the caller sees",
+            "type": "integer"
+          },
+          "coverAssetId": {
+            "description": "The chosen cover if the caller sees it, else the first photo added that they see",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ownPrivateCount": {
+            "description": "The caller's own private photos and videos in it",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "private",
+              "family"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "visibility",
+          "authorId",
+          "coverAssetId",
+          "count",
+          "ownPrivateCount",
+          "createdAt",
+          "canEdit",
+          "canDelete",
+          "canAdd",
+          "canChangeVisibility"
+        ],
+        "type": "object"
+      },
+      "AlbumInput": {
+        "properties": {
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "private",
+              "family"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "visibility"
+        ],
+        "type": "object"
+      },
+      "AlbumList": {
+        "properties": {
+          "albums": {
+            "items": {
+              "$ref": "#/components/schemas/Album"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "albums"
+        ],
+        "type": "object"
+      },
+      "AlbumPatch": {
+        "description": "At least one of title, visibility and coverAssetId",
+        "properties": {
+          "coverAssetId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "share": {
+            "description": "With visibility 'family': the caller's own private photos in the album become family too",
+            "type": "boolean"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "private",
+              "family"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiError": {
         "properties": {
           "code": {
@@ -1138,6 +1270,240 @@
   },
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/albums": {
+      "get": {
+        "operationId": "listAlbums",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The albums the caller sees, newest first",
+        "tags": [
+          "albums"
+        ]
+      },
+      "post": {
+        "operationId": "createAlbum",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlbumInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Album"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "A new album",
+        "tags": [
+          "albums"
+        ]
+      }
+    },
+    "/api/v1/albums/{id}": {
+      "delete": {
+        "operationId": "deleteAlbum",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Delete an album; its photos stay",
+        "tags": [
+          "albums"
+        ]
+      },
+      "get": {
+        "operationId": "getAlbum",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Album"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "One album as the caller sees it",
+        "tags": [
+          "albums"
+        ]
+      },
+      "patch": {
+        "operationId": "updateAlbum",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlbumPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Album"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Rename an album, change who sees it, or pick its cover",
+        "tags": [
+          "albums"
+        ]
+      }
+    },
     "/api/v1/assets/delete": {
       "post": {
         "operationId": "deleteAssets",

@@ -1,0 +1,73 @@
+import type { SchemaObject } from '@nestjs/swagger';
+import { ref } from '../assets/index.js';
+
+const VISIBILITY = { type: 'string', enum: ['private', 'family'] } satisfies SchemaObject;
+const TITLE = { type: 'string', minLength: 1, maxLength: 200 } satisfies SchemaObject;
+
+/** Schemas of the album routes, merged into the document's components. */
+export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
+  Album: {
+    type: 'object',
+    required: [
+      'id',
+      'title',
+      'visibility',
+      'authorId',
+      'coverAssetId',
+      'count',
+      'ownPrivateCount',
+      'createdAt',
+      'canEdit',
+      'canDelete',
+      'canAdd',
+      'canChangeVisibility',
+    ],
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      title: { type: 'string' },
+      visibility: VISIBILITY,
+      authorId: { type: 'string', format: 'uuid', nullable: true },
+      coverAssetId: {
+        type: 'string',
+        format: 'uuid',
+        nullable: true,
+        description:
+          'The chosen cover if the caller sees it, else the first photo added that they see',
+      },
+      count: { type: 'integer', description: 'Photos and videos in it the caller sees' },
+      ownPrivateCount: {
+        type: 'integer',
+        description: "The caller's own private photos and videos in it",
+      },
+      createdAt: { type: 'string', format: 'date-time' },
+      canEdit: { type: 'boolean', description: 'May rename it and pick its cover' },
+      canDelete: { type: 'boolean' },
+      canAdd: { type: 'boolean', description: 'May add photos to it' },
+      canChangeVisibility: { type: 'boolean', description: 'The author: may switch who sees it' },
+    },
+  },
+  AlbumList: {
+    type: 'object',
+    required: ['albums'],
+    properties: { albums: { type: 'array', items: ref('Album') } },
+  },
+  AlbumInput: {
+    type: 'object',
+    required: ['title', 'visibility'],
+    properties: { title: TITLE, visibility: VISIBILITY },
+  },
+  AlbumPatch: {
+    type: 'object',
+    description: 'At least one of title, visibility and coverAssetId',
+    properties: {
+      title: TITLE,
+      visibility: VISIBILITY,
+      share: {
+        type: 'boolean',
+        description:
+          "With visibility 'family': the caller's own private photos in the album become family too",
+      },
+      coverAssetId: { type: 'string', format: 'uuid' },
+    },
+  },
+};
