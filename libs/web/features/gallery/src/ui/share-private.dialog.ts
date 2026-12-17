@@ -21,6 +21,7 @@ export type SharePrivateResult = 'share' | 'keep' | undefined;
   selector: 'sk-share-private-dialog',
   imports: [MatButtonModule, MatDialogModule, TranslocoPipe],
   templateUrl: './share-private.dialog.html',
+  styleUrl: './share-private.dialog.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SharePrivateDialog {

@@ -2,14 +2,26 @@
 <mat-dialog-content>
   <p>{{ 'gallery.share.text' | transloco: { count: data.count } }}</p>
 </mat-dialog-content>
-<mat-dialog-actions align="end">
-  <button matButton="text" type="button" data-test="share-cancel" [mat-dialog-close]="undefined">
-    {{ 'gallery.share.cancel' | transloco }}
-  </button>
-  <button matButton="outlined" type="button" data-test="share-keep" [mat-dialog-close]="'keep'">
-    {{ (data.mode === 'add' ? 'gallery.share.addKeep' : 'gallery.share.albumKeep') | transloco }}
-  </button>
-  <button matButton="filled" type="button" data-test="share-yes" [mat-dialog-close]="'share'">
-    {{ (data.mode === 'add' ? 'gallery.share.addShare' : 'gallery.share.albumShare') | transloco }}
-  </button>
+<!-- Three long answers never fit one row in Russian or on a phone: they stack, main one first.
+     Focus starts on Cancel, so a stray Enter never shows private photos to the family. -->
+<mat-dialog-actions>
+  <div class="stack" data-test="share-choices">
+    <button matButton="filled" type="button" data-test="share-yes" [mat-dialog-close]="'share'">
+      {{
+        (data.mode === 'add' ? 'gallery.share.addShare' : 'gallery.share.albumShare') | transloco
+      }}
+    </button>
+    <button matButton="outlined" type="button" data-test="share-keep" [mat-dialog-close]="'keep'">
+      {{ (data.mode === 'add' ? 'gallery.share.addKeep' : 'gallery.share.albumKeep') | transloco }}
+    </button>
+    <button
+      matButton="text"
+      type="button"
+      data-test="share-cancel"
+      cdkFocusInitial
+      [mat-dialog-close]="undefined"
+    >
+      {{ 'gallery.share.cancel' | transloco }}
+    </button>
+  </div>
 </mat-dialog-actions>
