@@ -49,7 +49,7 @@ const MAX_LIMIT = 500;
 export const LOCAL_TEXT = 'YYYY-MM-DD"T"HH24:MI:SS.MS';
 const LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}$/;
 
-interface Cursor {
+export interface Cursor {
   sortAt: string;
   id: string;
 }
@@ -65,7 +65,7 @@ export function parseLimit(value: unknown): number {
   return limit;
 }
 
-function parseCursor(value: unknown): Cursor | null {
+export function parseCursor(value: unknown): Cursor | null {
   if (value === undefined) return null;
   if (typeof value !== 'string') throw invalid('cursor');
   let parsed: unknown;
@@ -88,7 +88,7 @@ function parseCursor(value: unknown): Cursor | null {
   return { sortAt: parsed[0], id: parsed[1] };
 }
 
-const encodeCursor = (item: TimelineItem) =>
+export const encodeCursor = (item: { sortAt: string; id: string }) =>
   Buffer.from(JSON.stringify([item.sortAt, item.id])).toString('base64url');
 
 /** The family's photos and videos, newest first, as the caller may see them. */
@@ -134,7 +134,7 @@ export class TimelineService {
   async get(ctx: FamilyContext, id: string): Promise<TimelineItem> {
     if (!isUuid(id)) throw new NotFoundException({ code: 'NOT_FOUND', params: {} });
     const { row, rights } = await this.familyDb.run(ctx, async (trx) => ({
-      row: await this.items(trx, ctx).where('asset.id', '=', id).executeTakeFirst(),
+      row: await timelineItems(trx, ctx).where('asset.id', '=', id).executeTakeFirst(),
       rights: await deleteRights(trx, ctx),
     }));
     if (!row) throw new NotFoundException({ code: 'NOT_FOUND', params: {} });
@@ -143,7 +143,7 @@ export class TimelineService {
 
   /** One page of the timeline, in index order; exposed for the plan test. */
   pageQuery(trx: Transaction<DB>, ctx: FamilyContext, cursor: Cursor | null, limit: number) {
-    let query = this.items(trx, ctx);
+    let query = timelineItems(trx, ctx);
     if (cursor) {
       query = query.where(
         sql<boolean>`(asset.sort_at, asset.id) < (${cursor.sortAt}::timestamp, ${cursor.id}::uuid)`,
@@ -155,26 +155,30 @@ export class TimelineService {
       .orderBy('asset.id', 'desc')
       .limit(limit);
   }
+}
 
-  private items(trx: Transaction<DB>, ctx: FamilyContext) {
-    return visibleAssets(trx, ctx)
-      .innerJoin('blob', 'blob.id', 'asset.blobId')
-      .where('asset.kind', 'in', ['photo', 'video'])
-      .select([
-        'asset.id',
-        'asset.kind',
-        'asset.status',
-        'blob.width',
-        'blob.height',
-        'blob.durationMs',
-        'asset.takenAtOffset',
-        'asset.originalName',
-        'asset.ownerId',
-        'asset.visibility',
-        sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
-        sql<string>`to_char(asset.sort_at, ${LOCAL_TEXT})`.as('sortAt'),
-      ]);
-  }
+/**
+ * The timeline's photos and videos the caller may see, with the columns `toItem` needs. Use
+ * inside `FamilyDb.run`; albums page through the same rows.
+ */
+export function timelineItems(trx: Transaction<DB>, ctx: FamilyContext) {
+  return visibleAssets(trx, ctx)
+    .innerJoin('blob', 'blob.id', 'asset.blobId')
+    .where('asset.kind', 'in', ['photo', 'video'])
+    .select([
+      'asset.id',
+      'asset.kind',
+      'asset.status',
+      'blob.width',
+      'blob.height',
+      'blob.durationMs',
+      'asset.takenAtOffset',
+      'asset.originalName',
+      'asset.ownerId',
+      'asset.visibility',
+      sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
+      sql<string>`to_char(asset.sort_at, ${LOCAL_TEXT})`.as('sortAt'),
+    ]);
 }
 
 export interface ItemRow {

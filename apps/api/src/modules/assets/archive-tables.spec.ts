@@ -22,6 +22,8 @@ const ARCHIVE_TABLES = [
   'photo_meta',
   'tombstone',
   'orphan_object',
+  'album',
+  'album_asset',
 ] as const;
 
 describe('archive tables under the family policy', () => {
@@ -98,6 +100,12 @@ describe('archive tables under the family policy', () => {
         values (${ctx.familyId}, 'asset', ${asset.id})`.execute(trx);
       await sql`insert into orphan_object (family_id, storage_key)
         values (${ctx.familyId}, 'k')`.execute(trx);
+      const album = await sql<{
+        id: string;
+      }>`insert into album (family_id, author_id, title, visibility)
+        values (${ctx.familyId}, ${ctx.userId}, 'Trip', 'family') returning id`.execute(trx);
+      await sql`insert into album_asset (family_id, album_id, asset_id, added_by)
+        values (${ctx.familyId}, ${album.rows[0]!.id}, ${asset.id}, ${ctx.userId})`.execute(trx);
       return { blobId: blob.id, assetId: asset.id };
     });
   }
@@ -123,6 +131,29 @@ describe('archive tables under the family policy', () => {
     expect(await count(a, table)).toBe(1);
     expect(await count(b, table)).toBe(0);
     expect(await count(null, table)).toBe(0);
+  });
+
+  it('takes album tombstones and refuses unknown entity types', async () => {
+    const tomb = (type: string) =>
+      familyDb.run(a, (trx) =>
+        sql`insert into tombstone (family_id, entity_type, entity_id)
+          values (${a.familyId}, ${type}, uuidv7())`.execute(trx),
+      );
+    await tomb('album');
+    await tomb('album_asset');
+    await expect(tomb('person')).rejects.toThrow(/check constraint/);
+  });
+
+  it('keeps an asset once per album', async () => {
+    const { assetId } = await seed(a);
+    const link = () =>
+      familyDb.run(a, async (trx) => {
+        const album = await sql<{ id: string }>`select album_id as id from album_asset
+          where asset_id = ${assetId}`.execute(trx);
+        await sql`insert into album_asset (family_id, album_id, asset_id, added_by)
+          values (${a.familyId}, ${album.rows[0]!.id}, ${assetId}, ${a.userId})`.execute(trx);
+      });
+    await expect(link()).rejects.toThrow(/duplicate key/);
   });
 
   it('rejects a row for another family inside run', async () => {
