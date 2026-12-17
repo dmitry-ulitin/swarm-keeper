@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type {
+  AlbumNeighbors,
   AssetDetails,
   AssetNeighbors,
   DeleteResult,
@@ -9,7 +10,10 @@ import type {
 } from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
 
-/** The viewer's reads (`/api/v1/assets/:id/details`, `/api/v1/assets/:id/neighbors`). */
+/** Neighbours in the timeline, or in an album with the caller's rights there. */
+export type ViewerNeighbors = AssetNeighbors | AlbumNeighbors;
+
+/** The viewer's reads and actions (`/api/v1/assets/:id/...`, `/api/v1/albums/:id/...`). */
 @Injectable({ providedIn: 'root' })
 export class ViewerApi {
   private readonly http = inject(HttpClient);
@@ -18,8 +22,21 @@ export class ViewerApi {
     return firstValueFrom(this.http.get<AssetDetails>(`/api/v1/assets/${id}/details`));
   }
 
-  neighbors(id: string): Promise<AssetNeighbors> {
-    return firstValueFrom(this.http.get<AssetNeighbors>(`/api/v1/assets/${id}/neighbors`));
+  /** In the timeline's order, or in an album's (which also says what the caller may do there). */
+  neighbors(id: string, albumId: string | null = null): Promise<ViewerNeighbors> {
+    return firstValueFrom(
+      albumId
+        ? this.http.get<AlbumNeighbors>(`/api/v1/albums/${albumId}/assets/${id}/neighbors`)
+        : this.http.get<AssetNeighbors>(`/api/v1/assets/${id}/neighbors`),
+    );
+  }
+
+  async removeFromAlbum(albumId: string, id: string): Promise<void> {
+    await firstValueFrom(this.http.post(`/api/v1/albums/${albumId}/assets/remove`, { ids: [id] }));
+  }
+
+  async makeCover(albumId: string, id: string): Promise<void> {
+    await firstValueFrom(this.http.patch(`/api/v1/albums/${albumId}`, { coverAssetId: id }));
   }
 
   deleteAssets(ids: string[]): Promise<DeleteResult> {

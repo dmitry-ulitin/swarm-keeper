@@ -1,3 +1,6 @@
+export { AlbumsApi } from './albums-api';
+export { AlbumsStore } from './albums.store';
+export { type AlbumStatus, AlbumStore } from './album.store';
 export { TimelineApi } from './timeline-api';
 export {
   MAX_IDS,
@@ -7,9 +10,11 @@ export {
   type TimelineGroup,
   TimelineStore,
 } from './timeline.store';
-export { ViewerApi } from './viewer-api';
+export { ViewerApi, type ViewerNeighbors } from './viewer-api';
 export { PANEL_KEY, PRELOAD, VIEWER_POLL_MS, type ViewerStatus, ViewerStore } from './viewer.store';
 export type {
+  Album,
+  AlbumItem,
   AssetDetails,
   AssetNeighbors,
   TimelineItem,

@@ -1,7 +1,7 @@
 import { DestroyRef, InjectionToken, computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
-import type { AssetDetails, AssetNeighbors } from '@swarm-keeper/api-client';
-import { ViewerApi } from './viewer-api';
+import type { AssetDetails } from '@swarm-keeper/api-client';
+import { ViewerApi, type ViewerNeighbors } from './viewer-api';
 
 /** A video still being transcoded is asked about this often while it is shown. */
 export const VIEWER_POLL_MS = 5000;
@@ -23,8 +23,10 @@ export type ViewerStatus = 'loading' | 'ready' | 'missing' | 'error';
 interface ViewerState {
   id: string | null;
   details: AssetDetails | null;
-  neighbors: AssetNeighbors | null;
+  neighbors: ViewerNeighbors | null;
   status: ViewerStatus;
+  /** Set when the viewer pages through an album rather than the timeline. */
+  albumId: string | null;
   panelOpen: boolean;
 }
 
@@ -45,18 +47,25 @@ export const ViewerStore = signalStore(
     details: null,
     neighbors: null,
     status: 'loading',
+    albumId: null,
     panelOpen: storedPanel(),
   })),
-  withComputed(({ neighbors }) => ({
+  withComputed(({ neighbors, albumId }) => ({
     previousId: computed(() => neighbors()?.previous ?? null),
     nextId: computed(() => neighbors()?.next ?? null),
+    /** In an album: whether the caller may take the shown photo out, and whether it is the cover. */
+    albumActions: computed(() => {
+      const found = neighbors();
+      if (!albumId() || !found || !('canRemove' in found) || !('isCover' in found)) return null;
+      return { canRemove: found.canRemove, isCover: found.isCover };
+    }),
   })),
   withMethods((store, api = inject(ViewerApi), preload = inject(PRELOAD)) => {
     /** Bumped by every `show`: answers for an asset no longer shown are dropped. */
     let generation = 0;
     let poll: ReturnType<typeof setTimeout> | null = null;
     const cache = new Map<string, Promise<AssetDetails>>();
-    const neighborCache = new Map<string, Promise<AssetNeighbors>>();
+    const neighborCache = new Map<string, Promise<ViewerNeighbors>>();
 
     function stopPoll(): void {
       if (poll !== null) clearTimeout(poll);
@@ -74,9 +83,12 @@ export const ViewerStore = signalStore(
       return pending;
     }
     const fetchDetails = (id: string) => cached(cache, id, () => api.details(id));
-    const fetchNeighbors = (id: string) => cached(neighborCache, id, () => api.neighbors(id));
+    const fetchNeighbors = (id: string) => {
+      const albumId = store.albumId();
+      return cached(neighborCache, `${albumId ?? ''}|${id}`, () => api.neighbors(id, albumId));
+    };
 
-    function prefetch(neighbors: AssetNeighbors): void {
+    function prefetch(neighbors: ViewerNeighbors): void {
       for (const id of [neighbors.previous, neighbors.next]) {
         if (id === null) continue;
         preload(previewUrl(id));
@@ -124,9 +136,15 @@ export const ViewerStore = signalStore(
         if (mine !== generation) return;
         patchState(store, { neighbors: found });
         prefetch(found);
-      } catch {
+      } catch (error) {
+        if (mine !== generation) return;
+        // In an album, a 404 means the photo is no longer in it (or no longer seen there).
+        if (store.albumId() && (error as { status?: number }).status === 404) {
+          patchState(store, { details: null, status: 'missing' });
+          return;
+        }
         // Paging is lost for this asset, the asset itself is still shown.
-        if (mine === generation) patchState(store, { neighbors: { previous: null, next: null } });
+        patchState(store, { neighbors: { previous: null, next: null } });
       }
     }
 
@@ -179,6 +197,43 @@ export const ViewerStore = signalStore(
       return changed;
     }
 
-    return { show, togglePanel, remove, restore, setVisibility };
+    /** Pages through an album (its id) or the timeline (null); call before `show`. */
+    function setAlbum(albumId: string | null): void {
+      if (albumId === store.albumId()) return;
+      neighborCache.clear();
+      patchState(store, { albumId });
+    }
+
+    /** Takes the shown photo out of the album. The page decides where to go next. */
+    async function removeFromAlbum(): Promise<void> {
+      const id = store.id();
+      const albumId = store.albumId();
+      if (!id || !albumId) return;
+      await api.removeFromAlbum(albumId, id);
+      neighborCache.clear();
+    }
+
+    /** Makes the shown photo the album's cover. */
+    async function makeCover(): Promise<void> {
+      const id = store.id();
+      const albumId = store.albumId();
+      const found = store.neighbors();
+      if (!id || !albumId) return;
+      await api.makeCover(albumId, id);
+      neighborCache.clear();
+      if (found && 'isCover' in found)
+        patchState(store, { neighbors: { ...found, isCover: true } });
+    }
+
+    return {
+      show,
+      togglePanel,
+      remove,
+      restore,
+      setVisibility,
+      setAlbum,
+      removeFromAlbum,
+      makeCover,
+    };
   }),
 );
