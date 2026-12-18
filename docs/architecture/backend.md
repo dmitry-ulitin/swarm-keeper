@@ -59,7 +59,7 @@ Design for mobile auto-upload from day one: an endpoint "here is a batch of hash
 ## 4. Worker processing
 
 - **Queue** — pg-boss, right inside PostgreSQL: one component fewer, and jobs are enqueued in the same transaction as the asset record. You can move to BullMQ with Redis later if performance requires it. Its schema (`pgboss`) is created by our migration, as the owner, and the API and worker start pg-boss with `migrate: false`, since the application role has no DDL rights; a pg-boss upgrade that changes the schema comes with a migration of ours. The API only sends jobs; the worker works and schedules them.
-- **Pipeline:** EXIF and metadata (exiftool), 256, 512 and 1440 px previews (sharp/libvips), HEIC conversion, video (ffmpeg), OCR for documents (ocrmypdf/tesseract, languages rus+eng) and a first-page preview for PDFs. Derived files are computed once per `blob`.
+- **Pipeline:** EXIF and metadata (exiftool), 256, 512 and 1440 px previews (sharp/libvips), HEIC conversion, video (ffmpeg), a first-page preview for PDFs (pdf.js with `@napi-rs/canvas`, in a worker thread terminated after 60 s; encrypted or broken PDFs fail with `PDF_ENCRYPTED` / `PDF_UNREADABLE` and still download; A8a), and OCR for documents (rus+eng, `tesseract.js`, A8b). Derived files are computed once per `blob`.
 - **Processing a blob (A2).** Verification queues `asset.process-blob` when it stores new bytes; the job runs per blob as the system actor, at most two at a time per worker (a decoded image is held in memory).
   - Metadata comes from exiftool through `exiftool-vendored`, which bundles exiftool and runs it on the system **perl** (the worker needs perl at runtime). Capture time is taken from the tags' own text, in order `SubSecDateTimeOriginal`/`DateTimeOriginal` (offset from `OffsetTimeOriginal`), then `CreateDate`; for video the QuickTime `CreationDate` (it carries a zone), then `CreateDate`, which is UTC (offset 0). An offset is stored only when the file states one; zones are never inferred (not from GPS, not from the server).
   - Previews are WebP without metadata: `thumb_256` and `thumb_512` by height (the timeline lays out rows by height; width capped at 4× the height, centre crop), `preview_1440` by the longest side, never upscaled, upright by EXIF orientation.
@@ -140,7 +140,7 @@ Not needed at the start: microservices, Kubernetes, Elasticsearch (PostgreSQL fu
 | Database | PostgreSQL |
 | Queue | pg-boss |
 | Files | S3-compatible storage |
-| Processing | sharp, ffmpeg, exiftool, ocrmypdf |
+| Processing | sharp, ffmpeg, exiftool, pdf.js (`pdfjs-dist` + `@napi-rs/canvas`); OCR with tesseract.js in A8b |
 | Authentication | Better Auth (passkeys, 2FA, organizations) |
 | Proxy and deployment | Undecided (any reverse proxy that overwrites `x-forwarded-for`) |
 | Client | Angular with a typed client generated from OpenAPI |

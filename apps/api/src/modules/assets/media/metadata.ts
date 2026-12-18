@@ -23,6 +23,26 @@ export interface MediaMeta {
   raw: Record<string, unknown>;
 }
 
+/** What a file with no readable metadata gives: PDFs skip exiftool. */
+export function emptyMeta(): MediaMeta {
+  return {
+    fileType: null,
+    takenAtLocal: null,
+    takenAtOffset: null,
+    width: null,
+    height: null,
+    durationMs: null,
+    orientation: null,
+    cameraMake: null,
+    cameraModel: null,
+    lens: null,
+    latitude: null,
+    longitude: null,
+    altitude: null,
+    raw: {},
+  };
+}
+
 const RAW_TAGS = [
   'Make',
   'Model',

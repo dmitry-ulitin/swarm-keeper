@@ -5,7 +5,8 @@
     "outDir": "dist",
     "sourceMap": true
   },
-  "include": ["src/**/*.ts"],
+  // API sources come in through imports; the PDF render thread is loaded by path, not imported.
+  "include": ["src/**/*.ts", "../api/src/modules/assets/media/pdf-render.worker.ts"],
   "exclude": ["src/**/*.spec.ts"],
   "tsc-alias": {
     "resolveFullPaths": true
