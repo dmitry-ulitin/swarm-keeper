@@ -24,6 +24,11 @@ const ARCHIVE_TABLES = [
   'orphan_object',
   'album',
   'album_asset',
+  'person',
+  'tag',
+  'asset_tag',
+  'asset_person',
+  'document_meta',
 ] as const;
 
 describe('archive tables under the family policy', () => {
@@ -106,6 +111,16 @@ describe('archive tables under the family policy', () => {
         values (${ctx.familyId}, ${ctx.userId}, 'Trip', 'family') returning id`.execute(trx);
       await sql`insert into album_asset (family_id, album_id, asset_id, added_by)
         values (${ctx.familyId}, ${album.rows[0]!.id}, ${asset.id}, ${ctx.userId})`.execute(trx);
+      const person = await sql<{ id: string }>`insert into person (family_id, name, created_by)
+        values (${ctx.familyId}, 'Grandpa', ${ctx.userId}) returning id`.execute(trx);
+      const tag = await sql<{ id: string }>`insert into tag (family_id, name)
+        values (${ctx.familyId}, ${'t' + sha()}) returning id`.execute(trx);
+      await sql`insert into asset_tag (family_id, asset_id, tag_id)
+        values (${ctx.familyId}, ${asset.id}, ${tag.rows[0]!.id})`.execute(trx);
+      await sql`insert into asset_person (family_id, asset_id, person_id)
+        values (${ctx.familyId}, ${asset.id}, ${person.rows[0]!.id})`.execute(trx);
+      await sql`insert into document_meta (asset_id, family_id, title)
+        values (${asset.id}, ${ctx.familyId}, 'Passport')`.execute(trx);
       return { blobId: blob.id, assetId: asset.id };
     });
   }
@@ -141,7 +156,26 @@ describe('archive tables under the family policy', () => {
       );
     await tomb('album');
     await tomb('album_asset');
-    await expect(tomb('person')).rejects.toThrow(/check constraint/);
+    await tomb('person');
+    await expect(tomb('tag')).rejects.toThrow(/check constraint/);
+  });
+
+  it('keeps one tag per family and name, whatever the case', async () => {
+    const tag = (name: string) =>
+      familyDb.run(a, (trx) =>
+        sql`insert into tag (family_id, name) values (${a.familyId}, ${name})`.execute(trx),
+      );
+    await tag('паспорт');
+    await expect(tag('ПАСПОРТ')).rejects.toThrow(/duplicate key/);
+  });
+
+  it('keeps upload kinds to photo, video and document', async () => {
+    const kind = (value: string) =>
+      familyDb.run(a, (trx) =>
+        sql`update upload set kind = ${value} where family_id = ${a.familyId}`.execute(trx),
+      );
+    await kind('document');
+    await expect(kind('album')).rejects.toThrow(/check constraint/);
   });
 
   it('keeps an asset once per album', async () => {

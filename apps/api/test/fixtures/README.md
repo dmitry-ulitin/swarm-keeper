@@ -1,7 +1,7 @@
 # Media fixtures
 
 Small files for the worker processing tests (`apps/api/src/modules/assets/media`, `process-blob.spec.ts`).
-`make-fixtures.sh` regenerates them in a throwaway `alpine:3.22` container (exiftool, libheif, ffmpeg, ImageMagick), so the host needs only Docker. The output is committed; rerun only to change a fixture.
+`make-fixtures.sh` regenerates them in a throwaway `alpine:3.22` container (exiftool, libheif, ffmpeg, ImageMagick, qpdf), so the host needs only Docker. The output is committed; rerun only to change a fixture.
 
 | File | What it is |
 | --- | --- |
@@ -14,6 +14,10 @@ Small files for the worker processing tests (`apps/api/src/modules/assets/media`
 | `photo.heic` | 800×600 HEVC HEIC (`heif-enc`), `DateTimeOriginal 2024:08:01 12:00:00 +02:00`, Apple iPhone 15 |
 | `clip.mp4` | 1 s of 160×120 H.264, QuickTime `CreateDate 2022:01:02 03:04:05` (UTC) |
 | `corrupt.jpg` | the first 400 bytes of `no-exif.jpg` |
+| `text.pdf` | 2 A4 pages of Helvetica text ("Swarm Keeper test", "Page N"), written by `make_pdf.py` |
+| `scan.pdf` | 1 A4 page holding a 1240×1754 JPEG at 150 dpi, as a scanner writes one |
+| `encrypted.pdf` | `text.pdf` with a user password (`qpdf --encrypt`, AES-256) |
+| `truncated.pdf` | the first 300 bytes of `text.pdf` |
 | `raw.dng` | a minimal DNG written by `make_dng.py`: a 32×24 16-bit CFA raw plus a 320×240 JPEG preview in IFD0, the way cameras embed one (exiftool reads it as `PreviewImage`) |
 
 Every file is synthetic (gradients and test patterns), made here, with no third-party content.

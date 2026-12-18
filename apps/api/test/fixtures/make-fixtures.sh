@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")"
 docker run --rm -v "$PWD:/f" -w /f --user 0 alpine:3.22 sh -eu -c '
-apk add -q exiftool libheif-tools ffmpeg imagemagick imagemagick-jpeg python3 >/dev/null
+apk add -q exiftool libheif-tools ffmpeg imagemagick imagemagick-jpeg python3 qpdf >/dev/null
 tmp=$(mktemp -d)
 
 # 640x480 as stored, shown portrait (orientation 6): Moscow, an iPhone, a stated offset.
@@ -48,6 +48,14 @@ python3 make_dng.py "$tmp/preview.jpg" raw-portrait.dng 320 240 6
 # A phone video held upright: stored 160x120, displayed rotated by 90 degrees.
 ffmpeg -loglevel error -y -display_rotation 90 -i clip.mp4 -c copy clip-portrait.mp4
 
+# Documents: a two-page text PDF, a one-page scan (an image in a PDF), the text PDF with a
+# password, and the text PDF cut off after 300 bytes.
+python3 make_pdf.py text.pdf 2
+magick -size 1240x1754 gradient:white-gray80 -fill black -draw "rectangle 100,100 1140,200" \
+  -units PixelsPerInch -density 150 -quality 80 -compress jpeg PDF:scan.pdf
+qpdf --encrypt user owner 256 -- text.pdf encrypted.pdf
+head -c 300 text.pdf > truncated.pdf
+
 chown -R '"$(id -u):$(id -g)"' .
 '
-ls -l *.jpg *.png *.heic *.mp4 *.dng
+ls -l *.jpg *.png *.heic *.mp4 *.dng *.pdf
