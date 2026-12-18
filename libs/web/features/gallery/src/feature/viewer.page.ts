@@ -17,6 +17,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MAT_TOOLTIP_DEFAULT_OPTIONS, MatTooltipModule } from '@angular/material/tooltip';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { ActionSnackBar } from '@swarm-keeper/web-ui';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
@@ -35,6 +36,7 @@ const UNDO_MS = 8000;
  * t(gallery.trash.moved, gallery.trash.undo, gallery.trash.failed, gallery.trash.restoreFailed)
  * t(gallery.visibility.shared, gallery.visibility.hidden, gallery.visibility.failed)
  * t(gallery.album.removed, gallery.album.failed, gallery.album.coverChanged)
+ * t(gallery.documents.moved, gallery.documents.open, gallery.documents.failed, gallery.documents.undoFailed)
  */
 
 /**
@@ -74,6 +76,7 @@ export class ViewerPage {
   private readonly location = inject(Location);
   protected readonly lang = inject(AppearanceService).lang;
   private readonly snackBar = inject(MatSnackBar);
+  private readonly actions = inject(ActionSnackBar);
   private readonly transloco = inject(TranslocoService);
   private readonly adder = inject(AddToAlbum);
   private readonly auth = inject(AuthService);
@@ -88,6 +91,11 @@ export class ViewerPage {
   /** The album page beneath, when there is one. */
   private readonly album = this.albumId ? inject(AlbumStore, { optional: true }) : null;
   /** Make cover: the caller may edit the album and the photo is not its cover already. */
+  /** The caller's own photo, in the timeline (an album keeps its own actions). */
+  protected readonly canMakeDocument = computed(() => {
+    const details = this.store.details();
+    return !this.albumId && details?.kind === 'photo' && details.canChangeVisibility;
+  });
   protected readonly canMakeCover = computed(() => {
     const actions = this.store.albumActions();
     return !!actions && !actions.isCover && this.album?.album()?.canEdit === true;
@@ -263,6 +271,48 @@ export class ViewerPage {
       .subscribe(() => void this.undo(id));
     if (next) this.go(next);
     else this.close();
+  }
+
+  /** Makes the shown photo a document and shows the next one (or the previous, or none). */
+  protected async makeDocument(): Promise<void> {
+    if (!this.canMakeDocument() || this.removing) return;
+    const id = this.store.id();
+    if (!id || id !== this.id()) return;
+    const next = this.store.nextId() ?? this.store.previousId();
+    this.removing = true;
+    try {
+      await this.store.makeDocument();
+    } catch {
+      this.say(this.text('gallery.documents.failed'));
+      return;
+    } finally {
+      this.removing = false;
+    }
+    this.timeline?.removeLocally([id]);
+    void this.timeline?.refreshSummary();
+    this.actions
+      .open(
+        this.text('gallery.documents.moved', { count: 1 }),
+        [this.text('gallery.trash.undo'), this.text('gallery.documents.open')],
+        { duration: UNDO_MS },
+      )
+      .subscribe((index) => {
+        if (index === 0) void this.undoDocument(id);
+        else void this.router.navigateByUrl(`/documents/${id}`);
+      });
+    if (next) this.go(next);
+    else this.close();
+  }
+
+  private async undoDocument(id: string): Promise<void> {
+    try {
+      await this.store.makePhoto(id);
+    } catch {
+      this.say(this.text('gallery.documents.undoFailed'));
+      return;
+    }
+    void this.timeline?.load();
+    void this.router.navigate(this.path(id), { replaceUrl: true });
   }
 
   /** Adds the shown photo to an album; shown to the family on the way, it flips here too. */

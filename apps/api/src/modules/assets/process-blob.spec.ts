@@ -222,6 +222,37 @@ describe('ProcessBlob', () => {
     expect(derivatives).toEqual([]);
   });
 
+  it('turns a PDF’s first page into three previews and counts its pages', async () => {
+    const s = await stored('text.pdf', 'application/pdf');
+    await process.run(s.job);
+    const { blob, asset, meta, derivatives } = await state(s.ctx, s.blobId, s.assetId);
+    expect(blob).toMatchObject({ processingStatus: 'ready', pageCount: 2, height: 2048 });
+    expect(asset).toMatchObject({ kind: 'document', status: 'ready' });
+    expect(meta).toBeUndefined();
+    expect(derivatives.map((d) => [d.kind, d.height])).toEqual([
+      ['preview_1440', 1440],
+      ['thumb_256', 256],
+      ['thumb_512', 512],
+    ]);
+  });
+
+  it('fails a password-protected PDF, which still downloads', async () => {
+    const s = await stored('encrypted.pdf', 'application/pdf');
+    await expect(process.run(s.job)).resolves.toBeUndefined();
+    const { blob, asset, derivatives } = await state(s.ctx, s.blobId, s.assetId);
+    expect(blob).toMatchObject({ processingStatus: 'failed', processingError: 'PDF_ENCRYPTED' });
+    expect(asset.status).toBe('failed');
+    expect(derivatives).toEqual([]);
+    await s.client.get(`/assets/${s.assetId}/original`).expect(302);
+  });
+
+  it('fails a broken PDF as unreadable', async () => {
+    const s = await stored('truncated.pdf', 'application/pdf');
+    await process.run(s.job);
+    const { blob } = await state(s.ctx, s.blobId, s.assetId);
+    expect(blob).toMatchObject({ processingStatus: 'failed', processingError: 'PDF_UNREADABLE' });
+  });
+
   it('runs twice without duplicates', async () => {
     const s = await stored('no-exif.jpg', 'image/jpeg');
     await process.run(s.job);

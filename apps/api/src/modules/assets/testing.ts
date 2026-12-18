@@ -48,6 +48,7 @@ export function uploadClient(app: INestApplication, authorization: string) {
     complete: (id: string, parts?: { partNumber: number; etag: string }[]) =>
       call('post', `/uploads/${id}/complete`).send(parts ? { parts } : {}),
     status: (id: string) => call('get', `/uploads/${id}`),
+    get: (path: string) => call('get', path),
   };
 }
 
@@ -118,5 +119,6 @@ export async function storedFixture(
     blobId: upload.blobId,
     assetId: upload.assetId!,
     job: { familyId: ctx.familyId, blobId: upload.blobId },
+    client,
   };
 }

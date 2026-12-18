@@ -10,7 +10,9 @@ import type { Auth } from '../identity/create-auth.js';
 import { clientIp, createFamily, createMember, sessionFor } from '../identity/testing.js';
 
 export interface Seed {
-  kind?: 'photo' | 'video';
+  kind?: 'photo' | 'video' | 'document';
+  /** A document's title (default: its name); documents get a document_meta row. */
+  title?: string;
   mime?: string;
   takenAtLocal?: string | null;
   takenAtOffset?: number | null;
@@ -132,6 +134,16 @@ export function peopleKit(env: () => { app: INestApplication; db: Database; auth
         })
         .returning('id')
         .executeTakeFirstOrThrow();
+      if (o.kind === 'document') {
+        await trx
+          .insertInto('documentMeta')
+          .values({
+            assetId: asset.id,
+            familyId: who.ctx.familyId,
+            title: o.title ?? o.name ?? 'a',
+          })
+          .execute();
+      }
       return { id: asset.id, blobId };
     });
   }

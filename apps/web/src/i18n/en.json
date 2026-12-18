@@ -63,11 +63,16 @@
     },
     "photos": "Photos",
     "albums": "Albums",
-    "sections": "Sections"
+    "sections": "Sections",
+    "makeDocumentFailed": "Couldn't make it a document. Try again.",
+    "documents": "Documents",
+    "uploadArePhotos": "{count, plural, one {# is in your photos: make it a document?} other {# are in your photos: make them documents?}}",
+    "uploadHasPhotos": "Some files are already in your photos"
   },
   "tiles": {
     "processing": "Processing…",
     "select": "Select",
-    "private": "Private"
+    "private": "Private",
+    "document": "Document"
   }
 }

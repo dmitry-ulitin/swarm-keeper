@@ -326,6 +326,83 @@ describe('VerifyUpload', () => {
     expect(asset?.kind).toBe('video');
   });
 
+  const documentOf = (ctx: FamilyContext, assetId: string) =>
+    familyDb.run(ctx, (trx) =>
+      trx
+        .selectFrom('asset')
+        .leftJoin('documentMeta', 'documentMeta.assetId', 'asset.id')
+        .select(['asset.kind', 'asset.visibility', 'asset.blobId', 'documentMeta.title'])
+        .where('asset.id', '=', assetId)
+        .executeTakeFirstOrThrow(),
+    );
+
+  it('makes a PDF a private document titled after its name', async () => {
+    const who = await person();
+    const up = await uploaded(who, randomBytes(20), undefined, 'application/pdf', {
+      originalName: 'Свидетельство 1952.pdf',
+    });
+    await verify.run(up.job);
+    const { assetId } = await uploadOf(who.ctx, up.uploadId);
+    expect(await documentOf(who.ctx, assetId!)).toMatchObject({
+      kind: 'document',
+      visibility: 'private',
+      title: 'Свидетельство 1952',
+    });
+  });
+
+  it('makes an image a document when asked', async () => {
+    const who = await person();
+    const up = await uploaded(who, randomBytes(20), undefined, 'image/jpeg', {
+      kind: 'document',
+    });
+    expect((await uploadOf(who.ctx, up.uploadId)).kind).toBe('document');
+    await verify.run(up.job);
+    const { assetId } = await uploadOf(who.ctx, up.uploadId);
+    expect(await documentOf(who.ctx, assetId!)).toMatchObject({ kind: 'document', title: 'IMG_1' });
+  });
+
+  it('answers a document upload of your own photo with that photo', async () => {
+    const who = await person();
+    const bytes = randomBytes(20);
+    const up = await uploaded(who, bytes);
+    await verify.run(up.job);
+    const { assetId } = await uploadOf(who.ctx, up.uploadId);
+    const res = await who.client
+      .init({
+        size: bytes.length,
+        mime: 'image/jpeg',
+        sha256: sha256(bytes),
+        originalName: 'x.jpg',
+        kind: 'document',
+      })
+      .expect(200);
+    expect(res.body).toEqual({ status: 'exists', assetId, kind: 'photo' });
+  });
+
+  it('gives a document upload of a family photo its own document on the same bytes', async () => {
+    const b = await person();
+    const a = await person();
+    const bytes = randomBytes(20);
+    const first = await uploaded(b, bytes);
+    await verify.run(first.job);
+    const photoId = (await uploadOf(b.ctx, first.uploadId)).assetId!;
+    await familyDb.run(b.ctx, (trx) =>
+      trx.updateTable('asset').set({ visibility: 'family' }).where('id', '=', photoId).execute(),
+    );
+    // A plain upload is told the family has it.
+    await a.client
+      .init({ size: bytes.length, mime: 'image/jpeg', sha256: sha256(bytes), originalName: 'y' })
+      .expect(200);
+
+    const up = await uploaded(a, bytes, undefined, 'image/jpeg', { kind: 'document' });
+    await verify.run(up.job);
+    const docId = (await uploadOf(a.ctx, up.uploadId)).assetId!;
+    expect(docId).not.toBe(photoId);
+    const doc = await documentOf(a.ctx, docId);
+    expect(doc).toMatchObject({ kind: 'document', blobId: first.blobId });
+    expect((await documentOf(b.ctx, photoId)).kind).toBe('photo');
+  });
+
   it('dedup answers like a fresh upload', async () => {
     const a = await person();
     const b = await person();

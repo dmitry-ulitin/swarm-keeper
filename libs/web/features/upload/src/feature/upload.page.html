@@ -98,7 +98,12 @@
   <ul class="list">
     @for (item of rows(); track item.id) {
       <li>
-        <sk-upload-item [item]="item" [lang]="lang()" (retry)="queue.retry(item.id)" />
+        <sk-upload-item
+          [item]="item"
+          [lang]="lang()"
+          (retry)="queue.retry(item.id)"
+          (makeDocument)="makeDocument(item.id)"
+        />
       </li>
     }
     @if (summary().done > 0) {

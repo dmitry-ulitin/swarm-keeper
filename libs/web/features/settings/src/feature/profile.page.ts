@@ -17,14 +17,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
 import { firstValueFrom } from 'rxjs';
-import {
-  ProfileDateAdapter,
-  SettingsApi,
-  codeOf,
-  errorKey,
-  fromIsoDate,
-  toIsoDate,
-} from '../data-access';
+import { LocaleDateAdapter, fromIsoDate, toIsoDate } from '@swarm-keeper/web-ui';
+import { SettingsApi, codeOf, errorKey } from '../data-access';
 
 /**
  * Keys passed to the snack-bar or built at runtime, listed for transloco-keys-manager:
@@ -47,7 +41,7 @@ const EARLIEST = '1900-01-01';
     TranslocoPipe,
   ],
   // Typed dates follow the interface language (31.12.1980 or 12/31/1980).
-  providers: [provideNativeDateAdapter(), { provide: DateAdapter, useClass: ProfileDateAdapter }],
+  providers: [provideNativeDateAdapter(), { provide: DateAdapter, useClass: LocaleDateAdapter }],
   templateUrl: './profile.page.html',
   styleUrl: './settings.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

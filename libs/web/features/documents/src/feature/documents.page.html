@@ -1,0 +1,136 @@
+<section class="documents" data-test="documents">
+  <header class="head">
+    <h1 class="title">{{ 'documents.title' | transloco }}</h1>
+    <a matButton="text" routerLink="/people" data-test="documents-people">
+      <mat-icon svgIcon="group" />{{ 'documents.people.title' | transloco }}
+    </a>
+    <input
+      #files
+      hidden
+      type="file"
+      multiple
+      accept="application/pdf,image/*"
+      data-test="documents-file-input"
+      (change)="pick(files)"
+    />
+    <button
+      *skCan="['asset', 'create']"
+      matButton="filled"
+      type="button"
+      data-test="documents-upload"
+      (click)="files.click()"
+    >
+      <mat-icon svgIcon="upload" />{{ 'documents.upload' | transloco }}
+    </button>
+  </header>
+
+  <div class="filters">
+    <mat-form-field class="search" subscriptSizing="dynamic">
+      <mat-icon matPrefix svgIcon="search" />
+      <input
+        matInput
+        type="search"
+        maxlength="100"
+        data-test="documents-search"
+        [attr.aria-label]="'documents.search' | transloco"
+        [placeholder]="'documents.search' | transloco"
+        [value]="query()"
+        (input)="search($any($event.target).value)"
+      />
+      @if (query()) {
+        <button
+          matIconButton
+          matSuffix
+          type="button"
+          [attr.aria-label]="'documents.clearSearch' | transloco"
+          (click)="clearSearch()"
+        >
+          <mat-icon svgIcon="close" />
+        </button>
+      }
+    </mat-form-field>
+    @if (people().length > 0) {
+      <mat-form-field class="person" subscriptSizing="dynamic">
+        <mat-select
+          data-test="documents-person"
+          [attr.aria-label]="'documents.person' | transloco"
+          [placeholder]="'documents.anyone' | transloco"
+          [value]="store.person()"
+          (valueChange)="setPerson($event)"
+        >
+          <mat-option [value]="null">{{ 'documents.anyone' | transloco }}</mat-option>
+          @for (person of people(); track person.id) {
+            <mat-option [value]="person.id">{{ person.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+  </div>
+
+  @if (store.tags().length > 0) {
+    <div class="tags" role="group" [attr.aria-label]="'documents.tags' | transloco">
+      @for (tag of store.tags(); track tag.name) {
+        <button
+          type="button"
+          data-test="tag-chip"
+          [matButton]="store.tag() === tag.name ? 'tonal' : 'outlined'"
+          [attr.aria-pressed]="store.tag() === tag.name"
+          (click)="toggleTag(tag.name)"
+        >
+          <mat-icon svgIcon="label" />{{ tag.name }}
+        </button>
+      }
+    </div>
+  }
+
+  @if (store.status() === 'error') {
+    <p class="note danger-note" role="alert" data-test="documents-error">
+      {{ 'documents.loadError' | transloco }}
+      <button matButton="text" type="button" (click)="store.load()">
+        {{ 'documents.retry' | transloco }}
+      </button>
+    </p>
+  } @else if (empty() && store.filtered()) {
+    <div class="empty" data-test="documents-no-match">
+      <mat-icon svgIcon="search" aria-hidden="true" />
+      <h2>{{ 'documents.noMatch.title' | transloco }}</h2>
+      <button matButton="outlined" type="button" (click)="clearFilters()">
+        {{ 'documents.noMatch.clear' | transloco }}
+      </button>
+    </div>
+  } @else if (empty()) {
+    <div class="empty" data-test="documents-empty">
+      <mat-icon svgIcon="description" aria-hidden="true" />
+      <h2>{{ 'documents.empty.title' | transloco }}</h2>
+      <p>{{ 'documents.empty.text' | transloco }}</p>
+      <button
+        *skCan="['asset', 'create']"
+        matButton="filled"
+        type="button"
+        data-test="documents-upload"
+        (click)="files.click()"
+      >
+        <mat-icon svgIcon="upload" />{{ 'documents.upload' | transloco }}
+      </button>
+    </div>
+  }
+
+  <div class="grid" aria-live="polite" [attr.aria-busy]="store.status() === 'loading'">
+    @for (doc of store.items(); track doc.id) {
+      <sk-document-card [doc]="doc" [lang]="lang()" />
+    }
+  </div>
+
+  @if (store.nextCursor()) {
+    <button
+      #sentinel
+      class="more"
+      matButton="text"
+      type="button"
+      data-test="documents-more"
+      (click)="store.loadMore()"
+    >
+      {{ 'documents.loadMore' | transloco }}
+    </button>
+  }
+</section>

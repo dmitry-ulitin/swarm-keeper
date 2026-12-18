@@ -220,6 +220,23 @@ describe('preview routes', () => {
     expect(decodeURIComponent(star)).toBe(name);
   });
 
+  it('opens a PDF inline when asked, and only a PDF', async () => {
+    const owner = await loner();
+    const pdf = await asset(owner, 'text.pdf', 'application/pdf');
+    const res = await owner.get(`/assets/${pdf}/original?inline=1`).expect(302);
+    const file = await fetch(res.headers['location']!);
+    expect(file.headers.get('content-type')).toBe('application/pdf');
+    expect(file.headers.get('content-disposition')?.startsWith('inline;')).toBe(true);
+    const plain = await owner.get(`/assets/${pdf}/original`).expect(302);
+    const download = await fetch(plain.headers['location']!);
+    expect(download.headers.get('content-disposition')?.startsWith('attachment;')).toBe(true);
+
+    const jpeg = await asset(owner, 'no-exif.jpg', 'image/jpeg');
+    const asked = await owner.get(`/assets/${jpeg}/original?inline=1`).expect(302);
+    const image = await fetch(asked.headers['location']!);
+    expect(image.headers.get('content-disposition')?.startsWith('attachment;')).toBe(true);
+  });
+
   it("the original's redirect is not cached", async () => {
     const owner = await loner();
     const viewer = await person('viewer', owner.ctx.familyId);

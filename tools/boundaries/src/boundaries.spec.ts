@@ -64,6 +64,16 @@ describe('module boundaries', () => {
       "export * from '@swarm-keeper/web-core';",
     ],
     [
+      'web app → web-ui internals',
+      'apps/web/src/app/app.config.ts',
+      "export * from '../../../../libs/web/ui/src/dates/locale-date';",
+    ],
+    [
+      'web-ui icons → web-core',
+      'libs/web/ui/src/icons/index.ts',
+      "export * from '@swarm-keeper/web-core';",
+    ],
+    [
       'database → an api module',
       'apps/api/src/database/create-database.ts',
       "export * from '../modules/assets/index.js';",
@@ -89,6 +99,13 @@ describe('module boundaries', () => {
       'web app → feature public API',
       'apps/web/src/app/app.config.ts',
       "export * from '@swarm-keeper/feature-gallery';",
+    ],
+    [
+      // Only the icons at start-up: the web-ui barrel would bring Material's date and
+      // snack-bar code into the first download.
+      'web app → web-ui icons entry',
+      'apps/web/src/app/app.config.ts',
+      "export * from '@swarm-keeper/web-ui/icons';",
     ],
     ['worker → api', 'apps/worker/src/worker.module.ts', "export * from '@swarm-keeper/api';"],
     [

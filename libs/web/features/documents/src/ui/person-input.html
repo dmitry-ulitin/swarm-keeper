@@ -1,0 +1,39 @@
+<mat-form-field class="chips-field" appearance="outline" subscriptSizing="dynamic">
+  <mat-label>{{ 'documents.page.people' | transloco }}</mat-label>
+  <mat-chip-grid #grid [attr.aria-label]="'documents.page.people' | transloco">
+    @for (person of people(); track person.id) {
+      <mat-chip-row data-test="person" (removed)="remove(person)">
+        {{ person.name }}
+        <button
+          matChipRemove
+          type="button"
+          [attr.aria-label]="'documents.page.remove' | transloco: { name: person.name }"
+        >
+          <mat-icon svgIcon="close" />
+        </button>
+      </mat-chip-row>
+    }
+    <input
+      #field
+      data-test="person-input"
+      maxlength="200"
+      [disabled]="full()"
+      [placeholder]="
+        (full() ? 'documents.page.peopleFull' : 'documents.page.addPerson') | transloco
+      "
+      [matChipInputFor]="grid"
+      [matAutocomplete]="auto"
+      (input)="typed.set(field.value)"
+    />
+  </mat-chip-grid>
+  <mat-autocomplete #auto="matAutocomplete" (optionSelected)="pick($event, field)">
+    @for (person of matches(); track person.id) {
+      <mat-option data-test="person-option" [value]="choice(person)">{{ person.name }}</mat-option>
+    }
+    @if (newName(); as name) {
+      <mat-option data-test="person-add" [value]="creating(name)">
+        <mat-icon svgIcon="add" />{{ 'documents.page.newPerson' | transloco: { name } }}
+      </mat-option>
+    }
+  </mat-autocomplete>
+</mat-form-field>

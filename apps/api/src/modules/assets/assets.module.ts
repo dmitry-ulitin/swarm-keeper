@@ -4,6 +4,7 @@ import { StorageModule } from '../storage/index.js';
 import { CleanupUploads } from './cleanup-uploads.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
 import { HEIF_DECODER, LibheifWasmDecoder } from './media/heif-decoder.js';
+import { PDF_RENDERER, PdfjsRenderer } from './media/pdf-renderer.js';
 import { PreviewsController } from './previews.controller.js';
 import { PreviewsService } from './previews.service.js';
 import { ProcessBlob } from './process-blob.js';
@@ -19,6 +20,8 @@ import { TimelineService } from './timeline.service.js';
 import { DetailsService } from './details.service.js';
 import { TranscodeVideo } from './transcode-video.js';
 import { VerifyUpload } from './verify-upload.js';
+import { KindController } from './kind.controller.js';
+import { KindService } from './kind.service.js';
 import { VisibilityController } from './visibility.controller.js';
 import { VisibilityService } from './visibility.service.js';
 
@@ -32,6 +35,7 @@ import { VisibilityService } from './visibility.service.js';
     AssetsController,
     TrashController,
     VisibilityController,
+    KindController,
   ],
   providers: [
     UploadsService,
@@ -44,11 +48,13 @@ import { VisibilityService } from './visibility.service.js';
     DetailsService,
     ExifToolHost,
     { provide: HEIF_DECODER, useClass: LibheifWasmDecoder },
+    { provide: PDF_RENDERER, useFactory: () => new PdfjsRenderer() },
     UploadJobs,
     PurgeService,
     TrashService,
     PurgeExpired,
     VisibilityService,
+    KindService,
   ],
 })
 export class AssetsModule {}

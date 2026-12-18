@@ -21,7 +21,8 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A6b | Private and family | A6a | The private / family toggle; private assets visible only to their owner |
 | A6c | Member lifecycle | A6b | Working "Change role" and "Remove member"; a leaving member's private files deleted after 30 days |
 | A7 | Albums | A5 | Albums with covers; photos added and removed |
-| A8 | Documents, OCR, search | A5 | Typed documents, PDF previews, OCR, full-text search |
+| A8a | Documents, people, tags | A5 | Documents with a title, date, tags and people; PDF previews; Documents and People pages; Make a document / Move to photos |
+| A8b | OCR and full-text search | A8a | Text from PDFs and scans (rus+eng), full-text search with highlighting |
 | A9 | Native sync | A6a | `/sync` with cursor and tombstones, batch hash check |
 
 A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise. A5 waits for the home NAS (its design is written, not yet approved), so A6a went ahead of it on 2026-12-15; A6 was split into A6a, A6b and A6c.
@@ -80,7 +81,7 @@ Split into three steps, each with its own design.
 #### A6a. Trash
 
 - **Settled** (design `docs/superpowers/specs/2026-12-15-trash-design.md`): soft delete with `deleted_at` and `deleted_by`; a selection in the timeline (ring, long press, Esc) and Delete in the viewer, both with Undo; the Trash screen with days left, Restore, and Delete forever and Empty trash for `archive:purge-trash`, both reaching only what the caller sees there; one purge for every permanent delete (tombstones, `asset.purge` audit, unreferenced blobs and every derivative object, `video_720.mp4` included, through `orphan_object`); the nightly `trash.purge` after 30 days; a re-upload replaces the uploader's trashed copy.
-- **Deferred:** Shift+click ranges, the trash for documents (A8), a per-family purge schedule.
+- **Deferred:** Shift+click ranges, a per-family purge schedule. (The trash lists documents since A8a.)
 
 #### A6b. Private and family
 
@@ -112,9 +113,20 @@ Split into three steps, each with its own design.
 - `album` and `album_asset` under family RLS. An album is the family's or private to its author (admins and owners don't see private ones); family → private is refused once others added photos. Anyone who uploads adds their own and the family's photos; adding their own private ones to a family album asks first. The cover is automatic (first added photo the caller sees) or chosen with Make cover. Albums list, album page, the viewer paging inside an album, Add to album from the timeline and the viewer, and Photos | Albums in the header. A leaving member's private albums are hidden and erased after 30 days with their files, and come back if they return.
 - **Deferred:** manual order inside an album, sharing an album outside the family, album descriptions and dates, adding from the upload page, Shift+click ranges.
 
-### A8. Documents, OCR, search
+### A8. Documents and search
 
-- `document_meta` with a fixed list of types, a PDF first-page preview, ocrmypdf (rus+eng), PostgreSQL full-text search with `pg_trgm`.
+Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
+
+#### A8a. Documents, people, tags
+
+- Design `docs/superpowers/specs/2026-12-18-documents-design.md`, plan `docs/superpowers/plans/2026-12-18-documents.md`.
+- A document is an asset with `kind = 'document'` and a `document_meta` row (title, optional date). **Tags replace the fixed list of types** (the owner's call): free text, matched case-insensitively per family, generic on any asset; a tag is listed only while it is on a live document the caller sees. People are a family list of names, not accounts.
+- PDFs upload as documents; images do when uploaded in Documents; the owner's photos become documents (and back) with Undo. The worker renders a PDF's first page with pdf.js on `@napi-rs/canvas` in a worker thread (no OS packages). Documents list with tag, person and text filters; document page with edit; People page; the trash lists documents.
+- **Deferred:** tags on photos and a tag filter in the timeline; number, issuer, expiry and reminders (not needed); gluing several photos into one multi-page document; linking a person to an account, people on photos, a family tree; documents in albums; renaming or merging tags.
+
+#### A8b. OCR and full-text search
+
+- All in Node: pdf.js text layer for electronic PDFs, `tesseract.js` (rus+eng) behind an `OcrEngine` interface for scans; `extracted_text` and a `tsvector` on `document_meta`, `pg_trgm` for names; search with highlighting; a pdf.js viewer.
 
 ### A9. Native sync
 

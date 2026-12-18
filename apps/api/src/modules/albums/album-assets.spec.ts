@@ -169,6 +169,28 @@ describe('album contents', () => {
     expect((await header(other, a.id)).count).toBe(2);
   });
 
+  it('a cover made a document hides from the album and comes back as a photo', async () => {
+    const f = newFamily();
+    const author = await f.person('member');
+    const a = await album(author);
+    const first = await seed(author);
+    const chosen = await seed(author);
+    await author.post(`/albums/${a.id}/assets`, { ids: [first.id, chosen.id] }).expect(200);
+    await author.patch(`/albums/${a.id}`, { coverAssetId: chosen.id }).expect(200);
+    const tombstones = () =>
+      rows(author, (trx) => trx.selectFrom('tombstone').select('entityId').execute());
+    const before = await tombstones();
+
+    await author.post('/assets/kind', { ids: [chosen.id], kind: 'document' }).expect(200);
+    expect(await header(author, a.id)).toMatchObject({ count: 1, coverAssetId: first.id });
+    expect(await ids(author, a.id)).toEqual([first.id]);
+
+    await author.post('/assets/kind', { ids: [chosen.id], kind: 'photo' }).expect(200);
+    expect(await header(author, a.id)).toMatchObject({ count: 2, coverAssetId: chosen.id });
+    expect((await ids(author, a.id)).sort()).toEqual([first.id, chosen.id].sort());
+    expect(await tombstones()).toEqual(before);
+  });
+
   it('the cover must be a photo of the album the caller sees; only editors pick it', async () => {
     const f = newFamily();
     const author = await f.person('member');

@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type {
   DeleteResult,
+  KindResult,
   RestoreResult,
   TimelineItem,
   TimelinePage,
@@ -43,5 +44,10 @@ export class TimelineApi {
   /** Brings assets back from the trash (at most 500 ids). */
   restoreAssets(ids: string[]): Promise<RestoreResult> {
     return firstValueFrom(this.http.post<RestoreResult>('/api/v1/assets/restore', { ids }));
+  }
+
+  /** Makes the caller's own photos documents, or documents photos: all of them, or none. */
+  setKind(ids: string[], kind: 'photo' | 'document'): Promise<KindResult> {
+    return firstValueFrom(this.http.post<KindResult>('/api/v1/assets/kind', { ids, kind }));
   }
 }

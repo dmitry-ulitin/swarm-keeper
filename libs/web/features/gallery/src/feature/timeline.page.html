@@ -13,6 +13,8 @@
         [canDelete]="store.canDeleteSelection()"
         [canShare]="store.selectionVisibility().canChange && store.selectionVisibility().anyPrivate"
         [canHide]="store.selectionVisibility().canChange && store.selectionVisibility().anyFamily"
+        [canMakeDocument]="store.canMakeDocumentSelection()"
+        (makeDocument)="makeDocumentSelection()"
         (clear)="store.clearSelection()"
         (addToAlbum)="addSelection()"
         (delete)="deleteSelection()"

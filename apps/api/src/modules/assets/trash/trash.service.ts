@@ -102,7 +102,7 @@ export class TrashService {
       let q = inTrash(trx, ctx, rights.others)
         .innerJoin('blob', 'blob.id', 'asset.blobId')
         .leftJoin('user as deleter', 'deleter.id', 'asset.deletedBy')
-        .where('asset.kind', 'in', ['photo', 'video'])
+        .where('asset.kind', 'in', ['photo', 'video', 'document'])
         .select([
           'asset.id',
           'asset.kind',

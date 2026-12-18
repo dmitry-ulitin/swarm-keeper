@@ -1,0 +1,94 @@
+// Tokens only; the card takes its width from the grid.
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  block-size: 100%;
+  box-sizing: border-box;
+  padding: var(--fa-card-pad);
+  border: thin solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-000);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.card:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--space-0);
+}
+
+// A page is taller than wide: the preview keeps A4's proportions.
+.cover {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1 / 1.414;
+  margin-block-end: var(--space-1);
+  overflow: hidden;
+  // A white page would melt into the white card without an edge.
+  border: thin solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface-200);
+}
+
+.cover img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.card:hover .cover img {
+  opacity: 0.92;
+}
+
+.format {
+  display: grid;
+  place-items: center;
+  padding: var(--space-3);
+  border-radius: var(--radius-xs);
+  background: var(--brand-container);
+  color: var(--on-brand-container);
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: var(--type-body-strong-weight);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.caption,
+.meta {
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.caption {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.lock {
+  inline-size: var(--fa-fs-caption);
+  block-size: var(--fa-fs-caption);
+}

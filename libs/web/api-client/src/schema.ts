@@ -110,6 +110,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/assets/kind': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Make the caller’s own photos documents, or documents photos, all or none */
+    post: operations['setAssetKind'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/restore': {
     parameters: {
       query?: never;
@@ -261,6 +278,58 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/api/v1/documents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The documents the caller sees, newest first */
+    get: operations['listDocuments'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/documents/tags': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The tags on documents the caller sees, most used first */
+    get: operations['listDocumentTags'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/documents/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One document as the caller sees it */
+    get: operations['getDocument'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Change a document’s title, date, tags or people */
+    patch: operations['updateDocument'];
     trace?: never;
   };
   '/api/v1/family': {
@@ -483,6 +552,42 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/api/v1/people': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The family’s people, by name */
+    get: operations['listPeople'];
+    put?: never;
+    /** Add a person */
+    post: operations['createPerson'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/people/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete a person; their documents stay, without them */
+    delete: operations['deletePerson'];
+    options?: never;
+    head?: never;
+    /** Rename a person */
+    patch: operations['renamePerson'];
     trace?: never;
   };
   '/api/v1/timeline': {
@@ -790,6 +895,63 @@ export interface components {
     DeleteResult: {
       deleted: string[];
     };
+    Document: components['schemas']['DocumentSummary'] & {
+      canChangeVisibility: boolean;
+      canDelete: boolean;
+      /** @description Title, date, tags and people */
+      canEdit: boolean;
+      /** @description The owner’s image documents */
+      canMoveToPhotos: boolean;
+      originalName: string;
+      size: number;
+    };
+    DocumentPage: {
+      items: components['schemas']['DocumentSummary'][];
+      nextCursor: string | null;
+    };
+    DocumentPatch: {
+      /** Format: date */
+      date?: string | null;
+      /** @description Replaces the people */
+      personIds?: string[];
+      /** @description Replaces the tags; unknown names are created */
+      tagNames?: string[];
+      title?: string;
+    };
+    DocumentSummary: {
+      /** Format: date-time */
+      createdAt: string;
+      /**
+       * Format: date
+       * @description The date on the paper
+       */
+      date: string | null;
+      /** Format: uuid */
+      id: string;
+      mime: string;
+      /** @description The caller owns it */
+      mine: boolean;
+      /** @description PDFs only */
+      pageCount: number | null;
+      people: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+      }[];
+      /** @enum {string} */
+      status: 'processing' | 'ready' | 'failed';
+      /** @description By name, any case */
+      tags: string[];
+      title: string;
+      /** @enum {string} */
+      visibility: 'private' | 'family';
+    };
+    DocumentTagList: {
+      tags: {
+        count: number;
+        name: string;
+      }[];
+    };
     EmptyResult: {
       /** @description How many items were deleted for good */
       purged: number;
@@ -825,6 +987,15 @@ export interface components {
       /** @enum {string} */
       locale: 'en' | 'ru';
       role: string;
+    };
+    KindInput: {
+      ids: string[];
+      /** @enum {string} */
+      kind: 'document' | 'photo';
+    };
+    KindResult: {
+      /** @description The assets whose kind changed */
+      changed: string[];
     };
     LeavePreview: {
       /** Format: date-time */
@@ -892,6 +1063,19 @@ export interface components {
       /** @description Presigned PUT URL */
       url: string;
     };
+    Person: {
+      /** @description Documents the caller sees */
+      documentCount: number;
+      /** Format: uuid */
+      id: string;
+      name: string;
+    };
+    PersonInput: {
+      name: string;
+    };
+    PersonList: {
+      people: components['schemas']['Person'][];
+    };
     Preferences: {
       /** @enum {string} */
       locale: 'en' | 'ru';
@@ -944,8 +1128,11 @@ export interface components {
       height: number | null;
       /** Format: uuid */
       id: string;
-      /** @enum {string} */
-      kind: 'photo' | 'video';
+      /**
+       * @description document appears only in the trash
+       * @enum {string}
+       */
+      kind: 'photo' | 'video' | 'document';
       originalName: string;
       /**
        * @description Capture time, else file date, else upload time (the last two at UTC)
@@ -1007,6 +1194,8 @@ export interface components {
       /** Format: uuid */
       assetId: string;
       /** @enum {string} */
+      kind: 'photo' | 'video' | 'document';
+      /** @enum {string} */
       status: 'exists';
     };
     UploadInitRequest: {
@@ -1015,7 +1204,12 @@ export interface components {
        * @description The file’s own modification time, ISO 8601 with a zone
        */
       fileModifiedAt?: string;
-      /** @description image/* or video/*; image/svg+xml is refused */
+      /**
+       * @description document makes an image a document (a PDF always is one); a video cannot be one. A document upload answers exists only for the caller’s own assets
+       * @enum {string}
+       */
+      kind?: 'photo' | 'video' | 'document';
+      /** @description image/*, video/* or application/pdf; image/svg+xml is refused */
       mime: string;
       originalName: string;
       sha256: string;
@@ -1476,6 +1670,65 @@ export interface operations {
       };
     };
   };
+  setAssetKind: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KindInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KindResult'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
   restoreAssets: {
     parameters: {
       query?: never;
@@ -1668,7 +1921,10 @@ export interface operations {
   };
   getAssetOriginal: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Open a PDF in the browser instead of downloading it; ignored for other files */
+        inline?: '1';
+      };
       header?: never;
       path: {
         id: string;
@@ -1781,6 +2037,143 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  listDocuments: {
+    parameters: {
+      query?: {
+        /** @description Part of a title, tag or person name, any case */
+        q?: string;
+        person?: string;
+        /** @description Any case */
+        tag?: string;
+        limit?: number;
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DocumentPage'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  listDocumentTags: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DocumentTagList'];
+        };
+      };
+    };
+  };
+  getDocument: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Document'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  updateDocument: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DocumentPatch'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Document'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
       };
       /** @description An error code with params */
       404: {
@@ -2228,6 +2621,155 @@ export interface operations {
       };
       /** @description An error code with params */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  listPeople: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonList'];
+        };
+      };
+    };
+  };
+  createPerson: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PersonInput'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Person'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  deletePerson: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  renamePerson: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PersonInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Person'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
         headers: {
           [name: string]: unknown;
         };

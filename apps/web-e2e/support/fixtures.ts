@@ -58,7 +58,7 @@ export const hook = (name: string) => `[data-test="${name}"]`;
 /** Texts from the web app's translation files, for assertions in the page's language. */
 export function text(
   lang: Lang,
-  scope: 'root' | 'settings' | 'family' | 'upload' | 'gallery' | 'trash',
+  scope: 'root' | 'settings' | 'family' | 'upload' | 'gallery' | 'trash' | 'documents',
 ): Record<string, unknown> {
   const path = scope === 'root' ? `${lang}.json` : `${scope}/${lang}.json`;
   return JSON.parse(readFileSync(new URL(`../../web/src/i18n/${path}`, import.meta.url), 'utf8'));

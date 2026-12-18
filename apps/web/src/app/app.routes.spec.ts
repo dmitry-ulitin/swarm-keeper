@@ -7,7 +7,7 @@ const shell = () => appRoutes(false).find((route) => route.path === '' && route.
 const settings = () => shell()?.children?.find((route) => route.path === 'settings');
 
 describe('appRoutes', () => {
-  it('puts albums, an album, home, settings, upload, trash and the old members link under the signed-in shell', () => {
+  it('puts albums, an album, home, settings, upload, documents, people, trash and the old members link under the signed-in shell', () => {
     expect(shell()?.canMatch).toHaveLength(1);
     expect(shell()?.children?.map((route) => route.path)).toEqual([
       'albums',
@@ -15,6 +15,8 @@ describe('appRoutes', () => {
       '',
       'settings',
       'upload',
+      'documents',
+      'people',
       'trash',
       'family/members',
     ]);

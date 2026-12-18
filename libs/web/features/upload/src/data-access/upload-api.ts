@@ -1,6 +1,7 @@
 import { HttpClient, HttpEventType } from '@angular/common/http';
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import type {
+  KindResult,
   PartUrl,
   UploadInitRequest,
   UploadInitResult,
@@ -20,6 +21,8 @@ export interface UploadApi {
   putPart(url: string, body: Blob, onProgress: (sent: number) => void): Promise<string>;
   /** Changes who sees the caller's own assets (at most 500 ids). */
   setVisibility(ids: string[], visibility: 'private' | 'family'): Promise<VisibilityResult>;
+  /** Makes the caller's own photos documents, or documents photos (at most 500 ids). */
+  setKind(ids: string[], kind: 'document' | 'photo'): Promise<KindResult>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -51,6 +54,10 @@ export class HttpUploadApi implements UploadApi {
     return firstValueFrom(
       this.http.post<VisibilityResult>('/api/v1/assets/visibility', { ids, visibility }),
     );
+  }
+
+  setKind(ids: string[], kind: 'document' | 'photo'): Promise<KindResult> {
+    return firstValueFrom(this.http.post<KindResult>('/api/v1/assets/kind', { ids, kind }));
   }
 
   putPart(url: string, body: Blob, onProgress: (sent: number) => void): Promise<string> {

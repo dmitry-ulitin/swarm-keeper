@@ -9,7 +9,7 @@ import {
   provideTransloco,
 } from '@jsverse/transloco';
 import { describe, expect, it } from 'vitest';
-import { provideIcons } from '../icons/provide-icons';
+import { provideIcons } from '../icons';
 import { PhotoTile, type TileView } from './photo-tile';
 
 // ng test runs from apps/web.
@@ -161,6 +161,20 @@ describe('PhotoTile', () => {
     const { el: failed } = await render(tile('f', '2024-03-02T10:00:00.000', { status: 'failed' }));
     expect(failed.querySelector('img')).toBeNull();
     expect(failed.querySelector('mat-icon')).not.toBeNull();
+  });
+
+  it('marks a document with a badge and shows the document icon without a thumb', async () => {
+    const { el, fixture } = await render(
+      tile('d', '2024-03-02T10:00:00.000', { kind: 'document', originalName: 'scan.pdf' }),
+    );
+    expect(el.querySelector('[data-test="tile-document"]')).not.toBeNull();
+    el.querySelector('img')!.dispatchEvent(new Event('error'));
+    await fixture.whenStable();
+    expect(
+      el.querySelector('.tile > mat-icon')?.getAttribute('data-mat-icon-name') ?? el.innerHTML,
+    ).toContain('description');
+    const { el: photo } = await render(tile('p', '2024-03-02T10:00:00.000'));
+    expect(photo.querySelector('[data-test="tile-document"]')).toBeNull();
   });
 
   it('has no literal text in its template', () => {

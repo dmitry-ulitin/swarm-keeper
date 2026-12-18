@@ -7,6 +7,7 @@ import { purgeAssets } from './trash/purge.service.js';
 import { memberCan } from '../identity/index.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
+import { titleFromName } from './document-title.js';
 import { PROCESS_BLOB, PROCESS_RETRY, type VerifyUploadJob } from './jobs.js';
 
 type Failure = 'HASH_MISMATCH' | 'FORBIDDEN' | 'UPLOAD_MISSING';
@@ -156,7 +157,8 @@ export class VerifyUpload {
           familyId: job.familyId,
           ownerId: job.userId,
           blobId: blob.id,
-          kind: upload.mime.startsWith('video/') ? 'video' : 'photo',
+          // Uploads from before documents have no kind: theirs follows the MIME type.
+          kind: upload.kind ?? (upload.mime.startsWith('video/') ? 'video' : 'photo'),
           originalName: upload.originalName,
           fileModifiedAt: upload.fileModifiedAt,
           // A new upload is its owner's until they show it to the family.
@@ -170,6 +172,16 @@ export class VerifyUpload {
         .executeTakeFirst();
       if (inserted) {
         assetId = inserted.id;
+        if (upload.kind === 'document') {
+          await trx
+            .insertInto('documentMeta')
+            .values({
+              assetId,
+              familyId: job.familyId,
+              title: titleFromName(upload.originalName),
+            })
+            .execute();
+        }
         // The same file in the owner's trash goes for good: an owner never holds it twice.
         const trashed = await trx
           .selectFrom('asset')

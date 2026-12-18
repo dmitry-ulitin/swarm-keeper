@@ -168,6 +168,21 @@ export const ViewerStore = signalStore(
       neighborCache.clear();
     }
 
+    /** Makes the shown photo a document; it leaves the timeline. The page decides where to go. */
+    async function makeDocument(): Promise<void> {
+      const id = store.id();
+      if (!id) return;
+      await api.setKind([id], 'document');
+      cache.delete(id);
+      neighborCache.clear();
+    }
+
+    /** Makes a document a photo again (the Undo of makeDocument). */
+    async function makePhoto(id: string): Promise<void> {
+      await api.setKind([id], 'photo');
+      neighborCache.clear();
+    }
+
     async function restore(id: string): Promise<void> {
       await api.restoreAssets([id]);
       neighborCache.clear();
@@ -235,6 +250,8 @@ export const ViewerStore = signalStore(
       togglePanel,
       remove,
       restore,
+      makeDocument,
+      makePhoto,
       setVisibility,
       patchVisibility,
       setAlbum,

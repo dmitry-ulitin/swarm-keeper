@@ -1,0 +1,127 @@
+import type { SchemaObject } from '@nestjs/swagger';
+import { ref } from '../assets/index.js';
+
+const uuid: SchemaObject = { type: 'string', format: 'uuid' };
+const PERSON_REF: SchemaObject = {
+  type: 'object',
+  required: ['id', 'name'],
+  properties: { id: uuid, name: { type: 'string' } },
+};
+
+/** Schemas of the documents and people routes, merged into the document's components. */
+export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
+  DocumentSummary: {
+    type: 'object',
+    required: [
+      'id',
+      'title',
+      'date',
+      'tags',
+      'people',
+      'visibility',
+      'mine',
+      'status',
+      'pageCount',
+      'mime',
+      'createdAt',
+    ],
+    properties: {
+      id: uuid,
+      title: { type: 'string' },
+      date: {
+        type: 'string',
+        format: 'date',
+        nullable: true,
+        description: 'The date on the paper',
+      },
+      tags: { type: 'array', items: { type: 'string' }, description: 'By name, any case' },
+      people: { type: 'array', items: PERSON_REF },
+      visibility: { type: 'string', enum: ['private', 'family'] },
+      mine: { type: 'boolean', description: 'The caller owns it' },
+      status: { type: 'string', enum: ['processing', 'ready', 'failed'] },
+      pageCount: { type: 'integer', nullable: true, description: 'PDFs only' },
+      mime: { type: 'string' },
+      createdAt: { type: 'string', format: 'date-time' },
+    },
+  },
+  Document: {
+    allOf: [
+      ref('DocumentSummary'),
+      {
+        type: 'object',
+        required: [
+          'originalName',
+          'size',
+          'canEdit',
+          'canChangeVisibility',
+          'canDelete',
+          'canMoveToPhotos',
+        ],
+        properties: {
+          originalName: { type: 'string' },
+          size: { type: 'integer' },
+          canEdit: { type: 'boolean', description: 'Title, date, tags and people' },
+          canChangeVisibility: { type: 'boolean' },
+          canDelete: { type: 'boolean' },
+          canMoveToPhotos: { type: 'boolean', description: 'The owner’s image documents' },
+        },
+      },
+    ],
+  },
+  DocumentPage: {
+    type: 'object',
+    required: ['items', 'nextCursor'],
+    properties: {
+      items: { type: 'array', items: ref('DocumentSummary') },
+      nextCursor: { type: 'string', nullable: true },
+    },
+  },
+  DocumentPatch: {
+    type: 'object',
+    minProperties: 1,
+    properties: {
+      title: { type: 'string', minLength: 1, maxLength: 300 },
+      date: { type: 'string', format: 'date', nullable: true },
+      tagNames: {
+        type: 'array',
+        maxItems: 20,
+        items: { type: 'string', minLength: 1, maxLength: 100 },
+        description: 'Replaces the tags; unknown names are created',
+      },
+      personIds: { type: 'array', maxItems: 20, items: uuid, description: 'Replaces the people' },
+    },
+  },
+  DocumentTagList: {
+    type: 'object',
+    required: ['tags'],
+    properties: {
+      tags: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['name', 'count'],
+          properties: { name: { type: 'string' }, count: { type: 'integer' } },
+        },
+      },
+    },
+  },
+  Person: {
+    type: 'object',
+    required: ['id', 'name', 'documentCount'],
+    properties: {
+      id: uuid,
+      name: { type: 'string' },
+      documentCount: { type: 'integer', description: 'Documents the caller sees' },
+    },
+  },
+  PersonList: {
+    type: 'object',
+    required: ['people'],
+    properties: { people: { type: 'array', items: ref('Person') } },
+  },
+  PersonInput: {
+    type: 'object',
+    required: ['name'],
+    properties: { name: { type: 'string', minLength: 1, maxLength: 200 } },
+  },
+};

@@ -1,0 +1,134 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { provideTranslocoScope } from '@jsverse/transloco';
+import { AppearanceService, AuthService, UploadHub, provideWebCore } from '@swarm-keeper/web-core';
+import { provideIcons } from '@swarm-keeper/web-ui';
+import { describe, expect, it, vi } from 'vitest';
+import { type DocumentPage, DocumentsApi, DocumentsStore, PeopleApi } from '../data-access';
+import { DocumentsPage } from './documents.page';
+import { FEATURE, doc, fileLoader, literalText } from './testing';
+
+const MEMBER = ['asset:read', 'asset:create', 'asset:delete'];
+
+async function render(
+  o: {
+    page?: DocumentPage;
+    tags?: { name: string; count: number }[];
+    permissions?: string[];
+    lang?: 'en' | 'ru';
+    fail?: boolean;
+    tag?: string;
+  } = {},
+) {
+  TestBed.resetTestingModule();
+  const api = {
+    list: vi.fn(async () => {
+      if (o.fail) throw new Error('offline');
+      return o.page ?? { items: [doc('a', { tags: ['Паспорт'] }), doc('b')], nextCursor: null };
+    }),
+    tags: vi.fn(async () => ({ tags: o.tags ?? [{ name: 'Паспорт', count: 1 }] })),
+  };
+  const people = {
+    list: vi.fn(async () => ({ people: [{ id: 'p1', name: 'Иван', documentCount: 1 }] })),
+  };
+  TestBed.configureTestingModule({
+    providers: [
+      provideWebCore(),
+      provideRouter([]),
+      provideIcons(),
+      fileLoader,
+      provideTranslocoScope('documents'),
+      DocumentsStore,
+      { provide: DocumentsApi, useValue: api },
+      { provide: PeopleApi, useValue: people },
+      {
+        provide: AuthService,
+        useValue: {
+          activeFamily: () => ({ id: 'f1', name: 'Ивановы', role: 'member' }),
+          permissions: () => o.permissions ?? MEMBER,
+        },
+      },
+    ],
+  });
+  TestBed.inject(AppearanceService).setLang(o.lang ?? 'en');
+  const fixture = TestBed.createComponent(DocumentsPage);
+  if (o.tag) fixture.componentRef.setInput('tag', o.tag);
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) {
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+  };
+  await settle();
+  const el = fixture.nativeElement as HTMLElement;
+  const q = (test: string) => el.querySelector<HTMLElement>(`[data-test="${test}"]`);
+  return { el, q, api, settle, fixture };
+}
+
+describe('DocumentsPage', () => {
+  it('lists the documents as cards', async () => {
+    const { el } = await render();
+    expect(el.querySelectorAll('[data-test="document-card"]').length).toBe(2);
+  });
+
+  it('an empty archive invites an upload', async () => {
+    const { q } = await render({ page: { items: [], nextCursor: null }, tags: [] });
+    expect(q('documents-empty')?.textContent).toContain('No documents yet');
+    expect(q('documents-empty')?.querySelector('[data-test="documents-upload"]')).not.toBeNull();
+  });
+
+  it('says nothing matches when a filter leaves no documents', async () => {
+    const { q, api, settle } = await render();
+    api.list.mockResolvedValue({ items: [], nextCursor: null });
+    q('tag-chip')!.click();
+    await settle();
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tag: 'Паспорт' }));
+    expect(q('documents-no-match')?.textContent).toMatch(/Nothing/);
+  });
+
+  it('tag chips toggle the tag filter', async () => {
+    const { q, api, settle } = await render();
+    const chip = q('tag-chip')!;
+    expect(chip.textContent).toContain('Паспорт');
+    chip.click();
+    await settle();
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    chip.click();
+    await settle();
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tag: null }));
+  });
+
+  it('opens filtered by the tag in the link (a tag on a document page)', async () => {
+    const { api, q } = await render({ tag: 'Паспорт' });
+    expect(api.list).toHaveBeenCalledTimes(1);
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tag: 'Паспорт' }));
+    expect(q('tag-chip')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('hands picked files to the upload queue as documents', async () => {
+    const { q } = await render();
+    const hub = TestBed.inject(UploadHub);
+    const got: unknown[] = [];
+    hub.requests.subscribe((request) => got.push(request));
+    const input = q('documents-file-input') as unknown as HTMLInputElement;
+    expect(input.getAttribute('accept')).toBe('application/pdf,image/*');
+    const file = new File(['x'], 'scan.pdf', { type: 'application/pdf' });
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new Event('change'));
+    expect(got).toEqual([{ files: [file], kind: 'document' }]);
+  });
+
+  it('a viewer gets no upload button', async () => {
+    const { q } = await render({ permissions: ['asset:read'] });
+    expect(q('documents-upload')).toBeNull();
+  });
+
+  it('shows a load error with a retry, in ru too', async () => {
+    const { q } = await render({ fail: true, lang: 'ru' });
+    expect(q('documents-error')?.textContent).toMatch(/[а-я]/);
+  });
+
+  it('has no literal text in its template', () => {
+    expect(literalText(`${FEATURE}/documents.page.html`)).toBe('');
+  });
+});

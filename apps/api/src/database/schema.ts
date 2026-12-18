@@ -83,6 +83,21 @@ export interface Asset {
   visibility: Generated<string>;
 }
 
+export interface AssetPerson {
+  assetId: string;
+  familyId: string;
+  personId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface AssetTag {
+  assetId: string;
+  familyId: string;
+  name: string;
+  tagId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface AuditEvent {
   action: string;
   actorId: string | null;
@@ -101,6 +116,7 @@ export interface Blob {
   height: number | null;
   id: Generated<string>;
   mime: string;
+  pageCount: number | null;
   processingError: string | null;
   processingStatus: Generated<string>;
   sha256: string;
@@ -121,6 +137,14 @@ export interface BlobDerivative {
   size: Int8;
   storageKey: string;
   width: number;
+}
+
+export interface DocumentMeta {
+  assetId: string;
+  documentDate: string | null;
+  familyId: string;
+  title: string;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface Invitation {
@@ -174,6 +198,15 @@ export interface Passkey {
   userId: string;
 }
 
+export interface Person {
+  createdAt: Generated<Timestamp>;
+  createdBy: string | null;
+  familyId: string;
+  id: Generated<string>;
+  name: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface PhotoMeta {
   altitude: number | null;
   blobId: string;
@@ -209,6 +242,13 @@ export interface Session {
   userId: string;
 }
 
+export interface Tag {
+  createdAt: Generated<Timestamp>;
+  familyId: string;
+  id: Generated<string>;
+  name: string;
+}
+
 export interface Tombstone {
   deletedAt: Generated<Timestamp>;
   entityId: string;
@@ -236,6 +276,7 @@ export interface Upload {
   familyId: string;
   fileModifiedAt: Timestamp | null;
   id: Generated<string>;
+  kind: string | null;
   lastActivityAt: Generated<Timestamp>;
   mime: string;
   multipartUploadId: string | null;
@@ -275,17 +316,22 @@ export interface DB {
   album: Album;
   albumAsset: AlbumAsset;
   asset: Asset;
+  assetPerson: AssetPerson;
+  assetTag: AssetTag;
   auditEvent: AuditEvent;
   blob: Blob;
   blobDerivative: BlobDerivative;
+  documentMeta: DocumentMeta;
   invitation: Invitation;
   member: Member;
   organization: Organization;
   orphanObject: OrphanObject;
   passkey: Passkey;
+  person: Person;
   photoMeta: PhotoMeta;
   rateLimit: RateLimit;
   session: Session;
+  tag: Tag;
   tombstone: Tombstone;
   twoFactor: TwoFactor;
   upload: Upload;
