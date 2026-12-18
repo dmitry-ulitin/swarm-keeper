@@ -1,0 +1,21 @@
+{
+  "title": "Documents",
+  "upload": "Upload",
+  "search": "Search titles, tags and people",
+  "clearSearch": "Clear search",
+  "person": "Person",
+  "anyone": "Anyone",
+  "tags": "Tags",
+  "private": "Only you see it",
+  "loadError": "Couldn't load the documents.",
+  "retry": "Retry",
+  "loadMore": "Show more",
+  "empty": {
+    "title": "No documents yet",
+    "text": "Upload scans and PDFs: passports, certificates, old letters. Only you see them until you show them to the family."
+  },
+  "noMatch": {
+    "title": "Nothing matches these filters",
+    "clear": "Clear filters"
+  }
+}

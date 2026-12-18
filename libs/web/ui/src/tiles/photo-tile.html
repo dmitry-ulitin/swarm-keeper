@@ -19,24 +19,28 @@
   } @else {
     <mat-icon [svgIcon]="icon()" aria-hidden="true" />
   }
-  @if (item().visibility === 'private') {
-    <span
-      class="lock"
-      data-test="tile-private"
-      role="img"
-      [attr.aria-label]="'tiles.private' | transloco"
-    >
-      <mat-icon svgIcon="lock" aria-hidden="true" />
-    </span>
-  }
-  @if (item().kind === 'document') {
-    <span
-      class="badge"
-      data-test="tile-document"
-      role="img"
-      [attr.aria-label]="'tiles.document' | transloco"
-    >
-      <mat-icon svgIcon="description" aria-hidden="true" />
+  @if (item().visibility === 'private' || item().kind === 'document') {
+    <span class="marks">
+      @if (item().kind === 'document') {
+        <span
+          class="mark"
+          data-test="tile-document"
+          role="img"
+          [attr.aria-label]="'tiles.document' | transloco"
+        >
+          <mat-icon svgIcon="description" aria-hidden="true" />
+        </span>
+      }
+      @if (item().visibility === 'private') {
+        <span
+          class="mark"
+          data-test="tile-private"
+          role="img"
+          [attr.aria-label]="'tiles.private' | transloco"
+        >
+          <mat-icon svgIcon="lock" aria-hidden="true" />
+        </span>
+      }
     </span>
   }
   @if (duration(); as time) {

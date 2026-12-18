@@ -1,0 +1,29 @@
+<a class="card" data-test="document-card" [routerLink]="['/documents', doc().id]">
+  <span class="cover">
+    @if (thumb(); as src) {
+      <img [src]="src" alt="" loading="lazy" />
+    } @else {
+      <span class="format">
+        <mat-icon [svgIcon]="icon()" aria-hidden="true" />
+      </span>
+    }
+  </span>
+  <span class="title" data-test="document-title">{{ doc().title }}</span>
+  @if (caption()) {
+    <span class="caption" data-test="document-caption">{{ caption() }}</span>
+  }
+  @if (date() || doc().visibility === 'private') {
+    <span class="meta">
+      @if (doc().visibility === 'private') {
+        <mat-icon
+          class="lock"
+          svgIcon="lock"
+          data-test="document-private"
+          role="img"
+          [attr.aria-label]="'documents.private' | transloco"
+        />
+      }
+      {{ date() }}
+    </span>
+  }
+</a>

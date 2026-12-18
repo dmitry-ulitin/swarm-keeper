@@ -22,6 +22,7 @@ async function render(queue: ReturnType<typeof fakeQueue>, lang: 'en' | 'ru' = '
       provideRouter([
         { path: '', component: Blank },
         { path: 'upload', component: Blank },
+        { path: 'documents', component: Blank },
       ]),
       provideIcons(),
       fileLoader,
@@ -84,6 +85,42 @@ describe('UploadIndicator', () => {
     await fixture.whenStable();
     expect(el.querySelector('[data-test="upload-finished"]')).toBeNull();
   }, 10_000);
+
+  it('shows a run of documents in Documents', async () => {
+    const queue = fakeQueue([item({ id: 'a', kind: 'document', step: 'uploading' })]);
+    const { snack, action, fixture } = await render(queue);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    queue.shared.set(true);
+    queue.items.update((items) => items.map((i) => ({ ...i, step: 'done' as const })));
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenCalledWith('1 file uploaded', 'Show', { duration: 6000 });
+    action.next();
+    expect(navigate).toHaveBeenCalledWith('/documents');
+  });
+
+  it('points at /upload when documents turned out to be the caller’s photos', async () => {
+    const queue = fakeQueue([item({ id: 'a', kind: 'document', step: 'uploading' })]);
+    const { el, snack, action, fixture } = await render(queue);
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    queue.items.update((items) =>
+      items.map((i) => ({ ...i, step: 'duplicate' as const, convertible: true, assetId: 'p' })),
+    );
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenCalledWith(
+      '1 is in your photos: make it a document?',
+      'Details',
+      {},
+    );
+    action.next();
+    expect(navigate).toHaveBeenCalledWith('/upload');
+    navigate.mockRestore();
+    const mark = el.querySelector('[data-test="upload-convert"]');
+    expect(mark?.getAttribute('href')).toBe('/upload');
+    await router.navigateByUrl('/upload');
+    await fixture.whenStable();
+    expect(el.querySelector('[data-test="upload-convert"]')).toBeNull();
+  });
 
   it('keeps a failed run visible until /upload is opened', async () => {
     const queue = running();

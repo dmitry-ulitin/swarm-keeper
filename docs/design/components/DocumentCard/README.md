@@ -1,18 +1,9 @@
 # DocumentCard
 
-A document card in lists and on a person's page: title, type, who it belongs to and the expiry status.
+A document card in the documents grid: the first page, the title, its tags and people, the date on the paper.
 
-**Structure:** a format icon (`brand-container` / `on-brand-container`, `radius-xs`), or a first-page thumbnail once the preview is ready · title in `body-strong` · a `caption` line: document type and people · expiry status. The card is `surface-000`, `border`, `radius-md`, `space-3` padding (`space-4` in large mode), no shadow.
+**Structure:** the first-page thumbnail (`/assets/:id/thumb?size=256`, A4 proportions, top of the page) once the preview is ready, else a format icon (`picture_as_pdf` for PDFs, `image` for images) on `brand-container` / `on-brand-container`, `radius-xs` · title in `body-strong`, two lines at most · a `caption` line: the tags, then ` · ` and the people, each as typed, two lines at most · a `caption` line with a lock (labelled "Only you see it") for a private document and the document's date (`Intl`, medium style). The card is `surface-000`, `border`, `radius-md`, `space-3` padding (`space-4` in large mode), no shadow.
 
-**Expiry status** is computed from `document_meta.expires_at`:
+**Grid:** `auto-fill` columns at least `document-card-min` (`document-card-min-large` in large mode) wide, and never fewer than two a row.
 
-| State | When | Tokens |
-| --- | --- | --- |
-| Valid | more than 60 days left | `success-container` / `on-success-container` |
-| Expiring | 60 days or fewer left | `warning-container` / `on-warning-container` |
-| Expired | the date has passed | `danger-container` / `on-danger-container` |
-| No expiry | no date set | no status shown |
-
-**Status text** is specific: "Expires in 24 days", "Expired Oct 12, 2026", not "Attention!".
-
-**Behavior.** A click opens the document (`/documents/:id`) with its preview and metadata. The document number is never shown on the card — only on the document page, and it stays hidden until "Show" is pressed.
+**Behavior.** A click opens the document (`/documents/:id`) with its preview and metadata. Tags and names are user text: never translated. There is no expiry status: the family keeps documents for history and quick access, not for reminders (A8a).

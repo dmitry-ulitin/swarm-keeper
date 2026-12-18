@@ -77,6 +77,10 @@ export interface UploadRunResult {
   assetIds: string[];
   /** They were shown to the family (and not undone). */
   shared: boolean;
+  /** Every file went up as a document: the run is shown in Documents. */
+  documents: boolean;
+  /** Document uploads that found the caller's own photos, waiting for Make a document. */
+  convertible: number;
 }
 
 /** The most ids one visibility request carries. */
@@ -156,6 +160,8 @@ export class UploadQueue {
         item.step === 'done' && item.assetId ? [item.assetId] : [],
       ),
       shared: this.shared(),
+      documents: items.every((item) => item.kind === 'document'),
+      convertible: items.filter((item) => item.convertible).length,
     };
   });
 

@@ -20,7 +20,8 @@
 
 .main {
   display: flex;
-  flex: 1;
+  // Wide enough for a file name: on a phone a long action (Make a document) wraps below instead.
+  flex: 1 1 calc(var(--fa-row-h) * 3);
   flex-direction: column;
   gap: var(--space-1);
   min-inline-size: 0;

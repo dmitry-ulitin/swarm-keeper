@@ -102,8 +102,8 @@ The web app uses Better Auth's httpOnly cookie on the same domain as the API, an
 | `/invite/:token` | Create an account from an invitation; the link also verifies the email | Via link |
 | `/` and `/photos/:id` | Timeline and the viewer on top of it | Family members |
 | `/albums`, `/albums/:albumId` and `/albums/:albumId/photos/:id` | Albums, one album, and the viewer on top of it | Family members (a private album: its author only) |
-| `/documents`, `/documents/:id` | Documents with previews and metadata | Family members |
-| `/people/:id` | A person's photos and documents | Family members |
+| `/documents`, `/documents/:id` | Documents with previews and metadata: filters by tag, person and a word of a title, tag or name; Upload sends files to the shared queue as documents | Family members (a private document: its owner only) |
+| `/people` | The family's people named on documents: add, rename, delete (admins and owners) | Family members |
 | `/search` | Search by metadata and OCR | Family members |
 | `/upload` | Upload queue | member and above |
 | `/trash` | Trash | member and above; emptying — admin |
@@ -174,8 +174,8 @@ The interface ships in two languages from day one: English and Russian. Language
 - **Plurals use ICU MessageFormat** (the messageformat plugin for Transloco). Russian has `one`, `few`, `many`; English has `one`, `other`.
 - **Dates, numbers, file sizes, durations** go only through `Intl` with the user's locale: "12 июля 2025" / "July 12, 2025", "3,4 МБ" / "3.4 MB". `en` and `ru` locale data are registered; shared `fileSize` and `duration` pipes live in `libs/web/ui`. Material's `DateAdapter` switches locale together with the language.
 - **Where the language comes from:** after sign-in — `locale` from `GET /me`; before sign-in (`/login`, `/invite/:token`) — `navigator.languages`, otherwise English; on the invitation page — the invitation's language. It's switched in "Settings → Appearance", next to the interface size. The `lang` attribute on `<html>` changes with the language.
-- **API errors** arrive as codes with parameters (`upload.duplicate`, `invite.expired`); text comes from the `errors.<code>` key. Better Auth codes (`INVALID_EMAIL_OR_PASSWORD` etc.) and our auth codes (`INVITE_REQUIRED`, `TWO_FACTOR_REQUIRED`) are translated via `errors.auth.<code>` keys; document types via `documents.type.<code>`.
-- **Not translated:** whatever people typed — album titles, captions, names, document metadata.
+- **API errors** arrive as codes with parameters (`upload.duplicate`, `invite.expired`); text comes from the `errors.<code>` key. Better Auth codes (`INVALID_EMAIL_OR_PASSWORD` etc.) and our auth codes (`INVITE_REQUIRED`, `TWO_FACTOR_REQUIRED`) are translated via `errors.auth.<code>` keys. Document tags are typed by people and never translated.
+- **Not translated:** whatever people typed — album titles, captions, names, document titles and tags.
 - **No fixed widths in layouts:** Russian strings are usually 20–30% longer than English. Playwright runs key screens in both languages.
 
 A plural example in the translation files:

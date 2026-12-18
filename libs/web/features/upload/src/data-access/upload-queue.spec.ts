@@ -127,6 +127,7 @@ describe('UploadQueue', () => {
       assetId: 'p1',
       convertible: true,
     });
+    expect(queue.lastRun()).toMatchObject({ documents: true, convertible: 1 });
     const before = TestBed.inject(UploadHub).changed();
     await queue.makeDocument(queue.items()[0]!.id);
     expect(api.setKind).toHaveBeenCalledWith(['p1'], 'document');
@@ -449,6 +450,8 @@ describe('UploadQueue', () => {
       failed: 1,
       assetIds: ['x'],
       shared: false,
+      documents: false,
+      convertible: 0,
     });
     api.init.mockImplementation(async (body: UploadInitRequest) => ({
       status: 'upload',
@@ -466,6 +469,8 @@ describe('UploadQueue', () => {
       failed: 0,
       assetIds: ['x'],
       shared: false,
+      documents: false,
+      convertible: 0,
     });
   });
 

@@ -24,7 +24,7 @@ const MESSAGE_MS = 6000;
 
 /**
  * Keys built in code, listed for transloco-keys-manager:
- * t(shell.uploadDone, shell.uploadNothingNew, shell.uploadDuplicates, shell.uploadFailed,
+ * t(shell.uploadDone, shell.uploadNothingNew, shell.uploadDuplicates, shell.uploadFailed, shell.uploadArePhotos,
  *   shell.uploadShow, shell.uploadDetails, shell.uploadShare)
  */
 
@@ -53,6 +53,14 @@ const MESSAGE_MS = 6000;
         data-test="upload-failed"
         [attr.aria-label]="'shell.uploadHasFailures' | transloco"
         ><mat-icon svgIcon="error" aria-hidden="true"
+      /></a>
+    } @else if (attention() === 'convert') {
+      <a
+        class="mark convert"
+        routerLink="/upload"
+        data-test="upload-convert"
+        [attr.aria-label]="'shell.uploadHasPhotos' | transloco"
+        ><mat-icon svgIcon="description" aria-hidden="true"
       /></a>
     } @else if (attention() === 'done') {
       <span
@@ -108,6 +116,10 @@ const MESSAGE_MS = 6000;
       background: var(--danger-container);
       color: var(--danger);
     }
+    .convert {
+      background: var(--brand-container);
+      color: var(--on-brand-container);
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -120,7 +132,7 @@ export class UploadIndicator {
   protected readonly active = computed(() => this.queue.summary().active);
   protected readonly percent = computed(() => Math.round((this.queue.progress() ?? 0) * 100));
   /** What the header shows once the queue is idle. */
-  protected readonly attention = signal<'done' | 'failed' | null>(null);
+  protected readonly attention = signal<'done' | 'failed' | 'convert' | null>(null);
   private clearTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -138,7 +150,8 @@ export class UploadIndicator {
         takeUntilDestroyed(),
       )
       .subscribe((event) => {
-        if (event.urlAfterRedirects.startsWith('/upload') && this.attention() === 'failed') {
+        const waiting = this.attention() === 'failed' || this.attention() === 'convert';
+        if (event.urlAfterRedirects.startsWith('/upload') && waiting) {
           this.attention.set(null);
         }
       });
@@ -147,14 +160,19 @@ export class UploadIndicator {
 
   private announce(run: UploadRunResult): void {
     const failed = run.failed > 0;
+    // Something on /upload waits for the caller: failures to retry, photos to make documents.
+    const details = failed || run.convertible > 0;
     const parts: string[] = [];
     if (run.done > 0) parts.push(this.text('shell.uploadDone', run.done));
-    else if (!failed) parts.push(this.transloco.translate('shell.uploadNothingNew'));
-    if (run.duplicates > 0) parts.push(this.text('shell.uploadDuplicates', run.duplicates));
+    else if (!details) parts.push(this.transloco.translate('shell.uploadNothingNew'));
+    // A photo the caller could make a document is told apart from plain duplicates.
+    const duplicates = run.duplicates - run.convertible;
+    if (duplicates > 0) parts.push(this.text('shell.uploadDuplicates', duplicates));
+    if (run.convertible > 0) parts.push(this.text('shell.uploadArePhotos', run.convertible));
     if (failed) parts.push(this.text('shell.uploadFailed', run.failed));
     // New files are private: the one action is to show them to the family.
-    const share = !failed && run.assetIds.length > 0 && !run.shared;
-    const action = failed
+    const share = !details && run.assetIds.length > 0 && !run.shared;
+    const action = details
       ? 'shell.uploadDetails'
       : share
         ? 'shell.uploadShare'
@@ -163,17 +181,18 @@ export class UploadIndicator {
       .open(
         parts.join(' · '),
         this.transloco.translate(action),
-        failed ? {} : { duration: MESSAGE_MS },
+        details ? {} : { duration: MESSAGE_MS },
       )
       .onAction()
       .subscribe(() => {
         if (share) void shareLastRun(this.queue, this.snackBar, this.transloco);
-        else void this.router.navigateByUrl(failed ? '/upload' : '/');
+        else
+          void this.router.navigateByUrl(details ? '/upload' : run.documents ? '/documents' : '/');
       });
 
     this.stopTimer();
-    this.attention.set(failed ? 'failed' : 'done');
-    if (!failed) {
+    this.attention.set(failed ? 'failed' : details ? 'convert' : 'done');
+    if (!details) {
       this.clearTimer = setTimeout(() => {
         this.clearTimer = null;
         this.attention.set(null);

@@ -22,6 +22,15 @@
     >
       {{ 'shell.albums' | transloco }}
     </a>
+    <a
+      class="section"
+      routerLink="/documents"
+      data-test="nav-documents"
+      [class.active]="section() === 'documents'"
+      [attr.aria-current]="section() === 'documents' ? 'page' : null"
+    >
+      {{ 'shell.documents' | transloco }}
+    </a>
   </nav>
   <span class="spacer"></span>
   <sk-upload-indicator />

@@ -72,6 +72,8 @@ export function fakeQueue(
       failed: now.failed,
       assetIds,
       shared: shared(),
+      documents: items().every((i) => i.kind === 'document'),
+      convertible: items().filter((i) => i.convertible).length,
     };
   });
   return {
