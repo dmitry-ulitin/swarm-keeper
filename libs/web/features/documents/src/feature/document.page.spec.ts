@@ -1,0 +1,231 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Router, provideRouter } from '@angular/router';
+import { provideTranslocoScope } from '@jsverse/transloco';
+import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
+import { provideIcons } from '@swarm-keeper/web-ui';
+import { Subject } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import type { DocumentDetail } from '../data-access';
+import { DocumentPage } from './document.page';
+import { FEATURE, doc, fileLoader, literalText } from './testing';
+
+const detail = (change: Partial<DocumentDetail> = {}): DocumentDetail => ({
+  ...doc('d1', {
+    title: 'Паспорт Ивана',
+    date: '1931-03-02',
+    tags: ['Паспорт'],
+    people: [{ id: 'p1', name: 'Иван' }],
+  }),
+  originalName: 'scan.pdf',
+  size: 1234,
+  canEdit: true,
+  canChangeVisibility: true,
+  canDelete: true,
+  canMoveToPhotos: false,
+  ...change,
+});
+
+async function render(answer: DocumentDetail | 404 = detail(), lang: 'en' | 'ru' = 'en') {
+  TestBed.resetTestingModule();
+  const action = new Subject<void>();
+  const snack = { open: vi.fn(() => ({ onAction: () => action })) };
+  TestBed.configureTestingModule({
+    providers: [
+      provideWebCore(),
+      provideHttpClientTesting(),
+      provideRouter([]),
+      provideIcons(),
+      fileLoader,
+      provideTranslocoScope('documents'),
+      { provide: MatSnackBar, useValue: snack },
+    ],
+  });
+  TestBed.inject(AppearanceService).setLang(lang);
+  const http = TestBed.inject(HttpTestingController);
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+  const fixture = TestBed.createComponent(DocumentPage);
+  fixture.componentRef.setInput('id', 'd1');
+  TestBed.tick();
+  const req = http.expectOne('/api/v1/documents/d1');
+  if (answer === 404) {
+    req.flush({ code: 'DOCUMENT_NOT_FOUND', params: {} }, { status: 404, statusText: 'Not Found' });
+  } else {
+    req.flush(answer);
+  }
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) {
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+  };
+  await settle();
+  const el = fixture.nativeElement as HTMLElement;
+  const q = <T extends HTMLElement = HTMLElement>(test: string) =>
+    el.querySelector<T>(`[data-test="${test}"]`);
+  return { el, q, http, settle, fixture, snack, action, navigate };
+}
+
+describe('DocumentPage', () => {
+  it('shows the document read-only for someone who may not edit it', async () => {
+    const { el, q } = await render(detail({ canEdit: false, canDelete: false }));
+    expect(q('doc-title')?.textContent).toContain('Паспорт Ивана');
+    expect(el.textContent).toContain('March 2, 1931');
+    expect(el.textContent).toContain('Иван');
+    expect(q('doc-edit')).toBeNull();
+    expect(q('doc-delete')).toBeNull();
+    expect(q<HTMLImageElement>('doc-preview')?.getAttribute('src')).toBe(
+      '/api/v1/assets/d1/preview',
+    );
+  });
+
+  it('shows a note instead of the page while the preview is being made or could not be made', async () => {
+    const making = await render(detail({ status: 'processing' }));
+    expect(making.q('doc-preview')).toBeNull();
+    expect(making.el.textContent).toContain('Making a preview');
+    const failed = await render(detail({ status: 'failed' }));
+    expect(failed.q('doc-preview')).toBeNull();
+    expect(failed.el.textContent).toContain('No preview for this file');
+    expect(failed.q('doc-download')).not.toBeNull();
+  });
+
+  it('downloads always, and opens only a PDF in the browser', async () => {
+    const pdf = await render();
+    expect(pdf.q('doc-download')?.getAttribute('href')).toBe('/api/v1/assets/d1/original');
+    expect(pdf.q('doc-open')?.getAttribute('href')).toBe('/api/v1/assets/d1/original?inline=1');
+    expect(pdf.q('doc-open')?.getAttribute('target')).toBe('_blank');
+    const image = await render(detail({ mime: 'image/jpeg', pageCount: null }));
+    expect(image.q('doc-open')).toBeNull();
+  });
+
+  it('saves only the fields that changed', async () => {
+    const { q, http, settle, el } = await render();
+    q('doc-edit')!.click();
+    await settle();
+    http.expectOne('/api/v1/documents/tags').flush({ tags: [{ name: 'Паспорт', count: 1 }] });
+    http
+      .expectOne('/api/v1/people')
+      .flush({ people: [{ id: 'p1', name: 'Иван', documentCount: 1 }] });
+    await settle();
+    const title = q<HTMLInputElement>('doc-title-input')!;
+    title.value = '  Паспорт Ивана Петровича ';
+    title.dispatchEvent(new Event('input'));
+    await settle();
+    q('doc-save')!.click();
+    await settle();
+    const patch = http.expectOne({ method: 'PATCH', url: '/api/v1/documents/d1' });
+    expect(patch.request.body).toEqual({ title: 'Паспорт Ивана Петровича' });
+    patch.flush(detail({ title: 'Паспорт Ивана Петровича' }));
+    await settle();
+    expect(q('doc-title')?.textContent).toContain('Паспорт Ивана Петровича');
+    expect(el.querySelector('[data-test="doc-save"]')).toBeNull();
+  });
+
+  it('says what is wrong with an empty title or a date it cannot read, and will not save', async () => {
+    const { q, http, settle } = await render();
+    q('doc-edit')!.click();
+    await settle();
+    http.match(() => true).forEach((req) => req.flush({ tags: [], people: [] }));
+    const title = q<HTMLInputElement>('doc-title-input')!;
+    title.value = '   ';
+    title.dispatchEvent(new Event('input'));
+    title.dispatchEvent(new Event('blur'));
+    const date = q<HTMLInputElement>('doc-date-input')!;
+    date.value = '99/99/9999';
+    date.dispatchEvent(new Event('input'));
+    date.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(q('doc-title-error')?.textContent).toContain('Enter a title');
+    expect(q('doc-date-error')?.textContent).toContain('real date');
+    expect(q<HTMLButtonElement>('doc-save')!.disabled).toBe(true);
+  });
+
+  it('Cancel drops the edits', async () => {
+    const { q, http, settle } = await render();
+    q('doc-edit')!.click();
+    await settle();
+    http.match(() => true).forEach((req) => req.flush({ tags: [], people: [] }));
+    const title = q<HTMLInputElement>('doc-title-input')!;
+    title.value = 'Другое';
+    title.dispatchEvent(new Event('input'));
+    q('doc-cancel')!.click();
+    await settle();
+    expect(q('doc-title')?.textContent).toContain('Паспорт Ивана');
+    http.expectNone({ method: 'PATCH' });
+  });
+
+  it('a save error is said in words', async () => {
+    const { q, http, settle, snack } = await render();
+    q('doc-edit')!.click();
+    await settle();
+    http.match(() => true).forEach((req) => req.flush({ tags: [], people: [] }));
+    const title = q<HTMLInputElement>('doc-title-input')!;
+    title.value = 'Новое';
+    title.dispatchEvent(new Event('input'));
+    await settle();
+    q('doc-save')!.click();
+    await settle();
+    http
+      .expectOne({ method: 'PATCH' })
+      .flush({ code: 'PERSON_NOT_FOUND', params: { id: 'p1' } }, { status: 404, statusText: 'x' });
+    await settle();
+    expect(snack.open).toHaveBeenCalledWith('That person was deleted. Pick again', undefined, {
+      duration: 6000,
+    });
+  });
+
+  it('Move to photos switches the kind, offers Undo and leaves for the list', async () => {
+    const { q, http, settle, snack, action, navigate } = await render(
+      detail({ mime: 'image/jpeg', canMoveToPhotos: true }),
+    );
+    q('doc-to-photos')!.click();
+    await settle();
+    const req = http.expectOne({ method: 'POST', url: '/api/v1/assets/kind' });
+    expect(req.request.body).toEqual({ ids: ['d1'], kind: 'photo' });
+    req.flush({ changed: ['d1'] });
+    await settle();
+    expect(snack.open).toHaveBeenCalledWith('Moved to photos', 'Undo', { duration: 8000 });
+    expect(navigate).toHaveBeenCalledWith('/documents');
+    action.next();
+    const undo = http.expectOne({ method: 'POST', url: '/api/v1/assets/kind' });
+    expect(undo.request.body).toEqual({ ids: ['d1'], kind: 'document' });
+  });
+
+  it('Delete moves it to the trash with an Undo', async () => {
+    const { q, http, settle, snack, action, navigate } = await render();
+    q('doc-delete')!.click();
+    await settle();
+    const req = http.expectOne({ method: 'POST', url: '/api/v1/assets/delete' });
+    expect(req.request.body).toEqual({ ids: ['d1'] });
+    req.flush({ deleted: ['d1'] });
+    await settle();
+    expect(snack.open).toHaveBeenCalledWith('Moved to the trash', 'Undo', { duration: 8000 });
+    expect(navigate).toHaveBeenCalledWith('/documents');
+    action.next();
+    expect(http.expectOne({ method: 'POST', url: '/api/v1/assets/restore' }).request.body).toEqual({
+      ids: ['d1'],
+    });
+  });
+
+  it('shows the family the document, with an Undo', async () => {
+    const { q, http, settle, snack } = await render(detail({ visibility: 'private' }));
+    q('doc-share')!.click();
+    await settle();
+    const req = http.expectOne({ method: 'POST', url: '/api/v1/assets/visibility' });
+    expect(req.request.body).toEqual({ ids: ['d1'], visibility: 'family' });
+    req.flush({ changed: ['d1'] });
+    await settle();
+    expect(snack.open).toHaveBeenCalledWith('The family sees it now', 'Undo', { duration: 8000 });
+    expect(q('doc-make-private')).not.toBeNull();
+  });
+
+  it('a document that is gone, or never was, says so', async () => {
+    const { q } = await render(404, 'ru');
+    expect(q('doc-not-found')?.textContent).toMatch(/[а-я]/);
+  });
+
+  it('has no literal text in its template', () => {
+    expect(literalText(`${FEATURE}/document.page.html`)).toBe('');
+  });
+});

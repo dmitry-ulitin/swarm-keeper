@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, httpResource } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type { Person, PersonList } from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
@@ -23,4 +23,9 @@ export class PeopleApi {
   remove(id: string): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`/api/v1/people/${id}`));
   }
+}
+
+/** The family's people, by name. Call in an injection context. */
+export function peopleResource() {
+  return httpResource<PersonList>(() => '/api/v1/people', { defaultValue: { people: [] } });
 }

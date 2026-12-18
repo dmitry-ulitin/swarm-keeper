@@ -1,1 +1,1 @@
-export { DOCUMENTS_ROUTES } from './feature';
+export { DOCUMENTS_ROUTES, PEOPLE_ROUTES } from './feature';

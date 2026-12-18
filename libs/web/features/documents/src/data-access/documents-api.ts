@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, httpResource } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type {
   DocumentDetail,
@@ -6,6 +6,9 @@ import type {
   DocumentPatch,
   DocumentTagList,
   KindResult,
+  RestoreResult,
+  DeleteResult,
+  VisibilityResult,
 } from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
 
@@ -46,4 +49,27 @@ export class DocumentsApi {
   setKind(ids: string[], kind: 'document' | 'photo'): Promise<KindResult> {
     return firstValueFrom(this.http.post<KindResult>('/api/v1/assets/kind', { ids, kind }));
   }
+
+  setVisibility(ids: string[], visibility: 'private' | 'family'): Promise<VisibilityResult> {
+    return firstValueFrom(
+      this.http.post<VisibilityResult>('/api/v1/assets/visibility', { ids, visibility }),
+    );
+  }
+
+  /** Moves the caller's documents to the trash. */
+  trash(ids: string[]): Promise<DeleteResult> {
+    return firstValueFrom(this.http.post<DeleteResult>('/api/v1/assets/delete', { ids }));
+  }
+
+  restore(ids: string[]): Promise<RestoreResult> {
+    return firstValueFrom(this.http.post<RestoreResult>('/api/v1/assets/restore', { ids }));
+  }
+}
+
+/** `GET /api/v1/documents/:id` for the id `id()` gives. Call in an injection context. */
+export function documentResource(id: () => string | undefined) {
+  return httpResource<DocumentDetail>(() => {
+    const value = id();
+    return value ? `/api/v1/documents/${encodeURIComponent(value)}` : undefined;
+  });
 }

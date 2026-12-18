@@ -1,0 +1,213 @@
+<section class="document" data-test="document">
+  <a class="back" matButton="text" routerLink="/documents" data-test="doc-back">
+    <mat-icon svgIcon="arrow_back" />{{ 'documents.title' | transloco }}
+  </a>
+
+  @if (notFound()) {
+    <div class="empty" data-test="doc-not-found">
+      <mat-icon svgIcon="description" aria-hidden="true" />
+      <h1>{{ 'documents.page.notFound.title' | transloco }}</h1>
+      <p>{{ 'documents.page.notFound.text' | transloco }}</p>
+    </div>
+  } @else if (resource.error()) {
+    <p class="note danger-note" role="alert" data-test="doc-error">
+      {{ 'documents.loadError' | transloco }}
+      <button matButton="text" type="button" (click)="resource.reload()">
+        {{ 'documents.retry' | transloco }}
+      </button>
+    </p>
+  } @else if (doc(); as doc) {
+    <div class="layout">
+      <figure class="page">
+        @if (doc.status === 'ready') {
+          <img data-test="doc-preview" alt="" [src]="preview()" />
+        } @else {
+          <div class="placeholder">
+            <span class="format">
+              <mat-icon [svgIcon]="isPdf() ? 'picture_as_pdf' : 'image'" aria-hidden="true" />
+            </span>
+            <p data-test="doc-status">
+              {{
+                (doc.status === 'processing'
+                  ? 'documents.page.processing'
+                  : 'documents.page.noPreview'
+                ) | transloco
+              }}
+            </p>
+          </div>
+        }
+      </figure>
+
+      <div class="panel">
+        @if (editing()) {
+          <form class="fields" data-test="doc-form" (submit)="save($event)">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'documents.page.titleLabel' | transloco }}</mat-label>
+              <input
+                matInput
+                data-test="doc-title-input"
+                [formField]="draftForm.title"
+                (blur)="titleTouched.set(true)"
+              />
+            </mat-form-field>
+            @if (titleTouched() && titleError(); as error) {
+              <p class="note danger-note" role="alert" data-test="doc-title-error">
+                {{ error | transloco }}
+              </p>
+            }
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'documents.page.dateLabel' | transloco }}</mat-label>
+              <input
+                matInput
+                data-test="doc-date-input"
+                [matDatepicker]="picker"
+                [min]="earliest"
+                [max]="today"
+                [formField]="draftForm.date"
+                (input)="onDateInput($event)"
+              />
+              <mat-hint>{{ 'documents.page.dateHint' | transloco }}</mat-hint>
+              <mat-datepicker-toggle matIconSuffix [for]="picker" />
+              <mat-datepicker #picker startView="multi-year" />
+            </mat-form-field>
+            @if (dateInvalid()) {
+              <p class="note danger-note" role="alert" data-test="doc-date-error">
+                {{ 'documents.page.dateInvalid' | transloco }}
+              </p>
+            }
+            <sk-tag-input [(tags)]="draftTags" [suggestions]="tagSuggestions()" />
+            <sk-person-input
+              [(people)]="draftPeople"
+              [options]="people()"
+              (create)="createPerson($event)"
+            />
+            <div class="actions">
+              <button matButton="filled" type="submit" data-test="doc-save" [disabled]="!canSave()">
+                {{ 'documents.page.save' | transloco }}
+              </button>
+              <button matButton="text" type="button" data-test="doc-cancel" (click)="cancel()">
+                {{ 'documents.page.cancel' | transloco }}
+              </button>
+            </div>
+          </form>
+        } @else {
+          <h1 class="title" data-test="doc-title">{{ doc.title }}</h1>
+          <dl class="facts">
+            @if (date(); as date) {
+              <dt>{{ 'documents.page.dateLabel' | transloco }}</dt>
+              <dd data-test="doc-date">{{ date }}</dd>
+            }
+            @if (doc.tags.length > 0) {
+              <dt>{{ 'documents.page.tags' | transloco }}</dt>
+              <dd class="chips">
+                @for (tag of doc.tags; track tag) {
+                  <a
+                    class="chip"
+                    routerLink="/documents"
+                    [queryParams]="{ tag }"
+                    data-test="doc-tag"
+                  >
+                    <mat-icon svgIcon="label" aria-hidden="true" />{{ tag }}
+                  </a>
+                }
+              </dd>
+            }
+            @if (doc.people.length > 0) {
+              <dt>{{ 'documents.page.people' | transloco }}</dt>
+              <dd data-test="doc-people">
+                {{ peopleNames(doc) }}
+              </dd>
+            }
+            <dt>{{ 'documents.page.file' | transloco }}</dt>
+            <dd class="file">
+              <span>{{ doc.originalName }}</span>
+              <span>{{ doc.size | fileSize: lang() }}</span>
+              @if (doc.pageCount !== null) {
+                <span>{{ 'documents.page.pages' | transloco: { count: doc.pageCount } }}</span>
+              }
+            </dd>
+            <dt>{{ 'documents.page.whoSees' | transloco }}</dt>
+            <dd class="who">
+              @if (doc.visibility === 'private') {
+                <mat-icon svgIcon="lock" aria-hidden="true" />{{ 'documents.private' | transloco }}
+              } @else {
+                <mat-icon svgIcon="group" aria-hidden="true" />{{
+                  'documents.page.family' | transloco
+                }}
+              }
+            </dd>
+          </dl>
+
+          <div class="actions">
+            <a matButton="filled" data-test="doc-download" [href]="original()" download>
+              <mat-icon svgIcon="download" />{{ 'documents.page.download' | transloco }}
+            </a>
+            @if (isPdf()) {
+              <a
+                matButton="tonal"
+                data-test="doc-open"
+                target="_blank"
+                rel="noopener"
+                [href]="original() + '?inline=1'"
+              >
+                <mat-icon svgIcon="open_in_new" />{{ 'documents.page.open' | transloco }}
+              </a>
+            }
+            @if (doc.canEdit) {
+              <button matButton="tonal" type="button" data-test="doc-edit" (click)="edit()">
+                <mat-icon svgIcon="edit" />{{ 'documents.page.edit' | transloco }}
+              </button>
+            }
+          </div>
+          <div class="actions secondary">
+            @if (doc.canChangeVisibility) {
+              @if (doc.visibility === 'private') {
+                <button
+                  matButton="outlined"
+                  type="button"
+                  data-test="doc-share"
+                  [disabled]="busy()"
+                  (click)="setVisibility('family')"
+                >
+                  <mat-icon svgIcon="group" />{{ 'documents.page.share' | transloco }}
+                </button>
+              } @else {
+                <button
+                  matButton="outlined"
+                  type="button"
+                  data-test="doc-make-private"
+                  [disabled]="busy()"
+                  (click)="setVisibility('private')"
+                >
+                  <mat-icon svgIcon="lock" />{{ 'documents.page.makePrivate' | transloco }}
+                </button>
+              }
+            }
+            @if (doc.canMoveToPhotos) {
+              <button
+                matButton="outlined"
+                type="button"
+                data-test="doc-to-photos"
+                [disabled]="busy()"
+                (click)="moveToPhotos()"
+              >
+                <mat-icon svgIcon="image" />{{ 'documents.page.toPhotos' | transloco }}
+              </button>
+            }
+            @if (doc.canDelete) {
+              <button
+                matButton="outlined"
+                type="button"
+                data-test="doc-delete"
+                [disabled]="busy()"
+                (click)="remove()"
+              >
+                <mat-icon svgIcon="delete" />{{ 'documents.page.delete' | transloco }}
+              </button>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+</section>

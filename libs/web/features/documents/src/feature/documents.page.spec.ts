@@ -17,6 +17,7 @@ async function render(
     permissions?: string[];
     lang?: 'en' | 'ru';
     fail?: boolean;
+    tag?: string;
   } = {},
 ) {
   TestBed.resetTestingModule();
@@ -51,6 +52,7 @@ async function render(
   });
   TestBed.inject(AppearanceService).setLang(o.lang ?? 'en');
   const fixture = TestBed.createComponent(DocumentsPage);
+  if (o.tag) fixture.componentRef.setInput('tag', o.tag);
   const settle = async () => {
     for (let i = 0; i < 3; i++) {
       await fixture.whenStable();
@@ -94,6 +96,13 @@ describe('DocumentsPage', () => {
     chip.click();
     await settle();
     expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tag: null }));
+  });
+
+  it('opens filtered by the tag in the link (a tag on a document page)', async () => {
+    const { api, q } = await render({ tag: 'Паспорт' });
+    expect(api.list).toHaveBeenCalledTimes(1);
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tag: 'Паспорт' }));
+    expect(q('tag-chip')?.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('hands picked files to the upload queue as documents', async () => {

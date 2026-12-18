@@ -3,9 +3,11 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  type OnInit,
   computed,
   effect,
   inject,
+  input,
   signal,
   viewChild,
 } from '@angular/core';
@@ -14,6 +16,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AppearanceService, CanDirective, UploadHub } from '@swarm-keeper/web-core';
 import { DocumentsStore, PeopleApi, type Person } from '../data-access';
@@ -36,13 +39,17 @@ const SEARCH_MS = 300;
     MatIconModule,
     MatInputModule,
     MatSelectModule,
+    RouterLink,
     TranslocoPipe,
   ],
   templateUrl: './documents.page.html',
   styleUrl: './documents.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class DocumentsPage {
+export class DocumentsPage implements OnInit {
+  /** `?tag=`: open filtered by this tag (a tag's link on a document page). */
+  readonly tag = input<string>();
+
   protected readonly store = inject(DocumentsStore);
   private readonly hub = inject(UploadHub);
   private readonly peopleApi = inject(PeopleApi);
@@ -57,8 +64,14 @@ export class DocumentsPage {
   private readonly sentinel = viewChild<ElementRef<HTMLElement>>('sentinel');
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
+  ngOnInit(): void {
+    // The list keeps its filters while a document is open; a tag link sets its own.
+    const tag = this.tag()?.trim();
+    if (tag) void this.store.setTag(tag);
+    else void this.store.load();
+  }
+
   constructor() {
-    void this.store.load();
     this.peopleApi
       .list()
       .then((list) => this.people.set(list.people))

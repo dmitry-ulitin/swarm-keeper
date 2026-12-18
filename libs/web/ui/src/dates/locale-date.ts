@@ -22,7 +22,7 @@ const EN = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
  * (`31.12.1980` in Russian, `12/31/1980` in English): `Date.parse` would guess, or shift it.
  */
 @Injectable()
-export class ProfileDateAdapter extends NativeDateAdapter {
+export class LocaleDateAdapter extends NativeDateAdapter {
   override parse(value: unknown, parseFormat: unknown): Date | null {
     if (typeof value !== 'string') return super.parse(value, parseFormat);
     const text = value.trim();
@@ -30,7 +30,7 @@ export class ProfileDateAdapter extends NativeDateAdapter {
     const ru = this.locale?.toString().startsWith('ru');
     const match = (ru ? RU : EN).exec(text);
     // Text that is not a date stays an invalid Date, not "no date": Material then reports a
-    // parse error, and the page never takes a typo for a cleared birthday.
+    // parse error, and the page never takes a typo for a cleared date.
     if (!match) return this.invalid();
     const [a, b, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
     const [day, month] = ru ? [a, b] : [b, a];

@@ -44,6 +44,11 @@ export function appRoutes(dev: boolean): Routes {
             import('@swarm-keeper/feature-documents').then((m) => m.DOCUMENTS_ROUTES),
         },
         {
+          path: 'people',
+          loadChildren: () =>
+            import('@swarm-keeper/feature-documents').then((m) => m.PEOPLE_ROUTES),
+        },
+        {
           path: 'trash',
           loadChildren: () => import('@swarm-keeper/feature-trash').then((m) => m.TRASH_ROUTES),
         },
