@@ -591,6 +591,47 @@
         ],
         "type": "object"
       },
+      "KindInput": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "document",
+              "photo"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "ids",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "KindResult": {
+        "properties": {
+          "changed": {
+            "description": "The assets whose kind changed",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "type": "object"
+      },
       "LeavePreview": {
         "properties": {
           "filesDeleteAt": {
@@ -997,9 +1038,11 @@
             "type": "string"
           },
           "kind": {
+            "description": "document appears only in the trash",
             "enum": [
               "photo",
-              "video"
+              "video",
+              "document"
             ],
             "type": "string"
           },
@@ -1972,6 +2015,78 @@
         ]
       }
     },
+    "/api/v1/assets/kind": {
+      "post": {
+        "operationId": "setAssetKind",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KindInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KindResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Make the caller’s own photos documents, or documents photos, all or none",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
     "/api/v1/assets/restore": {
       "post": {
         "operationId": "restoreAssets",
@@ -2228,6 +2343,18 @@
             "name": "id",
             "required": true,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Open a PDF in the browser instead of downloading it; ignored for other files",
+            "in": "query",
+            "name": "inline",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1"
+              ],
               "type": "string"
             }
           }

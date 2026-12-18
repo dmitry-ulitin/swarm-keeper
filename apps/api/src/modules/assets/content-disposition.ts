@@ -1,9 +1,12 @@
 /**
- * `Content-Disposition` for downloading a file under its original name (RFC 6266): `filename*`
+ * `Content-Disposition` for downloading (or, `inline`, opening) a file under its original name (RFC 6266): `filename*`
  * carries the exact name in UTF-8 (RFC 5987), and `filename` an ASCII stand-in for clients that
  * do not read it, without quotes or backslashes that would end or escape the quoted string.
  */
-export function contentDisposition(name: string): string {
+export function contentDisposition(
+  name: string,
+  type: 'attachment' | 'inline' = 'attachment',
+): string {
   const ascii = name
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -13,5 +16,5 @@ export function contentDisposition(name: string): string {
     /['()*]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
   );
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+  return `${type}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }

@@ -62,8 +62,11 @@ export class PreviewsService {
     throw notFound(row.status === 'processing' ? 'PREVIEW_NOT_READY' : 'PREVIEW_UNAVAILABLE');
   }
 
-  /** The original, saved under its original name. */
-  async original(ctx: FamilyContext, assetId: string): Promise<string> {
+  /**
+   * The original, saved under its original name. `inline` opens a PDF in the browser's own
+   * viewer; anything else always downloads, so a mislabelled upload is never rendered.
+   */
+  async original(ctx: FamilyContext, assetId: string, inline = false): Promise<string> {
     if (!isUuid(assetId)) {
       throw notFound('NOT_FOUND');
     }
@@ -80,7 +83,10 @@ export class PreviewsService {
     return this.storage.presignGet(row.storageKey, {
       expiresIn: URL_SECONDS,
       contentType: row.mime,
-      contentDisposition: contentDisposition(row.originalName),
+      contentDisposition: contentDisposition(
+        row.originalName,
+        inline && row.mime === 'application/pdf' ? 'inline' : 'attachment',
+      ),
     });
   }
 

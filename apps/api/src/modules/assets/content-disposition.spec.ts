@@ -26,6 +26,12 @@ describe('contentDisposition', () => {
     expect(header).toContain("UTF-8''it%27s%20%28a%29%20%2Atest%2A%20100%25.png");
   });
 
+  it('opens inline when asked', () => {
+    const header = contentDisposition('Свидетельство.pdf', 'inline');
+    expect(header.startsWith('inline; ')).toBe(true);
+    expect(parsed(header).name).toBe('Свидетельство.pdf');
+  });
+
   it('keeps a plain ASCII name as it is', () => {
     expect(contentDisposition('IMG_4127.HEIC')).toBe(
       `attachment; filename="IMG_4127.HEIC"; filename*=UTF-8''IMG_4127.HEIC`,

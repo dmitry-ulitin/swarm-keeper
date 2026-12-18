@@ -8,7 +8,8 @@ import { type Visibility, mayChangeVisibility, visibleAssets } from './visibilit
 /** One photo or video in the timeline. Local times are wall-clock text, never shifted by a zone. */
 export interface TimelineItem {
   id: string;
-  kind: 'photo' | 'video';
+  /** `document` only in the trash: the timeline lists photos and videos. */
+  kind: 'photo' | 'video' | 'document';
   status: 'processing' | 'ready' | 'failed';
   width: number | null;
   height: number | null;

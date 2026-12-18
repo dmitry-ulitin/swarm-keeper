@@ -97,6 +97,30 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       },
     },
   },
+  KindInput: {
+    type: 'object',
+    required: ['ids', 'kind'],
+    properties: {
+      ids: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 500,
+        items: { type: 'string', format: 'uuid' },
+      },
+      kind: { type: 'string', enum: ['document', 'photo'] },
+    },
+  },
+  KindResult: {
+    type: 'object',
+    required: ['changed'],
+    properties: {
+      changed: {
+        type: 'array',
+        items: { type: 'string', format: 'uuid' },
+        description: 'The assets whose kind changed',
+      },
+    },
+  },
   DeleteResult: {
     type: 'object',
     required: ['deleted'],
@@ -132,7 +156,11 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
-      kind: { type: 'string', enum: ['photo', 'video'] },
+      kind: {
+        type: 'string',
+        enum: ['photo', 'video', 'document'],
+        description: 'document appears only in the trash',
+      },
       status: { type: 'string', enum: ['processing', 'ready', 'failed'] },
       width: nullable('integer'),
       height: nullable('integer'),

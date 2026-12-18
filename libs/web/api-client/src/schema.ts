@@ -110,6 +110,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/assets/kind': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Make the caller’s own photos documents, or documents photos, all or none */
+    post: operations['setAssetKind'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/restore': {
     parameters: {
       query?: never;
@@ -826,6 +843,15 @@ export interface components {
       locale: 'en' | 'ru';
       role: string;
     };
+    KindInput: {
+      ids: string[];
+      /** @enum {string} */
+      kind: 'document' | 'photo';
+    };
+    KindResult: {
+      /** @description The assets whose kind changed */
+      changed: string[];
+    };
     LeavePreview: {
       /** Format: date-time */
       filesDeleteAt: string;
@@ -944,8 +970,11 @@ export interface components {
       height: number | null;
       /** Format: uuid */
       id: string;
-      /** @enum {string} */
-      kind: 'photo' | 'video';
+      /**
+       * @description document appears only in the trash
+       * @enum {string}
+       */
+      kind: 'photo' | 'video' | 'document';
       originalName: string;
       /**
        * @description Capture time, else file date, else upload time (the last two at UTC)
@@ -1483,6 +1512,65 @@ export interface operations {
       };
     };
   };
+  setAssetKind: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KindInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KindResult'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
   restoreAssets: {
     parameters: {
       query?: never;
@@ -1675,7 +1763,10 @@ export interface operations {
   };
   getAssetOriginal: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Open a PDF in the browser instead of downloading it; ignored for other files */
+        inline?: '1';
+      };
       header?: never;
       path: {
         id: string;

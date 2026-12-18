@@ -20,6 +20,8 @@ import { TimelineService } from './timeline.service.js';
 import { DetailsService } from './details.service.js';
 import { TranscodeVideo } from './transcode-video.js';
 import { VerifyUpload } from './verify-upload.js';
+import { KindController } from './kind.controller.js';
+import { KindService } from './kind.service.js';
 import { VisibilityController } from './visibility.controller.js';
 import { VisibilityService } from './visibility.service.js';
 
@@ -33,6 +35,7 @@ import { VisibilityService } from './visibility.service.js';
     AssetsController,
     TrashController,
     VisibilityController,
+    KindController,
   ],
   providers: [
     UploadsService,
@@ -51,6 +54,7 @@ import { VisibilityService } from './visibility.service.js';
     TrashService,
     PurgeExpired,
     VisibilityService,
+    KindService,
   ],
 })
 export class AssetsModule {}
