@@ -45,9 +45,7 @@ export async function up(db: Kysely<any>): Promise<void> {
     .createTable('asset_person')
     .addColumn('family_id', 'uuid', (c) => c.notNull().references('organization.id'))
     .addColumn('asset_id', 'uuid', (c) => c.notNull().references('asset.id').onDelete('cascade'))
-    .addColumn('person_id', 'uuid', (c) =>
-      c.notNull().references('person.id').onDelete('cascade'),
-    )
+    .addColumn('person_id', 'uuid', (c) => c.notNull().references('person.id').onDelete('cascade'))
     .addColumn('updated_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
     .addPrimaryKeyConstraint('asset_person_pkey', ['asset_id', 'person_id'])
     .execute();
@@ -60,9 +58,7 @@ export async function up(db: Kysely<any>): Promise<void> {
 
   await db.schema
     .createTable('document_meta')
-    .addColumn('asset_id', 'uuid', (c) =>
-      c.primaryKey().references('asset.id').onDelete('cascade'),
-    )
+    .addColumn('asset_id', 'uuid', (c) => c.primaryKey().references('asset.id').onDelete('cascade'))
     .addColumn('family_id', 'uuid', (c) => c.notNull().references('organization.id'))
     .addColumn('title', 'text', (c) => c.notNull())
     .addColumn('document_date', 'date')

@@ -96,7 +96,7 @@ describe('UploadQueue', () => {
   afterEach(() => vi.useRealTimers());
 
   it('marks a file the server already has as duplicate and notifies the hub', async () => {
-    api.init.mockResolvedValueOnce({ status: 'exists', assetId: 'a1' });
+    api.init.mockResolvedValueOnce({ status: 'exists', assetId: 'a1', kind: 'photo' as const });
     const { queue, hub } = setup();
     const before = hub.changed();
     queue.add([file('a.jpg')]);
@@ -303,7 +303,7 @@ describe('UploadQueue', () => {
   });
 
   it('reports bytes-weighted progress while active and null when idle', async () => {
-    api.init.mockResolvedValueOnce({ status: 'exists', assetId: 'a1' });
+    api.init.mockResolvedValueOnce({ status: 'exists', assetId: 'a1', kind: 'photo' as const });
     let release: (hex: string) => void = () => undefined;
     hash.hash
       .mockImplementationOnce(async () => SHA)
@@ -387,7 +387,8 @@ describe('UploadQueue', () => {
   });
   it('reports the result of a finished run, counting only that run', async () => {
     api.init.mockImplementation(async (body: UploadInitRequest) => {
-      if (body.originalName === 'a.jpg') return { status: 'exists', assetId: 'a1' };
+      if (body.originalName === 'a.jpg')
+        return { status: 'exists', assetId: 'a1', kind: 'photo' as const };
       if (body.originalName === 'c.jpg') throw httpError(415);
       return {
         status: 'upload',

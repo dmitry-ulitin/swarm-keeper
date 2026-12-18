@@ -271,7 +271,10 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
     required: ['size', 'mime', 'sha256', 'originalName'],
     properties: {
       size: { type: 'integer', minimum: 1 },
-      mime: { type: 'string', description: 'image/* or video/*; image/svg+xml is refused' },
+      mime: {
+        type: 'string',
+        description: 'image/*, video/* or application/pdf; image/svg+xml is refused',
+      },
       sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
       originalName: { type: 'string', maxLength: 255 },
       fileModifiedAt: {
@@ -279,14 +282,22 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         format: 'date-time',
         description: 'The file’s own modification time, ISO 8601 with a zone',
       },
+      kind: {
+        type: 'string',
+        enum: ['photo', 'video', 'document'],
+        description:
+          'document makes an image a document (a PDF always is one); a video cannot be one. ' +
+          'A document upload answers exists only for the caller’s own assets',
+      },
     },
   },
   UploadInitExists: {
     type: 'object',
-    required: ['status', 'assetId'],
+    required: ['status', 'assetId', 'kind'],
     properties: {
       status: { type: 'string', enum: ['exists'] },
       assetId: { type: 'string', format: 'uuid' },
+      kind: { type: 'string', enum: ['photo', 'video', 'document'] },
     },
   },
   UploadInitStarted: {

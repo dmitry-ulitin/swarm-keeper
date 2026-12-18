@@ -1,5 +1,6 @@
 import { HttpException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
+import { titleFromName } from './document-title.js';
 import { parseUploadInput } from './upload-input.js';
 
 const MAX = 1000;
@@ -23,8 +24,33 @@ describe('parseUploadInput', () => {
     expect(parseUploadInput({ ...valid, sha256: 'A'.repeat(64) }, MAX)).toEqual({
       ...valid,
       sha256: sha,
+      kind: 'photo',
     });
     expect(parseUploadInput({ ...valid, mime: 'video/mp4' }, MAX).mime).toBe('video/mp4');
+  });
+
+  it('tells the kind from the type and the asked kind', () => {
+    const kind = (body: object) => parseUploadInput({ ...valid, ...body }, MAX).kind;
+    expect(kind({})).toBe('photo');
+    expect(kind({ mime: 'video/mp4' })).toBe('video');
+    expect(kind({ kind: 'document' })).toBe('document');
+    expect(kind({ mime: 'application/pdf' })).toBe('document');
+    expect(kind({ mime: 'application/PDF', kind: 'document' })).toBe('document');
+  });
+
+  it('refuses a video as a document, and unknown kinds', () => {
+    expect(failure({ ...valid, mime: 'video/mp4', kind: 'document' })).toEqual({
+      status: 415,
+      body: { code: 'UNSUPPORTED_MEDIA_TYPE', params: {} },
+    });
+    expect(failure({ ...valid, kind: 'album' })).toEqual({
+      status: 400,
+      body: { code: 'INVALID_REQUEST', params: { field: 'kind' } },
+    });
+    expect(failure({ ...valid, mime: 'application/pdf', kind: 'photo' })).toEqual({
+      status: 415,
+      body: { code: 'UNSUPPORTED_MEDIA_TYPE', params: {} },
+    });
   });
 
   it('refuses SVG as unsupported media', () => {
@@ -71,8 +97,8 @@ describe('parseUploadInput', () => {
     expect(failure({ ...valid, size: '10' }).body).toMatchObject({ params: { field: 'size' } });
   });
 
-  it('rejects anything but photos and videos', () => {
-    expect(failure({ ...valid, mime: 'application/pdf' })).toEqual({
+  it('rejects anything but photos, videos and PDFs', () => {
+    expect(failure({ ...valid, mime: 'application/zip' })).toEqual({
       status: 415,
       body: { code: 'UNSUPPORTED_MEDIA_TYPE', params: {} },
     });
@@ -96,5 +122,21 @@ describe('parseUploadInput', () => {
 
   it('rejects a body that is not an object', () => {
     expect(failure(null).body).toMatchObject({ code: 'INVALID_REQUEST' });
+  });
+});
+
+describe('titleFromName', () => {
+  it('drops the last extension', () => {
+    expect(titleFromName('Паспорт.scan.pdf')).toBe('Паспорт.scan');
+    expect(titleFromName('  Letter 1952.JPG ')).toBe('Letter 1952');
+    expect(titleFromName('README')).toBe('README');
+  });
+
+  it('keeps the whole name when nothing else is left', () => {
+    expect(titleFromName('.pdf')).toBe('.pdf');
+  });
+
+  it('cuts to 300 characters', () => {
+    expect(titleFromName(`${'a'.repeat(400)}.pdf`)).toHaveLength(300);
   });
 });

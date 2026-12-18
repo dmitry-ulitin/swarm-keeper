@@ -16,3 +16,5 @@ export {
   timelineItems,
   toItem,
 } from './timeline.service.js';
+export { MAX_TITLE, titleFromName } from './document-title.js';
+export type { AssetKind } from './upload-input.js';

@@ -1207,6 +1207,14 @@
             "format": "uuid",
             "type": "string"
           },
+          "kind": {
+            "enum": [
+              "photo",
+              "video",
+              "document"
+            ],
+            "type": "string"
+          },
           "status": {
             "enum": [
               "exists"
@@ -1216,7 +1224,8 @@
         },
         "required": [
           "status",
-          "assetId"
+          "assetId",
+          "kind"
         ],
         "type": "object"
       },
@@ -1227,8 +1236,17 @@
             "format": "date-time",
             "type": "string"
           },
+          "kind": {
+            "description": "document makes an image a document (a PDF always is one); a video cannot be one. A document upload answers exists only for the caller’s own assets",
+            "enum": [
+              "photo",
+              "video",
+              "document"
+            ],
+            "type": "string"
+          },
           "mime": {
-            "description": "image/* or video/*; image/svg+xml is refused",
+            "description": "image/*, video/* or application/pdf; image/svg+xml is refused",
             "type": "string"
           },
           "originalName": {

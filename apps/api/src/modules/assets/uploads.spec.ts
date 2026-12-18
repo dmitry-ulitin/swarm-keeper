@@ -179,7 +179,7 @@ describe('upload routes', () => {
       trx.selectFrom('upload').select('id').execute(),
     );
     const res = await client.init(photo(bytes)).expect(200);
-    expect(res.body).toEqual({ status: 'exists', assetId });
+    expect(res.body).toEqual({ status: 'exists', assetId, kind: 'photo' });
     const uploadsAfter = await familyDb.run(ctx(), (trx) =>
       trx.selectFrom('upload').select('id').execute(),
     );
@@ -188,7 +188,7 @@ describe('upload routes', () => {
 
   it('validates the request', async () => {
     const res = await client
-      .init({ ...photo(randomBytes(1)), mime: 'application/pdf' })
+      .init({ ...photo(randomBytes(1)), mime: 'application/zip' })
       .expect(415);
     expect(res.body).toEqual({ code: 'UNSUPPORTED_MEDIA_TYPE', params: {} });
   });

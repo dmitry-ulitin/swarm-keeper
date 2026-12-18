@@ -1007,6 +1007,8 @@ export interface components {
       /** Format: uuid */
       assetId: string;
       /** @enum {string} */
+      kind: 'photo' | 'video' | 'document';
+      /** @enum {string} */
       status: 'exists';
     };
     UploadInitRequest: {
@@ -1015,7 +1017,12 @@ export interface components {
        * @description The file’s own modification time, ISO 8601 with a zone
        */
       fileModifiedAt?: string;
-      /** @description image/* or video/*; image/svg+xml is refused */
+      /**
+       * @description document makes an image a document (a PDF always is one); a video cannot be one. A document upload answers exists only for the caller’s own assets
+       * @enum {string}
+       */
+      kind?: 'photo' | 'video' | 'document';
+      /** @description image/*, video/* or application/pdf; image/svg+xml is refused */
       mime: string;
       originalName: string;
       sha256: string;
