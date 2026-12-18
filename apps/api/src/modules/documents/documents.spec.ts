@@ -1,0 +1,253 @@
+import type { INestApplication } from '@nestjs/common';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Database, FamilyDb } from '../../database/index.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import type { Auth } from '../identity/create-auth.js';
+import { type DocumentBody, type Person, documentKit, startDocumentsApp } from './testing.js';
+
+let app: INestApplication;
+let db: Database;
+let auth: Auth;
+const { newFamily, seed, document, person } = documentKit(() => ({ app, db, auth }));
+
+beforeAll(async () => {
+  ({ app, db, auth } = await startDocumentsApp());
+});
+afterAll(() => app.close());
+
+const list = async (who: Person, query = '') =>
+  (await who.get(`/documents${query}`).expect(200)).body as {
+    items: DocumentBody[];
+    nextCursor: string | null;
+  };
+const titles = async (who: Person, query = '') =>
+  (await list(who, query)).items.map((d) => d.title);
+const tags = async (who: Person) =>
+  (
+    (await who.get('/documents/tags').expect(200)).body as {
+      tags: { name: string; count: number }[];
+    }
+  ).tags;
+const rows = <T>(
+  who: Person,
+  fn: (trx: Parameters<Parameters<FamilyDb['run']>[1]>[0]) => Promise<T>,
+) => app.get(FamilyDb).run(who.ctx, fn);
+const day = (n: number) => `2024-05-${String(n).padStart(2, '0')}T10:00:00.000Z`;
+const notFound = { code: 'DOCUMENT_NOT_FOUND', params: {} };
+
+describe('GET /documents', () => {
+  it('lists own and family documents, newest first, never photos or others’ private ones', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const b = await f.person();
+    await document(a, { title: 'Old', createdAt: day(1) });
+    await document(a, { title: 'Mine', visibility: 'private', createdAt: day(2) });
+    await document(b, { title: 'Theirs', createdAt: day(3) });
+    await document(b, { title: 'Secret', visibility: 'private', createdAt: day(4) });
+    await seed(a, { name: 'photo.jpg' });
+    expect(await titles(a)).toEqual(['Theirs', 'Mine', 'Old']);
+    const [theirs, mine] = (await list(a)).items;
+    expect(theirs).toMatchObject({ mine: false, visibility: 'family', mime: 'application/pdf' });
+    expect(mine).toMatchObject({ mine: true, visibility: 'private', tags: [], people: [] });
+  });
+
+  it('pages with a cursor', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    for (let n = 1; n <= 5; n++) await document(a, { title: `D${n}`, createdAt: day(n) });
+    const first = await list(a, '?limit=2');
+    expect(first.items.map((d) => d.title)).toEqual(['D5', 'D4']);
+    const second = await list(a, `?limit=2&cursor=${first.nextCursor}`);
+    expect(second.items.map((d) => d.title)).toEqual(['D3', 'D2']);
+    const third = await list(a, `?limit=2&cursor=${second.nextCursor}`);
+    expect(third).toEqual({ items: [expect.objectContaining({ title: 'D1' })], nextCursor: null });
+    await a.get('/documents?cursor=nonsense').expect(400);
+  });
+
+  it('filters by tag, person and text, case-insensitively', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const ivan = await person(a, 'Иван Петров');
+    const p1 = await document(a, { title: 'Паспорт Ивана' });
+    const p2 = await document(a, { title: 'Справка' });
+    await document(a, { title: 'Letter' });
+    await a
+      .patch(`/documents/${p1.id}`, { tagNames: ['Паспорт'], personIds: [ivan.id] })
+      .expect(200);
+    await a.patch(`/documents/${p2.id}`, { tagNames: ['медицина'] }).expect(200);
+    expect(await titles(a, `?tag=${encodeURIComponent('паспорт')}`)).toEqual(['Паспорт Ивана']);
+    expect(await titles(a, `?person=${ivan.id}`)).toEqual(['Паспорт Ивана']);
+    expect(await titles(a, `?q=${encodeURIComponent('ПАСПОРТ')}`)).toEqual(['Паспорт Ивана']);
+    expect(await titles(a, `?q=${encodeURIComponent('медиц')}`)).toEqual(['Справка']);
+    expect(await titles(a, `?q=${encodeURIComponent('петров')}`)).toEqual(['Паспорт Ивана']);
+    expect(await titles(a, '?q=%25')).toEqual([]);
+    await a.get('/documents?person=nope').expect(400);
+  });
+
+  it('never shows a private document’s tag to anyone else (Review Focus 1)', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const b = await f.person();
+    const secret = await document(a, { title: 'Visit', visibility: 'private' });
+    await a.patch(`/documents/${secret.id}`, { tagNames: ['онколог'] }).expect(200);
+    expect(await tags(a)).toEqual([{ name: 'онколог', count: 1 }]);
+    expect(await tags(b)).toEqual([]);
+    expect(await titles(b, `?tag=${encodeURIComponent('онколог')}`)).toEqual([]);
+    expect(await titles(b, `?q=${encodeURIComponent('онколог')}`)).toEqual([]);
+  });
+});
+
+describe('GET /documents/:id', () => {
+  it('answers the document with what the caller may do', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const b = await f.person();
+    const viewer = await f.person('viewer');
+    const doc = await document(a, { title: 'Birth certificate' });
+    const own = (await a.get(`/documents/${doc.id}`).expect(200)).body as DocumentBody;
+    expect(own).toMatchObject({
+      title: 'Birth certificate',
+      canEdit: true,
+      canChangeVisibility: true,
+      canDelete: true,
+      canMoveToPhotos: false,
+      mine: true,
+    });
+    expect((await b.get(`/documents/${doc.id}`).expect(200)).body).toMatchObject({
+      canEdit: true,
+      canChangeVisibility: false,
+      canDelete: false,
+      mine: false,
+    });
+    expect((await viewer.get(`/documents/${doc.id}`).expect(200)).body).toMatchObject({
+      canEdit: false,
+    });
+  });
+
+  it('is DOCUMENT_NOT_FOUND for what the caller cannot see or that is no document', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const b = await f.person();
+    const stranger = await newFamily().person();
+    const secret = await document(a, { visibility: 'private' });
+    const photo = await seed(a);
+    expect((await b.get(`/documents/${secret.id}`).expect(404)).body).toEqual(notFound);
+    expect((await a.get(`/documents/${photo.id}`).expect(404)).body).toEqual(notFound);
+    expect((await stranger.get(`/documents/${photo.id}`).expect(404)).body).toEqual(notFound);
+    expect((await a.get('/documents/not-a-uuid').expect(404)).body).toEqual(notFound);
+  });
+});
+
+describe('PATCH /documents/:id', () => {
+  it('a member describes a family document, with audit and a bumped updated_at', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const b = await f.person();
+    const ivan = await person(b, 'Ivan');
+    const doc = await document(a, { title: 'scan_001' });
+    const before = await rows(a, (trx) =>
+      trx
+        .selectFrom('asset')
+        .select('updatedAt')
+        .where('id', '=', doc.id)
+        .executeTakeFirstOrThrow(),
+    );
+    const res = await b
+      .patch(`/documents/${doc.id}`, {
+        title: '  Свидетельство о рождении  ',
+        date: '1952-03-08',
+        tagNames: ['свидетельство', 'Архив', 'СВИДЕТЕЛЬСТВО'],
+        personIds: [ivan.id],
+      })
+      .expect(200);
+    expect(res.body).toMatchObject({
+      title: 'Свидетельство о рождении',
+      date: '1952-03-08',
+      tags: ['Архив', 'свидетельство'],
+      people: [{ id: ivan.id, name: 'Ivan' }],
+    });
+    const after = await rows(a, (trx) =>
+      trx
+        .selectFrom('asset')
+        .select('updatedAt')
+        .where('id', '=', doc.id)
+        .executeTakeFirstOrThrow(),
+    );
+    expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+    const audit = await rows(a, (trx) =>
+      trx
+        .selectFrom('auditEvent')
+        .select(['actorId', 'params'])
+        .where('targetId', '=', doc.id)
+        .where('action', '=', 'document.update')
+        .execute(),
+    );
+    expect(audit).toEqual([
+      { actorId: b.ctx.userId, params: { fields: ['title', 'date', 'tagNames', 'personIds'] } },
+    ]);
+
+    // Replacing the sets drops what is left out; date null clears it.
+    const cleared = await a
+      .patch(`/documents/${doc.id}`, { date: null, tagNames: ['Архив'], personIds: [] })
+      .expect(200);
+    expect(cleared.body).toMatchObject({ date: null, tags: ['Архив'], people: [] });
+  });
+
+  it('only the owner edits a private document; a viewer edits nothing', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const b = await f.person();
+    const viewer = await f.person('viewer');
+    const secret = await document(a, { visibility: 'private' });
+    const shared = await document(a);
+    expect((await b.patch(`/documents/${secret.id}`, { title: 'x' }).expect(404)).body).toEqual(
+      notFound,
+    );
+    await a.patch(`/documents/${secret.id}`, { title: 'Mine' }).expect(200);
+    const refused = await viewer.patch(`/documents/${shared.id}`, { title: 'x' }).expect(403);
+    expect(refused.body).toEqual({ code: 'FORBIDDEN', params: { id: shared.id } });
+  });
+
+  it('validates the input', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const doc = await document(a);
+    const field = async (body: object) =>
+      (
+        (await a.patch(`/documents/${doc.id}`, body).expect(400)).body as {
+          params: { field: string };
+        }
+      ).params.field;
+    expect(await field({})).toBe('body');
+    expect(await field({ title: '   ' })).toBe('title');
+    expect(await field({ title: 'x'.repeat(301) })).toBe('title');
+    expect(await field({ date: '1952-02-30' })).toBe('date');
+    expect(await field({ date: '0999-01-01' })).toBe('date');
+    expect(await field({ date: '3000-01-01' })).toBe('date');
+    expect(await field({ tagNames: Array.from({ length: 21 }, (_, i) => `t${i}`) })).toBe(
+      'tagNames',
+    );
+    expect(await field({ tagNames: ['x'.repeat(101)] })).toBe('tagNames');
+    expect(await field({ personIds: ['nope'] })).toBe('personIds');
+    const ghost = '01900000-0000-7000-8000-000000000000';
+    expect(
+      (await a.patch(`/documents/${doc.id}`, { personIds: [ghost] }).expect(404)).body,
+    ).toEqual({ code: 'PERSON_NOT_FOUND', params: { id: ghost } });
+  });
+
+  it('keeps one tag when two members add it at once in different cases (Review Focus 5)', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const b = await f.person();
+    const d1 = await document(a);
+    const d2 = await document(b);
+    const [r1, r2] = await Promise.all([
+      a.patch(`/documents/${d1.id}`, { tagNames: ['Паспорт'] }),
+      b.patch(`/documents/${d2.id}`, { tagNames: ['паспорт'] }),
+    ]);
+    expect([r1.status, r2.status]).toEqual([200, 200]);
+    const all = await rows(a, (trx) => trx.selectFrom('tag').select('name').execute());
+    expect(all).toHaveLength(1);
+    expect(await tags(a)).toEqual([{ name: all[0]!.name, count: 2 }]);
+  });
+});

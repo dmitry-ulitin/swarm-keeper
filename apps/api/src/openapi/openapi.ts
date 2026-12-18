@@ -7,6 +7,7 @@ import {
 } from '@nestjs/swagger';
 import { ALBUMS_SCHEMAS } from '../modules/albums/index.js';
 import { ASSETS_SCHEMAS } from '../modules/assets/index.js';
+import { DOCUMENTS_SCHEMAS } from '../modules/documents/index.js';
 import { IDENTITY_SCHEMAS } from '../modules/identity/index.js';
 
 /** The error body of every `/api/v1` route: a code with params, never text. */
@@ -43,6 +44,7 @@ export function buildOpenApi(app: INestApplication): OpenAPIObject {
       ...IDENTITY_SCHEMAS,
       ...ASSETS_SCHEMAS,
       ...ALBUMS_SCHEMAS,
+      ...DOCUMENTS_SCHEMAS,
     },
   };
   return doc;
