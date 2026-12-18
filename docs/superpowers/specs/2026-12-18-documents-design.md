@@ -46,12 +46,12 @@ The owner wants documents for three things: **find a scan fast** (a passport now
 
 - `person` — `id`, `family_id`, `name` (trimmed, 1–200), `created_by`, `created_at`, `updated_at`. RLS via `enable_family_rls`. Synced table.
 - `tag` — `id`, `family_id`, `name` (trimmed, 1–100), unique on `(family_id, lower(name))`; `created_at`. RLS.
-- `asset_tag` — `family_id`, `asset_id`, `tag_id`, `updated_at`; unique `(asset_id, tag_id)`. RLS. Goes with the asset on purge (cascade; no own tombstone — see the sync note below).
+- `asset_tag` — `family_id`, `asset_id`, `tag_id`, `name` (the spelling this link was given; amended after review: showing `tag.name`, the first spelling, would tell one member how another typed a tag on a private document), `updated_at`; unique `(asset_id, tag_id)`. RLS. Goes with the asset on purge (cascade; no own tombstone — see the sync note below).
 - `asset_person` — `family_id`, `asset_id`, `person_id`, `updated_at`; unique `(asset_id, person_id)`. RLS.
 - `document_meta` — `asset_id` (PK, FK asset), `family_id`, `title` (1–300), `document_date` (`date`, nullable), `updated_at`. RLS. A8b adds `extracted_text` and the `tsvector` columns. The fixed `type`, number, issued by, expiry columns from `backend.md` are dropped from the model (docs updated).
 - Index `asset_family_documents_idx` on `(family_id, created_at desc, id desc)` where `kind = 'document' and deleted_at is null`.
 - **Claude's call:** tags and people are part of the asset's synced state: changing them bumps `asset.updated_at`, so A9 sync needs no tombstones for links. Deleting a person bumps the affected assets and writes a `person` tombstone (the tombstone `entity_type` check gains `person`).
-- **Claude's call:** no tag rename or delete in A8a. A tag disappears from every list once no visible live asset carries it, so a misspelt tag goes away when it is removed from its documents. Tag names are matched case-insensitively per family; the first spelling stays.
+- **Claude's call:** no tag rename or delete in A8a. A tag disappears from every list once no visible live asset carries it, so a misspelt tag goes away when it is removed from its documents. Tag names are matched case-insensitively per family; each document keeps the spelling it was given, and lists show spellings from documents the caller sees.
 
 ### Upload and conversion
 

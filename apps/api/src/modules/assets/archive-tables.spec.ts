@@ -115,8 +115,8 @@ describe('archive tables under the family policy', () => {
         values (${ctx.familyId}, 'Grandpa', ${ctx.userId}) returning id`.execute(trx);
       const tag = await sql<{ id: string }>`insert into tag (family_id, name)
         values (${ctx.familyId}, ${'t' + sha()}) returning id`.execute(trx);
-      await sql`insert into asset_tag (family_id, asset_id, tag_id)
-        values (${ctx.familyId}, ${asset.id}, ${tag.rows[0]!.id})`.execute(trx);
+      await sql`insert into asset_tag (family_id, asset_id, tag_id, name)
+        values (${ctx.familyId}, ${asset.id}, ${tag.rows[0]!.id}, 'x')`.execute(trx);
       await sql`insert into asset_person (family_id, asset_id, person_id)
         values (${ctx.familyId}, ${asset.id}, ${person.rows[0]!.id})`.execute(trx);
       await sql`insert into document_meta (asset_id, family_id, title)

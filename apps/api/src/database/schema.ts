@@ -93,6 +93,7 @@ export interface AssetPerson {
 export interface AssetTag {
   assetId: string;
   familyId: string;
+  name: string;
   tagId: string;
   updatedAt: Generated<Timestamp>;
 }

@@ -95,6 +95,36 @@ describe('GET /documents', () => {
     expect(await titles(b, `?tag=${encodeURIComponent('онколог')}`)).toEqual([]);
     expect(await titles(b, `?q=${encodeURIComponent('онколог')}`)).toEqual([]);
   });
+
+  it('gives back the spelling the caller typed, never a hidden tag’s (Review Focus 1)', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const b = await f.person();
+    const secret = await document(a, { title: 'Visit', visibility: 'private' });
+    await a.patch(`/documents/${secret.id}`, { tagNames: ['онколог'] }).expect(200);
+    const own = await document(b, { title: 'Probe' });
+    const patched = (await b.patch(`/documents/${own.id}`, { tagNames: ['ОНКОЛОГ'] }).expect(200))
+      .body as DocumentBody;
+    expect(patched.tags).toEqual(['ОНКОЛОГ']);
+    expect((await list(b)).items[0]!.tags).toEqual(['ОНКОЛОГ']);
+    expect(await tags(b)).toEqual([{ name: 'ОНКОЛОГ', count: 1 }]);
+    // A still sees their own spelling.
+    expect((await a.get(`/documents/${secret.id}`).expect(200)).body).toMatchObject({
+      tags: ['онколог'],
+    });
+  });
+
+  it('forgets a case typo once it is off every document', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const d = await document(a);
+    await a.patch(`/documents/${d.id}`, { tagNames: ['пАСПОРТ'] }).expect(200);
+    await a.patch(`/documents/${d.id}`, { tagNames: [] }).expect(200);
+    const again = (await a.patch(`/documents/${d.id}`, { tagNames: ['Паспорт'] }).expect(200))
+      .body as DocumentBody;
+    expect(again.tags).toEqual(['Паспорт']);
+    expect(await tags(a)).toEqual([{ name: 'Паспорт', count: 1 }]);
+  });
 });
 
 describe('GET /documents/:id', () => {
@@ -248,6 +278,9 @@ describe('PATCH /documents/:id', () => {
     expect([r1.status, r2.status]).toEqual([200, 200]);
     const all = await rows(a, (trx) => trx.selectFrom('tag').select('name').execute());
     expect(all).toHaveLength(1);
-    expect(await tags(a)).toEqual([{ name: all[0]!.name, count: 2 }]);
+    expect(await tags(a)).toEqual([{ name: expect.stringMatching(/^[Пп]аспорт$/), count: 2 }]);
+    expect((await a.get(`/documents/${d1.id}`).expect(200)).body).toMatchObject({
+      tags: ['Паспорт'],
+    });
   });
 });

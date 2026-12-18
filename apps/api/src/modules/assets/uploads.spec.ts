@@ -152,6 +152,38 @@ describe('upload routes', () => {
     await client.status('not-a-uuid').expect(404);
   });
 
+  it('a photo upload is not "exists" because of another member’s family document', async () => {
+    const bytes = randomBytes(10);
+    await familyDb.run(ctx(), async (trx) => {
+      const blob = await trx
+        .insertInto('blob')
+        .values({
+          familyId,
+          sha256: sha256(bytes),
+          size: 10,
+          mime: 'image/jpeg',
+          storageKey: 'k-doc',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const owner = await createMember(db, familyId, 'member');
+      await trx
+        .insertInto('asset')
+        .values({
+          familyId,
+          ownerId: owner.id,
+          blobId: blob.id,
+          kind: 'document',
+          visibility: 'family',
+          originalName: 'scan',
+        })
+        .execute();
+    });
+    // The timeline would not show it: the caller gets their own photo on the same bytes.
+    const res = await client.init(photo(bytes)).expect(201);
+    expect(res.body.status).not.toBe('exists');
+  });
+
   it('answers "exists" for bytes the family already has, creating nothing', async () => {
     const bytes = randomBytes(10);
     const assetId = await familyDb.run(ctx(), async (trx) => {

@@ -4,7 +4,12 @@ import sharp, { type Sharp } from 'sharp';
 export class MediaError extends Error {
   constructor(
     readonly code:
-      'UNSUPPORTED_FORMAT' | 'CORRUPT_FILE' | 'PDF_ENCRYPTED' | 'PDF_UNREADABLE' | 'PDF_TIMEOUT',
+      | 'UNSUPPORTED_FORMAT'
+      | 'CORRUPT_FILE'
+      | 'PDF_ENCRYPTED'
+      | 'PDF_UNREADABLE'
+      | 'PDF_TIMEOUT'
+      | 'PDF_TOO_LARGE',
   ) {
     super(code);
     this.name = 'MediaError';

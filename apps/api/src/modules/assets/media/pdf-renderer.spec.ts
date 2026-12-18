@@ -58,4 +58,22 @@ describe('PdfjsRenderer', () => {
     expect(Date.now() - started).toBeLessThan(2000);
     expect(slow.running).toBe(0);
   });
+
+  it('refuses a PDF over the size cap without starting a thread', async () => {
+    const small = new PdfjsRenderer({ maxBytes: 100 });
+    await expect(small.firstPage(fixture('text.pdf'))).rejects.toEqual(
+      new MediaError('PDF_TOO_LARGE'),
+    );
+    expect(small.running).toBe(0);
+  });
+
+  it('fails a render that runs out of its memory as too large, and stops its thread', async () => {
+    const hog = join(tmpdir(), `pdf-hog-${process.pid}.mjs`);
+    await writeFile(hog, 'const keep = []; for (;;) keep.push(new Array(1e6).fill(1));\n');
+    const tight = new PdfjsRenderer({ memoryMb: 32, workerUrl: new URL(`file://${hog}`) });
+    await expect(tight.firstPage(fixture('text.pdf'))).rejects.toEqual(
+      new MediaError('PDF_TOO_LARGE'),
+    );
+    expect(tight.running).toBe(0);
+  });
 });

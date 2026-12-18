@@ -35,6 +35,9 @@ export async function up(db: Kysely<any>): Promise<void> {
     .addColumn('family_id', 'uuid', (c) => c.notNull().references('organization.id'))
     .addColumn('asset_id', 'uuid', (c) => c.notNull().references('asset.id').onDelete('cascade'))
     .addColumn('tag_id', 'uuid', (c) => c.notNull().references('tag.id').onDelete('cascade'))
+    // The spelling this link was given. `tag` only groups names by lower(name): showing its
+    // first spelling would tell one member how another typed a tag on a private document.
+    .addColumn('name', 'text', (c) => c.notNull())
     .addColumn('updated_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
     .addPrimaryKeyConstraint('asset_tag_pkey', ['asset_id', 'tag_id'])
     .execute();

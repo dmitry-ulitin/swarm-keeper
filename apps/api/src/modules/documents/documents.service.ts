@@ -54,9 +54,8 @@ function documents(trx: Transaction<DB>, ctx: FamilyContext) {
       'blob.pageCount',
       sql<string | null>`to_char(document_meta.document_date, 'YYYY-MM-DD')`.as('date'),
       sql<string>`to_char(asset.created_at at time zone 'UTC', ${CURSOR_TEXT})`.as('cursorAt'),
-      sql<string[]>`coalesce((select array_agg(t.name order by lower(t.name), t.id)
-        from asset_tag at join tag t on t.id = at.tag_id where at.asset_id = asset.id),
-        '{}')`.as('tags'),
+      sql<string[]>`coalesce((select array_agg(at.name order by lower(at.name), at.tag_id)
+        from asset_tag at where at.asset_id = asset.id), '{}')`.as('tags'),
       sql<{ id: string; name: string }[]>`coalesce((select json_agg(json_build_object(
         'id', p.id, 'name', p.name) order by lower(p.name), p.id)
         from asset_person ap join person p on p.id = ap.person_id
@@ -95,8 +94,8 @@ export class DocumentsService {
       let q = documents(trx, ctx);
       if (query.tag !== null) {
         q = q.where(
-          sql<boolean>`exists (select 1 from asset_tag at join tag t on t.id = at.tag_id
-            where at.asset_id = asset.id and lower(t.name) = lower(${query.tag}))`,
+          sql<boolean>`exists (select 1 from asset_tag at
+            where at.asset_id = asset.id and lower(at.name) = lower(${query.tag}))`,
         );
       }
       if (query.person !== null) {
@@ -109,8 +108,8 @@ export class DocumentsService {
         const like = `%${likeEscape(query.q)}%`;
         q = q.where(
           sql<boolean>`(document_meta.title ilike ${like}
-            or exists (select 1 from asset_tag at join tag t on t.id = at.tag_id
-              where at.asset_id = asset.id and t.name ilike ${like})
+            or exists (select 1 from asset_tag at
+              where at.asset_id = asset.id and at.name ilike ${like})
             or exists (select 1 from asset_person ap join person p on p.id = ap.person_id
               where ap.asset_id = asset.id and p.name ilike ${like}))`,
         );
@@ -134,17 +133,22 @@ export class DocumentsService {
     };
   }
 
-  /** The tags on documents the caller sees, most used first. */
+  /**
+   * The tags on documents the caller sees, most used first, each in the spelling most used on
+   * those documents (never one from a document the caller does not see).
+   */
   async tags(ctx: FamilyContext): Promise<{ tags: { name: string; count: number }[] }> {
     const rows = await this.familyDb.run(ctx, (trx) =>
       visibleAssets(trx, ctx)
         .innerJoin('assetTag', 'assetTag.assetId', 'asset.id')
-        .innerJoin('tag', 'tag.id', 'assetTag.tagId')
         .where('asset.kind', '=', 'document')
-        .groupBy(['tag.id', 'tag.name'])
-        .select(['tag.name', sql<number>`count(*)::int`.as('count')])
+        .groupBy('assetTag.tagId')
+        .select([
+          sql<string>`mode() within group (order by asset_tag.name)`.as('name'),
+          sql<number>`count(*)::int`.as('count'),
+        ])
         .orderBy(sql`count(*)`, 'desc')
-        .orderBy(sql`lower(tag.name)`)
+        .orderBy(sql`lower(mode() within group (order by asset_tag.name))`)
         .execute(),
     );
     return { tags: rows };

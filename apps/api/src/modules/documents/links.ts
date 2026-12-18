@@ -3,8 +3,10 @@ import { type Transaction, sql } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
 
 /**
- * Makes `names` the asset's tags. Tags are found or created by name, whatever the case: the
- * unique index on `lower(name)` makes a concurrent creation wait and then find the other's row.
+ * Makes `names` the asset's tags, each link keeping the spelling given. Tags are found or created
+ * by `lower(name)` (Postgres's, never JS's): the unique index makes a concurrent creation wait
+ * and then find the other's row, and creating them in one order keeps two such waits from
+ * deadlocking.
  */
 export async function setTags(
   trx: Transaction<DB>,
@@ -12,29 +14,22 @@ export async function setTags(
   assetId: string,
   names: string[],
 ): Promise<void> {
-  let tagIds: string[] = [];
   if (names.length > 0) {
     await sql`insert into tag (family_id, name)
-      select ${ctx.familyId}::uuid, n from unnest(${names}::text[]) as n
+      select ${ctx.familyId}::uuid, n from unnest(${names}::text[]) as n order by lower(n)
       on conflict (family_id, lower(name)) do nothing`.execute(trx);
-    const lower = names.map((n) => n.toLowerCase());
-    tagIds = (
-      await trx
-        .selectFrom('tag')
-        .select('id')
-        .where(sql<boolean>`lower(name) = any(${lower}::text[])`)
-        .execute()
-    ).map((t) => t.id);
   }
-  let drop = trx.deleteFrom('assetTag').where('assetId', '=', assetId);
-  if (tagIds.length > 0) drop = drop.where('tagId', 'not in', tagIds);
-  await drop.execute();
-  if (tagIds.length > 0) {
-    await trx
-      .insertInto('assetTag')
-      .values(tagIds.map((tagId) => ({ familyId: ctx.familyId, assetId, tagId })))
-      .onConflict((oc) => oc.columns(['assetId', 'tagId']).doNothing())
-      .execute();
+  await sql`delete from asset_tag at where at.asset_id = ${assetId}
+    and not exists (select 1 from unnest(${names}::text[]) as n where lower(n) = lower(at.name))`.execute(
+    trx,
+  );
+  if (names.length > 0) {
+    await sql`insert into asset_tag (family_id, asset_id, tag_id, name)
+      select ${ctx.familyId}::uuid, ${assetId}::uuid, t.id, n
+      from unnest(${names}::text[]) as n join tag t on lower(t.name) = lower(n)
+      order by lower(n)
+      on conflict (asset_id, tag_id) do update set name = excluded.name, updated_at = now()
+        where asset_tag.name is distinct from excluded.name`.execute(trx);
   }
 }
 

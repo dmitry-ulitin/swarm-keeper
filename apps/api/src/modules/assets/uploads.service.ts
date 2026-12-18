@@ -85,7 +85,9 @@ export class UploadsService {
 
   async init(ctx: FamilyContext, input: UploadInput): Promise<InitResult> {
     // Trusts the claimed hash: the answer only names an asset the caller can already see.
-    // A document upload ends with a document of the caller's own, so only theirs count.
+    // A document upload ends with a document of the caller's own, so only theirs count. A photo
+    // upload counts the family's photos and videos, never their documents: the caller would be
+    // told it exists and find nothing in the timeline.
     const existing = await this.familyDb.run(ctx, (trx) =>
       trx
         .selectFrom('asset')
@@ -96,7 +98,13 @@ export class UploadsService {
         .where((eb) =>
           input.kind === 'document'
             ? eb('asset.ownerId', '=', ctx.userId)
-            : eb.or([eb('asset.ownerId', '=', ctx.userId), eb('asset.visibility', '=', 'family')]),
+            : eb.or([
+                eb('asset.ownerId', '=', ctx.userId),
+                eb.and([
+                  eb('asset.visibility', '=', 'family'),
+                  eb('asset.kind', 'in', ['photo', 'video']),
+                ]),
+              ]),
         )
         .orderBy(sql`asset.owner_id = ${ctx.userId}`, 'desc')
         .orderBy('asset.createdAt')
