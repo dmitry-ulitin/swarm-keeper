@@ -26,3 +26,17 @@ describe('mimeFor', () => {
     expect(mimeFor(file)).toBe(expected);
   });
 });
+
+describe('mimeFor documents', () => {
+  it('takes PDFs and images, never videos', () => {
+    expect(mimeFor({ name: 'a.pdf', type: 'application/pdf' }, 'document')).toBe('application/pdf');
+    expect(mimeFor({ name: 'scan.PDF', type: '' }, 'document')).toBe('application/pdf');
+    expect(mimeFor({ name: 'a.jpg', type: 'image/jpeg' }, 'document')).toBe('image/jpeg');
+    expect(mimeFor({ name: 'a.heic', type: '' }, 'document')).toBe('image/heic');
+    expect(mimeFor({ name: 'a.mp4', type: 'video/mp4' }, 'document')).toBeNull();
+  });
+
+  it('skips PDFs among photos', () => {
+    expect(mimeFor({ name: 'a.pdf', type: 'application/pdf' })).toBeNull();
+  });
+});

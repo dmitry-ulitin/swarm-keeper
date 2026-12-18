@@ -33,6 +33,7 @@ export function item(change: Partial<UploadItemState> = {}): UploadItemState {
     error: null,
     stillProcessing: false,
     assetId: null,
+    convertible: false,
     ...change,
   };
 }
@@ -97,7 +98,7 @@ export function literalText(path: string): string {
     .replace(/@let\s[^;]*;/g, '')
     .replace(/\{\{[\s\S]*?\}\}/g, '')
     .replace(/<[^>]*>/g, '')
-    .replace(/@[a-z]+\s*(\((?:[^()]|\([^()]*\))*\))?\s*\{/gi, '')
+    .replace(/@(?:else\s+if|[a-z]+)\s*(\((?:[^()]|\([^()]*\))*\))?\s*\{/gi, '')
     .replace(/[{}]/g, '')
     .trim();
 }

@@ -14,6 +14,7 @@ const item = (change: Partial<UploadRowView> = {}): UploadRowView => ({
   progress: 0.5,
   error: null,
   stillProcessing: false,
+  convertible: false,
   ...change,
 });
 
@@ -57,6 +58,17 @@ describe('UploadItem', () => {
     expect(row.getAttribute('data-step')).toBe('duplicate');
     expect(el.querySelector('.danger')).toBeNull();
     expect(el.textContent).toContain('already in the archive');
+  });
+
+  it('offers Make a document for a document that is already a photo', async () => {
+    const el = await render(item({ step: 'duplicate', kind: 'document', convertible: true }));
+    expect(el.textContent).toContain('already in photos');
+    expect(el.querySelector('[data-test="make-document"]')?.textContent).toContain(
+      'Make a document',
+    );
+    TestBed.resetTestingModule();
+    const plain = await render(item({ step: 'duplicate' }));
+    expect(plain.querySelector('[data-test="make-document"]')).toBeNull();
   });
 
   it('shows how much of the file is through while uploading', async () => {

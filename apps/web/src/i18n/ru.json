@@ -63,11 +63,13 @@
     },
     "photos": "Фото",
     "albums": "Альбомы",
-    "sections": "Разделы"
+    "sections": "Разделы",
+    "makeDocumentFailed": "Не получилось сделать документом. Попробуйте ещё раз."
   },
   "tiles": {
     "processing": "Обработка…",
     "select": "Выбрать",
-    "private": "Личное"
+    "private": "Личное",
+    "document": "Документ"
   }
 }

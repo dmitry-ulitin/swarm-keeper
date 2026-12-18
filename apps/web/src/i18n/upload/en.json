@@ -26,7 +26,8 @@
   "caption": {
     "sent": "{sent} of {total}",
     "duplicate": "already in the archive",
-    "stillProcessing": "{size} · still processing on the server"
+    "stillProcessing": "{size} · still processing on the server",
+    "isPhoto": "already in photos"
   },
   "error": {
     "network": "No connection to the server",
@@ -35,5 +36,6 @@
     "damaged": "The upload was damaged, try again",
     "unknown": "Something went wrong, try again"
   },
-  "share": "Show to family"
+  "share": "Show to family",
+  "makeDocument": "Make a document"
 }

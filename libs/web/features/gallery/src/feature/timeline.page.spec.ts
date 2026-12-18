@@ -180,7 +180,7 @@ describe('TimelinePage', () => {
     const { el, snack, fixture } = await render();
     const hub = TestBed.inject(UploadHub);
     const got: File[][] = [];
-    hub.requests.subscribe((files) => got.push([...files]));
+    hub.requests.subscribe((request) => got.push([...request.files]));
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const dropped = [new File(['x'], 'a.jpg', { type: 'image/jpeg' })];
     const drop = Object.assign(new Event('drop', { cancelable: true }), {
@@ -198,7 +198,7 @@ describe('TimelinePage', () => {
     const { el, snack, fixture } = await render({ lang: 'ru' });
     const hub = TestBed.inject(UploadHub);
     const got: File[][] = [];
-    hub.requests.subscribe((files) => got.push([...files]));
+    hub.requests.subscribe((request) => got.push([...request.files]));
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const dropped = [
       new File(['x'], 'photos.zip', { type: 'application/zip' }),

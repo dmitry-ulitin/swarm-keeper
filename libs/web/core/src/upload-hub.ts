@@ -6,9 +6,15 @@ import { Subject } from 'rxjs';
  * learns an upload finished. Lets the gallery accept dropped files without importing the
  * upload feature.
  */
+/** Files handed to the queue; `kind: 'document'` uploads them as documents (PDFs and images). */
+export interface UploadRequest {
+  files: readonly File[];
+  kind?: 'document';
+}
+
 @Injectable({ providedIn: 'root' })
 export class UploadHub {
-  private readonly requests$ = new Subject<readonly File[]>();
+  private readonly requests$ = new Subject<UploadRequest>();
   private readonly changes = signal(0);
 
   /** Files handed to the queue. */
@@ -16,8 +22,8 @@ export class UploadHub {
   /** Bumps each time an upload reaches done or duplicate: the archive has changed. */
   readonly changed = this.changes.asReadonly();
 
-  enqueue(files: readonly File[]): void {
-    if (files.length > 0) this.requests$.next(files);
+  enqueue(files: readonly File[], options: { kind?: 'document' } = {}): void {
+    if (files.length > 0) this.requests$.next({ files, ...options });
   }
 
   notifyChanged(): void {

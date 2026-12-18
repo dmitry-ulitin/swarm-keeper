@@ -15,4 +15,4 @@ export { safeReturnUrl } from './auth/return-url';
 export { filesFromDrop, isArchive } from './files-from-drop';
 export { HttpTranslocoLoader, provideI18n } from './i18n';
 export { provideWebCore } from './provide-web-core';
-export { UploadHub } from './upload-hub';
+export { UploadHub, type UploadRequest } from './upload-hub';

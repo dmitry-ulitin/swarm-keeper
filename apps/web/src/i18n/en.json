@@ -63,11 +63,13 @@
     },
     "photos": "Photos",
     "albums": "Albums",
-    "sections": "Sections"
+    "sections": "Sections",
+    "makeDocumentFailed": "Couldn't make it a document. Try again."
   },
   "tiles": {
     "processing": "Processing…",
     "select": "Select",
-    "private": "Private"
+    "private": "Private",
+    "document": "Document"
   }
 }

@@ -40,6 +40,9 @@ class FakeApi implements UploadApi {
   );
   complete = vi.fn(async (): Promise<UploadStatus> => ({ status: 'verifying' }));
   status = vi.fn(async (): Promise<UploadStatus> => ({ status: 'done', assetId: 'x' }));
+  setKind = vi.fn<(ids: string[], kind: 'document' | 'photo') => Promise<{ changed: string[] }>>(
+    async (ids) => ({ changed: ids }),
+  );
   setVisibility = vi.fn<
     (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
   >(async (ids) => ({ changed: ids }));
@@ -94,6 +97,42 @@ describe('UploadQueue', () => {
     hash = hasher();
   });
   afterEach(() => vi.useRealTimers());
+
+  it('uploads files handed over as documents with that kind', async () => {
+    const { queue, hub } = setup();
+    hub.enqueue([file('scan.pdf', 10, 'application/pdf'), file('a.mp4', 10, 'video/mp4')], {
+      kind: 'document',
+    });
+    await finish();
+    expect(api.init).toHaveBeenCalledTimes(1);
+    expect(api.init.mock.calls[0]![0]).toMatchObject({ mime: 'application/pdf', kind: 'document' });
+    expect(queue.items()[0]).toMatchObject({ kind: 'document', step: 'done' });
+    expect(queue.summary().skipped).toBe(1);
+  });
+
+  it('sends no kind for photos', async () => {
+    const { hub } = setup();
+    hub.enqueue([file('a.jpg')]);
+    await finish();
+    expect(api.init.mock.calls[0]![0]).not.toHaveProperty('kind');
+  });
+
+  it('offers to make the caller’s own photo a document when a document upload finds it', async () => {
+    const { queue, hub } = setup();
+    api.init.mockResolvedValueOnce({ status: 'exists', assetId: 'p1', kind: 'photo' });
+    hub.enqueue([file('scan.jpg')], { kind: 'document' });
+    await finish();
+    expect(queue.items()[0]).toMatchObject({
+      step: 'duplicate',
+      assetId: 'p1',
+      convertible: true,
+    });
+    const before = TestBed.inject(UploadHub).changed();
+    await queue.makeDocument(queue.items()[0]!.id);
+    expect(api.setKind).toHaveBeenCalledWith(['p1'], 'document');
+    expect(queue.items()[0]).toMatchObject({ convertible: false });
+    expect(TestBed.inject(UploadHub).changed()).toBe(before + 1);
+  });
 
   it('marks a file the server already has as duplicate and notifies the hub', async () => {
     api.init.mockResolvedValueOnce({ status: 'exists', assetId: 'a1', kind: 'photo' as const });

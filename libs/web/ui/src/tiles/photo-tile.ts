@@ -12,7 +12,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 /** What a tile shows; the timeline item fits it. */
 export interface TileView {
   id: string;
-  kind: 'photo' | 'video';
+  kind: 'photo' | 'video' | 'document';
   status: 'processing' | 'ready' | 'failed';
   durationMs: number | null;
   takenAt: { local: string; offset: number | null } | null;
@@ -86,6 +86,10 @@ export class PhotoTile {
     }).format(new Date(`${local}Z`));
     return `${this.item().originalName}, ${date}`;
   });
+  /** Shown when there is no thumbnail. */
+  protected readonly icon = computed(
+    () => ({ photo: 'image', video: 'movie', document: 'description' })[this.item().kind],
+  );
   protected readonly duration = computed(() => {
     const ms = this.item().durationMs;
     return this.item().kind === 'video' && ms !== null ? formatDuration(ms) : null;

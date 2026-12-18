@@ -39,6 +39,15 @@ export class UploadPage {
     void shareLastRun(this.queue, this.snackBar, this.transloco);
   }
 
+  /** t(shell.makeDocumentFailed) */
+  protected makeDocument(id: string): void {
+    this.queue.makeDocument(id).catch(() =>
+      this.snackBar.open(this.transloco.translate('shell.makeDocumentFailed'), undefined, {
+        duration: 5000,
+      }),
+    );
+  }
+
   protected pick(input: HTMLInputElement): void {
     this.queue.add(Array.from(input.files ?? []));
     input.value = '';
