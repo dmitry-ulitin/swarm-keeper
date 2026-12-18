@@ -39,13 +39,15 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Family | Семья | A Better Auth organization: a shared archive and its members. |
 | Member | Участник | A person with an account in the family. |
 | Owner · Admin · Member · Viewer | Владелец · Админ · Участник · Просмотр | Member roles. |
-| Person | Человек | `person` — a family member in the archive; may have no account. |
+| Person · People | Человек · Люди | `person` — someone named in the archive (a great-grandfather, a child); may have no account. |
 | Timeline | Лента | All of the family's photos and videos by date. |
 | Album | Альбом | A hand-picked collection of photos. |
 | Family album · Private album | Семейный альбом · Личный альбом | Who sees an album: the whole family, or only its author. |
 | Make cover | Сделать обложкой | Pick the photo shown on an album's card. |
 | Add to album · Remove from album | В альбом / Добавить в альбом · Убрать из альбома | Photos join or leave an album; leaving an album never deletes them. |
-| Document | Документ | A scan or file with metadata: type, people, expiry date. |
+| Document | Документ | A scan or file with a title, a date, tags and people. |
+| Tag | Тег | A free-text label on a document (later on photos too), shown as typed. |
+| Make a document · Move to photos | Сделать документом · Перенести в фото | A photo moves from the timeline to Documents, or back. |
 | Trash | Корзина | Deleted items; kept for 30 days, then deleted forever. |
 | Favorites | Избранное | A member's personal picks: each member has their own. |
 | Invitation | Приглашение | An email with a link to join the family. |
