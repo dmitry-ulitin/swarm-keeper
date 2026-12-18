@@ -16,6 +16,7 @@
     "@angular/platform-browser": "catalog:",
     "@jsverse/transloco": "8.4.0",
     "@types/node": "catalog:",
+    "rxjs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
@@ -28,6 +29,7 @@
     "@angular/core": "catalog:",
     "@angular/material": "catalog:",
     "@angular/platform-browser": "catalog:",
-    "@jsverse/transloco": "8.4.0"
+    "@jsverse/transloco": "8.4.0",
+    "rxjs": "catalog:"
   }
 }

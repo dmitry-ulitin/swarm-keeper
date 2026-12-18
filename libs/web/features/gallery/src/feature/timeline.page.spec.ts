@@ -6,8 +6,8 @@ import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import type { TimelineItem, TimelineMonth } from '../data-access';
 import { AppearanceService, AuthService, UploadHub, provideWebCore } from '@swarm-keeper/web-core';
-import { provideIcons } from '@swarm-keeper/web-ui';
-import { of } from 'rxjs';
+import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
+import { EMPTY, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
@@ -53,6 +53,20 @@ function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
       (ids: readonly string[], visibility: 'private' | 'family') => Promise<string[]>
     >(async (ids) => [...ids]),
     patchVisibility: vi.fn(),
+    canMakeDocumentSelection: computed(
+      () =>
+        selected().size > 0 &&
+        list()
+          .filter((item) => selected().has(item.id))
+          .every((item) => item.kind === 'photo' && item.canChangeVisibility),
+    ),
+    makeDocuments: vi.fn(async () => {
+      const ids = [...selected()];
+      list.set(list().filter((item) => !ids.includes(item.id)));
+      selected.set(new Set());
+      return ids;
+    }),
+    undoDocuments: vi.fn<(ids: readonly string[]) => Promise<void>>(async () => undefined),
     items: list,
     months: signal(months),
     loading: signal(false),
@@ -99,10 +113,13 @@ async function render(
     /** What the move-to-trash confirmation answers. */
     confirm?: boolean;
     add?: { run: ReturnType<typeof vi.fn> };
+    /** Which action of a two-action snack is taken (its index), if any. */
+    choose?: number;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
   const snack = vi.fn(() => ({ onAction: () => of(undefined) }));
+  const actions = vi.fn(() => (o.choose === undefined ? EMPTY : of(o.choose)));
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
   TestBed.configureTestingModule({
     providers: [
@@ -119,6 +136,7 @@ async function render(
         ),
       },
       { provide: MatSnackBar, useValue: { open: snack } },
+      { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: MatDialog, useValue: { open: dialog } },
       { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
     ],
@@ -131,7 +149,16 @@ async function render(
   await fixture.whenStable();
   await new Promise((resolve) => setTimeout(resolve));
   await fixture.whenStable();
-  return { el: fixture.nativeElement as HTMLElement, store, snack, dialog, fixture };
+  const router = TestBed.inject(Router);
+  return {
+    el: fixture.nativeElement as HTMLElement,
+    store,
+    snack,
+    actions,
+    dialog,
+    fixture,
+    router,
+  };
 }
 
 describe('TimelinePage', () => {
@@ -395,6 +422,80 @@ describe('TimelinePage', () => {
       });
       // A single item goes without asking: Undo is enough.
       expect(ru.dialog).not.toHaveBeenCalled();
+    });
+
+    it('Make a document takes the photos out with Undo and Open', async () => {
+      const { el, store, actions, fixture } = await render({ choose: 0 });
+      store.toggle('a');
+      store.toggle('c');
+      await fixture.whenStable();
+      await openMore(el, fixture);
+      (document.querySelector('[data-test="selection-make-document"]') as HTMLElement).click();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(store.makeDocuments).toHaveBeenCalled();
+      expect(actions).toHaveBeenCalledWith('2 photos moved to documents', ['Undo', 'Open'], {
+        duration: 8000,
+      });
+      expect(store.undoDocuments).toHaveBeenCalledWith(['a', 'c']);
+      expect(el.querySelectorAll('[data-test="photo-tile"]')).toHaveLength(1);
+    });
+
+    it('Open goes to the document, or to Documents for several', async () => {
+      const one = await render({ choose: 1, lang: 'ru' });
+      const navigate = vi.spyOn(one.router, 'navigateByUrl').mockResolvedValue(true);
+      one.store.toggle('a');
+      await one.fixture.whenStable();
+      await openMore(one.el, one.fixture);
+      (document.querySelector('[data-test="selection-make-document"]') as HTMLElement).click();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(one.actions).toHaveBeenCalledWith(
+        '1 фото перенесено в документы',
+        ['Отменить', 'Открыть'],
+        { duration: 8000 },
+      );
+      expect(navigate).toHaveBeenCalledWith('/documents/a');
+      expect(one.store.undoDocuments).not.toHaveBeenCalled();
+      await closeMore(one.fixture);
+      TestBed.resetTestingModule();
+      const two = await render({ choose: 1 });
+      const go = vi.spyOn(two.router, 'navigateByUrl').mockResolvedValue(true);
+      two.store.toggle('a');
+      two.store.toggle('c');
+      await two.fixture.whenStable();
+      await openMore(two.el, two.fixture);
+      (document.querySelector('[data-test="selection-make-document"]') as HTMLElement).click();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(go).toHaveBeenCalledWith('/documents');
+    });
+
+    it('no Make a document for a video or someone else’s photo', async () => {
+      const { el, store, fixture } = await render({
+        items: [...ITEMS, tile('o', '2023-12-20T10:00:00.000', { canChangeVisibility: false })],
+      });
+      store.toggle('b');
+      await fixture.whenStable();
+      await openMore(el, fixture);
+      expect(document.querySelector('[data-test="selection-make-document"]')).toBeNull();
+      await closeMore(fixture);
+      store.toggle('b');
+      store.toggle('o');
+      await fixture.whenStable();
+      await openMore(el, fixture);
+      expect(document.querySelector('[data-test="selection-make-document"]')).toBeNull();
+    });
+
+    it('says so when the photos could not be made documents', async () => {
+      const { el, store, snack, fixture } = await render();
+      store.makeDocuments.mockRejectedValueOnce({ status: 409 });
+      store.toggle('a');
+      await fixture.whenStable();
+      await openMore(el, fixture);
+      (document.querySelector('[data-test="selection-make-document"]') as HTMLElement).click();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(snack).toHaveBeenCalledWith("Couldn't make it a document", undefined, {
+        duration: 8000,
+      });
     });
 
     it('a cancelled confirmation deletes nothing and keeps the selection', async () => {

@@ -41,12 +41,15 @@ export class SelectionBar {
   readonly canRemove = input(false);
   /** Offer Add to album (the timeline). */
   readonly canAddToAlbum = input(false);
+  /** Every selected item is the caller's own photo: offer Make a document. */
+  readonly canMakeDocument = input(false);
   readonly clear = output<void>();
   readonly delete = output<void>();
   readonly share = output<void>();
   readonly hide = output<void>();
   readonly remove = output<void>();
   readonly addToAlbum = output<void>();
+  readonly makeDocument = output<void>();
 
   /** Wider than a phone (37.5em, as in the viewer and the shell): actions show their labels. */
   protected readonly wide = toSignal(

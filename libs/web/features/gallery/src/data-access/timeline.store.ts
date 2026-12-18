@@ -109,6 +109,15 @@ export const TimelineStore = signalStore(
         anyFamily: chosen.some((item) => item.visibility === 'family'),
       };
     }),
+    /** Every selected item is the caller's own photo: it may become a document. */
+    canMakeDocumentSelection: computed(() => {
+      if (selected().size === 0) return false;
+      const byId = new Map(items().map((item) => [item.id, item]));
+      return [...selected()].every((id) => {
+        const item = byId.get(id);
+        return item?.kind === 'photo' && item.canChangeVisibility;
+      });
+    }),
     processingIds: computed(() =>
       items()
         .filter((item) => item.status === 'processing')
@@ -212,6 +221,30 @@ export const TimelineStore = signalStore(
           if (deleted.length > 0) await refreshSummary();
         }
         return deleted;
+      },
+
+      /**
+       * Makes the selected photos documents, at most MAX_IDS per request, and takes them out of
+       * the timeline. A failed request rethrows; what earlier requests changed is gone.
+       */
+      async makeDocuments(): Promise<string[]> {
+        const ids = [...store.selected()];
+        const changed: string[] = [];
+        try {
+          for (const part of chunks(ids, MAX_IDS)) {
+            changed.push(...(await api.setKind(part, 'document')).changed);
+          }
+        } finally {
+          removeLocally(changed);
+          if (changed.length > 0) await refreshSummary();
+        }
+        return changed;
+      },
+
+      /** Makes documents photos again, then reloads the timeline from the top. */
+      async undoDocuments(ids: readonly string[]): Promise<void> {
+        for (const part of chunks(ids, MAX_IDS)) await api.setKind(part, 'photo');
+        await load();
       },
 
       /** Brings items back from the trash, then reloads the timeline from the top. */

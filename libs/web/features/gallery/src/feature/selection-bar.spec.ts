@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { SelectionBar } from '../ui';
 import { fileLoader } from './testing';
 
-async function render(wide: boolean) {
+async function render(wide: boolean, inputs: Record<string, boolean> = {}) {
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
@@ -28,6 +28,7 @@ async function render(wide: boolean) {
   fixture.componentRef.setInput('canRemove', true);
   fixture.componentRef.setInput('canDelete', true);
   fixture.componentRef.setInput('canShare', true);
+  for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
 }
@@ -67,5 +68,52 @@ describe('SelectionBar', () => {
     expect(document.querySelector('[data-test="selection-delete"]')?.textContent?.trim()).toBe(
       'Удалить',
     );
+  });
+
+  it('offers Make a document above the divider only when every selected item may become one', async () => {
+    const without = await render(true);
+    (without.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(document.querySelector('[data-test="selection-make-document"]')).toBeNull();
+    document.querySelector('.cdk-overlay-backdrop')?.dispatchEvent(new MouseEvent('click'));
+    TestBed.resetTestingModule();
+
+    const el = await render(true, { canMakeDocument: true });
+    const fixture = TestBed.inject(ApplicationRef);
+    (el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+    await fixture.whenStable();
+    const items = [...document.querySelectorAll('.mat-mdc-menu-panel [data-test]')].map((i) =>
+      i.getAttribute('data-test'),
+    );
+    expect(items).toEqual(['selection-share', 'selection-make-document', 'selection-delete']);
+    expect(
+      document.querySelector('[data-test="selection-make-document"]')?.textContent?.trim(),
+    ).toBe('Сделать документом');
+  });
+
+  it('opens More for Make a document alone', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideWebCore(),
+        provideIcons(),
+        fileLoader,
+        provideTranslocoScope('gallery'),
+        {
+          provide: BreakpointObserver,
+          useValue: { observe: () => of({ matches: true, breakpoints: {} }) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(SelectionBar);
+    fixture.componentRef.setInput('count', 1);
+    fixture.componentRef.setInput('canMakeDocument', true);
+    let made = 0;
+    fixture.componentInstance.makeDocument.subscribe(() => made++);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    (el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+    await fixture.whenStable();
+    (document.querySelector('[data-test="selection-make-document"]') as HTMLElement).click();
+    expect(made).toBe(1);
   });
 });
