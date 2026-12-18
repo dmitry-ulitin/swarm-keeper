@@ -9,7 +9,7 @@ import {
   provideTransloco,
 } from '@jsverse/transloco';
 import { describe, expect, it } from 'vitest';
-import { provideIcons } from '../icons/provide-icons';
+import { provideIcons } from '../icons';
 import { PhotoTile, type TileView } from './photo-tile';
 
 // ng test runs from apps/web.
