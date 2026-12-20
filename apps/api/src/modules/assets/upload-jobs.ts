@@ -3,6 +3,8 @@ import { JobsService } from '../jobs/index.js';
 import { CleanupUploads } from './cleanup-uploads.js';
 import {
   CLEANUP_UPLOADS,
+  EXTRACT_TEXT,
+  type ExtractTextJob,
   PROCESS_BLOB,
   PURGE_TRASH,
   type ProcessBlobJob,
@@ -11,6 +13,7 @@ import {
   VERIFY_UPLOAD,
   type VerifyUploadJob,
 } from './jobs.js';
+import { ExtractText } from './extract-text.js';
 import { ProcessBlob } from './process-blob.js';
 import { TranscodeVideo } from './transcode-video.js';
 import { PurgeExpired } from './trash/purge-expired.js';
@@ -24,6 +27,7 @@ export class UploadJobs implements OnApplicationBootstrap {
     private readonly verify: VerifyUpload,
     private readonly cleanup: CleanupUploads,
     private readonly process: ProcessBlob,
+    private readonly extractText: ExtractText,
     private readonly transcode: TranscodeVideo,
     private readonly purgeExpired: PurgeExpired,
   ) {}
@@ -46,6 +50,13 @@ export class UploadJobs implements OnApplicationBootstrap {
     await this.jobs.work<TranscodeVideoJob>(
       TRANSCODE_VIDEO,
       (job, attempt) => this.transcode.run(job, attempt),
+      { concurrency: 1 },
+    );
+    // OCR keeps a core busy for seconds a page and a scan has up to 100: one blob at a time, on its
+    // own queue so previews never wait behind it.
+    await this.jobs.work<ExtractTextJob>(
+      EXTRACT_TEXT,
+      (job, attempt) => this.extractText.run(job, attempt),
       { concurrency: 1 },
     );
     await this.jobs.work(CLEANUP_UPLOADS, async () => {
