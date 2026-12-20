@@ -25,9 +25,13 @@ export async function setTags(
   );
   if (names.length > 0) {
     await sql`insert into asset_tag (family_id, asset_id, tag_id, name)
-      select ${ctx.familyId}::uuid, ${assetId}::uuid, t.id, n
-      from unnest(${names}::text[]) as n join tag t on lower(t.name) = lower(n)
-      order by lower(n)
+      select ${ctx.familyId}::uuid, ${assetId}::uuid, t.id, u.n
+      from (
+        -- One spelling per lower(): JS and Postgres lowercase a few letters ('İ') differently.
+        select distinct on (lower(n)) n from unnest(${names}::text[]) with ordinality as u(n, i)
+        order by lower(n), i
+      ) u join tag t on lower(t.name) = lower(u.n)
+      order by lower(u.n)
       on conflict (asset_id, tag_id) do update set name = excluded.name, updated_at = now()
         where asset_tag.name is distinct from excluded.name`.execute(trx);
   }

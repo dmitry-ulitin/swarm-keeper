@@ -125,6 +125,17 @@ describe('GET /documents', () => {
     expect(again.tags).toEqual(['Паспорт']);
     expect(await tags(a)).toEqual([{ name: 'Паспорт', count: 1 }]);
   });
+
+  it('keeps one tag for names only the database folds together', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const d = await document(a);
+    // JS lowercases 'İ' to 'i̇', Postgres to 'i': the request dedup lets both through.
+    const res = await a.patch(`/documents/${d.id}`, { tagNames: ['İstanbul', 'istanbul'] });
+    expect(res.status).toBe(200);
+    expect((res.body as DocumentBody).tags).toEqual(['İstanbul']);
+    expect(await tags(a)).toEqual([{ name: 'İstanbul', count: 1 }]);
+  });
 });
 
 describe('GET /documents/:id', () => {

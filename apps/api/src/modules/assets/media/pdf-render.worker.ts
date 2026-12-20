@@ -8,13 +8,14 @@ import { parentPort, workerData } from 'node:worker_threads';
 interface Job {
   path: string;
   maxSide: number;
-  maxPixels: number;
+  /** Larger embedded images are skipped, not decoded. */
+  maxImagePixels: number;
 }
 
 const require = createRequire(import.meta.url);
 const base = require.resolve('pdfjs-dist/package.json').replace(/package\.json$/, '');
 
-async function render({ path, maxSide, maxPixels }: Job) {
+async function render({ path, maxSide, maxImagePixels }: Job) {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const { createCanvas } = await import('@napi-rs/canvas');
   const task = pdfjs.getDocument({
@@ -23,17 +24,15 @@ async function render({ path, maxSide, maxPixels }: Job) {
     cMapUrl: `${base}cmaps/`,
     cMapPacked: true,
     disableFontFace: true,
+    maxImageSize: maxImagePixels,
     verbosity: 0,
   });
   try {
     const doc = await task.promise;
     const page = await doc.getPage(1);
     const unit = page.getViewport({ scale: 1 });
-    let scale = maxSide / Math.max(unit.width, unit.height);
-    if (unit.width * unit.height * scale * scale > maxPixels) {
-      scale = Math.sqrt(maxPixels / (unit.width * unit.height));
-    }
-    const viewport = page.getViewport({ scale });
+    // At most maxSide² pixels, whatever size the page box claims.
+    const viewport = page.getViewport({ scale: maxSide / Math.max(unit.width, unit.height) });
     const width = Math.max(1, Math.round(viewport.width));
     const height = Math.max(1, Math.round(viewport.height));
     const canvas = createCanvas(width, height);

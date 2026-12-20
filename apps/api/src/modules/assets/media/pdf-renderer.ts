@@ -18,12 +18,15 @@ export interface PdfRenderer {
 
 /** Long side of the rendered page: the 1440 px preview is made from it. */
 const MAX_SIDE = 2048;
-/** A page box can claim any size; the canvas never exceeds this. */
-const MAX_PIXELS = 50_000_000;
+/**
+ * An embedded image larger than this is left out of the render: pdf.js would decode it into
+ * typed arrays outside the thread's heap, where `MEMORY_MB` does not reach.
+ */
+const MAX_IMAGE_PIXELS = 50_000_000;
 const TIMEOUT_MS = 60_000;
 /** pdf.js reads the whole file into the thread: larger PDFs get no preview. */
 const MAX_BYTES = 512 * 1024 * 1024;
-/** The thread's heap: a hostile PDF exhausts it, not the worker process. */
+/** The thread's JS heap; decoded images are bounded by `MAX_IMAGE_PIXELS` instead. */
 const MEMORY_MB = 1024;
 
 type Answer =
@@ -66,7 +69,7 @@ export class PdfjsRenderer implements PdfRenderer {
   private render(path: string): Promise<{ image: RawImage; pageCount: number }> {
     return new Promise((resolve, reject) => {
       const worker = new Worker(this.workerUrl, {
-        workerData: { path, maxSide: MAX_SIDE, maxPixels: MAX_PIXELS },
+        workerData: { path, maxSide: MAX_SIDE, maxImagePixels: MAX_IMAGE_PIXELS },
         resourceLimits: {
           maxOldGenerationSizeMb: this.memoryMb,
           maxYoungGenerationSizeMb: Math.min(64, this.memoryMb),
