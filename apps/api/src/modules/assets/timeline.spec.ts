@@ -306,7 +306,8 @@ describe('timeline routes', () => {
         select ${owner.ctx.familyId}, ${owner.ctx.userId}, id, 'photo', 'x.jpg',
                timestamp '2020-01-01' + (random() * interval '1000 days')
         from b`.execute(trx);
-      await sql`analyze asset`.execute(trx);
+      // Both sides of the join: a blob table the planner thinks is tiny drives a nested loop and a sort.
+      await sql`analyze blob, asset`.execute(trx);
     });
     const timeline = app.get(TimelineService);
     const plan = JSON.stringify(
