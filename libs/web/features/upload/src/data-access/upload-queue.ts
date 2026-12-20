@@ -59,7 +59,7 @@ export interface UploadSummary {
   done: number;
   duplicates: number;
   failed: number;
-  /** Files dropped that were not photos or videos, archives aside. */
+  /** Files dropped that were not photos, videos or PDFs (in Documents: PDFs or images), archives aside. */
   skipped: number;
   /** Names of dropped archives, which are not unpacked. */
   archives: readonly string[];
