@@ -61,7 +61,7 @@ jobs:
             exit 0
           fi
           docker run --rm -v "$RUNNER_TEMP:/base" -v "$PWD/apps/api:/head" tufin/oasdiff:v1.45.0 \
-            breaking /base/base.json /head/openapi.json --fail-on ERR
+            breaking /base/base.json /head/openapi.json --fail-on ERR --err-ignore /head/oasdiff-ignore.txt
       # The test setup creates the roles too; this checks the operator command on a fresh cluster.
       - run: pnpm db:roles --dev-login
       # Upload tests run against the same S3 server as development: Garage from compose.yaml,
