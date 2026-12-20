@@ -71,6 +71,11 @@
   flex: 1 1 calc(var(--fa-row-h) * 4);
 }
 
+.rename .taken {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .empty {
   padding: var(--space-8) var(--space-4);
   color: var(--ink-muted);

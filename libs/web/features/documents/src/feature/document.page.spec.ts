@@ -8,6 +8,7 @@ import { provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { DocumentDetail } from '../data-access';
+import { PersonInput } from '../ui';
 import { DocumentPage } from './document.page';
 import { FEATURE, doc, fileLoader, literalText } from './testing';
 
@@ -173,6 +174,39 @@ describe('DocumentPage', () => {
     expect(snack.open).toHaveBeenCalledWith('That person was deleted. Pick again', undefined, {
       duration: 6000,
     });
+  });
+
+  it('adding a name someone already has picks that person', async () => {
+    const { q, http, settle, fixture, snack, el } = await render();
+    q('doc-edit')!.click();
+    await settle();
+    http.expectOne('/api/v1/documents/tags').flush({ tags: [] });
+    http
+      .expectOne('/api/v1/people')
+      .flush({ people: [{ id: 'p1', name: 'Иван', documentCount: 1 }] });
+    await settle();
+    (
+      fixture.debugElement.query((de) => de.componentInstance instanceof PersonInput)!
+        .componentInstance as PersonInput
+    ).create.emit('Пётр');
+    await settle();
+    http
+      .expectOne({ method: 'POST', url: '/api/v1/people' })
+      .flush(
+        { code: 'PERSON_NAME_TAKEN', params: { id: 'p3' } },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await settle();
+    http.expectOne('/api/v1/people').flush({
+      people: [
+        { id: 'p1', name: 'Иван', documentCount: 1 },
+        { id: 'p3', name: 'Пётр', documentCount: 0 },
+      ],
+    });
+    await settle();
+    const chips = [...el.querySelectorAll('[data-test="person"]')].map((c) => c.textContent);
+    expect(chips).toEqual([expect.stringContaining('Иван'), expect.stringContaining('Пётр')]);
+    expect(snack.open).not.toHaveBeenCalled();
   });
 
   it('Move to photos switches the kind, offers Undo and leaves for the list', async () => {
