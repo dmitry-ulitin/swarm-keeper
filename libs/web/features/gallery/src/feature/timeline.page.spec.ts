@@ -197,6 +197,10 @@ describe('TimelinePage', () => {
     const member = await render({ items: [], months: [] });
     expect(member.el.querySelector('[data-test="timeline-empty"]')).not.toBeNull();
     expect(member.el.querySelector('[data-test="empty-upload"]')).not.toBeNull();
+    // PDFs can be picked too: they go up as documents.
+    expect(member.el.querySelector<HTMLInputElement>('[data-test="empty-files"]')?.accept).toBe(
+      'image/*,video/*,application/pdf',
+    );
     TestBed.resetTestingModule();
     const viewer = await render({ items: [], months: [], permissions: ['asset:read'] });
     expect(viewer.el.querySelector('[data-test="timeline-empty"]')).not.toBeNull();

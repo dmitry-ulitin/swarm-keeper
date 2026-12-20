@@ -172,6 +172,7 @@ describe('UploadPage', () => {
     const files = el.querySelector('[data-test="files-input"]') as HTMLInputElement;
     const folder = el.querySelector('[data-test="folder-input"]') as HTMLInputElement;
     expect(files.multiple).toBe(true);
+    expect(files.accept).toBe('image/*,video/*,application/pdf');
     expect(folder.hasAttribute('webkitdirectory')).toBe(true);
     const picked = [new File(['x'], 'a.jpg', { type: 'image/jpeg' })];
     Object.defineProperty(files, 'files', { value: picked });
