@@ -5,6 +5,7 @@ export { type UploadErrorKey, errorKey, failureKey } from './upload-errors';
 export {
   FILE_CONCURRENCY,
   PART_CONCURRENCY,
+  type SkipPlace,
   UploadQueue,
   type UploadRunResult,
   type UploadItemState,

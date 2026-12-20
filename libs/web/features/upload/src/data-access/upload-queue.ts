@@ -17,7 +17,7 @@ import {
   toArray,
 } from 'rxjs';
 import { HASHER } from './hasher';
-import { mimeFor } from './mime';
+import { PDF_MIME, mimeFor } from './mime';
 import { UPLOAD_API } from './upload-api';
 import { type UploadErrorKey, errorKey, failureKey } from './upload-errors';
 
@@ -81,7 +81,14 @@ export interface UploadRunResult {
   documents: boolean;
   /** Document uploads that found the caller's own photos, waiting for Make a document. */
   convertible: number;
+  /** Files of the run's drops that could not go up (archives aside). */
+  skipped: number;
+  /** Where the latest of those drops was: the reason differs. `media` when none. */
+  skippedPlace: SkipPlace;
 }
+
+/** Where skipped files were dropped: anywhere photos go, or Documents. */
+export type SkipPlace = 'media' | 'documents';
 
 /** The most ids one visibility request carries. */
 const MAX_IDS = 500;
@@ -119,6 +126,12 @@ export class UploadQueue {
   private readonly state = signal<readonly UploadItemState[]>([]);
   private readonly skipped = signal(0);
   private readonly archives = signal<readonly string[]>([]);
+  /** Skipped files of the current run, and where the latest were dropped. */
+  private readonly runSkipped = signal<{ count: number; place: SkipPlace }>({
+    count: 0,
+    place: 'media',
+  });
+  private readonly skippedAlone$ = new Subject<{ count: number; place: SkipPlace }>();
   /** The last run was shown to the family. */
   private readonly shared = signal(false);
   /** Items of the current run of activity: overall progress counts only these. */
@@ -130,6 +143,8 @@ export class UploadQueue {
   private nextId = 0;
 
   readonly items = this.state.asReadonly();
+  /** A drop where nothing could go up (archives aside): no run starts, so it is told at once. */
+  readonly skippedAlone = this.skippedAlone$.asObservable();
 
   readonly summary = computed<UploadSummary>(() => {
     const items = this.state();
@@ -162,6 +177,8 @@ export class UploadQueue {
       shared: this.shared(),
       documents: items.every((item) => item.kind === 'document'),
       convertible: items.filter((item) => item.convertible).length,
+      skipped: this.runSkipped().count,
+      skippedPlace: this.runSkipped().place,
     };
   });
 
@@ -231,8 +248,8 @@ export class UploadQueue {
   }
 
   /**
-   * Queues the photos and videos among `files`, or with `document` the PDFs and images, as
-   * documents; anything else counts as skipped.
+   * Queues the photos, videos and PDFs (as documents) among `files`, or with `document` the PDFs
+   * and images, as documents; anything else counts as skipped.
    */
   add(files: readonly File[], kind?: 'document'): void {
     const added: UploadItemState[] = [];
@@ -246,7 +263,7 @@ export class UploadQueue {
         continue;
       }
       const id = `u${++this.nextId}`;
-      const document = kind === 'document';
+      const document = kind === 'document' || mime === PDF_MIME;
       this.entries.set(id, { file, mime, sha256: null, document });
       added.push({
         id,
@@ -263,8 +280,13 @@ export class UploadQueue {
     }
     this.skipped.update((n) => n + skipped);
     if (archives.length > 0) this.archives.update((names) => [...names, ...archives]);
-    if (added.length === 0) return;
+    const place: SkipPlace = kind === 'document' ? 'documents' : 'media';
+    if (added.length === 0) {
+      if (skipped > 0) this.skippedAlone$.next({ count: skipped, place });
+      return;
+    }
     this.joinBatch(added.map((item) => item.id));
+    if (skipped > 0) this.runSkipped.update((run) => ({ count: run.count + skipped, place }));
     this.state.update((items) => [...items, ...added]);
     for (const item of added) this.jobs.next(item.id);
   }
@@ -298,6 +320,7 @@ export class UploadQueue {
     this.state.set([]);
     this.skipped.set(0);
     this.archives.set([]);
+    this.runSkipped.set({ count: 0, place: 'media' });
     this.shared.set(false);
     this.batch.set(new Set());
   }
@@ -309,7 +332,10 @@ export class UploadQueue {
 
   private joinBatch(ids: string[]): void {
     const fresh = this.summary().active === 0;
-    if (fresh) this.shared.set(false);
+    if (fresh) {
+      this.shared.set(false);
+      this.runSkipped.set({ count: 0, place: 'media' });
+    }
     this.batch.update((batch) => new Set([...(fresh ? [] : batch), ...ids]));
   }
 
