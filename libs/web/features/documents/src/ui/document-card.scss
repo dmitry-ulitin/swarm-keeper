@@ -23,7 +23,8 @@
   outline-offset: var(--space-0);
 }
 
-// A page is taller than wide: the preview keeps A4's proportions.
+// A page is taller than wide: the preview keeps A4's proportions, so cards line up. A scan of
+// any shape is shown whole inside it (a landscape card gets bands above and below).
 .cover {
   display: grid;
   place-items: center;
@@ -39,8 +40,8 @@
 .cover img {
   inline-size: 100%;
   block-size: 100%;
-  object-fit: cover;
-  object-position: top;
+  object-fit: contain;
+  object-position: center;
 }
 
 .card:hover .cover img {
