@@ -8,7 +8,7 @@ import { ExtractText } from './extract-text.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
 import { HEIF_DECODER } from './media/heif-decoder.js';
 import type { OcrEngine } from './media/ocr.js';
-import { PDF_RENDERER } from './media/pdf-renderer.js';
+import { PDF_RENDERER, type PdfRenderer } from './media/pdf-renderer.js';
 import { ProcessBlob } from './process-blob.js';
 import { startArchiveApp, storedFixture } from './testing.js';
 
@@ -186,5 +186,25 @@ describe('ExtractText', () => {
       textError: 'TEXT_FAILED',
       textPages: null,
     });
+  });
+
+  it('drops NUL characters a text layer may hold', async () => {
+    const s = await pendingDocument('text.pdf', 'application/pdf');
+    const nul: PdfRenderer = {
+      firstPage: () => Promise.reject(new Error('unused')),
+      async *pages() {
+        yield { page: 1, pageCount: 1, text: 'Pass\u0000port', image: null };
+      },
+    };
+    const ocr = new FakeOcr();
+    await new ExtractText(
+      familyDb,
+      app.get(BLOB_STORAGE),
+      app.get(ExifToolHost),
+      app.get(HEIF_DECODER),
+      nul,
+      ocr,
+    ).run(s.job);
+    expect((await pages(s.ctx, s.blobId))[0]?.text).toBe('Passport');
   });
 });
