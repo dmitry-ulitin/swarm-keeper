@@ -106,7 +106,8 @@
   vertical-align: middle;
 }
 
-.file span + span::before {
+.file span + span::before,
+.text-state span + span::before {
   content: '·';
   margin-inline: var(--space-1);
 }

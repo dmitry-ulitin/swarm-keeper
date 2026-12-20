@@ -126,6 +126,17 @@
                 <span>{{ 'documents.page.pages' | transloco: { count: doc.pageCount } }}</span>
               }
             </dd>
+            @if (textLine(); as line) {
+              <dt>{{ 'documents.page.text.label' | transloco }}</dt>
+              <dd class="text-state" data-test="doc-text">
+                <span>{{ line.key | transloco: line.params }}</span>
+                @if (line.partial; as partial) {
+                  <span class="partial">{{
+                    'documents.page.text.partial' | transloco: partial
+                  }}</span>
+                }
+              </dd>
+            }
             <dt>{{ 'documents.page.whoSees' | transloco }}</dt>
             <dd class="who">
               @if (doc.visibility === 'private') {

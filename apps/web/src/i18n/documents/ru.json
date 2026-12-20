@@ -32,6 +32,15 @@
     "people": "Люди",
     "file": "Файл",
     "pages": "{count, plural, one {# страница} few {# страницы} many {# страниц} other {# страницы}}",
+    "text": {
+      "label": "Текст",
+      "pending": "Распознаём текст…",
+      "onPages": "Текст на {count, plural, one {# странице} other {# страницах}}",
+      "partial": "прочитаны первые {read} из {total} стр.",
+      "found": "Текст найден",
+      "none": "Текст не найден",
+      "failed": "Не удалось распознать текст"
+    },
     "whoSees": "Кто видит",
     "family": "Вся семья",
     "download": "Скачать",

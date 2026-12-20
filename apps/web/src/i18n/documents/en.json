@@ -32,6 +32,15 @@
     "people": "People",
     "file": "File",
     "pages": "{count, plural, one {# page} other {# pages}}",
+    "text": {
+      "label": "Text",
+      "pending": "Recognizing text…",
+      "onPages": "Text on {count, plural, one {# page} other {# pages}}",
+      "partial": "first {read} of {total} pages read",
+      "found": "Text found",
+      "none": "No text found",
+      "failed": "Could not recognize the text"
+    },
     "whoSees": "Who sees it",
     "family": "The whole family",
     "download": "Download",

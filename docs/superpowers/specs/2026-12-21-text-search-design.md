@@ -68,7 +68,7 @@ Today nothing reads a document's text. The Documents search field matches the ti
   - OCR: `tesseract.js` with `rus+eng`, behind an `OcrEngine` interface (like `HeifDecoder` and `PdfRenderer`), in a worker thread with a per-page timeout. Language data comes from npm packages installed with the app (`@tesseract.js-data/rus`, `@tesseract.js-data/eng` or equivalent), never fetched at runtime.
   - Render size for OCR: about 300 DPI, capped (Claude's call: a long side of at most 3500 px). Grayscale.
   - Pages are written as they are done, so a retry resumes from the next missing page.
-  - At the end, `text_status = 'ready'` and `text_pages`. On the last failed attempt, `text_status = 'failed'` with a code (`TEXT_TIMEOUT`, `TEXT_FAILED`). An encrypted or unreadable PDF never gets here: its blob is already `failed` from processing.
+  - At the end, `text_status = 'ready'` and `text_pages`. On the last failed attempt, `text_status = 'failed'` with `TEXT_FAILED`. (Amended while building: a page whose OCR takes longer than the timeout is stored blank and the job goes on, so one bad page never loses the others; there is no `TEXT_TIMEOUT`.) An encrypted or unreadable PDF never gets here: its blob is already `failed` from processing.
 - Moving a document back to photos keeps the blob's text; the search joins documents only, so it drops out of the search. Making it a document again needs no new job.
 
 ### Text search configuration
