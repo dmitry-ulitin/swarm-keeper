@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")"
 docker run --rm -v "$PWD:/f" -w /f --user 0 alpine:3.22 sh -eu -c '
-apk add -q exiftool libheif-tools ffmpeg imagemagick imagemagick-jpeg python3 qpdf >/dev/null
+apk add -q exiftool libheif-tools ffmpeg imagemagick imagemagick-jpeg imagemagick-pdf python3 qpdf font-dejavu >/dev/null
 tmp=$(mktemp -d)
 
 # 640x480 as stored, shown portrait (orientation 6): Moscow, an iPhone, a stated offset.
@@ -55,6 +55,20 @@ magick -size 1240x1754 gradient:white-gray80 -fill black -draw "rectangle 100,10
   -units PixelsPerInch -density 150 -quality 80 -compress jpeg PDF:scan.pdf
 qpdf --encrypt user owner 256 -- text.pdf encrypted.pdf
 head -c 300 text.pdf > truncated.pdf
+
+# Text to recognize (A8b): a 300 dpi A4 scan with no text layer, and a phone photo of the same
+# lines held sideways (stored rotated, EXIF orientation 6). And a PDF one page over the
+# 100-page text limit.
+font=/usr/share/fonts/dejavu/DejaVuSans.ttf
+magick -size 2480x3508 -units PixelsPerInch -density 300 xc:white -fill black -font "$font" \
+  -pointsize 24 -annotate +200+400 "Свидетельство о рождении" \
+  -annotate +200+600 "Иванова Анна Петровна" -annotate +200+800 "Birth certificate 1956" \
+  -quality 85 -compress jpeg PDF:ocr-scan.pdf
+magick -size 1600x1200 xc:white -fill black -font "$font" -pointsize 64 \
+  -annotate +100+300 "Свидетельство о рождении" -annotate +100+600 "Birth certificate 1956" \
+  -rotate -90 -quality 85 ocr-photo.jpg
+exiftool -q -overwrite_original -Orientation#=6 ocr-photo.jpg
+python3 make_pdf.py long.pdf 101
 
 chown -R '"$(id -u):$(id -g)"' .
 '

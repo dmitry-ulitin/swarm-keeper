@@ -137,4 +137,53 @@ describe('PdfjsRenderer', () => {
     );
     expect(tight.running).toBe(0);
   });
+
+  describe('pages', () => {
+    const all = async <T>(it: AsyncIterable<T>) => {
+      const out: T[] = [];
+      for await (const x of it) out.push(x);
+      return out;
+    };
+
+    it('reads the text layer page by page and renders no image for it', async () => {
+      const pages = await all(renderer.pages(fixture('text.pdf'), 1, 2));
+      expect(pages.map((p) => [p.page, p.pageCount, p.image])).toEqual([
+        [1, 2, null],
+        [2, 2, null],
+      ]);
+      expect(pages[0]!.text).toContain('Swarm Keeper test');
+      expect(pages[1]!.text).toContain('Page 2');
+    });
+
+    it('renders a page with no text layer for OCR', async () => {
+      const [page] = await all(renderer.pages(fixture('ocr-scan.pdf'), 1, 1));
+      expect(page!.text.trim()).toBe('');
+      const image = page!.image!;
+      expect(Math.max(image.width, image.height)).toBeLessThanOrEqual(3500);
+      expect(Math.max(image.width, image.height)).toBeGreaterThanOrEqual(3000);
+      expect(image.data.length).toBe(image.width * image.height * 4);
+      expect(ink(image.data)).toBeGreaterThan(0.001);
+    });
+
+    it('stops at the asked page', async () => {
+      const pages = await all(renderer.pages(fixture('text.pdf'), 2, 2));
+      expect(pages.map((p) => p.page)).toEqual([2]);
+    });
+
+    it('fails an encrypted PDF', async () => {
+      await expect(all(renderer.pages(fixture('encrypted.pdf'), 1, 1))).rejects.toEqual(
+        new MediaError('PDF_ENCRYPTED'),
+      );
+      expect(renderer.running).toBe(0);
+    });
+
+    it('stops its thread when the reader leaves early', async () => {
+      for await (const page of renderer.pages(fixture('long.pdf'), 1, 101)) {
+        expect(page.page).toBe(1);
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+      expect(renderer.running).toBe(0);
+    });
+  });
 });

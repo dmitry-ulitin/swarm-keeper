@@ -1,5 +1,5 @@
 import { createWriteStream } from 'node:fs';
-import { mkdtemp, open, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -11,26 +11,12 @@ import { DERIVATIVE_MIME, upsertDerivative } from './derivative-rows.js';
 import { type ProcessBlobJob, TRANSCODE_RETRY, TRANSCODE_VIDEO } from './jobs.js';
 import { type Rendered, MediaError, renderDerivatives } from './media/derivatives.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
-import { HEIF_DECODER, type HeifDecoder, SNIFF_BYTES, isHeif } from './media/heif-decoder.js';
-import { type MediaMeta, emptyMeta, extractEmbeddedJpeg, readMetadata } from './media/metadata.js';
+import { HEIF_DECODER, type HeifDecoder } from './media/heif-decoder.js';
+import { type MediaMeta, emptyMeta, readMetadata } from './media/metadata.js';
 import { PDF_RENDERER, type PdfRenderer } from './media/pdf-renderer.js';
 import { renderPoster } from './media/poster.js';
+import { isRaw, uprightSource } from './media/upright-source.js';
 import { orphanKeys } from './trash/purge.service.js';
-
-/** exiftool's FileType for camera RAW: previews come from the JPEG the file embeds. */
-const RAW_TYPES = new Set([
-  'DNG',
-  'CR2',
-  'CR3',
-  'NEF',
-  'NRW',
-  'ARW',
-  'SR2',
-  'RAF',
-  'ORF',
-  'RW2',
-  'PEF',
-]);
 
 /**
  * Processing per blob (the bytes, shared by every asset on them): metadata, previews (a video's
@@ -129,22 +115,12 @@ export class ProcessBlob {
     meta: MediaMeta,
     dir: string,
   ): Promise<Rendered> {
-    if (isHeif(mime, await head(path))) {
-      return renderDerivatives({ raw: await this.heif.decode(await readFile(path)) });
-    }
-    if (meta.fileType !== null && RAW_TYPES.has(meta.fileType)) {
-      const jpeg = join(dir, 'embedded.jpg');
-      if (!(await extractEmbeddedJpeg(this.exif.exiftool, path, jpeg))) {
-        throw new MediaError('UNSUPPORTED_FORMAT');
-      }
-      await this.orientLike(jpeg, meta.orientation);
-      const rendered = await renderDerivatives({ path: jpeg });
-      // The embedded JPEG is smaller than the RAW: the blob keeps the RAW's displayed size.
-      return meta.width && meta.height
-        ? { ...rendered, width: meta.width, height: meta.height }
-        : rendered;
-    }
-    return renderDerivatives({ path });
+    const source = await uprightSource(this.exif.exiftool, this.heif, path, mime, meta, dir);
+    const rendered = await renderDerivatives(source);
+    // The embedded JPEG is smaller than the RAW: the blob keeps the RAW's displayed size.
+    return isRaw(meta) && meta.width && meta.height
+      ? { ...rendered, width: meta.width, height: meta.height }
+      : rendered;
   }
 
   /** A video keeps the size its metadata gives (the frame's, when it gives none). */
@@ -153,23 +129,6 @@ export class ProcessBlob {
     return meta.width && meta.height
       ? { ...rendered, width: meta.width, height: meta.height }
       : rendered;
-  }
-
-  /**
-   * Cameras tag the RAW with how it was held and usually leave its embedded JPEG untagged:
-   * the RAW's orientation goes onto the JPEG unless the JPEG states its own.
-   */
-  private async orientLike(jpeg: string, orientation: number | null): Promise<void> {
-    if (orientation === null || orientation === 1) {
-      return;
-    }
-    const own = (await this.exif.exiftool.read(jpeg)).Orientation;
-    if (typeof own === 'number' && own !== 1) {
-      return;
-    }
-    await this.exif.exiftool.write(jpeg, { Orientation: orientation } as never, {
-      writeArgs: ['-overwrite_original', '-n'],
-    });
   }
 
   private async settle(
@@ -282,17 +241,5 @@ export class ProcessBlob {
           .execute();
       }
     });
-  }
-}
-
-/** The first bytes of a file, for format sniffing. */
-async function head(path: string): Promise<Uint8Array> {
-  const file = await open(path, 'r');
-  try {
-    const buffer = new Uint8Array(SNIFF_BYTES);
-    const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
-    return buffer.subarray(0, bytesRead);
-  } finally {
-    await file.close();
   }
 }

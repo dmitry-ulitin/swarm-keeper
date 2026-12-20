@@ -4,6 +4,7 @@ import { StorageModule } from '../storage/index.js';
 import { CleanupUploads } from './cleanup-uploads.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
 import { HEIF_DECODER, LibheifWasmDecoder } from './media/heif-decoder.js';
+import { OCR_ENGINE, TesseractOcr } from './media/ocr.js';
 import { PDF_RENDERER, PdfjsRenderer } from './media/pdf-renderer.js';
 import { PreviewsController } from './previews.controller.js';
 import { PreviewsService } from './previews.service.js';
@@ -49,6 +50,7 @@ import { VisibilityService } from './visibility.service.js';
     ExifToolHost,
     { provide: HEIF_DECODER, useClass: LibheifWasmDecoder },
     { provide: PDF_RENDERER, useFactory: () => new PdfjsRenderer() },
+    { provide: OCR_ENGINE, useFactory: () => new TesseractOcr() },
     UploadJobs,
     PurgeService,
     TrashService,
