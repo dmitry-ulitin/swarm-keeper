@@ -295,3 +295,148 @@ describe('PATCH /documents/:id', () => {
     });
   });
 });
+
+describe('POST /documents/tags/rename', () => {
+  const rename = (who: Person, from: string, to: string) =>
+    who.post('/documents/tags/rename', { from, to });
+  const tagged = async (who: Person, names: string[], visibility?: 'private' | 'family') => {
+    const d = await document(who, visibility ? { visibility } : {});
+    await who.patch(`/documents/${d.id}`, { tagNames: names }).expect(200);
+    return d;
+  };
+  const tagsOf = async (who: Person, id: string) =>
+    ((await who.get(`/documents/${id}`).expect(200)).body as DocumentBody).tags;
+  const tagNotFound = { code: 'TAG_NOT_FOUND', params: {} };
+
+  it('renames a tag on every document the caller sees', async () => {
+    const a = await newFamily().person();
+    await tagged(a, ['паспорт']);
+    await tagged(a, ['паспорт']);
+    expect((await rename(a, 'паспорт', 'Паспорт РФ').expect(200)).body).toEqual({
+      name: 'Паспорт РФ',
+      count: 2,
+    });
+    expect(await tags(a)).toEqual([{ name: 'Паспорт РФ', count: 2 }]);
+  });
+
+  it('a case-only rename changes the spelling', async () => {
+    const a = await newFamily().person();
+    const d = await tagged(a, ['пАСПОРТ']);
+    expect((await rename(a, 'паспорт', 'Паспорт').expect(200)).body).toEqual({
+      name: 'Паспорт',
+      count: 1,
+    });
+    expect(await tagsOf(a, d.id)).toEqual(['Паспорт']);
+  });
+
+  it('merges into an existing tag, one link per document', async () => {
+    const a = await newFamily().person();
+    const d1 = await tagged(a, ['Паспорт', 'паспорта']);
+    await tagged(a, ['паспорта']);
+    expect((await rename(a, 'паспорта', 'Паспорт').expect(200)).body).toEqual({
+      name: 'Паспорт',
+      count: 2,
+    });
+    expect(await tags(a)).toEqual([{ name: 'Паспорт', count: 2 }]);
+    expect(await tagsOf(a, d1.id)).toEqual(['Паспорт']);
+  });
+
+  it('leaves another member’s private document alone', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const b = await f.person();
+    const secret = await tagged(b, ['паспорт'], 'private');
+    await tagged(a, ['Паспорт']);
+    expect((await rename(a, 'паспорт', 'Документ').expect(200)).body).toEqual({
+      name: 'Документ',
+      count: 1,
+    });
+    expect(await tagsOf(b, secret.id)).toEqual(['паспорт']);
+    expect(await tags(b)).toEqual(
+      expect.arrayContaining([
+        { name: 'паспорт', count: 1 },
+        { name: 'Документ', count: 1 },
+      ]),
+    );
+  });
+
+  it('a tag only on someone else’s private document is not found', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const b = await f.person();
+    const secret = await tagged(b, ['секрет'], 'private');
+    expect((await rename(a, 'секрет', 'x').expect(404)).body).toEqual(tagNotFound);
+    expect(await tagsOf(b, secret.id)).toEqual(['секрет']);
+  });
+
+  it('renaming into a name only a private document uses is a plain rename', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const b = await f.person();
+    const secret = await tagged(b, ['Архив'], 'private');
+    const own = await tagged(a, ['архив-1']);
+    expect((await rename(a, 'архив-1', 'архив').expect(200)).body).toEqual({
+      name: 'архив',
+      count: 1,
+    });
+    expect(await tagsOf(b, secret.id)).toEqual(['Архив']);
+    expect(await tagsOf(a, own.id)).toEqual(['архив']);
+  });
+
+  it('a viewer may not rename', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const viewer = await f.person('viewer');
+    await tagged(a, ['паспорт']);
+    expect((await rename(viewer, 'паспорт', 'x').expect(403)).body).toMatchObject({
+      code: 'FORBIDDEN',
+    });
+  });
+
+  it('another family’s tag is not found', async () => {
+    const a = await newFamily().person();
+    const other = await newFamily().person();
+    await tagged(other, ['чужой']);
+    expect((await rename(a, 'чужой', 'x').expect(404)).body).toEqual(tagNotFound);
+  });
+
+  it('validates names', async () => {
+    const a = await newFamily().person();
+    expect((await rename(a, '', 'x').expect(400)).body).toMatchObject({
+      params: { field: 'from' },
+    });
+    expect((await rename(a, 'x', 'y'.repeat(101)).expect(400)).body).toMatchObject({
+      params: { field: 'to' },
+    });
+  });
+
+  it('bumps the documents and audits once', async () => {
+    const a = await newFamily().person();
+    const d = await tagged(a, ['паспорт']);
+    const updated = () =>
+      rows(a, (trx) =>
+        trx
+          .selectFrom('asset')
+          .select('updatedAt')
+          .where('id', '=', d.id)
+          .executeTakeFirstOrThrow(),
+      );
+    const before = await updated();
+    await rename(a, 'паспорт', 'Паспорт').expect(200);
+    expect((await updated()).updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+    const audit = await rows(a, (trx) =>
+      trx
+        .selectFrom('auditEvent')
+        .select(['actorId', 'targetType', 'params'])
+        .where('action', '=', 'tag.rename')
+        .execute(),
+    );
+    expect(audit).toEqual([
+      {
+        actorId: a.ctx.userId,
+        targetType: 'tag',
+        params: { from: 'паспорт', to: 'Паспорт', count: 1 },
+      },
+    ]);
+  });
+});

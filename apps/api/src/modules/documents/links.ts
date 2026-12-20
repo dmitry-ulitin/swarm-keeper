@@ -37,6 +37,32 @@ export async function setTags(
   }
 }
 
+/**
+ * Gives `assetIds` the tag `toTagId` spelt `to` in place of `fromTagId`; a document that had
+ * both keeps one link. The same id renames the spelling only.
+ */
+export async function moveTag(
+  trx: Transaction<DB>,
+  ctx: FamilyContext,
+  assetIds: string[],
+  fromTagId: string,
+  toTagId: string,
+  to: string,
+): Promise<void> {
+  await sql`insert into asset_tag (family_id, asset_id, tag_id, name)
+    select ${ctx.familyId}::uuid, a, ${toTagId}::uuid, ${to}
+    from unnest(${assetIds}::uuid[]) as a order by a
+    on conflict (asset_id, tag_id) do update set name = excluded.name, updated_at = now()
+      where asset_tag.name is distinct from excluded.name`.execute(trx);
+  if (toTagId !== fromTagId) {
+    await trx
+      .deleteFrom('assetTag')
+      .where('tagId', '=', fromTagId)
+      .where('assetId', 'in', assetIds)
+      .execute();
+  }
+}
+
 /** Makes `personIds` the asset's people; an id not in the family is PERSON_NOT_FOUND. */
 export async function setPeople(
   trx: Transaction<DB>,
