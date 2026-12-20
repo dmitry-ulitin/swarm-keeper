@@ -44,6 +44,8 @@
     "uploadNothingNew": "Ничего нового",
     "uploadDuplicates": "{count, plural, one {# уже был в архиве} few {# уже были в архиве} many {# уже были в архиве} other {# уже были в архиве}}",
     "uploadFailed": "{count} с ошибкой",
+    "uploadSkipped": "{count, plural, one {# файл пропущен} few {# файла пропущено} many {# файлов пропущено} other {# файла пропущено}}: не фото, видео или PDF",
+    "uploadSkippedDocuments": "{count, plural, one {# файл пропущен} few {# файла пропущено} many {# файлов пропущено} other {# файла пропущено}}: не PDF и не изображения",
     "uploadShow": "Показать",
     "uploadDetails": "Подробнее",
     "uploadFinished": "Загрузка завершена",

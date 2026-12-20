@@ -2,9 +2,10 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
-import { Subject } from 'rxjs';
+import { TranslocoService } from '@jsverse/transloco';
+import { Subject, firstValueFrom } from 'rxjs';
 import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
-import { provideIcons } from '@swarm-keeper/web-ui';
+import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { describe, expect, it, vi } from 'vitest';
 import { UploadQueue } from '../data-access';
 import { fakeQueue, fileLoader, item } from './testing';
@@ -16,6 +17,8 @@ class Blank {}
 async function render(queue: ReturnType<typeof fakeQueue>, lang: 'en' | 'ru' = 'en') {
   const action = new Subject<void>();
   const snack = { open: vi.fn(() => ({ onAction: () => action })) };
+  const choice = new Subject<number>();
+  const actions = { open: vi.fn(() => choice) };
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
@@ -28,6 +31,7 @@ async function render(queue: ReturnType<typeof fakeQueue>, lang: 'en' | 'ru' = '
       fileLoader,
       { provide: UploadQueue, useValue: queue },
       { provide: MatSnackBar, useValue: snack },
+      { provide: ActionSnackBar, useValue: actions },
     ],
   });
   TestBed.inject(AppearanceService).setLang(lang);
@@ -35,7 +39,7 @@ async function render(queue: ReturnType<typeof fakeQueue>, lang: 'en' | 'ru' = '
   await fixture.whenStable();
   await new Promise((resolve) => setTimeout(resolve));
   await fixture.whenStable();
-  return { el: fixture.nativeElement as HTMLElement, fixture, snack, action };
+  return { el: fixture.nativeElement as HTMLElement, fixture, snack, action, actions, choice };
 }
 
 const running = () =>
@@ -188,6 +192,78 @@ describe('UploadIndicator', () => {
     action.next();
     await new Promise((resolve) => setTimeout(resolve));
     expect(queue.unshare).toHaveBeenCalledWith(['asset-a']);
+  });
+
+  it('adds skipped files to the run’s message with the reason for the place', async () => {
+    const queue = fakeQueue([
+      item({ id: 'a', step: 'uploading' }),
+      item({ id: 'b', step: 'uploading' }),
+    ]);
+    const { fixture, snack } = await render(queue);
+    queue.shared.set(true);
+    queue.runSkipped.set({ count: 1, place: 'media' });
+    queue.items.update((items) => items.map((i) => ({ ...i, step: 'done' as const })));
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenLastCalledWith(
+      '2 files uploaded · 1 file skipped: not photos, videos or PDFs',
+      'Show',
+      { duration: 6000 },
+    );
+  });
+
+  it('names the Documents reason for files skipped there, in Russian too', async () => {
+    const queue = fakeQueue([item({ id: 'a', kind: 'document', step: 'uploading' })]);
+    const { fixture, snack } = await render(queue, 'ru');
+    queue.shared.set(true);
+    queue.runSkipped.set({ count: 2, place: 'documents' });
+    queue.items.update((items) => items.map((i) => ({ ...i, step: 'done' as const })));
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenLastCalledWith(
+      'Загружен 1 файл · 2 файла пропущено: не PDF и не изображения',
+      'Показать',
+      { duration: 6000 },
+    );
+  });
+
+  it('says at once when nothing in a drop could go', async () => {
+    const queue = fakeQueue();
+    const { snack } = await render(queue);
+    // The header's own labels load the language in the app; nothing on an idle indicator does.
+    await firstValueFrom(TestBed.inject(TranslocoService).load('en'));
+    queue.skippedAlone.next({ count: 2, place: 'media' });
+    expect(snack.open).toHaveBeenCalledWith(
+      '2 files skipped: not photos, videos or PDFs',
+      undefined,
+      { duration: 6000 },
+    );
+  });
+
+  it('offers Show to family and Details together', async () => {
+    const queue = fakeQueue([
+      item({ id: 'a', step: 'verifying' }),
+      item({ id: 'b', kind: 'document', step: 'uploading' }),
+    ]);
+    const { fixture, snack, actions, choice } = await render(queue);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    queue.items.update((items) =>
+      items.map((i) =>
+        i.id === 'a'
+          ? { ...i, step: 'done' as const, assetId: 'asset-a' }
+          : { ...i, step: 'duplicate' as const, convertible: true, assetId: 'p' },
+      ),
+    );
+    await fixture.whenStable();
+    expect(snack.open).not.toHaveBeenCalled();
+    expect(actions.open).toHaveBeenCalledWith(
+      '1 file uploaded · 1 is in your photos: make it a document?',
+      ['Show to family', 'Details'],
+      { duration: 0 },
+    );
+    choice.next(1);
+    expect(navigate).toHaveBeenCalledWith('/upload');
+    choice.next(0);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(queue.shareLastRun).toHaveBeenCalled();
   });
 
   it('does not announce a run that had finished before it appeared', async () => {
