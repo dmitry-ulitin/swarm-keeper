@@ -20,8 +20,8 @@ interface ActionSnackData {
   selector: 'sk-action-snack',
   imports: [MatButtonModule, MatSnackBarAction, MatSnackBarActions, MatSnackBarLabel],
   template: `
-    <div matSnackBarLabel data-test="snack-message">{{ data.message }}</div>
-    <div matSnackBarActions>
+    <div matSnackBarLabel class="label" data-test="snack-message">{{ data.message }}</div>
+    <div matSnackBarActions class="actions">
       @for (action of data.actions; track $index) {
         <button
           matButton
@@ -35,11 +35,19 @@ interface ActionSnackData {
       }
     </div>
   `,
-  // As Material's own snack-bar: the message, then the actions on the same line.
+  // As Material's own snack-bar: the message, then the actions on the same line; on a narrow
+  // screen the actions go under a long message instead of squeezing it into a column.
   styles: `
     :host {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
+    }
+    .label {
+      flex: 1 1 calc(var(--fa-row-h) * 6);
+    }
+    .actions {
+      margin-inline-start: auto;
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
