@@ -42,6 +42,25 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
       pageCount: { type: 'integer', nullable: true, description: 'PDFs only' },
       mime: { type: 'string' },
       createdAt: { type: 'string', format: 'date-time' },
+      match: {
+        ...ref('DocumentMatch'),
+        description:
+          'Where the search words were found in the text: searches only, text matches only',
+      },
+    },
+  },
+  DocumentMatch: {
+    type: 'object',
+    required: ['page', 'morePages', 'text', 'highlights'],
+    properties: {
+      page: { type: 'integer', description: 'The best page, from 1 (1 for an image)' },
+      morePages: { type: 'integer', description: 'Other pages where a search word is found' },
+      text: { type: 'string', description: 'A fragment of that page, plain text' },
+      highlights: {
+        type: 'array',
+        description: 'Matched words in `text`: [start, end) in UTF-16 code units',
+        items: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2 },
+      },
     },
   },
   Document: {

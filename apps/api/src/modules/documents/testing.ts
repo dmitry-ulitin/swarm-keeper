@@ -1,6 +1,6 @@
 // Test helpers for the documents and people routes.
 import type { INestApplication } from '@nestjs/common';
-import type { Database } from '../../database/index.js';
+import { type Database, FamilyDb } from '../../database/index.js';
 // Test helpers of other modules: tests only.
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
@@ -44,6 +44,7 @@ export interface DocumentBody {
   canChangeVisibility?: boolean;
   canDelete?: boolean;
   canMoveToPhotos?: boolean;
+  match?: { page: number; morePages: number; text: string; highlights: [number, number][] };
 }
 
 /** `peopleKit`, plus documents seeded straight into the database and people made through the API. */
@@ -71,5 +72,30 @@ export function documentKit(env: () => { app: INestApplication; db: Database; au
     return (await who.post('/people', { name }).expect(201)).body as { id: string; name: string };
   }
 
-  return { ...kit, document, person };
+  /** A blob's text, page by page from 1, as the text job writes it (status ready). */
+  async function pageText(who: Person, blobId: string, pages: string[]): Promise<void> {
+    await env()
+      .app.get(FamilyDb)
+      .run(who.ctx, async (trx) => {
+        await trx
+          .insertInto('blobPageText')
+          .values(
+            pages.map((text, i) => ({
+              blobId,
+              familyId: who.ctx.familyId,
+              page: i + 1,
+              text,
+              source: 'layer',
+            })),
+          )
+          .execute();
+        await trx
+          .updateTable('blob')
+          .set({ textStatus: 'ready', textPages: pages.length })
+          .where('id', '=', blobId)
+          .execute();
+      });
+  }
+
+  return { ...kit, document, person, pageText };
 }

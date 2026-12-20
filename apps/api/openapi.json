@@ -495,6 +495,41 @@
           }
         ]
       },
+      "DocumentMatch": {
+        "properties": {
+          "highlights": {
+            "description": "Matched words in `text`: [start, end) in UTF-16 code units",
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "morePages": {
+            "description": "Other pages where a search word is found",
+            "type": "integer"
+          },
+          "page": {
+            "description": "The best page, from 1 (1 for an image)",
+            "type": "integer"
+          },
+          "text": {
+            "description": "A fragment of that page, plain text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page",
+          "morePages",
+          "text",
+          "highlights"
+        ],
+        "type": "object"
+      },
       "DocumentPage": {
         "properties": {
           "items": {
@@ -564,6 +599,10 @@
           "id": {
             "format": "uuid",
             "type": "string"
+          },
+          "match": {
+            "$ref": "#/components/schemas/DocumentMatch",
+            "description": "Where the search words were found in the text: searches only, text matches only"
           },
           "mime": {
             "type": "string"

@@ -80,7 +80,9 @@ describe('GET /documents', () => {
     expect(await titles(a, `?q=${encodeURIComponent('ПАСПОРТ')}`)).toEqual(['Паспорт Ивана']);
     expect(await titles(a, `?q=${encodeURIComponent('медиц')}`)).toEqual(['Справка']);
     expect(await titles(a, `?q=${encodeURIComponent('петров')}`)).toEqual(['Паспорт Ивана']);
-    expect(await titles(a, '?q=%25')).toEqual([]);
+    // `%` is no wildcard: it only separates words, and a query with no words lists everything.
+    expect(await titles(a, '?q=%25')).toEqual(await titles(a));
+    expect(await titles(a, `?q=${encodeURIComponent('пас%ххх')}`)).toEqual([]);
     await a.get('/documents?person=nope').expect(400);
   });
 

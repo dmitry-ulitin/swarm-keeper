@@ -922,6 +922,16 @@ export interface components {
       originalName: string;
       size: number;
     };
+    DocumentMatch: {
+      /** @description Matched words in `text`: [start, end) in UTF-16 code units */
+      highlights: number[][];
+      /** @description Other pages where a search word is found */
+      morePages: number;
+      /** @description The best page, from 1 (1 for an image) */
+      page: number;
+      /** @description A fragment of that page, plain text */
+      text: string;
+    };
     DocumentPage: {
       items: components['schemas']['DocumentSummary'][];
       nextCursor: string | null;
@@ -945,6 +955,8 @@ export interface components {
       date: string | null;
       /** Format: uuid */
       id: string;
+      /** @description Where the search words were found in the text: searches only, text matches only */
+      match?: components['schemas']['DocumentMatch'];
       mime: string;
       /** @description The caller owns it */
       mine: boolean;
