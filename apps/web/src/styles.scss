@@ -133,6 +133,12 @@ html:not([data-size='large']) {
   @include mat.theme-overrides($overrides);
 }
 
+// The signed-in shell's header is sticky (it sets --shell-bar-h): focus and anchors scroll
+// into view below it, not under it.
+html {
+  scroll-padding-block-start: var(--shell-bar-h, 0);
+}
+
 body {
   margin: 0;
   background: var(--surface-100);
