@@ -16,15 +16,6 @@
       data-test="documents-file-input"
       (change)="pick(files)"
     />
-    <button
-      *skCan="['asset', 'create']"
-      matButton="filled"
-      type="button"
-      data-test="documents-upload"
-      (click)="files.click()"
-    >
-      <mat-icon svgIcon="upload" />{{ 'documents.upload' | transloco }}
-    </button>
   </header>
 
   <div class="filters">

@@ -71,6 +71,12 @@ describe('DocumentsPage', () => {
     expect(el.querySelectorAll('[data-test="document-card"]').length).toBe(2);
   });
 
+  it('leaves uploading to the header, which makes documents here', async () => {
+    const { q } = await render();
+    expect(q('documents-upload')).toBeNull();
+    expect(TestBed.inject(UploadHub).pageKind()).toBe('document');
+  });
+
   it('an empty archive invites an upload', async () => {
     const { q } = await render({ page: { items: [], nextCursor: null }, tags: [] });
     expect(q('documents-empty')?.textContent).toContain('No documents yet');

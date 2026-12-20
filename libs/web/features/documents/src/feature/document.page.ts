@@ -7,6 +7,7 @@ import {
   inject,
   input,
   signal,
+  DestroyRef,
 } from '@angular/core';
 import { FormField, form, maxLength, required } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
@@ -179,6 +180,8 @@ export class DocumentPage {
   });
 
   constructor() {
+    // The header's Upload makes documents while this page is shown.
+    this.hub.uploadDocumentsHere(inject(DestroyRef));
     effect(() => this.dates.setLocale(this.lang()));
   }
 

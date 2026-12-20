@@ -4,7 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, UploadHub, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -142,6 +142,11 @@ describe('TagsPage', () => {
       duration: 6000,
     });
     http.expectOne(URL);
+  });
+
+  it("the header's Upload makes documents here", async () => {
+    await render();
+    expect(TestBed.inject(UploadHub).pageKind()).toBe('document');
   });
 
   it('has no literal text in its templates', () => {

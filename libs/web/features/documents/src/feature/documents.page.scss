@@ -8,7 +8,7 @@
 }
 
 .title {
-  // Never narrower than its text: the links and Upload wrap below it instead.
+  // Never narrower than its text: the links wrap below it instead.
   flex: 1 0 auto;
   margin: 0;
   font-size: var(--fa-fs-title);

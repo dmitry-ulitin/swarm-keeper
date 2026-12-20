@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -7,7 +7,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { CanDirective } from '@swarm-keeper/web-core';
+import { CanDirective, UploadHub } from '@swarm-keeper/web-core';
 import { firstValueFrom } from 'rxjs';
 import { type Person, PeopleApi, codeOf, errorKey, peopleResource } from '../data-access';
 import { ConfirmPersonDeleteDialog, type ConfirmPersonDeleteData } from '../ui';
@@ -47,6 +47,11 @@ export class PeoplePage {
   protected readonly maxName = MAX_NAME;
   /** A name the server refused as someone else's (they may not be in the loaded list yet). */
   private readonly refused = signal<string | null>(null);
+
+  constructor() {
+    // The header's Upload makes documents while this page is shown.
+    inject(UploadHub).uploadDocumentsHere(inject(DestroyRef));
+  }
 
   protected rename(person: Person): void {
     this.refused.set(null);
