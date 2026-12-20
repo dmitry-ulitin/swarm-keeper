@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { type DestroyRef, Injectable, computed, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 
 /** Files handed to the queue; `kind: 'document'` uploads them as documents (PDFs and images). */
@@ -18,11 +18,23 @@ export interface UploadRequest {
 export class UploadHub {
   private readonly requests$ = new Subject<UploadRequest>();
   private readonly changes = signal(0);
+  /** Documents pages on screen: one may appear before the last one is gone. */
+  private readonly documentPages = signal(0);
 
   /** Files handed to the queue. */
   readonly requests = this.requests$.asObservable();
   /** Bumps each time an upload reaches done or duplicate: the archive has changed. */
   readonly changed = this.changes.asReadonly();
+  /** What the header's Upload makes here: documents while a documents page is shown. */
+  readonly pageKind = computed<'document' | undefined>(() =>
+    this.documentPages() > 0 ? 'document' : undefined,
+  );
+
+  /** A documents page calls this: the header's Upload makes documents until `ref` is destroyed. */
+  uploadDocumentsHere(ref: DestroyRef): void {
+    this.documentPages.update((n) => n + 1);
+    ref.onDestroy(() => this.documentPages.update((n) => n - 1));
+  }
 
   /** Hands `files` to the queue; answers how many it took (all, when no queue says). */
   enqueue(files: readonly File[], options: { kind?: 'document' } = {}): number {

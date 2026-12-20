@@ -145,6 +145,24 @@ test('a PDF picked with the header Upload goes to Documents; other files are exp
   await expect(card(page, `header-${tag}`)).toHaveCount(1, { timeout: 60_000 });
 });
 
+test('the header Upload makes an image a document while Documents is open', async ({
+  page,
+  lang,
+}, info) => {
+  const tag = `${info.project.name}-${Date.now()}`;
+  await signedIn(page, lang, 'header-docs');
+
+  await page.goto('/documents');
+  await page
+    .locator(hook('upload-input'))
+    .setInputFiles({
+      name: `passport-${tag}.jpg`,
+      mimeType: 'image/jpeg',
+      buffer: uniqueJpeg(tag),
+    });
+  await expect(card(page, `passport-${tag}`)).toHaveCount(1, { timeout: 60_000 });
+});
+
 test('renaming a tag into another one merges them', async ({ page, lang }, info) => {
   const tag = `${info.project.name}-${Date.now()}`;
   const [first, second] = [`A-${tag}`, `B-${tag}`];

@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
+import { AppearanceService, UploadHub, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -257,6 +257,11 @@ describe('DocumentPage', () => {
   it('a document that is gone, or never was, says so', async () => {
     const { q } = await render(404, 'ru');
     expect(q('doc-not-found')?.textContent).toMatch(/[а-я]/);
+  });
+
+  it("the header's Upload makes documents here", async () => {
+    await render();
+    expect(TestBed.inject(UploadHub).pageKind()).toBe('document');
   });
 
   it('has no literal text in its template', () => {

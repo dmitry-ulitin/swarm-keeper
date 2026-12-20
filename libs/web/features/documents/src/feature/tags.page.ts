@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -7,7 +7,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { CanDirective } from '@swarm-keeper/web-core';
+import { CanDirective, UploadHub } from '@swarm-keeper/web-core';
 import { firstValueFrom } from 'rxjs';
 import { DocumentsApi, errorKey, tagsResource } from '../data-access';
 import { ConfirmTagMergeDialog, type ConfirmTagMergeData, MAX_TAG } from '../ui';
@@ -49,6 +49,11 @@ export class TagsPage {
   protected readonly renaming = signal<{ from: string; name: string } | null>(null);
   protected readonly busy = signal(false);
   protected readonly maxName = MAX_TAG;
+
+  constructor() {
+    // The header's Upload makes documents while this page is shown.
+    inject(UploadHub).uploadDocumentsHere(inject(DestroyRef));
+  }
 
   protected rename(tag: Tag): void {
     this.renaming.set({ from: tag.name, name: tag.name });

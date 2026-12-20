@@ -1,3 +1,4 @@
+import { DestroyRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { filesFromDrop, isArchive } from './files-from-drop';
@@ -26,6 +27,23 @@ describe('UploadHub', () => {
     expect(hub.enqueue([file('a.jpg'), file('b.txt')])).toBe(1);
     expect(hub.enqueue([])).toBe(0);
     sub.unsubscribe();
+  });
+
+  it('makes documents while a documents page is shown, photos otherwise', () => {
+    const hub = TestBed.inject(UploadHub);
+    expect(hub.pageKind()).toBeUndefined();
+    const pages = [0, 1].map(() => {
+      const listeners: (() => void)[] = [];
+      const ref = { onDestroy: (fn: () => void) => listeners.push(fn) } as unknown as DestroyRef;
+      hub.uploadDocumentsHere(ref);
+      return () => listeners.forEach((fn) => fn());
+    });
+    expect(hub.pageKind()).toBe('document');
+    // The next documents page may appear before the last one is gone.
+    pages[0]!();
+    expect(hub.pageKind()).toBe('document');
+    pages[1]!();
+    expect(hub.pageKind()).toBeUndefined();
   });
 
   it('bumps changed on notifyChanged', () => {

@@ -73,6 +73,8 @@ export class DocumentsPage implements OnInit {
   }
 
   constructor() {
+    // The header's Upload makes documents while this page is shown.
+    this.hub.uploadDocumentsHere(inject(DestroyRef));
     this.peopleApi
       .list()
       .then((list) => this.people.set(list.people))
