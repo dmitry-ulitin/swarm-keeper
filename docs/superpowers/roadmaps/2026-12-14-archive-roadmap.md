@@ -22,7 +22,8 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A6c | Member lifecycle | A6b | Working "Change role" and "Remove member"; a leaving member's private files deleted after 30 days |
 | A7 | Albums | A5 | Albums with covers; photos added and removed |
 | A8a | Documents, people, tags | A5 | Documents with a title, date, tags and people; PDF previews; Documents and People pages; Make a document / Move to photos |
-| A8b | OCR and full-text search | A8a | Text from PDFs and scans (rus+eng), full-text search with highlighting |
+| A8a+ | Documents polish | A8a | PDFs go to Documents from any upload, skipped files explained, Show to family kept, viewer Undo stays put, a Tags page that renames and merges tags |
+| A8b | OCR and full-text search | A8a+ | Text from PDFs and scans (rus+eng), full-text search with highlighting |
 | A9 | Native sync | A6a | `/sync` with cursor and tombstones, batch hash check |
 
 A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise. A5 waits for the home NAS (its design is written, not yet approved), so A6a went ahead of it on 2026-12-15; A6 was split into A6a, A6b and A6c.
@@ -122,7 +123,13 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - Design `docs/superpowers/specs/2026-12-18-documents-design.md`, plan `docs/superpowers/plans/2026-12-18-documents.md`.
 - A document is an asset with `kind = 'document'` and a `document_meta` row (title, optional date). **Tags replace the fixed list of types** (the owner's call): free text, matched case-insensitively per family, generic on any asset; a tag is listed only while it is on a live document the caller sees. People are a family list of names, not accounts.
 - PDFs upload as documents; images do when uploaded in Documents; the owner's photos become documents (and back) with Undo. The worker renders a PDF's first page with pdf.js on `@napi-rs/canvas` in a worker thread (no OS packages). Documents list with tag, person and text filters; document page with edit; People page; the trash lists documents.
-- **Deferred:** tags on photos and a tag filter in the timeline; number, issuer, expiry and reminders (not needed); gluing several photos into one multi-page document; linking a person to an account, people on photos, a family tree; documents in albums; renaming or merging tags.
+- **Deferred:** tags on photos and a tag filter in the timeline; number, issuer, expiry and reminders (not needed); gluing several photos into one multi-page document; linking a person to an account, people on photos, a family tree; documents in albums; renaming or merging tags (done in A8a+).
+
+#### A8a+. Documents polish
+
+- Inserted before A8b on 2026-12-20 (the owner's call: polish what A8a built first). Design `docs/superpowers/specs/2026-12-20-documents-polish-design.md`, plan `docs/superpowers/plans/2026-12-20-documents-polish.md`.
+- A PDF goes to Documents from any upload. Skipped files are explained where they were dropped. Show to family stays next to Details. Viewer Undo no longer navigates after the viewer has closed. A Tags page renames and merges tags on the documents the caller sees.
+- **Next, its own step:** namesakes (adding a second person with an existing name).
 
 #### A8b. OCR and full-text search
 
