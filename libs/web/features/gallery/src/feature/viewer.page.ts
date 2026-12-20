@@ -90,12 +90,12 @@ export class ViewerPage {
     inject(ActivatedRoute).parent?.snapshot.paramMap.get('albumId') ?? null;
   /** The album page beneath, when there is one. */
   private readonly album = this.albumId ? inject(AlbumStore, { optional: true }) : null;
-  /** Make cover: the caller may edit the album and the photo is not its cover already. */
   /** The caller's own photo, in the timeline (an album keeps its own actions). */
   protected readonly canMakeDocument = computed(() => {
     const details = this.store.details();
     return !this.albumId && details?.kind === 'photo' && details.canChangeVisibility;
   });
+  /** Make cover: the caller may edit the album and the photo is not its cover already. */
   protected readonly canMakeCover = computed(() => {
     const actions = this.store.albumActions();
     return !!actions && !actions.isCover && this.album?.album()?.canEdit === true;

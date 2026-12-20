@@ -56,7 +56,8 @@ export class DocumentsPage implements OnInit {
   protected readonly lang = inject(AppearanceService).lang;
 
   protected readonly people = signal<Person[]>([]);
-  protected readonly query = signal('');
+  /** The search box; the store keeps the search while a document is open, so it starts there. */
+  protected readonly query = signal(this.store.q());
   protected readonly empty = computed(
     () => this.store.status() === 'ready' && this.store.items().length === 0,
   );
@@ -96,8 +97,13 @@ export class DocumentsPage implements OnInit {
     input.value = '';
   }
 
+  /** The server matches tags in any case, so a `?tag=` link in another case presses its chip. */
+  protected isActiveTag(name: string): boolean {
+    return this.store.tag()?.toLowerCase() === name.toLowerCase();
+  }
+
   protected toggleTag(name: string): void {
-    void this.store.setTag(this.store.tag() === name ? null : name);
+    void this.store.setTag(this.isActiveTag(name) ? null : name);
   }
 
   protected setPerson(id: string | null): void {

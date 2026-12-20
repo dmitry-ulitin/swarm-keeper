@@ -105,6 +105,28 @@ describe('DocumentsPage', () => {
     expect(q('tag-chip')?.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('a tag link in another case presses the chip, and a click clears it', async () => {
+    const { api, q, settle } = await render({ tag: 'паспорт' });
+    const chip = q('tag-chip')!;
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    chip.click();
+    await settle();
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tag: null }));
+  });
+
+  it('shows the search it still filters by when the list is opened again', async () => {
+    const { fixture, settle } = await render();
+    await TestBed.inject(DocumentsStore).setQuery('свид');
+    fixture.destroy();
+    const again = TestBed.createComponent(DocumentsPage);
+    await settle();
+    await again.whenStable();
+    const el = again.nativeElement as HTMLElement;
+    const box = el.querySelector<HTMLInputElement>('[data-test="documents-search"]')!;
+    expect(box.value).toBe('свид');
+    expect(el.querySelector('[data-test="documents-clear-search"]')).not.toBeNull();
+  });
+
   it('hands picked files to the upload queue as documents', async () => {
     const { q } = await render();
     const hub = TestBed.inject(UploadHub);

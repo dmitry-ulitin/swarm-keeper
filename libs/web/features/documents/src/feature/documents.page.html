@@ -42,6 +42,7 @@
           matIconButton
           matSuffix
           type="button"
+          data-test="documents-clear-search"
           [attr.aria-label]="'documents.clearSearch' | transloco"
           (click)="clearSearch()"
         >
@@ -73,8 +74,8 @@
         <button
           type="button"
           data-test="tag-chip"
-          [matButton]="store.tag() === tag.name ? 'tonal' : 'outlined'"
-          [attr.aria-pressed]="store.tag() === tag.name"
+          [matButton]="isActiveTag(tag.name) ? 'tonal' : 'outlined'"
+          [attr.aria-pressed]="isActiveTag(tag.name)"
           (click)="toggleTag(tag.name)"
         >
           <mat-icon svgIcon="label" />{{ tag.name }}
