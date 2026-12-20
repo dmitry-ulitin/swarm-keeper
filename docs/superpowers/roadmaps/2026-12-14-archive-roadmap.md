@@ -129,7 +129,10 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 - Inserted before A8b on 2026-12-20 (the owner's call: polish what A8a built first). Design `docs/superpowers/specs/2026-12-20-documents-polish-design.md`, plan `docs/superpowers/plans/2026-12-20-documents-polish.md`.
 - A PDF goes to Documents from any upload. Skipped files are explained where they were dropped. Show to family stays next to Details. Viewer Undo no longer navigates after the viewer has closed. A Tags page renames and merges tags on the documents the caller sees.
-- **Next, its own step:** namesakes (adding a second person with an existing name).
+
+#### Namesakes (done)
+
+- Decided on 2026-12-20: a family's people have unique names in any case; namesakes differ by how their name is written (a patronymic, a year). Real distinguishing attributes come with the link to `user`, contacts and the family tree. A taken name is `409 PERSON_NAME_TAKEN`; no merging of people. Design `docs/superpowers/specs/2026-12-20-person-namesakes-design.md`, plan `docs/superpowers/plans/2026-12-20-person-namesakes.md`.
 
 #### A8b. OCR and full-text search
 

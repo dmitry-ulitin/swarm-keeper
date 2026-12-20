@@ -32,6 +32,7 @@
                 data-test="person-name-input"
                 [attr.maxlength]="maxName"
                 [value]="renaming()!.name"
+                [attr.aria-invalid]="nameTaken(person)"
                 (input)="typed(name.value)"
                 (keydown.escape)="renaming.set(null)"
               />
@@ -47,6 +48,11 @@
             <button matButton="text" type="button" (click)="renaming.set(null)">
               {{ 'documents.page.cancel' | transloco }}
             </button>
+            @if (nameTaken(person)) {
+              <p class="note danger-note taken" role="alert" data-test="person-name-taken">
+                {{ 'documents.errors.PERSON_NAME_TAKEN' | transloco }}
+              </p>
+            }
           </form>
         } @else {
           <span class="who">

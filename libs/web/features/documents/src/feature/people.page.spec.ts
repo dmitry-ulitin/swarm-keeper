@@ -101,6 +101,62 @@ describe('PeoplePage', () => {
     expect(rows()[0]!.textContent).toContain('Иван Петрович Сидоров');
   });
 
+  it('a name someone else has cannot be saved and says why', async () => {
+    const { rows, http, settle } = await render();
+    rows()[1]!.querySelector<HTMLElement>('[data-test="person-rename"]')!.click();
+    await settle();
+    const input = rows()[1]!.querySelector<HTMLInputElement>('[data-test="person-name-input"]')!;
+    input.value = ' иван петрович ';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    const save = rows()[1]!.querySelector<HTMLButtonElement>('[data-test="person-save"]')!;
+    expect(save.disabled).toBe(true);
+    expect(rows()[1]!.textContent).toContain('That name is taken');
+    save.click();
+    await settle();
+    http.expectNone({ method: 'PATCH' });
+  });
+
+  it('a person may change the case of their own name', async () => {
+    const { rows, http, settle, tick } = await render();
+    rows()[1]!.querySelector<HTMLElement>('[data-test="person-rename"]')!.click();
+    await settle();
+    const input = rows()[1]!.querySelector<HTMLInputElement>('[data-test="person-name-input"]')!;
+    input.value = 'мария';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    expect(rows()[1]!.textContent).not.toContain('That name is taken');
+    rows()[1]!.querySelector<HTMLElement>('[data-test="person-save"]')!.click();
+    await tick();
+    expect(http.expectOne({ method: 'PATCH', url: '/api/v1/people/p2' }).request.body).toEqual({
+      name: 'мария',
+    });
+  });
+
+  it('a server refusal stays under the field', async () => {
+    const { rows, http, settle, tick, snack } = await render();
+    rows()[1]!.querySelector<HTMLElement>('[data-test="person-rename"]')!.click();
+    await settle();
+    const input = rows()[1]!.querySelector<HTMLInputElement>('[data-test="person-name-input"]')!;
+    input.value = 'Пётр';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    rows()[1]!.querySelector<HTMLElement>('[data-test="person-save"]')!.click();
+    await tick();
+    http
+      .expectOne({ method: 'PATCH', url: '/api/v1/people/p2' })
+      .flush(
+        { code: 'PERSON_NAME_TAKEN', params: { id: 'p3' } },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await tick();
+    http.expectOne('/api/v1/people').flush({ people: PEOPLE });
+    await settle();
+    expect(rows()[1]!.querySelector('[data-test="person-name-input"]')).not.toBeNull();
+    expect(rows()[1]!.textContent).toContain('That name is taken');
+    expect(snack).not.toHaveBeenCalled();
+  });
+
   it('an admin deletes a person after confirming, naming them and their documents', async () => {
     const { rows, http, settle, tick, dialog } = await render({ permissions: ADMIN });
     rows()[0]!.querySelector<HTMLElement>('[data-test="person-delete"]')!.click();

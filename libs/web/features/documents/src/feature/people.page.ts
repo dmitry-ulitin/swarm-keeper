@@ -9,7 +9,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { CanDirective } from '@swarm-keeper/web-core';
 import { firstValueFrom } from 'rxjs';
-import { type Person, PeopleApi, errorKey, peopleResource } from '../data-access';
+import { type Person, PeopleApi, codeOf, errorKey, peopleResource } from '../data-access';
 import { ConfirmPersonDeleteDialog, type ConfirmPersonDeleteData } from '../ui';
 
 const SAY_MS = 6000;
@@ -45,9 +45,22 @@ export class PeoplePage {
   protected readonly renaming = signal<{ id: string; name: string } | null>(null);
   protected readonly busy = signal(false);
   protected readonly maxName = MAX_NAME;
+  /** A name the server refused as someone else's (they may not be in the loaded list yet). */
+  private readonly refused = signal<string | null>(null);
 
   protected rename(person: Person): void {
+    this.refused.set(null);
     this.renaming.set({ id: person.id, name: person.name });
+  }
+
+  /** Whether the typed name belongs to someone other than `person` (any case). */
+  protected nameTaken(person: Person): boolean {
+    const name = this.renaming()?.name.trim() ?? '';
+    if (!name) return false;
+    if (name === this.refused()) return true;
+    const lower = name.toLowerCase();
+    const people = this.people.hasValue() ? this.people.value().people : [];
+    return people.some((p) => p.id !== person.id && p.name.toLowerCase() === lower);
   }
 
   protected typed(name: string): void {
@@ -56,7 +69,13 @@ export class PeoplePage {
 
   protected canSave(person: Person): boolean {
     const name = this.renaming()?.name.trim() ?? '';
-    return name.length > 0 && name.length <= MAX_NAME && name !== person.name && !this.busy();
+    return (
+      name.length > 0 &&
+      name.length <= MAX_NAME &&
+      name !== person.name &&
+      !this.nameTaken(person) &&
+      !this.busy()
+    );
   }
 
   protected async save(person: Person, event?: Event): Promise<void> {
@@ -64,7 +83,13 @@ export class PeoplePage {
     const name = this.renaming()?.name.trim();
     if (!name || !this.canSave(person)) return;
     await this.run(async () => {
-      await this.api.rename(person.id, name);
+      try {
+        await this.api.rename(person.id, name);
+      } catch (error) {
+        if (codeOf(error) !== 'PERSON_NAME_TAKEN') throw error;
+        this.refused.set(name);
+        return;
+      }
       this.renaming.set(null);
     });
   }

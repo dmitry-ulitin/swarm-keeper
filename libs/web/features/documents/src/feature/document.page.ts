@@ -29,6 +29,7 @@ import {
   codeOf,
   documentResource,
   errorKey,
+  takenPersonId,
 } from '../data-access';
 import { MAX_LINKS, type PersonRef, PersonInput, TagInput, addPerson } from '../ui';
 
@@ -223,9 +224,21 @@ export class DocumentPage {
   protected async createPerson(name: string): Promise<void> {
     if (this.draftPeople().length >= MAX_LINKS) return;
     await this.run(async () => {
-      const person = await this.peopleApi.create(name);
-      const ref = { id: person.id, name: person.name };
-      this.people.update((list) => [...list, ref]);
+      let ref: PersonRef;
+      try {
+        const person = await this.peopleApi.create(name);
+        ref = { id: person.id, name: person.name };
+        this.people.update((list) => [...list, ref]);
+      } catch (error) {
+        // Someone else has just added that name: name them instead.
+        const id = takenPersonId(error);
+        if (!id) throw error;
+        const list = (await this.peopleApi.list()).people.map(({ id, name }) => ({ id, name }));
+        this.people.set(list);
+        const holder = list.find((p) => p.id === id);
+        if (!holder) throw error;
+        ref = holder;
+      }
       this.draftPeople.update((list) => addPerson(list, ref));
     });
   }

@@ -99,6 +99,7 @@
   "errors": {
     "DOCUMENT_NOT_FOUND": "This document is gone",
     "PERSON_NOT_FOUND": "That person was deleted. Pick again",
+    "PERSON_NAME_TAKEN": "That name is taken. Add what tells them apart, such as the patronymic or a year",
     "FORBIDDEN": "You are not allowed to do this",
     "INVALID_REQUEST": "Something in the form is not right. Check it and try again",
     "UNKNOWN": "Something went wrong. Try again",
