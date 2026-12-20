@@ -127,6 +127,11 @@ describe('DocumentsPage', () => {
     expect(el.querySelector('[data-test="documents-clear-search"]')).not.toBeNull();
   });
 
+  it('links to Tags next to People', async () => {
+    const { q } = await render();
+    expect(q('documents-tags-link')?.getAttribute('href')).toBe('/tags');
+  });
+
   it('hands picked files to the upload queue as documents', async () => {
     const { q } = await render();
     const hub = TestBed.inject(UploadHub);

@@ -32,3 +32,13 @@ export const PEOPLE_ROUTES: Routes = [
     loadComponent: () => import('./people.page').then((m) => m.PeoplePage),
   },
 ];
+
+/** `/tags`: the tags on documents the caller sees, renamed and merged here. */
+export const TAGS_ROUTES: Routes = [
+  {
+    path: '',
+    canMatch: [familyGuard],
+    providers: [provideTranslocoScope('documents')],
+    loadComponent: () => import('./tags.page').then((m) => m.TagsPage),
+  },
+];

@@ -1,4 +1,4 @@
-export { DocumentsApi, type DocumentQuery, documentResource } from './documents-api';
+export { DocumentsApi, type DocumentQuery, documentResource, tagsResource } from './documents-api';
 export { DocumentsStore } from './documents.store';
 export { PeopleApi, peopleResource } from './people-api';
 export { codeOf, errorKey } from './errors';
