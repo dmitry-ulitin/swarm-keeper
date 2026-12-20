@@ -34,7 +34,7 @@ A8a shipped documents, people and tags. Its follow-ups (PR #26) include several 
 - Errors:
   - `404 TAG_NOT_FOUND`: no document the caller sees carries `from`.
   - `403 FORBIDDEN`: the caller lacks `asset:create`.
-  - `400 INVALID_INPUT { field }`.
+  - `400 INVALID_REQUEST { field }`.
 - `operationId` `renameDocumentTag`. Regenerate the OpenAPI spec and the api-client.
 
 ## Web
