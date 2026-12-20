@@ -409,6 +409,12 @@ describe('UploadQueue', () => {
     await finish();
     expect(queue.items()[0]).toMatchObject({ name: 'a.jpg', step: 'done' });
   });
+  it('tells UploadHub how many files it took', async () => {
+    const { hub } = setup();
+    expect(hub.enqueue([file('a.jpg', 3), file('notes.txt', 3, 'text/plain')])).toBe(1);
+    expect(hub.enqueue([file('notes.txt', 3, 'text/plain')])).toBe(0);
+    await finish();
+  });
   it('refreshes part URLs once when storage rejects an expired URL with 400 (Garage)', async () => {
     api.putPart.mockRejectedValueOnce(httpError(400));
     const { queue } = setup();

@@ -229,7 +229,7 @@ export class UploadQueue {
       .subscribe();
     this.hub.requests
       .pipe(takeUntilDestroyed())
-      .subscribe((request) => this.add(request.files, request.kind));
+      .subscribe((request) => request.taken?.(this.add(request.files, request.kind)));
     // Files belong to the account and family that picked them: another session never uploads
     // them. Sign-out or a switch drops the queue; work in flight stops at its next step.
     let owner: string | null = null;
@@ -249,9 +249,9 @@ export class UploadQueue {
 
   /**
    * Queues the photos, videos and PDFs (as documents) among `files`, or with `document` the PDFs
-   * and images, as documents; anything else counts as skipped.
+   * and images, as documents; anything else counts as skipped. Answers how many were queued.
    */
-  add(files: readonly File[], kind?: 'document'): void {
+  add(files: readonly File[], kind?: 'document'): number {
     const added: UploadItemState[] = [];
     let skipped = 0;
     const archives: string[] = [];
@@ -283,12 +283,13 @@ export class UploadQueue {
     const place: SkipPlace = kind === 'document' ? 'documents' : 'media';
     if (added.length === 0) {
       if (skipped > 0) this.skippedAlone$.next({ count: skipped, place });
-      return;
+      return 0;
     }
     this.joinBatch(added.map((item) => item.id));
     if (skipped > 0) this.runSkipped.update((run) => ({ count: run.count + skipped, place }));
     this.state.update((items) => [...items, ...added]);
     for (const item of added) this.jobs.next(item.id);
+    return added.length;
   }
 
   /** Makes the photo a document upload found into a document. */

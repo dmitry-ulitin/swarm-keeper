@@ -5,6 +5,8 @@ import { Subject } from 'rxjs';
 export interface UploadRequest {
   files: readonly File[];
   kind?: 'document';
+  /** The queue says how many of `files` it took; the rest were skipped. */
+  taken?: (count: number) => void;
 }
 
 /**
@@ -22,8 +24,12 @@ export class UploadHub {
   /** Bumps each time an upload reaches done or duplicate: the archive has changed. */
   readonly changed = this.changes.asReadonly();
 
-  enqueue(files: readonly File[], options: { kind?: 'document' } = {}): void {
-    if (files.length > 0) this.requests$.next({ files, ...options });
+  /** Hands `files` to the queue; answers how many it took (all, when no queue says). */
+  enqueue(files: readonly File[], options: { kind?: 'document' } = {}): number {
+    if (files.length === 0) return 0;
+    let taken = files.length;
+    this.requests$.next({ files, ...options, taken: (count) => (taken = count) });
+    return taken;
   }
 
   notifyChanged(): void {

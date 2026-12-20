@@ -221,6 +221,28 @@ describe('TimelinePage', () => {
     expect(navigate).toHaveBeenCalledWith('/upload');
   });
 
+  it('counts only the files the queue took, and leaves a drop it took none of to the indicator', async () => {
+    const { el, snack, fixture } = await render();
+    const hub = TestBed.inject(UploadHub);
+    hub.requests.subscribe((request) =>
+      request.taken?.(request.files.filter((f) => f.type === 'image/jpeg').length),
+    );
+    const dropFiles = async (files: File[]) => {
+      const drop = Object.assign(new Event('drop', { cancelable: true }), {
+        dataTransfer: { items: [], files },
+      });
+      el.querySelector('[data-test="timeline"]')!.dispatchEvent(drop);
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+    const docx = new File(['x'], 'notes.docx');
+    await dropFiles([new File(['x'], 'a.jpg', { type: 'image/jpeg' }), docx]);
+    expect(snack).toHaveBeenCalledWith('Uploading 1 file', 'Show', expect.anything());
+    snack.mockClear();
+    await dropFiles([docx]);
+    expect(snack).not.toHaveBeenCalled();
+  });
+
   it('says a dropped archive must be unpacked, and still uploads the rest', async () => {
     const { el, snack, fixture } = await render({ lang: 'ru' });
     const hub = TestBed.inject(UploadHub);
