@@ -8,12 +8,14 @@ import {
   PROCESS_BLOB,
   PURGE_TRASH,
   type ProcessBlobJob,
+  TEXT_SAFETY_NET,
   TRANSCODE_VIDEO,
   type TranscodeVideoJob,
   VERIFY_UPLOAD,
   type VerifyUploadJob,
 } from './jobs.js';
 import { ExtractText } from './extract-text.js';
+import { TextSafetyNet } from './text-safety-net.js';
 import { ProcessBlob } from './process-blob.js';
 import { TranscodeVideo } from './transcode-video.js';
 import { PurgeExpired } from './trash/purge-expired.js';
@@ -28,6 +30,7 @@ export class UploadJobs implements OnApplicationBootstrap {
     private readonly cleanup: CleanupUploads,
     private readonly process: ProcessBlob,
     private readonly extractText: ExtractText,
+    private readonly textSafetyNet: TextSafetyNet,
     private readonly transcode: TranscodeVideo,
     private readonly purgeExpired: PurgeExpired,
   ) {}
@@ -65,8 +68,14 @@ export class UploadJobs implements OnApplicationBootstrap {
     await this.jobs.work(PURGE_TRASH, async () => {
       await this.purgeExpired.run();
     });
+    await this.jobs.work(TEXT_SAFETY_NET, async () => {
+      await this.textSafetyNet.run();
+    });
     // Nightly, UTC.
     await this.jobs.schedule(CLEANUP_UPLOADS, '17 3 * * *');
+    await this.jobs.schedule(TEXT_SAFETY_NET, '27 3 * * *');
     await this.jobs.schedule(PURGE_TRASH, '47 3 * * *');
+    // And once now: documents from before A8b get their text without waiting for the night.
+    await this.jobs.sendNow(TEXT_SAFETY_NET);
   }
 }

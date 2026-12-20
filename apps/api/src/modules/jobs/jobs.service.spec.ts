@@ -96,6 +96,16 @@ describe('JobsService', () => {
     await expect(seen).resolves.toEqual({ retryCount: 0, retryLimit: 3 });
   });
 
+  it('sends a job outside any transaction, from the worker only', async () => {
+    const name = `test.now-${randomUUID()}`;
+    const received = new Promise<unknown>((resolve) => {
+      void worker.work<object>(name, async (data) => resolve(data));
+    });
+    await worker.sendNow(name);
+    await expect(received).resolves.toEqual({});
+    await expect(api.sendNow(name)).rejects.toThrow(/worker/);
+  });
+
   it('works and schedules only in the worker process', async () => {
     expect(api.isWorker).toBe(false);
     await expect(api.work('test.nope', async () => {})).rejects.toThrow(/worker/);

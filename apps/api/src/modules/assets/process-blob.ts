@@ -16,6 +16,7 @@ import { type MediaMeta, emptyMeta, readMetadata } from './media/metadata.js';
 import { PDF_RENDERER, type PdfRenderer } from './media/pdf-renderer.js';
 import { renderPoster } from './media/poster.js';
 import { isRaw, uprightSource } from './media/upright-source.js';
+import { requestText } from './text-request.js';
 import { orphanKeys } from './trash/purge.service.js';
 
 /**
@@ -216,6 +217,17 @@ export class ProcessBlob {
         .where('blobId', '=', blobId)
         .where('status', '=', 'processing')
         .execute();
+      // A document's bytes are read for search once they are ready.
+      const document = await trx
+        .selectFrom('asset')
+        .select('id')
+        .where('blobId', '=', blobId)
+        .where('kind', '=', 'document')
+        .where('deletedAt', 'is', null)
+        .executeTakeFirst();
+      if (document) {
+        await requestText(trx, this.jobs, ctx.familyId, [blobId]);
+      }
     });
   }
 

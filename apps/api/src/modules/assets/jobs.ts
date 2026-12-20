@@ -4,6 +4,7 @@ export const CLEANUP_UPLOADS = 'upload.cleanup';
 export const PROCESS_BLOB = 'asset.process-blob';
 export const TRANSCODE_VIDEO = 'asset.transcode-video';
 export const PURGE_TRASH = 'trash.purge';
+export const TEXT_SAFETY_NET = 'text.safety-net';
 
 /** A large HEIC decode takes seconds; a stuck attempt expires and is retried. */
 export const PROCESS_RETRY = { retryLimit: 5, retryBackoff: true, expireInSeconds: 30 * 60 };
