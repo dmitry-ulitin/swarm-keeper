@@ -185,4 +185,16 @@ describe('TextSafetyNet', () => {
     expect((await textOf(a, young.blobId)).textStatus).toBe('pending');
     expect(await jobsFor(young.blobId)).toHaveLength(1);
   });
+
+  it('never gives up on text whose job still waits in the queue (a long backlog)', async () => {
+    const a = await newFamily().person();
+    const waiting = await seed(a, { kind: 'document' });
+    await setText(a, waiting.blobId, { textStatus: 'pending', textRequestedAt: now });
+    await app.get(TextSafetyNet).run(now);
+    expect(await jobsFor(waiting.blobId)).toHaveLength(1);
+    // Five days on, its job still waits behind others: it stays pending, and is not queued twice.
+    await app.get(TextSafetyNet).run(new Date(now.getTime() + 5 * DAY));
+    expect((await textOf(a, waiting.blobId)).textStatus).toBe('pending');
+    expect(await jobsFor(waiting.blobId)).toHaveLength(1);
+  });
 });
