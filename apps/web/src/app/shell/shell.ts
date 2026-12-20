@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DOCUMENT,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  computed,
+  inject,
+  viewChild,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -20,7 +30,11 @@ export function navSection(url: string): 'photos' | 'albums' | 'documents' | nul
   return null;
 }
 
-/** Every signed-in screen: the header with its sections and the user menu, the page below. */
+/**
+ * Every signed-in screen: the header with its sections and the user menu, the page below. The
+ * header stays at the top while the page scrolls; its height (it wraps on narrow screens and grows
+ * in large mode) goes to `--shell-bar-h` on the root, so the pages' own sticky bars stop under it.
+ */
 @Component({
   selector: 'sk-shell',
   imports: [
@@ -41,6 +55,24 @@ export function navSection(url: string): 'photos' | 'albums' | 'documents' | nul
 export class Shell {
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');
+
+  constructor() {
+    const root = inject(DOCUMENT).documentElement;
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      if (typeof ResizeObserver === 'undefined') return;
+      const bar = this.bar().nativeElement;
+      const resize = new ResizeObserver(() =>
+        root.style.setProperty('--shell-bar-h', `${bar.offsetHeight}px`),
+      );
+      resize.observe(bar);
+      destroyRef.onDestroy(() => {
+        resize.disconnect();
+        root.style.removeProperty('--shell-bar-h');
+      });
+    });
+  }
 
   private readonly url = toSignal(
     this.router.events.pipe(

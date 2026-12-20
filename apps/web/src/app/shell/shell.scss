@@ -7,6 +7,11 @@
 }
 
 .bar {
+  // Stays at the top while the page scrolls under it; pages' sticky bars stop below it
+  // (--shell-bar-h), and the viewer (fixed, z-index 900) covers it.
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: var(--space-2);

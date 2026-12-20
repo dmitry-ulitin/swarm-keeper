@@ -1,7 +1,7 @@
-// Tokens only. Sticks to the top of the page while the timeline scrolls under it.
+// Tokens only. Sticks under the shell's header while the timeline scrolls under it.
 :host {
   position: sticky;
-  inset-block-start: 0;
+  inset-block-start: var(--shell-bar-h, 0);
   z-index: 1;
   display: block;
   margin-block-end: var(--space-2);
