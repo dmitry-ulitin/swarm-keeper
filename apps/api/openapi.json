@@ -481,9 +481,13 @@
               },
               "size": {
                 "type": "integer"
+              },
+              "text": {
+                "$ref": "#/components/schemas/DocumentText"
               }
             },
             "required": [
+              "text",
               "originalName",
               "size",
               "canEdit",
@@ -699,6 +703,37 @@
         },
         "required": [
           "tags"
+        ],
+        "type": "object"
+      },
+      "DocumentText": {
+        "description": "Whether the text was read for search",
+        "properties": {
+          "pagesRead": {
+            "description": "Pages read (at most 100)",
+            "nullable": true,
+            "type": "integer"
+          },
+          "pagesWithText": {
+            "description": "Pages read that hold text",
+            "nullable": true,
+            "type": "integer"
+          },
+          "status": {
+            "description": "null: not asked for yet, or the file could not be processed",
+            "enum": [
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "pagesRead",
+          "pagesWithText"
         ],
         "type": "object"
       },

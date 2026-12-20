@@ -49,6 +49,21 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
       },
     },
   },
+  DocumentText: {
+    type: 'object',
+    description: 'Whether the text was read for search',
+    required: ['status', 'pagesRead', 'pagesWithText'],
+    properties: {
+      status: {
+        type: 'string',
+        enum: ['pending', 'ready', 'failed'],
+        nullable: true,
+        description: 'null: not asked for yet, or the file could not be processed',
+      },
+      pagesRead: { type: 'integer', nullable: true, description: 'Pages read (at most 100)' },
+      pagesWithText: { type: 'integer', nullable: true, description: 'Pages read that hold text' },
+    },
+  },
   DocumentMatch: {
     type: 'object',
     required: ['page', 'morePages', 'text', 'highlights'],
@@ -69,6 +84,7 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
       {
         type: 'object',
         required: [
+          'text',
           'originalName',
           'size',
           'canEdit',
@@ -77,6 +93,7 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
           'canMoveToPhotos',
         ],
         properties: {
+          text: ref('DocumentText'),
           originalName: { type: 'string' },
           size: { type: 'integer' },
           canEdit: { type: 'boolean', description: 'Title, date, tags and people' },

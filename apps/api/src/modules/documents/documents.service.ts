@@ -41,7 +41,15 @@ export interface DocumentSummary {
   match?: DocumentMatch;
 }
 
+/** Whether the document's text was read for search: pages read, and those holding any text. */
+export interface DocumentText {
+  status: 'pending' | 'ready' | 'failed' | null;
+  pagesRead: number | null;
+  pagesWithText: number | null;
+}
+
 export interface DocumentDetail extends DocumentSummary {
+  text: DocumentText;
   originalName: string;
   size: number;
   canEdit: boolean;
@@ -302,6 +310,23 @@ export class DocumentsService {
     });
   }
 
+  private async text(trx: Transaction<DB>, id: string): Promise<DocumentText> {
+    const row = await trx
+      .selectFrom('asset')
+      .innerJoin('blob', 'blob.id', 'asset.blobId')
+      .select(['blob.textStatus', 'blob.textPages'])
+      .select(
+        sql<number>`(select count(*) from blob_page_text t
+          where t.blob_id = blob.id and btrim(t.text, E' \t\n\r\f') <> '')::int`.as('withText'),
+      )
+      .where('asset.id', '=', id)
+      .executeTakeFirstOrThrow();
+    const status = row.textStatus as DocumentText['status'];
+    return status === 'ready'
+      ? { status, pagesRead: row.textPages, pagesWithText: row.withText }
+      : { status, pagesRead: null, pagesWithText: null };
+  }
+
   /** A live document the caller sees, locked for the rest of the transaction. */
   private async find(trx: Transaction<DB>, ctx: FamilyContext, id: string) {
     if (!isUuid(id)) throw notFound();
@@ -327,6 +352,7 @@ export class DocumentsService {
     const mine = row.ownerId === ctx.userId;
     return {
       ...toSummary(row, ctx),
+      text: await this.text(trx, id),
       originalName: row.originalName,
       size: Number(row.size),
       canEdit: mayEditDocument(ctx, rights, row),
