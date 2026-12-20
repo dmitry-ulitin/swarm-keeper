@@ -14,11 +14,13 @@ import { FileSizePipe } from '@swarm-keeper/web-ui';
 export interface UploadRowView {
   name: string;
   size: number;
-  kind: 'photo' | 'video';
+  kind: 'photo' | 'video' | 'document';
   step: 'waiting' | 'hashing' | 'uploading' | 'verifying' | 'duplicate' | 'done' | 'failed';
   progress: number;
   error: string | null;
   stillProcessing: boolean;
+  /** A document upload found the caller's own photo. */
+  convertible: boolean;
 }
 
 /** An upload queue row (docs/design/components/UploadItem): the file, its step, one action. */
@@ -34,6 +36,11 @@ export class UploadItem {
   /** The interface language, for file sizes. */
   readonly lang = input('en');
   readonly retry = output<void>();
+  readonly makeDocument = output<void>();
+
+  protected readonly icon = computed(
+    () => ({ photo: 'image', video: 'movie', document: 'description' })[this.item().kind],
+  );
 
   protected readonly showsProgress = computed(() =>
     ['hashing', 'uploading'].includes(this.item().step),

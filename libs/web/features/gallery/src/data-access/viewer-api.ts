@@ -5,6 +5,7 @@ import type {
   AssetDetails,
   AssetNeighbors,
   DeleteResult,
+  KindResult,
   RestoreResult,
   VisibilityResult,
 } from '@swarm-keeper/api-client';
@@ -51,5 +52,10 @@ export class ViewerApi {
 
   restoreAssets(ids: string[]): Promise<RestoreResult> {
     return firstValueFrom(this.http.post<RestoreResult>('/api/v1/assets/restore', { ids }));
+  }
+
+  /** Makes the caller's own photos documents, or documents photos: all of them, or none. */
+  setKind(ids: string[], kind: 'photo' | 'document'): Promise<KindResult> {
+    return firstValueFrom(this.http.post<KindResult>('/api/v1/assets/kind', { ids, kind }));
   }
 }

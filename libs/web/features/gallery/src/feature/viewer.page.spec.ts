@@ -6,7 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import type { AlbumNeighbors, AssetDetails, AssetNeighbors } from '../data-access';
 import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
-import { provideIcons } from '@swarm-keeper/web-ui';
+import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AlbumStore, PRELOAD, TimelineStore, ViewerApi, ViewerStore } from '../data-access';
@@ -68,6 +68,9 @@ class FakeApi {
   setVisibility = vi.fn<
     (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
   >(async (ids) => ({ changed: ids }));
+  setKind = vi.fn<(ids: string[], kind: 'photo' | 'document') => Promise<{ changed: string[] }>>(
+    async (ids) => ({ changed: ids }),
+  );
 }
 
 async function open(
@@ -84,6 +87,9 @@ async function open(
   const api = o.api ?? new FakeApi();
   const undo = new Subject<void>();
   const snack = vi.fn(() => ({ onAction: () => undo }));
+  /** The action taken on a two-action snack: its index. */
+  const choice = new Subject<number>();
+  const actions = vi.fn(() => choice);
   // The timeline beneath, as the viewer finds it.
   const timeline = {
     removeLocally: vi.fn(),
@@ -121,6 +127,7 @@ async function open(
       { provide: ViewerApi, useValue: api },
       { provide: PRELOAD, useValue: () => undefined },
       { provide: MatSnackBar, useValue: { open: snack } },
+      { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: TimelineStore, useValue: timeline },
       { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
       {
@@ -150,7 +157,28 @@ async function open(
     (q('viewer-delete') as HTMLElement).click();
     await settle();
   };
-  return { api, harness, router, settle, el, q, key, snack, undo, remove, timeline, album };
+  const more = async () => {
+    // Narrow screens keep the actions in More; the bar's buttons are there too (no CSS here).
+    (q('viewer-more') as HTMLElement).click();
+    await settle();
+  };
+  return {
+    api,
+    harness,
+    router,
+    settle,
+    el,
+    q,
+    key,
+    snack,
+    undo,
+    actions,
+    choice,
+    more,
+    remove,
+    timeline,
+    album,
+  };
 }
 
 describe('ViewerPage', () => {
@@ -384,6 +412,68 @@ describe('ViewerPage', () => {
       (v.q('viewer-hide') as HTMLElement).click();
       await v.settle();
       expect(v.snack).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('make a document', () => {
+    it('is offered for the caller’s own photo only, in the bar and in More, and not inside an album', async () => {
+      const api = new FakeApi();
+      api.detailsOf['v'] = async () => details('v', { kind: 'video' });
+      api.detailsOf['o'] = async () => details('o', { canChangeVisibility: false });
+      const own = await open('/photos/b', { api });
+      expect(own.q('viewer-make-document')?.getAttribute('aria-label')).toBe('Make a document');
+      await own.more();
+      const items = [...document.querySelectorAll('.mat-mdc-menu-panel [mat-menu-item]')].map(
+        (item) => item.textContent?.trim(),
+      );
+      expect(items).toContain('Make a document');
+      for (const id of ['v', 'o']) {
+        const other = await open(`/photos/${id}`, { api });
+        expect(other.q('viewer-make-document')).toBeNull();
+      }
+      const inAlbum = await open('/albums/a/photos/x', { api });
+      expect(inAlbum.q('viewer-make-document')).toBeNull();
+    });
+
+    it('moves the photo out of the timeline and shows the next one; Undo brings it back', async () => {
+      const v = await open('/photos/b');
+      (v.q('viewer-make-document') as HTMLElement).click();
+      await v.settle();
+      expect(v.api.setKind).toHaveBeenCalledWith(['b'], 'document');
+      expect(v.timeline.removeLocally).toHaveBeenCalledWith(['b']);
+      expect(v.timeline.refreshSummary).toHaveBeenCalled();
+      expect(v.actions).toHaveBeenCalledWith('1 photo moved to documents', ['Undo', 'Open'], {
+        duration: 8000,
+      });
+      expect(v.router.url).toBe('/photos/c');
+      v.choice.next(0);
+      await v.settle();
+      expect(v.api.setKind).toHaveBeenLastCalledWith(['b'], 'photo');
+      expect(v.timeline.load).toHaveBeenCalled();
+      expect(v.router.url).toBe('/photos/b');
+    });
+
+    it('Open goes to the document', async () => {
+      const v = await open('/photos/b');
+      const navigate = vi.spyOn(v.router, 'navigateByUrl').mockResolvedValue(true);
+      (v.q('viewer-make-document') as HTMLElement).click();
+      await v.settle();
+      v.choice.next(1);
+      await v.settle();
+      expect(navigate).toHaveBeenCalledWith('/documents/b');
+    });
+
+    it('stays on the photo and says so when the server refuses', async () => {
+      const api = new FakeApi();
+      api.setKind.mockRejectedValueOnce({ status: 409 });
+      const v = await open('/photos/b', { api });
+      (v.q('viewer-make-document') as HTMLElement).click();
+      await v.settle();
+      expect(v.router.url).toBe('/photos/b');
+      expect(v.timeline.removeLocally).not.toHaveBeenCalled();
+      expect(v.snack).toHaveBeenCalledWith("Couldn't make it a document", undefined, {
+        duration: 8000,
+      });
     });
   });
 

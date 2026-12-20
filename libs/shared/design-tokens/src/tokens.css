@@ -57,6 +57,8 @@
   --tile-size-large: 180px;
   --album-card-min: 160px;
   --album-card-min-large: 220px;
+  --document-card-min: 180px;
+  --document-card-min-large: 240px;
   --hit-target-touch: 40px;
   --focus-ring-width: 2px;
   --selection-width: 3px;

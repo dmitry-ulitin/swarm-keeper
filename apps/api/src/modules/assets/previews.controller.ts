@@ -96,13 +96,20 @@ export class PreviewsController {
     summary: 'Redirects to a presigned download of the original file',
   })
   @ApiResponse({ status: 302, description: 'Redirect to a presigned URL served as an attachment' })
+  @ApiQuery({
+    name: 'inline',
+    required: false,
+    schema: { type: 'string', enum: ['1'] },
+    description: 'Open a PDF in the browser instead of downloading it; ignored for other files',
+  })
   @ApiErrors(404)
   async original(
     @Family() ctx: FamilyContext,
     @Param('id') id: string,
+    @Query('inline') inline: unknown,
     @Res({ passthrough: true }) res: HeaderResponse,
   ): Promise<{ url: string; statusCode: number }> {
-    return redirect(res, await this.previews.original(ctx, id), NO_STORE);
+    return redirect(res, await this.previews.original(ctx, id, inline === '1'), NO_STORE);
   }
 }
 

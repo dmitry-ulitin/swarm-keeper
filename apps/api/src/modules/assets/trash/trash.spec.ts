@@ -106,6 +106,19 @@ describe('delete and restore', () => {
     await member.post('/assets/restore', { ids: [] }).expect(400);
   });
 
+  it('lists a trashed document and restores it', async () => {
+    const member = await newFamily().person();
+    const doc = await seed(member, { kind: 'document', mime: 'application/pdf' });
+    await member.post('/assets/delete', { ids: [doc.id] }).expect(200);
+    const page = (await member.get('/trash').expect(200)).body.items as {
+      id: string;
+      kind: string;
+    }[];
+    expect(page.map((i) => [i.id, i.kind])).toEqual([[doc.id, 'document']]);
+    await member.post('/assets/restore', { ids: [doc.id] }).expect(200);
+    expect(await trashIds(member)).toEqual([]);
+  });
+
   it('restore brings an asset back where it was', async () => {
     const member = await newFamily().person();
     const older = await seed(member, { takenAtLocal: '2020-01-01T10:00:00' });

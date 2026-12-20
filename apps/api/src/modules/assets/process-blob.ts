@@ -12,7 +12,8 @@ import { type ProcessBlobJob, TRANSCODE_RETRY, TRANSCODE_VIDEO } from './jobs.js
 import { type Rendered, MediaError, renderDerivatives } from './media/derivatives.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
 import { HEIF_DECODER, type HeifDecoder, SNIFF_BYTES, isHeif } from './media/heif-decoder.js';
-import { type MediaMeta, extractEmbeddedJpeg, readMetadata } from './media/metadata.js';
+import { type MediaMeta, emptyMeta, extractEmbeddedJpeg, readMetadata } from './media/metadata.js';
+import { PDF_RENDERER, type PdfRenderer } from './media/pdf-renderer.js';
 import { renderPoster } from './media/poster.js';
 import { orphanKeys } from './trash/purge.service.js';
 
@@ -48,6 +49,7 @@ export class ProcessBlob {
     @Inject(BLOB_STORAGE) private readonly storage: BlobStorage,
     private readonly exif: ExifToolHost,
     @Inject(HEIF_DECODER) private readonly heif: HeifDecoder,
+    @Inject(PDF_RENDERER) private readonly pdf: PdfRenderer,
     private readonly jobs: JobsService,
   ) {}
 
@@ -79,18 +81,28 @@ export class ProcessBlob {
     if (blob?.processingStatus !== 'pending') {
       return;
     }
-    const kind = blob.mime.startsWith('video/') ? 'video' : 'photo';
+    const kind =
+      blob.mime === 'application/pdf' ? 'pdf' : blob.mime.startsWith('video/') ? 'video' : 'photo';
     const dir = await mkdtemp(join(tmpdir(), 'swarm-keeper-process-'));
     try {
       const original = join(dir, 'original');
       await pipeline(await this.storage.read(blob.storageKey), createWriteStream(original));
-      const meta = await readMetadata(this.exif.exiftool, original, kind);
+      // A PDF's metadata says nothing the archive keeps: no capture time, camera or place.
+      const meta =
+        kind === 'pdf' ? emptyMeta() : await readMetadata(this.exif.exiftool, original, kind);
       let rendered: Rendered;
+      let pageCount: number | null = null;
       try {
-        rendered =
-          kind === 'photo'
-            ? await this.render(original, blob.mime, meta, dir)
-            : await this.poster(original, meta, dir);
+        if (kind === 'pdf') {
+          const page = await this.pdf.firstPage(original);
+          pageCount = page.pageCount;
+          rendered = await renderDerivatives({ raw: page.image });
+        } else {
+          rendered =
+            kind === 'photo'
+              ? await this.render(original, blob.mime, meta, dir)
+              : await this.poster(original, meta, dir);
+        }
       } catch (error) {
         if (error instanceof MediaError) {
           this.logger.warn(`Blob ${blob.id}: ${error.code}`);
@@ -105,7 +117,7 @@ export class ProcessBlob {
           DERIVATIVE_MIME,
         );
       }
-      await this.settle(ctx, blob.id, meta, rendered, kind === 'video');
+      await this.settle(ctx, blob.id, meta, rendered, { video: kind === 'video', pageCount });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -165,7 +177,7 @@ export class ProcessBlob {
     blobId: string,
     meta: MediaMeta,
     rendered: Rendered,
-    video: boolean,
+    { video, pageCount }: { video: boolean; pageCount: number | null },
   ): Promise<void> {
     await this.familyDb.run(ctx, async (trx) => {
       const current = await trx
@@ -195,11 +207,14 @@ export class ProcessBlob {
         takenAtOffset: meta.takenAtOffset,
         raw: JSON.stringify(meta.raw),
       };
-      await trx
-        .insertInto('photoMeta')
-        .values({ blobId, familyId: ctx.familyId, ...photoMeta })
-        .onConflict((oc) => oc.column('blobId').doUpdateSet(photoMeta))
-        .execute();
+      // A PDF (it has a page count) is no photo: it gets no photo_meta row.
+      if (pageCount === null) {
+        await trx
+          .insertInto('photoMeta')
+          .values({ blobId, familyId: ctx.familyId, ...photoMeta })
+          .onConflict((oc) => oc.column('blobId').doUpdateSet(photoMeta))
+          .execute();
+      }
       for (const d of rendered.derivatives) {
         await upsertDerivative(trx, ctx.familyId, blobId, {
           kind: d.kind,
@@ -225,6 +240,7 @@ export class ProcessBlob {
           width: rendered.width,
           height: rendered.height,
           durationMs: meta.durationMs,
+          pageCount,
           processingStatus: 'ready',
           processingError: null,
         })

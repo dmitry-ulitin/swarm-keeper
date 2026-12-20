@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { AuthService, type MeResponse, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { describe, expect, it, vi } from 'vitest';
-import { Shell } from './shell';
+import { Shell, navSection } from './shell';
 
 const ME: MeResponse = {
   user: {
@@ -124,7 +124,7 @@ describe('Shell', () => {
       await fixture.whenStable();
       const el = fixture.nativeElement as HTMLElement;
       const link = (name: string) => el.querySelector(`[data-test="nav-${name}"]`);
-      return { photos: link('photos'), albums: link('albums') };
+      return { photos: link('photos'), albums: link('albums'), documents: link('documents') };
     }
 
     it('links Photos and Albums', async () => {
@@ -146,6 +146,16 @@ describe('Shell', () => {
       const settings = await at('/settings/profile');
       expect(settings.photos?.getAttribute('aria-current')).toBeNull();
       expect(settings.albums?.getAttribute('aria-current')).toBeNull();
+    });
+
+    it('links Documents and marks it on a document and on People', async () => {
+      const list = await at('/documents');
+      expect(list.documents?.getAttribute('href')).toBe('/documents');
+      expect(list.documents?.getAttribute('aria-current')).toBe('page');
+      expect(list.photos?.getAttribute('aria-current')).toBeNull();
+      expect(navSection('/documents/x')).toBe('documents');
+      expect(navSection('/people')).toBe('documents');
+      expect(navSection('/documentsx')).toBeNull();
     });
   });
 });

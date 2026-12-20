@@ -7,7 +7,13 @@ import { type Database, type FamilyContext, FamilyDb } from '../../database/inde
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
-import { clientIp, createFamily, createMember, sessionFor } from '../identity/testing.js';
+import {
+  clientIp,
+  createFamily,
+  createMember,
+  ownerDatabase,
+  sessionFor,
+} from '../identity/testing.js';
 import { type InitAnswer, putParts, sha256, startArchiveApp, uploadClient } from './testing.js';
 import { type TimelineItem, type TimelinePage, TimelineService } from './timeline.service.js';
 import { VerifyUpload } from './verify-upload.js';
@@ -306,8 +312,15 @@ describe('timeline routes', () => {
         select ${owner.ctx.familyId}, ${owner.ctx.userId}, id, 'photo', 'x.jpg',
                timestamp '2020-01-01' + (random() * interval '1000 days')
         from b`.execute(trx);
-      await sql`analyze asset`.execute(trx);
     });
+    // Statistics for both sides of the join, as the schema owner: the application role may not
+    // analyze, and Postgres only warns and skips the table, leaving the plan to autovacuum's timing.
+    const schemaOwner = ownerDatabase();
+    try {
+      await sql`analyze blob, asset`.execute(schemaOwner);
+    } finally {
+      await schemaOwner.destroy();
+    }
     const timeline = app.get(TimelineService);
     const plan = JSON.stringify(
       await familyDb.run(owner.ctx, async (trx) => {

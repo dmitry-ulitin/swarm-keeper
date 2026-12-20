@@ -38,15 +38,20 @@ export interface UploadItemState {
   id: string;
   name: string;
   size: number;
-  kind: 'photo' | 'video';
+  kind: 'photo' | 'video' | 'document';
   step: UploadStep;
   /** 0..1 within the current step. */
   progress: number;
   error: UploadErrorKey | null;
   /** Done, but the server was still verifying when the status poll ran out. */
   stillProcessing: boolean;
-  /** The asset a `done` upload created or reached; null otherwise, or when not known yet. */
+  /**
+   * The asset a `done` upload created or reached, or the photo a document upload found; null
+   * otherwise, or when not known yet.
+   */
   assetId: string | null;
+  /** A document upload found the caller's own photo: it can be made a document instead. */
+  convertible: boolean;
 }
 
 export interface UploadSummary {
@@ -72,6 +77,10 @@ export interface UploadRunResult {
   assetIds: string[];
   /** They were shown to the family (and not undone). */
   shared: boolean;
+  /** Every file went up as a document: the run is shown in Documents. */
+  documents: boolean;
+  /** Document uploads that found the caller's own photos, waiting for Make a document. */
+  convertible: number;
 }
 
 /** The most ids one visibility request carries. */
@@ -92,6 +101,7 @@ interface Entry {
   file: File;
   mime: string;
   sha256: string | null;
+  document: boolean;
 }
 
 /**
@@ -150,6 +160,8 @@ export class UploadQueue {
         item.step === 'done' && item.assetId ? [item.assetId] : [],
       ),
       shared: this.shared(),
+      documents: items.every((item) => item.kind === 'document'),
+      convertible: items.filter((item) => item.convertible).length,
     };
   });
 
@@ -198,7 +210,9 @@ export class UploadQueue {
         takeUntilDestroyed(),
       )
       .subscribe();
-    this.hub.requests.pipe(takeUntilDestroyed()).subscribe((files) => this.add(files));
+    this.hub.requests
+      .pipe(takeUntilDestroyed())
+      .subscribe((request) => this.add(request.files, request.kind));
     // Files belong to the account and family that picked them: another session never uploads
     // them. Sign-out or a switch drops the queue; work in flight stops at its next step.
     let owner: string | null = null;
@@ -216,30 +230,35 @@ export class UploadQueue {
     });
   }
 
-  /** Queues the photos and videos among `files`; anything else counts as skipped. */
-  add(files: readonly File[]): void {
+  /**
+   * Queues the photos and videos among `files`, or with `document` the PDFs and images, as
+   * documents; anything else counts as skipped.
+   */
+  add(files: readonly File[], kind?: 'document'): void {
     const added: UploadItemState[] = [];
     let skipped = 0;
     const archives: string[] = [];
     for (const file of files) {
-      const mime = mimeFor(file);
+      const mime = mimeFor(file, kind);
       if (!mime) {
         if (isArchive(file)) archives.push(file.name);
         else skipped++;
         continue;
       }
       const id = `u${++this.nextId}`;
-      this.entries.set(id, { file, mime, sha256: null });
+      const document = kind === 'document';
+      this.entries.set(id, { file, mime, sha256: null, document });
       added.push({
         id,
         name: file.name,
         size: file.size,
-        kind: mime.startsWith('video/') ? 'video' : 'photo',
+        kind: document ? 'document' : mime.startsWith('video/') ? 'video' : 'photo',
         step: 'waiting',
         progress: 0,
         error: null,
         stillProcessing: false,
         assetId: null,
+        convertible: false,
       });
     }
     this.skipped.update((n) => n + skipped);
@@ -248,6 +267,15 @@ export class UploadQueue {
     this.joinBatch(added.map((item) => item.id));
     this.state.update((items) => [...items, ...added]);
     for (const item of added) this.jobs.next(item.id);
+  }
+
+  /** Makes the photo a document upload found into a document. */
+  async makeDocument(id: string): Promise<void> {
+    const item = this.state().find((candidate) => candidate.id === id);
+    if (!item?.convertible || !item.assetId) return;
+    await this.api.setKind([item.assetId], 'document');
+    this.patch(id, { convertible: false });
+    this.hub.notifyChanged();
   }
 
   /** Starts a failed file again; a known hash is not computed twice. */
@@ -320,10 +348,16 @@ export class UploadQueue {
         sha256: entry.sha256,
         originalName: file.name,
         fileModifiedAt: new Date(file.lastModified).toISOString(),
+        ...(entry.document && { kind: 'document' as const }),
       });
       if (this.dropped(id)) return;
       if (init.status === 'exists') {
-        this.patch(id, { step: 'duplicate', progress: 1 });
+        const convertible = entry.document && init.kind === 'photo';
+        this.patch(id, {
+          step: 'duplicate',
+          progress: 1,
+          ...(entry.document && { assetId: init.assetId, convertible }),
+        });
         this.hub.notifyChanged();
         return;
       }

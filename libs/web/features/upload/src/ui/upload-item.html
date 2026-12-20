@@ -1,6 +1,6 @@
 <div class="row" data-test="upload-item" [attr.data-step]="item().step">
   <span class="thumb" aria-hidden="true">
-    <mat-icon [svgIcon]="item().kind === 'video' ? 'movie' : 'image'" />
+    <mat-icon [svgIcon]="icon()" />
   </span>
   <div class="main">
     <span class="name">{{ item().name }}</span>
@@ -14,7 +14,11 @@
           }}
         }
         @case ('duplicate') {
-          {{ 'upload.caption.duplicate' | transloco }}
+          @if (item().convertible) {
+            {{ 'upload.caption.isPhoto' | transloco }}
+          } @else {
+            {{ 'upload.caption.duplicate' | transloco }}
+          }
         }
         @case ('failed') {
           {{ 'upload.error.' + (item().error ?? 'unknown') | transloco }}
@@ -46,7 +50,11 @@
       </span>
     }
   </div>
-  @if (item().step === 'failed') {
+  @if (item().convertible) {
+    <button matButton="text" type="button" data-test="make-document" (click)="makeDocument.emit()">
+      <mat-icon svgIcon="description" />{{ 'upload.makeDocument' | transloco }}
+    </button>
+  } @else if (item().step === 'failed') {
     <button matButton="text" type="button" data-test="retry" (click)="retry.emit()">
       <mat-icon svgIcon="refresh" />{{ 'upload.retry' | transloco }}
     </button>

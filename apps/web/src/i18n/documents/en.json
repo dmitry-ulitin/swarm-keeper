@@ -1,0 +1,89 @@
+{
+  "title": "Documents",
+  "upload": "Upload",
+  "search": "Search titles, tags and people",
+  "clearSearch": "Clear search",
+  "person": "Person",
+  "anyone": "Anyone",
+  "tags": "Tags",
+  "private": "Only you see it",
+  "loadError": "Couldn't load the documents.",
+  "retry": "Retry",
+  "loadMore": "Show more",
+  "empty": {
+    "title": "No documents yet",
+    "text": "Upload scans and PDFs: passports, certificates, old letters. Only you see them until you show them to the family."
+  },
+  "noMatch": {
+    "title": "Nothing matches these filters",
+    "clear": "Clear filters"
+  },
+  "page": {
+    "titleLabel": "Title",
+    "dateLabel": "Date on the document",
+    "dateHint": "When it was issued or written; may stay empty",
+    "dateInvalid": "Enter a real date, not later than today",
+    "tags": "Tags",
+    "people": "People",
+    "file": "File",
+    "pages": "{count, plural, one {# page} other {# pages}}",
+    "whoSees": "Who sees it",
+    "family": "The whole family",
+    "download": "Download",
+    "open": "Open",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "share": "Show to family",
+    "makePrivate": "Make private",
+    "toPhotos": "Move to photos",
+    "delete": "Delete",
+    "processing": "Making a preview…",
+    "noPreview": "No preview for this file. You can still open or download it",
+    "failed": "Couldn't do that. Try again",
+    "addTag": "Add a tag",
+    "tagsFull": "20 tags at most",
+    "addPerson": "Add a person",
+    "peopleFull": "20 people at most",
+    "newPerson": "Add “{name}”",
+    "remove": "Remove {name}",
+    "movedToPhotos": "Moved to photos",
+    "trashed": "Moved to the trash",
+    "shared": "The family sees it now",
+    "hidden": "Only you see it now",
+    "undo": "Undo",
+    "saved": "Saved",
+    "notFound": {
+      "title": "There is no such document",
+      "text": "It was deleted, or it is someone's private document."
+    },
+    "titleRequired": "Enter a title",
+    "titleTooLong": "At most 300 characters"
+  },
+  "people": {
+    "title": "People",
+    "name": "Name",
+    "save": "Save",
+    "rename": "Rename {name}",
+    "delete": "Delete {name}",
+    "count": "{count, plural, =0 {No documents} one {# document} other {# documents}}",
+    "loadError": "Couldn't load the people.",
+    "empty": {
+      "title": "No people yet",
+      "text": "Name people on a document: grandparents, children, anyone the papers are about. They appear here."
+    },
+    "confirm": {
+      "title": "Delete {name}?",
+      "text": "{count, plural, =0 {No documents name this person.} one {The person is taken off # document; the document stays.} other {The person is taken off # documents; the documents stay.}}",
+      "cancel": "Cancel",
+      "delete": "Delete"
+    }
+  },
+  "errors": {
+    "DOCUMENT_NOT_FOUND": "This document is gone",
+    "PERSON_NOT_FOUND": "That person was deleted. Pick again",
+    "FORBIDDEN": "You are not allowed to do this",
+    "INVALID_REQUEST": "Something in the form is not right. Check it and try again",
+    "UNKNOWN": "Something went wrong. Try again"
+  }
+}

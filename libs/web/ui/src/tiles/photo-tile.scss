@@ -40,11 +40,17 @@ img {
   line-height: var(--fa-lh-caption);
 }
 
-// Only the owner sees a private tile: the lock says the family does not. Opposite the check ring.
-.lock {
+// Opposite the check ring: the document mark, and the lock (only the owner sees a private tile).
+// The bottom belongs to the duration and to page overlays such as the trash's days left.
+.marks {
   position: absolute;
   inset-block-start: var(--space-1);
   inset-inline-end: var(--space-1);
+  display: flex;
+  gap: var(--space-1);
+}
+
+.mark {
   display: flex;
   align-items: center;
   justify-content: center;

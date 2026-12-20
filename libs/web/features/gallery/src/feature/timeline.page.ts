@@ -26,7 +26,7 @@ import {
   isArchive,
 } from '@swarm-keeper/web-core';
 import { TimelineStore } from '../data-access';
-import { PhotoTile, justify } from '@swarm-keeper/web-ui';
+import { ActionSnackBar, PhotoTile, justify } from '@swarm-keeper/web-ui';
 import { ConfirmTrashDialog, type ConfirmTrashData, MonthHeading, SelectionBar } from '../ui';
 import { AddToAlbum } from './add-to-album';
 import { TilePress, tokenPx } from './tile-press';
@@ -36,6 +36,7 @@ import { TilePress, tokenPx } from './tile-press';
  * t(gallery.dropped, gallery.archives, gallery.show, gallery.trash.moved, gallery.trash.undo, gallery.trash.failed)
  * t(gallery.trash.restoreFailed, gallery.visibility.shared, gallery.visibility.hidden)
  * t(gallery.visibility.failed)
+ * t(gallery.documents.moved, gallery.documents.open, gallery.documents.failed, gallery.documents.undoFailed)
  */
 
 export { LONG_PRESS_MS } from './tile-press';
@@ -75,6 +76,7 @@ export class TimelinePage {
   private readonly appearance = inject(AppearanceService);
   private readonly hub = inject(UploadHub);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly actions = inject(ActionSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
@@ -199,6 +201,39 @@ export class TimelinePage {
   private async confirmTrash(data: ConfirmTrashData): Promise<boolean> {
     const ref = this.dialog.open(ConfirmTrashDialog, { data });
     return (await firstValueFrom(ref.afterClosed())) === true;
+  }
+
+  /** Makes the selected photos documents, with Undo and Open. */
+  protected async makeDocumentSelection(): Promise<void> {
+    let ids: string[];
+    try {
+      ids = await this.store.makeDocuments();
+    } catch {
+      this.snackBar.open(this.text('gallery.documents.failed'), undefined, { duration: UNDO_MS });
+      return;
+    }
+    if (ids.length === 0) return;
+    this.actions
+      .open(
+        this.text('gallery.documents.moved', { count: ids.length }),
+        [this.text('gallery.trash.undo'), this.text('gallery.documents.open')],
+        { duration: UNDO_MS },
+      )
+      .subscribe((index) => {
+        if (index === 0) void this.undoDocuments(ids);
+        else
+          void this.router.navigateByUrl(ids.length === 1 ? `/documents/${ids[0]}` : '/documents');
+      });
+  }
+
+  private async undoDocuments(ids: string[]): Promise<void> {
+    try {
+      await this.store.undoDocuments(ids);
+    } catch {
+      this.snackBar.open(this.text('gallery.documents.undoFailed'), undefined, {
+        duration: UNDO_MS,
+      });
+    }
   }
 
   /** Shows the selection to the family or makes it private, with an Undo for what changed. */

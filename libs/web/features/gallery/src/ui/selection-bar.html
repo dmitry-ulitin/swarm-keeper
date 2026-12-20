@@ -35,7 +35,7 @@
       </button>
     }
   }
-  @if (canShare() || canHide() || canDelete()) {
+  @if (canShare() || canHide() || canMakeDocument() || canDelete()) {
     <button
       matIconButton
       type="button"
@@ -57,8 +57,20 @@
           <mat-icon svgIcon="lock" /><span>{{ 'gallery.selection.hide' | transloco }}</span>
         </button>
       }
+      @if (canMakeDocument()) {
+        <button
+          mat-menu-item
+          type="button"
+          data-test="selection-make-document"
+          (click)="makeDocument.emit()"
+        >
+          <mat-icon svgIcon="description" /><span>{{
+            'gallery.selection.makeDocument' | transloco
+          }}</span>
+        </button>
+      }
       @if (canDelete()) {
-        @if (canShare() || canHide()) {
+        @if (canShare() || canHide() || canMakeDocument()) {
           <mat-divider />
         }
         <button mat-menu-item type="button" data-test="selection-delete" (click)="delete.emit()">

@@ -21,6 +21,7 @@
       "@swarm-keeper/api-client": ["./libs/web/api-client/src/index.ts"],
       "@swarm-keeper/web-core": ["./libs/web/core/src/index.ts"],
       "@swarm-keeper/web-ui": ["./libs/web/ui/src/index.ts"],
+      "@swarm-keeper/web-ui/icons": ["./libs/web/ui/src/icons/index.ts"],
       "@swarm-keeper/feature-gallery": ["./libs/web/features/gallery/src/index.ts"],
       "@swarm-keeper/feature-documents": ["./libs/web/features/documents/src/index.ts"],
       "@swarm-keeper/feature-upload": ["./libs/web/features/upload/src/index.ts"],

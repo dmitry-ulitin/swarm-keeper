@@ -1,0 +1,96 @@
+// Tokens only.
+.back {
+  margin-block-end: var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-3));
+}
+
+.title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: thin solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-000);
+}
+
+.list:empty {
+  display: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--fa-row-h);
+  padding: var(--space-2) var(--space-4);
+}
+
+.row + .row {
+  border-block-start: thin solid var(--border);
+}
+
+.who {
+  display: flex;
+  flex: 1 1 calc(var(--fa-row-h) * 3);
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.name {
+  font-weight: var(--type-body-strong-weight);
+  overflow-wrap: anywhere;
+}
+
+.count {
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.row-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.rename {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rename mat-form-field {
+  flex: 1 1 calc(var(--fa-row-h) * 4);
+}
+
+.empty {
+  padding: var(--space-8) var(--space-4);
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.empty h2 {
+  margin: var(--space-2) 0;
+  color: var(--ink);
+  font-size: var(--fa-fs-title);
+}
+
+.note {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fa-fs-caption);
+}
+
+.danger-note {
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+}

@@ -8,11 +8,15 @@ const file = (name: string) => new File(['x'], name);
 describe('UploadHub', () => {
   it('hands enqueued files to subscribers', () => {
     const hub = TestBed.inject(UploadHub);
-    const got: string[][] = [];
-    hub.requests.subscribe((files) => got.push(files.map((f) => f.name)));
+    const got: { names: string[]; kind?: string }[] = [];
+    hub.requests.subscribe((r) => got.push({ names: r.files.map((f) => f.name), kind: r.kind }));
     hub.enqueue([file('a.jpg'), file('b.jpg')]);
     hub.enqueue([]);
-    expect(got).toEqual([['a.jpg', 'b.jpg']]);
+    hub.enqueue([file('c.pdf')], { kind: 'document' });
+    expect(got).toEqual([
+      { names: ['a.jpg', 'b.jpg'], kind: undefined },
+      { names: ['c.pdf'], kind: 'document' },
+    ]);
   });
 
   it('bumps changed on notifyChanged', () => {

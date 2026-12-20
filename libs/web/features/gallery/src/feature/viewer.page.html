@@ -88,6 +88,18 @@
             <mat-icon svgIcon="wallpaper" />
           </button>
         }
+        @if (canMakeDocument()) {
+          <button
+            matIconButton
+            type="button"
+            data-test="viewer-make-document"
+            [attr.aria-label]="'gallery.viewer.makeDocument' | transloco"
+            [matTooltip]="'gallery.viewer.makeDocument' | transloco"
+            (click)="makeDocument()"
+          >
+            <mat-icon svgIcon="description" />
+          </button>
+        }
         @if (store.details()?.canChangeVisibility) {
           @if (store.details()?.visibility === 'private') {
             <button
@@ -164,6 +176,11 @@
               <mat-icon svgIcon="lock" />{{ 'gallery.viewer.hide' | transloco }}
             </button>
           }
+        }
+        @if (canMakeDocument()) {
+          <button mat-menu-item type="button" (click)="makeDocument()">
+            <mat-icon svgIcon="description" />{{ 'gallery.viewer.makeDocument' | transloco }}
+          </button>
         }
         <a mat-menu-item download [href]="original()">
           <mat-icon svgIcon="download" />{{ 'gallery.viewer.download' | transloco }}

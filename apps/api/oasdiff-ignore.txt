@@ -1,0 +1,8 @@
+# Breaking changes accepted on purpose, passed to `oasdiff breaking --err-ignore` in CI.
+# Each line is a method, a path and the change's message, as oasdiff prints them.
+# Add an entry only while no released client relies on the old contract, and say why.
+# An entry can go once its change is on main.
+
+# A8a documents: `kind` gains `document`. Only the web app consumes the API and it ships with it.
+GET /api/v1/assets/{id} added the new `document` enum value to the `kind` response property for the response status `200`
+GET /api/v1/timeline added the new `document` enum value to the `items/items/kind` response property for the response status `200`

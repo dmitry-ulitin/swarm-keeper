@@ -40,6 +40,9 @@ class FakeApi {
   asset = vi.fn(async (id: string) => tile(id, '2024-03-02T10:00:00.000', { status: 'ready' }));
   deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
   restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
+  setKind = vi.fn<(ids: string[], kind: 'photo' | 'document') => Promise<{ changed: string[] }>>(
+    async (ids) => ({ changed: ids }),
+  );
   /** The server leaves alone what is already at the asked visibility. */
   setVisibility = vi.fn<
     (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
@@ -365,6 +368,58 @@ describe('TimelineStore', () => {
       await store.restore(['a', 'b']);
       expect(api.restoreAssets).toHaveBeenCalledWith(['a', 'b']);
       expect(api.page).toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe('make a document', () => {
+    it('is offered only when every selected item is the caller’s own photo', async () => {
+      api.pages = {
+        first: {
+          items: [
+            tile('a', '2024-03-02T10:00:00.000'),
+            tile('v', '2024-03-02T09:00:00.000', { kind: 'video' }),
+            tile('o', '2024-03-02T08:00:00.000', { canChangeVisibility: false }),
+          ],
+          nextCursor: null,
+        },
+      };
+      const { store } = setup();
+      await store.load();
+      expect(store.canMakeDocumentSelection()).toBe(false);
+      store.toggle('a');
+      expect(store.canMakeDocumentSelection()).toBe(true);
+      store.toggle('v');
+      expect(store.canMakeDocumentSelection()).toBe(false);
+      store.toggle('v');
+      store.toggle('o');
+      expect(store.canMakeDocumentSelection()).toBe(false);
+    });
+
+    it('makeDocuments takes the tiles away and re-reads the months; undoDocuments brings them back', async () => {
+      const { store } = setup();
+      await store.load();
+      store.toggle('a');
+      api.summaryValue = { months: [{ month: '2024-03', photos: 1, videos: 0 }] };
+      const ids = await store.makeDocuments();
+      expect(ids).toEqual(['a']);
+      expect(api.setKind).toHaveBeenCalledWith(['a'], 'document');
+      expect(store.items().map((i) => i.id)).toEqual(['b']);
+      expect(store.selectedCount()).toBe(0);
+      expect(store.months()).toEqual([{ month: '2024-03', photos: 1, videos: 0 }]);
+      api.page.mockClear();
+      await store.undoDocuments(ids);
+      expect(api.setKind).toHaveBeenLastCalledWith(['a'], 'photo');
+      expect(api.page).toHaveBeenCalledWith(null);
+    });
+
+    it('keeps the selection and the tiles when the server refuses', async () => {
+      const { store } = setup();
+      await store.load();
+      store.toggle('a');
+      api.setKind.mockRejectedValueOnce({ status: 409 });
+      await expect(store.makeDocuments()).rejects.toEqual({ status: 409 });
+      expect(store.items().map((i) => i.id)).toEqual(['a', 'b']);
+      expect(store.selectedCount()).toBe(1);
     });
   });
 });

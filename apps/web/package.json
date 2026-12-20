@@ -30,6 +30,7 @@
     "@ngrx/signals": "22.0.1",
     "@swarm-keeper/api-client": "workspace:*",
     "@swarm-keeper/feature-auth": "workspace:*",
+    "@swarm-keeper/feature-documents": "workspace:*",
     "@swarm-keeper/feature-family": "workspace:*",
     "@swarm-keeper/feature-gallery": "workspace:*",
     "@swarm-keeper/feature-settings": "workspace:*",

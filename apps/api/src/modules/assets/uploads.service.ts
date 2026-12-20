@@ -19,7 +19,7 @@ import {
 import { isUuid } from './ids.js';
 import { VERIFY_UPLOAD, type VerifyUploadJob } from './jobs.js';
 import { partPlan } from './part-plan.js';
-import type { UploadInput } from './upload-input.js';
+import type { AssetKind, UploadInput } from './upload-input.js';
 
 /**
  * Verification reads the whole object: give a 20 GiB file on slow storage time, and ride out a
@@ -38,7 +38,7 @@ export interface PartUrl {
 }
 
 export type InitResult =
-  | { status: 'exists'; assetId: string }
+  | { status: 'exists'; assetId: string; kind: AssetKind }
   | { status: 'upload'; uploadId: string; partSize: number; parts: PartUrl[] };
 
 export interface StatusResult {
@@ -85,22 +85,33 @@ export class UploadsService {
 
   async init(ctx: FamilyContext, input: UploadInput): Promise<InitResult> {
     // Trusts the claimed hash: the answer only names an asset the caller can already see.
+    // A document upload ends with a document of the caller's own, so only theirs count. A photo
+    // upload counts the family's photos and videos, never their documents: the caller would be
+    // told it exists and find nothing in the timeline.
     const existing = await this.familyDb.run(ctx, (trx) =>
       trx
         .selectFrom('asset')
         .innerJoin('blob', 'blob.id', 'asset.blobId')
-        .select('asset.id')
+        .select(['asset.id', 'asset.kind'])
         .where('blob.sha256', '=', input.sha256)
         .where('asset.deletedAt', 'is', null)
         .where((eb) =>
-          eb.or([eb('asset.ownerId', '=', ctx.userId), eb('asset.visibility', '=', 'family')]),
+          input.kind === 'document'
+            ? eb('asset.ownerId', '=', ctx.userId)
+            : eb.or([
+                eb('asset.ownerId', '=', ctx.userId),
+                eb.and([
+                  eb('asset.visibility', '=', 'family'),
+                  eb('asset.kind', 'in', ['photo', 'video']),
+                ]),
+              ]),
         )
         .orderBy(sql`asset.owner_id = ${ctx.userId}`, 'desc')
         .orderBy('asset.createdAt')
         .executeTakeFirst(),
     );
     if (existing) {
-      return { status: 'exists', assetId: existing.id };
+      return { status: 'exists', assetId: existing.id, kind: existing.kind as AssetKind };
     }
 
     const { rows } = await sql<{ id: string }>`select uuidv7() as id`.execute(this.db);
@@ -123,6 +134,7 @@ export class UploadsService {
           claimedSha256: input.sha256,
           originalName: input.originalName,
           fileModifiedAt: input.fileModifiedAt ?? null,
+          kind: input.kind,
           multipartUploadId,
           partSize,
         })

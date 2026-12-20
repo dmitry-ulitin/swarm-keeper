@@ -1,15 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { ProfileDateAdapter, fromIsoDate, toIsoDate } from './profile-date';
+import { LocaleDateAdapter, fromIsoDate, toIsoDate } from './locale-date';
 
 function adapter(locale: string) {
   // NativeDateAdapter injects MAT_DATE_LOCALE.
-  const a = TestBed.runInInjectionContext(() => new ProfileDateAdapter());
+  const a = TestBed.runInInjectionContext(() => new LocaleDateAdapter());
   a.setLocale(locale);
   return a;
 }
 
-describe('ProfileDateAdapter', () => {
+describe('LocaleDateAdapter', () => {
   it('parses 31.12.1980 in ru and 12/31/1980 in en to the same local date', () => {
     const ru = adapter('ru').parse('31.12.1980', null);
     const en = adapter('en').parse('12/31/1980', null);

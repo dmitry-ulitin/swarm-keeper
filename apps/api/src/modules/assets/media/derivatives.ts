@@ -2,7 +2,15 @@ import sharp, { type Sharp } from 'sharp';
 
 /** A file the worker can never turn into previews: settled as failed, never retried. */
 export class MediaError extends Error {
-  constructor(readonly code: 'UNSUPPORTED_FORMAT' | 'CORRUPT_FILE') {
+  constructor(
+    readonly code:
+      | 'UNSUPPORTED_FORMAT'
+      | 'CORRUPT_FILE'
+      | 'PDF_ENCRYPTED'
+      | 'PDF_UNREADABLE'
+      | 'PDF_TIMEOUT'
+      | 'PDF_TOO_LARGE',
+  ) {
     super(code);
     this.name = 'MediaError';
   }

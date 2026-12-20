@@ -21,11 +21,18 @@ const BY_EXTENSION: Record<string, string> = {
 };
 
 const MEDIA = /^(image|video)\//;
+const PDF = 'application/pdf';
 
-/** The type to upload a file with, or null when it is not a photo or video. */
-export function mimeFor(file: { name: string; type: string }): string | null {
+/**
+ * The type to upload a file with, or null when it can't go: photos and videos, or for documents
+ * PDFs and images (a video is never a document).
+ */
+export function mimeFor(file: { name: string; type: string }, kind?: 'document'): string | null {
   const type = file.type.toLowerCase();
-  if (MEDIA.test(type)) return type;
   const dot = file.name.lastIndexOf('.');
-  return dot < 0 ? null : (BY_EXTENSION[file.name.slice(dot + 1).toLowerCase()] ?? null);
+  const ext = dot < 0 ? '' : file.name.slice(dot + 1).toLowerCase();
+  const mime = MEDIA.test(type) || type === PDF ? type : ext === 'pdf' ? PDF : BY_EXTENSION[ext];
+  if (!mime) return null;
+  if (kind === 'document') return mime.startsWith('video/') ? null : mime;
+  return mime === PDF ? null : mime;
 }

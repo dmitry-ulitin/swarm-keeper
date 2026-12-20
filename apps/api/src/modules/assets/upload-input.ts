@@ -5,6 +5,8 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 
+export type AssetKind = 'photo' | 'video' | 'document';
+
 export interface UploadInput {
   size: number;
   mime: string;
@@ -13,11 +15,14 @@ export interface UploadInput {
   originalName: string;
   /** The file's own modification date: the fallback for files with no capture time. */
   fileModifiedAt?: Date;
+  /** A PDF is always a document; an image is one when the client asks; a video never. */
+  kind: AssetKind;
 }
 
 const SHA256 = /^[0-9a-f]{64}$/;
-/** Photos and videos; documents arrive with archive step A8. */
+/** Photos and videos, and images uploaded as documents. */
 const MEDIA = /^(image|video)\/[a-z0-9][a-z0-9.+-]*$/;
+const PDF = 'application/pdf';
 /** Rasterising user SVG is attack surface, and an SVG is not a photo. */
 const REFUSED = new Set(['image/svg+xml']);
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -32,7 +37,10 @@ export function parseUploadInput(body: unknown, maxBytes: number): UploadInput {
   if (!body || typeof body !== 'object') {
     invalid('body');
   }
-  const { size, mime, sha256, originalName, fileModifiedAt } = body as Record<string, unknown>;
+  const { size, mime, sha256, originalName, fileModifiedAt, kind } = body as Record<
+    string,
+    unknown
+  >;
   if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0) {
     invalid('size');
   }
@@ -49,11 +57,12 @@ export function parseUploadInput(body: unknown, maxBytes: number): UploadInput {
     invalid('originalName');
   }
   const modified = parseModified(fileModifiedAt);
-  if (
-    typeof mime !== 'string' ||
-    !MEDIA.test(mime.toLowerCase()) ||
-    REFUSED.has(mime.toLowerCase())
-  ) {
+  if (kind !== undefined && kind !== 'photo' && kind !== 'video' && kind !== 'document') {
+    invalid('kind');
+  }
+  const type = typeof mime === 'string' ? mime.toLowerCase() : '';
+  const actual = kindOf(type, kind);
+  if (!actual) {
     throw new UnsupportedMediaTypeException({ code: 'UNSUPPORTED_MEDIA_TYPE', params: {} });
   }
   if (size > maxBytes) {
@@ -64,11 +73,21 @@ export function parseUploadInput(body: unknown, maxBytes: number): UploadInput {
   }
   return {
     size,
-    mime: mime.toLowerCase(),
+    mime: type,
     sha256: sha256.toLowerCase(),
     originalName,
     ...(modified && { fileModifiedAt: modified }),
+    kind: actual,
   };
+}
+
+/** What a file of this type becomes when the client asks for `asked`; null when it can't. */
+function kindOf(type: string, asked: AssetKind | undefined): AssetKind | null {
+  if (type === PDF) return asked === undefined || asked === 'document' ? 'document' : null;
+  if (!MEDIA.test(type) || REFUSED.has(type)) return null;
+  const natural = type.startsWith('video/') ? 'video' : 'photo';
+  if (asked === undefined || asked === natural) return natural;
+  return asked === 'document' && natural === 'photo' ? 'document' : null;
 }
 
 function parseModified(value: unknown): Date | undefined {

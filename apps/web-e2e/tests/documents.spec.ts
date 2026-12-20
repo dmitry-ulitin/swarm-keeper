@@ -1,0 +1,125 @@
+import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
+import { createMember, signInPage, uniqueEmail } from '../support/api.js';
+import { expect, hook, t, test, text } from '../support/fixtures.js';
+
+const fixture = (name: string) =>
+  readFileSync(new URL(`../../api/test/fixtures/${name}`, import.meta.url));
+
+/** A comment after a PDF's end is ignored by readers: a fresh sha256, the same document. */
+const uniquePdf = (tag: string) => Buffer.concat([fixture('scan.pdf'), Buffer.from(`\n%${tag}\n`)]);
+/** Bytes after a JPEG's end marker are ignored by decoders. */
+const uniqueJpeg = (tag: string) => Buffer.concat([fixture('no-offset.jpg'), Buffer.from(tag)]);
+
+async function signedIn(page: Page, lang: string, prefix: string): Promise<void> {
+  const email = uniqueEmail(prefix);
+  const password = 'documents password 2026';
+  await createMember(email, password, lang, 'member');
+  await signInPage(page, email, password);
+}
+
+const card = (page: Page, title: string) =>
+  page.locator(hook('document-card')).filter({ has: page.getByText(title, { exact: true }) });
+
+test('a member uploads a scan, describes it, and finds it by its tag', async ({
+  page,
+  lang,
+}, info) => {
+  const tag = `${info.project.name}-${Date.now()}`;
+  const title = `Test certificate ${tag}`;
+  const person = `Great-grandfather ${tag}`;
+  await signedIn(page, lang, 'docs');
+
+  await page.goto('/');
+  await page.locator(hook('nav-documents')).click();
+  await expect(page).toHaveURL(/\/documents$/);
+  await page
+    .locator(hook('documents-file-input'))
+    .setInputFiles({ name: 'scan.pdf', mimeType: 'application/pdf', buffer: uniquePdf(tag) });
+  // The browser uploads it (a reload now would cut that short), then the worker renders the
+  // first page and the card gets a thumbnail.
+  await expect(card(page, 'scan')).toHaveCount(1, { timeout: 60_000 });
+  await expect(async () => {
+    await page.reload();
+    await expect(card(page, 'scan').locator('img')).toHaveCount(1);
+  }).toPass({ timeout: 60_000 });
+
+  await card(page, 'scan').click();
+  await expect(page).toHaveURL(/\/documents\/[0-9a-f-]+$/);
+  await expect(page.locator(hook('doc-preview'))).toBeVisible();
+  await page.locator(hook('doc-edit')).click();
+  await page.locator(hook('doc-title-input')).fill(title);
+  await page.locator(hook('tag-input')).fill('certificate');
+  await page.locator(hook('tag-input')).press('Enter');
+  await expect(page.locator(hook('tag'))).toHaveCount(1);
+  await page.locator(hook('person-input')).fill(person);
+  await page.locator(hook('person-add')).click();
+  await expect(page.locator(hook('person'))).toHaveCount(1);
+  await page.locator(hook('doc-save')).click();
+  await expect(page.locator(hook('doc-title'))).toHaveText(title);
+  await expect(page.locator(hook('doc-tag'))).toHaveText(['certificate']);
+  await expect(page.locator(hook('doc-people'))).toContainText(person);
+
+  // The tag on the page leads to the list, filtered by it.
+  await page.locator(hook('doc-tag')).click();
+  await expect(page).toHaveURL(/\/documents\?tag=certificate$/);
+  await expect(page.locator(hook('document-card'))).toHaveCount(1);
+  await expect(card(page, title)).toHaveCount(1);
+  const chip = page.locator(hook('tag-chip'), { hasText: 'certificate' });
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  // Off and on again from the chips.
+  await chip.click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  await chip.click();
+  await expect(page.locator(hook('document-card'))).toHaveCount(1);
+
+  // The person is on the People page with one document.
+  await page.locator(hook('documents-people')).click();
+  await expect(page.locator(hook('person-row'), { hasText: person })).toHaveCount(1);
+});
+
+test('a photo from the timeline becomes a document, and Undo puts it back', async ({
+  page,
+  lang,
+}, info) => {
+  const tag = `${info.project.name}-${Date.now()}`;
+  const name = `paper-${tag}.jpg`;
+  const gallery = text(lang, 'gallery');
+  await signedIn(page, lang, 'make-doc');
+
+  await page.goto('/upload');
+  await page
+    .locator(hook('files-input'))
+    .setInputFiles({ name, mimeType: 'image/jpeg', buffer: uniqueJpeg(tag) });
+  await expect(page.locator(hook('done-collapsed'))).toBeVisible({ timeout: 60_000 });
+  const tile = page.locator(hook('photo-link')).filter({
+    has: page.locator(`${hook('photo-tile')}[data-status="ready"] img[alt^="${name},"]`),
+  });
+  await page.goto('/');
+  await expect(async () => {
+    await page.reload();
+    await expect(tile).toHaveCount(1);
+  }).toPass({ timeout: 60_000 });
+
+  const select = async () => {
+    await tile.hover();
+    await tile.locator(hook('tile-check')).click();
+    await page.locator(hook('selection-more')).click();
+    await page.locator(hook('selection-make-document')).click();
+  };
+  await select();
+  await expect(tile).toHaveCount(0);
+  const snack = page.locator(hook('snack-action'));
+  await expect(snack).toHaveText([t(gallery, 'trash.undo'), t(gallery, 'documents.open')]);
+  await snack.first().click();
+  await expect(tile).toHaveCount(1, { timeout: 10_000 });
+
+  // Again, and this time open it among the documents.
+  await select();
+  await expect(tile).toHaveCount(0);
+  await page.locator(hook('snack-action')).nth(1).click();
+  await expect(page).toHaveURL(/\/documents\/[0-9a-f-]+$/);
+  await expect(page.locator(hook('doc-title'))).toHaveText(`paper-${tag}`);
+  await page.locator(hook('doc-back')).click();
+  await expect(card(page, `paper-${tag}`)).toHaveCount(1);
+});

@@ -21,6 +21,8 @@ export const config: SheriffConfig = {
     'libs/shared/<lib>/src': ['scope:shared', 'shared:<lib>'],
     'libs/web/core/src': ['scope:web', 'web:core'],
     'libs/web/ui/src': ['scope:web', 'web:ui'],
+    // Its own entry (`@swarm-keeper/web-ui/icons`), so start-up does not load the whole barrel.
+    'libs/web/ui/src/icons': ['scope:web', 'web:ui:icons'],
     'libs/web/api-client/src': ['scope:web', 'web:api-client'],
     'libs/web/features/<feature>/src': ['scope:web', 'feature:<feature>', 'layer:public'],
     'libs/web/features/<feature>/src/<layer>': ['scope:web', 'feature:<feature>', 'layer:<layer>'],
@@ -45,9 +47,10 @@ export const config: SheriffConfig = {
     'app:worker': ['app:api', 'api:module:*', 'api:infra:database', 'scope:shared'],
 
     // Web libraries.
-    'app:web': ['web:core', 'web:ui', 'layer:public', 'scope:shared'],
+    'app:web': ['web:core', 'web:ui', 'web:ui:icons', 'layer:public', 'scope:shared'],
     'web:core': ['web:api-client', 'scope:shared'],
-    'web:ui': ['scope:shared'],
+    'web:ui': ['web:ui:icons', 'scope:shared'],
+    'web:ui:icons': ['scope:shared'],
     'web:api-client': [],
 
     // Features never import each other; inside a feature, layers point downward.

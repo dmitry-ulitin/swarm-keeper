@@ -9,11 +9,14 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { UploadButton, UploadIndicator } from '@swarm-keeper/feature-upload';
 import { AuthService, CanDirective } from '@swarm-keeper/web-core';
 
-/** Which header section a URL belongs to: the timeline and its viewer, or the albums. */
-export function navSection(url: string): 'photos' | 'albums' | null {
+const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
+
+/** Which header section a URL belongs to: the timeline and its viewer, the albums, or documents. */
+export function navSection(url: string): 'photos' | 'albums' | 'documents' | null {
   const path = url.split(/[?#]/)[0] ?? '';
   if (path === '/' || path === '' || path.startsWith('/photos/')) return 'photos';
-  if (path === '/albums' || path.startsWith('/albums/')) return 'albums';
+  if (under(path, '/albums')) return 'albums';
+  if (under(path, '/documents') || under(path, '/people')) return 'documents';
   return null;
 }
 
