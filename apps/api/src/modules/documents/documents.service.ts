@@ -183,7 +183,8 @@ export class DocumentsService {
           .where('asset.kind', '=', 'document')
           .select('asset.id')
           .orderBy('asset.id')
-          .forUpdate('asset')
+          // The links too: a link an edit took off while we waited drops out, as PATCH saw it.
+          .forUpdate(['asset', 'assetTag'])
           .execute()
       ).map((row) => row.id);
       if (ids.length === 0) throw tagNotFound();

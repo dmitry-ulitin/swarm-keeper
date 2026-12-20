@@ -410,6 +410,32 @@ describe('POST /documents/tags/rename', () => {
     });
   });
 
+  it('a rename that waits on a document’s edit sees the edit', async () => {
+    const a = await newFamily().person();
+    const d1 = await tagged(a, ['A']);
+    await tagged(a, ['A']);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let held!: () => void;
+    const locked = new Promise<void>((resolve) => (held = resolve));
+    // An edit of d1 as PATCH does it: lock the document, then take the tag off.
+    const edit = app.get(FamilyDb).run(a.ctx, async (trx) => {
+      await trx.selectFrom('asset').select('id').where('id', '=', d1.id).forUpdate().execute();
+      await trx.deleteFrom('assetTag').where('assetId', '=', d1.id).execute();
+      held();
+      await gate;
+    });
+    await locked;
+    const renaming = rename(a, 'A', 'B').then((res) => res);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await edit;
+    const res = await renaming;
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ name: 'B', count: 1 });
+    expect(await tagsOf(a, d1.id)).toEqual([]);
+  });
+
   it('bumps the documents and audits once', async () => {
     const a = await newFamily().person();
     const d = await tagged(a, ['паспорт']);
