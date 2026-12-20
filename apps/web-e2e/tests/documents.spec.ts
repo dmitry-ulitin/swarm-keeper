@@ -123,3 +123,65 @@ test('a photo from the timeline becomes a document, and Undo puts it back', asyn
   await page.locator(hook('doc-back')).click();
   await expect(card(page, `paper-${tag}`)).toHaveCount(1);
 });
+
+test('a PDF picked with the header Upload goes to Documents; other files are explained', async ({
+  page,
+  lang,
+}, info) => {
+  const tag = `${info.project.name}-${Date.now()}`;
+  const root = text(lang, 'root');
+  // The reason after the counted part of "N files skipped: …".
+  const reason = t(root, 'shell.uploadSkipped').split('}}')[1]!;
+  await signedIn(page, lang, 'pdf-header');
+
+  await page.goto('/');
+  await page.locator(hook('upload-input')).setInputFiles([
+    { name: `header-${tag}.pdf`, mimeType: 'application/pdf', buffer: uniquePdf(tag) },
+    { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') },
+  ]);
+  await expect(page.getByText(reason)).toBeVisible({ timeout: 60_000 });
+
+  await page.locator(hook('nav-documents')).click();
+  await expect(card(page, `header-${tag}`)).toHaveCount(1, { timeout: 60_000 });
+});
+
+test('renaming a tag into another one merges them', async ({ page, lang }, info) => {
+  const tag = `${info.project.name}-${Date.now()}`;
+  const [first, second] = [`A-${tag}`, `B-${tag}`];
+  await signedIn(page, lang, 'tag-merge');
+
+  // Two documents, each with its own tag.
+  await page.goto('/documents');
+  for (const [i, name] of [first, second].entries()) {
+    await page.locator(hook('documents-file-input')).setInputFiles({
+      name: `merge-${i}.pdf`,
+      mimeType: 'application/pdf',
+      buffer: uniquePdf(`${tag}-${i}`),
+    });
+    await expect(card(page, `merge-${i}`)).toHaveCount(1, { timeout: 60_000 });
+    await card(page, `merge-${i}`).click();
+    await page.locator(hook('doc-edit')).click();
+    await page.locator(hook('tag-input')).fill(name);
+    await page.locator(hook('tag-input')).press('Enter');
+    await page.locator(hook('doc-save')).click();
+    await expect(page.locator(hook('doc-tag'))).toHaveText([name]);
+    await page.locator(hook('doc-back')).click();
+  }
+
+  await page.locator(hook('documents-tags-link')).click();
+  await expect(page).toHaveURL(/\/tags$/);
+  const row = page.locator(hook('tag-row'), { hasText: second });
+  await row.locator(hook('tag-rename')).click();
+  // The row's name moves into the field, so it no longer matches by text: one field is open.
+  await page.locator(hook('tag-name-input')).fill(first.toLowerCase());
+  await page.locator(hook('tag-save')).click();
+  await page.locator(hook('tag-merge-confirm')).click();
+  // The list reloads once the merge is done: one tag left, on both documents.
+  await expect(page.locator(hook('tag-row'))).toHaveCount(1);
+  await expect(page.locator(hook('tag-row'))).toContainText(first);
+
+  await page.goto('/documents');
+  await expect(page.locator(hook('tag-chip'))).toHaveText([first]);
+  await page.locator(hook('tag-chip')).click();
+  await expect(page.locator(hook('document-card'))).toHaveCount(2);
+});
