@@ -142,7 +142,7 @@ describe('DocumentsPage', () => {
     const file = new File(['x'], 'scan.pdf', { type: 'application/pdf' });
     Object.defineProperty(input, 'files', { value: [file] });
     input.dispatchEvent(new Event('change'));
-    expect(got).toEqual([{ files: [file], kind: 'document' }]);
+    expect(got).toEqual([{ files: [file], kind: 'document', taken: expect.any(Function) }]);
   });
 
   it('a viewer gets no upload button', async () => {

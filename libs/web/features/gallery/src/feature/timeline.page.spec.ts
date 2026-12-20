@@ -227,6 +227,7 @@ describe('TimelinePage', () => {
 
   it('counts only the files the queue took, and leaves a drop it took none of to the indicator', async () => {
     const { el, snack, fixture } = await render();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const hub = TestBed.inject(UploadHub);
     hub.requests.subscribe((request) =>
       request.taken?.(request.files.filter((f) => f.type === 'image/jpeg').length),
