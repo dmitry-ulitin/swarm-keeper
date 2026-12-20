@@ -17,7 +17,7 @@ import { UploadQueue } from '../data-access';
       hidden
       type="file"
       multiple
-      accept="image/*,video/*"
+      accept="image/*,video/*,application/pdf"
       data-test="upload-input"
       (change)="pick(input)"
     />

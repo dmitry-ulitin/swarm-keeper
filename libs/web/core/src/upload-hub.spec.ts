@@ -19,6 +19,15 @@ describe('UploadHub', () => {
     ]);
   });
 
+  it('answers how many files the queue took, all of them when nobody says', () => {
+    const hub = TestBed.inject(UploadHub);
+    expect(hub.enqueue([file('a.jpg'), file('b.txt')])).toBe(2);
+    const sub = hub.requests.subscribe((r) => r.taken?.(1));
+    expect(hub.enqueue([file('a.jpg'), file('b.txt')])).toBe(1);
+    expect(hub.enqueue([])).toBe(0);
+    sub.unsubscribe();
+  });
+
   it('bumps changed on notifyChanged', () => {
     const hub = TestBed.inject(UploadHub);
     const before = hub.changed();

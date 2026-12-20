@@ -1,9 +1,9 @@
-import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { FamilyContext } from '../../database/index.js';
 import { ApiErrors, ref } from '../assets/index.js';
 import { Family, RequirePermission } from '../identity/index.js';
-import { parseDocumentPatch, parseDocumentQuery } from './document-input.js';
+import { parseDocumentPatch, parseDocumentQuery, parseTagRename } from './document-input.js';
 import { DocumentsService } from './documents.service.js';
 
 /** Documents: files their owners marked as documents, with a title, date, tags and people. */
@@ -47,6 +47,20 @@ export class DocumentsController {
   @ApiOkResponse({ schema: ref('DocumentTagList') })
   tags(@Family() ctx: FamilyContext) {
     return this.documents.tags(ctx);
+  }
+
+  @Post('tags/rename')
+  @HttpCode(200)
+  @RequirePermission('asset', 'read')
+  @ApiOperation({
+    operationId: 'renameDocumentTag',
+    summary: 'Rename a tag on the documents the caller sees; a name another tag has merges them',
+  })
+  @ApiBody({ schema: ref('TagRename') })
+  @ApiOkResponse({ schema: ref('TagRenameResult') })
+  @ApiErrors(400, 403, 404)
+  renameTag(@Family() ctx: FamilyContext, @Body() body: unknown) {
+    return this.documents.renameTag(ctx, parseTagRename(body));
   }
 
   @Get(':id')

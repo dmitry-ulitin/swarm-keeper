@@ -8,8 +8,8 @@
 }
 
 .title {
-  flex: 1;
-  min-inline-size: 0;
+  // Never narrower than its text: the links and Upload wrap below it instead.
+  flex: 1 0 auto;
   margin: 0;
   font-size: var(--fa-fs-title);
   line-height: var(--fa-lh-title);

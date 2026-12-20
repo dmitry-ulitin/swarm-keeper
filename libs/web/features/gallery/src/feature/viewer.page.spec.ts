@@ -453,6 +453,19 @@ describe('ViewerPage', () => {
       expect(v.router.url).toBe('/photos/b');
     });
 
+    it('Undo after leaving the viewer restores without navigating', async () => {
+      const v = await open('/photos/b');
+      (v.q('viewer-make-document') as HTMLElement).click();
+      await v.settle();
+      await v.router.navigateByUrl('/');
+      await v.settle();
+      v.choice.next(0);
+      await v.settle();
+      expect(v.api.setKind).toHaveBeenLastCalledWith(['b'], 'photo');
+      expect(v.timeline.load).toHaveBeenCalled();
+      expect(v.router.url).toBe('/');
+    });
+
     it('Open goes to the document', async () => {
       const v = await open('/photos/b');
       const navigate = vi.spyOn(v.router, 'navigateByUrl').mockResolvedValue(true);
@@ -514,6 +527,17 @@ describe('ViewerPage', () => {
       await v.key('Delete');
       expect(api.deleteAssets).not.toHaveBeenCalled();
       expect(v.router.url).toBe('/photos/b');
+    });
+
+    it('Undo of a delete after leaving the viewer restores without navigating', async () => {
+      const v = await open('/photos/b');
+      await v.remove();
+      await v.router.navigateByUrl('/');
+      await v.settle();
+      v.undo.next();
+      await v.settle();
+      expect(v.api.restoreAssets).toHaveBeenCalledWith(['b']);
+      expect(v.router.url).toBe('/');
     });
 
     it('Undo restores and reopens the asset', async () => {

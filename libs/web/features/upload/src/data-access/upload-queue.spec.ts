@@ -110,6 +110,46 @@ describe('UploadQueue', () => {
     expect(queue.summary().skipped).toBe(1);
   });
 
+  it('queues a PDF dropped without a kind as a document', async () => {
+    const { queue } = setup();
+    queue.add([file('a.jpg'), file('scan.pdf', 10, 'application/pdf')]);
+    await finish();
+    expect(queue.items().map((i) => i.kind)).toEqual(['photo', 'document']);
+    const pdf = api.init.mock.calls.find(([body]) => body.originalName === 'scan.pdf')!;
+    expect(pdf[0]).toMatchObject({ mime: 'application/pdf', kind: 'document' });
+  });
+
+  it('counts skipped files in the run with their place', async () => {
+    const { queue } = setup();
+    queue.add([file('a.jpg'), file('notes.docx', 3, '')]);
+    await finish();
+    expect(queue.lastRun()).toMatchObject({ skipped: 1, skippedPlace: 'media' });
+    queue.add([file('b.jpg'), file('clip.mp4', 3, 'video/mp4')], 'document');
+    await finish();
+    expect(queue.lastRun()).toMatchObject({ skipped: 1, skippedPlace: 'documents' });
+  });
+
+  it('a drop with nothing to upload says so at once', async () => {
+    const { queue } = setup();
+    const seen: { count: number; place: string }[] = [];
+    queue.skippedAlone.subscribe((skip) => seen.push(skip));
+    queue.add([file('notes.docx', 3, ''), file('a.txt', 3, 'text/plain')]);
+    expect(seen).toEqual([{ count: 2, place: 'media' }]);
+    expect(queue.lastRun()).toBeNull();
+    queue.add([file('photos.zip', 3, 'application/zip')]);
+    expect(seen).toHaveLength(1);
+  });
+
+  it('a new run starts its skipped count from zero', async () => {
+    const { queue } = setup();
+    queue.add([file('a.jpg'), file('x.txt', 3, 'text/plain')]);
+    await finish();
+    expect(queue.lastRun()?.skipped).toBe(1);
+    queue.add([file('b.jpg')]);
+    await finish();
+    expect(queue.lastRun()?.skipped).toBe(0);
+  });
+
   it('sends no kind for photos', async () => {
     const { hub } = setup();
     hub.enqueue([file('a.jpg')]);
@@ -369,6 +409,12 @@ describe('UploadQueue', () => {
     await finish();
     expect(queue.items()[0]).toMatchObject({ name: 'a.jpg', step: 'done' });
   });
+  it('tells UploadHub how many files it took', async () => {
+    const { hub } = setup();
+    expect(hub.enqueue([file('a.jpg', 3), file('notes.txt', 3, 'text/plain')])).toBe(1);
+    expect(hub.enqueue([file('notes.txt', 3, 'text/plain')])).toBe(0);
+    await finish();
+  });
   it('refreshes part URLs once when storage rejects an expired URL with 400 (Garage)', async () => {
     api.putPart.mockRejectedValueOnce(httpError(400));
     const { queue } = setup();
@@ -452,6 +498,8 @@ describe('UploadQueue', () => {
       shared: false,
       documents: false,
       convertible: 0,
+      skipped: 0,
+      skippedPlace: 'media',
     });
     api.init.mockImplementation(async (body: UploadInitRequest) => ({
       status: 'upload',
@@ -471,6 +519,8 @@ describe('UploadQueue', () => {
       shared: false,
       documents: false,
       convertible: 0,
+      skipped: 0,
+      skippedPlace: 'media',
     });
   });
 

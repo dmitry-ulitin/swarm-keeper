@@ -1,0 +1,17 @@
+<h2 mat-dialog-title>{{ 'documents.tagsPage.merge.title' | transloco: { into: data.into } }}</h2>
+<mat-dialog-content>
+  <p>
+    {{
+      'documents.tagsPage.merge.text'
+        | transloco: { count: data.count, from: data.from, into: data.into }
+    }}
+  </p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" [mat-dialog-close]="false">
+    {{ 'documents.page.cancel' | transloco }}
+  </button>
+  <button matButton="filled" type="button" data-test="tag-merge-confirm" [mat-dialog-close]="true">
+    {{ 'documents.tagsPage.merge.confirm' | transloco }}
+  </button>
+</mat-dialog-actions>

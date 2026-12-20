@@ -13,8 +13,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { ActionSnackBar } from '@swarm-keeper/web-ui';
 import { filter } from 'rxjs';
-import { UploadQueue, type UploadRunResult } from '../data-access';
+import { type SkipPlace, UploadQueue, type UploadRunResult } from '../data-access';
 import { shareLastRun } from './share-run';
 
 /** How long the check mark stays after a run that went well. */
@@ -25,7 +26,7 @@ const MESSAGE_MS = 6000;
 /**
  * Keys built in code, listed for transloco-keys-manager:
  * t(shell.uploadDone, shell.uploadNothingNew, shell.uploadDuplicates, shell.uploadFailed, shell.uploadArePhotos,
- *   shell.uploadShow, shell.uploadDetails, shell.uploadShare)
+ *   shell.uploadShow, shell.uploadDetails, shell.uploadShare, shell.uploadSkipped, shell.uploadSkippedDocuments)
  */
 
 /**
@@ -126,6 +127,7 @@ const MESSAGE_MS = 6000;
 export class UploadIndicator {
   private readonly queue = inject(UploadQueue);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly actions = inject(ActionSnackBar);
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
 
@@ -143,6 +145,12 @@ export class UploadIndicator {
       if (previous === null && run) untracked(() => this.announce(run));
       previous = run;
     });
+    // A drop where nothing could go starts no run: say so where it happened.
+    this.queue.skippedAlone.pipe(takeUntilDestroyed()).subscribe((skip) =>
+      this.snackBar.open(this.skippedText(skip.count, skip.place), undefined, {
+        duration: MESSAGE_MS,
+      }),
+    );
     // Opening the upload page shows the failures: the header need not keep pointing at them.
     this.router.events
       .pipe(
@@ -170,25 +178,35 @@ export class UploadIndicator {
     if (duplicates > 0) parts.push(this.text('shell.uploadDuplicates', duplicates));
     if (run.convertible > 0) parts.push(this.text('shell.uploadArePhotos', run.convertible));
     if (failed) parts.push(this.text('shell.uploadFailed', run.failed));
-    // New files are private: the one action is to show them to the family.
-    const share = !details && run.assetIds.length > 0 && !run.shared;
-    const action = details
-      ? 'shell.uploadDetails'
-      : share
-        ? 'shell.uploadShare'
-        : 'shell.uploadShow';
-    this.snackBar
-      .open(
-        parts.join(' · '),
-        this.transloco.translate(action),
-        details ? {} : { duration: MESSAGE_MS },
-      )
-      .onAction()
-      .subscribe(() => {
-        if (share) void shareLastRun(this.queue, this.snackBar, this.transloco);
-        else
-          void this.router.navigateByUrl(details ? '/upload' : run.documents ? '/documents' : '/');
-      });
+    if (run.skipped > 0) parts.push(this.skippedText(run.skipped, run.skippedPlace));
+    // New files are private: showing them to the family is offered whatever else waits.
+    const share = run.assetIds.length > 0 && !run.shared;
+    const message = parts.join(' · ');
+    const goTo = () =>
+      void this.router.navigateByUrl(details ? '/upload' : run.documents ? '/documents' : '/');
+    const shareRun = () => void shareLastRun(this.queue, this.snackBar, this.transloco);
+    if (share && details) {
+      this.actions
+        .open(
+          message,
+          [
+            this.transloco.translate('shell.uploadShare'),
+            this.transloco.translate('shell.uploadDetails'),
+          ],
+          { duration: 0 },
+        )
+        .subscribe((index) => (index === 0 ? shareRun() : goTo()));
+    } else {
+      const action = details
+        ? 'shell.uploadDetails'
+        : share
+          ? 'shell.uploadShare'
+          : 'shell.uploadShow';
+      this.snackBar
+        .open(message, this.transloco.translate(action), details ? {} : { duration: MESSAGE_MS })
+        .onAction()
+        .subscribe(() => (share ? shareRun() : goTo()));
+    }
 
     this.stopTimer();
     this.attention.set(failed ? 'failed' : details ? 'convert' : 'done');
@@ -198,6 +216,13 @@ export class UploadIndicator {
         this.attention.set(null);
       }, FINISHED_MS);
     }
+  }
+
+  private skippedText(count: number, place: SkipPlace): string {
+    return this.text(
+      place === 'documents' ? 'shell.uploadSkippedDocuments' : 'shell.uploadSkipped',
+      count,
+    );
   }
 
   private text(key: string, count: number): string {

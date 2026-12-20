@@ -6,6 +6,7 @@ import type {
   DocumentPatch,
   DocumentTagList,
   KindResult,
+  TagRenameResult,
   RestoreResult,
   DeleteResult,
   VisibilityResult,
@@ -38,6 +39,13 @@ export class DocumentsApi {
     return firstValueFrom(this.http.get<DocumentTagList>('/api/v1/documents/tags'));
   }
 
+  /** Renames a tag on the documents the caller sees; another tag's name merges them. */
+  renameTag(from: string, to: string): Promise<TagRenameResult> {
+    return firstValueFrom(
+      this.http.post<TagRenameResult>('/api/v1/documents/tags/rename', { from, to }),
+    );
+  }
+
   get(id: string): Promise<DocumentDetail> {
     return firstValueFrom(this.http.get<DocumentDetail>(`/api/v1/documents/${id}`));
   }
@@ -64,6 +72,13 @@ export class DocumentsApi {
   restore(ids: string[]): Promise<RestoreResult> {
     return firstValueFrom(this.http.post<RestoreResult>('/api/v1/assets/restore', { ids }));
   }
+}
+
+/** The tags on documents the caller sees, most used first. Call in an injection context. */
+export function tagsResource() {
+  return httpResource<DocumentTagList>(() => '/api/v1/documents/tags', {
+    defaultValue: { tags: [] },
+  });
 }
 
 /** `GET /api/v1/documents/:id` for the id `id()` gives. Call in an injection context. */

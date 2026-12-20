@@ -21,18 +21,20 @@ const BY_EXTENSION: Record<string, string> = {
 };
 
 const MEDIA = /^(image|video)\//;
-const PDF = 'application/pdf';
+/** PDFs always go up as documents, from any upload. */
+export const PDF_MIME = 'application/pdf';
 
 /**
- * The type to upload a file with, or null when it can't go: photos and videos, or for documents
- * PDFs and images (a video is never a document).
+ * The type to upload a file with, or null when it can't go: photos, videos and PDFs, or for
+ * documents PDFs and images (a video is never a document).
  */
 export function mimeFor(file: { name: string; type: string }, kind?: 'document'): string | null {
   const type = file.type.toLowerCase();
   const dot = file.name.lastIndexOf('.');
   const ext = dot < 0 ? '' : file.name.slice(dot + 1).toLowerCase();
-  const mime = MEDIA.test(type) || type === PDF ? type : ext === 'pdf' ? PDF : BY_EXTENSION[ext];
+  const mime =
+    MEDIA.test(type) || type === PDF_MIME ? type : ext === 'pdf' ? PDF_MIME : BY_EXTENSION[ext];
   if (!mime) return null;
   if (kind === 'document') return mime.startsWith('video/') ? null : mime;
-  return mime === PDF ? null : mime;
+  return mime;
 }

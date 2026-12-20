@@ -101,6 +101,8 @@ export class ViewerPage {
     return !!actions && !actions.isCover && this.album?.album()?.canEdit === true;
   });
   private removing = false;
+  /** Cleared when the viewer closes: an Undo then restores without pulling the user back. */
+  private alive = true;
 
   /** Opened from a tile: closing goes back in history, so the page beneath keeps its place. */
   private readonly fromTile =
@@ -166,6 +168,7 @@ export class ViewerPage {
     const root = document.documentElement;
     root.style.overflow = 'hidden';
     inject(DestroyRef).onDestroy(() => {
+      this.alive = false;
       root.style.overflow = '';
       const shown = this.store.id();
       // Once the timeline is back, focus returns to the tile of what was shown last.
@@ -312,7 +315,7 @@ export class ViewerPage {
       return;
     }
     void this.timeline?.load();
-    void this.router.navigate(this.path(id), { replaceUrl: true });
+    if (this.alive) void this.router.navigate(this.path(id), { replaceUrl: true });
   }
 
   /** Adds the shown photo to an album; shown to the family on the way, it flips here too. */
@@ -384,7 +387,7 @@ export class ViewerPage {
     }
     if (this.album) void this.album.reload();
     else void this.timeline?.load();
-    void this.router.navigate(this.path(id), { replaceUrl: true });
+    if (this.alive) void this.router.navigate(this.path(id), { replaceUrl: true });
   }
 
   protected pointerDown(event: PointerEvent): void {

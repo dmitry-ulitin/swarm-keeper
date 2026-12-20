@@ -197,6 +197,10 @@ describe('TimelinePage', () => {
     const member = await render({ items: [], months: [] });
     expect(member.el.querySelector('[data-test="timeline-empty"]')).not.toBeNull();
     expect(member.el.querySelector('[data-test="empty-upload"]')).not.toBeNull();
+    // PDFs can be picked too: they go up as documents.
+    expect(member.el.querySelector<HTMLInputElement>('[data-test="empty-files"]')?.accept).toBe(
+      'image/*,video/*,application/pdf',
+    );
     TestBed.resetTestingModule();
     const viewer = await render({ items: [], months: [], permissions: ['asset:read'] });
     expect(viewer.el.querySelector('[data-test="timeline-empty"]')).not.toBeNull();
@@ -219,6 +223,29 @@ describe('TimelinePage', () => {
     expect(got).toEqual([dropped]);
     expect(snack).toHaveBeenCalledWith('Uploading 1 file', 'Show', expect.anything());
     expect(navigate).toHaveBeenCalledWith('/upload');
+  });
+
+  it('counts only the files the queue took, and leaves a drop it took none of to the indicator', async () => {
+    const { el, snack, fixture } = await render();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const hub = TestBed.inject(UploadHub);
+    hub.requests.subscribe((request) =>
+      request.taken?.(request.files.filter((f) => f.type === 'image/jpeg').length),
+    );
+    const dropFiles = async (files: File[]) => {
+      const drop = Object.assign(new Event('drop', { cancelable: true }), {
+        dataTransfer: { items: [], files },
+      });
+      el.querySelector('[data-test="timeline"]')!.dispatchEvent(drop);
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+    const docx = new File(['x'], 'notes.docx');
+    await dropFiles([new File(['x'], 'a.jpg', { type: 'image/jpeg' }), docx]);
+    expect(snack).toHaveBeenCalledWith('Uploading 1 file', 'Show', expect.anything());
+    snack.mockClear();
+    await dropFiles([docx]);
+    expect(snack).not.toHaveBeenCalled();
   });
 
   it('says a dropped archive must be unpacked, and still uploads the rest', async () => {

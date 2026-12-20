@@ -79,11 +79,29 @@
       "delete": "Delete"
     }
   },
+  "tagsPage": {
+    "title": "Tags",
+    "name": "Tag",
+    "save": "Save",
+    "rename": "Rename {name}",
+    "count": "{count, plural, one {# document} other {# documents}}",
+    "loadError": "Couldn't load the tags.",
+    "empty": {
+      "title": "No tags yet",
+      "text": "Add tags to documents to find them faster. They appear here."
+    },
+    "merge": {
+      "title": "Merge into «{into}»?",
+      "text": "{count, plural, one {# document tagged «{from}» will be tagged «{into}» instead.} other {# documents tagged «{from}» will be tagged «{into}» instead.}}",
+      "confirm": "Merge"
+    }
+  },
   "errors": {
     "DOCUMENT_NOT_FOUND": "This document is gone",
     "PERSON_NOT_FOUND": "That person was deleted. Pick again",
     "FORBIDDEN": "You are not allowed to do this",
     "INVALID_REQUEST": "Something in the form is not right. Check it and try again",
-    "UNKNOWN": "Something went wrong. Try again"
+    "UNKNOWN": "Something went wrong. Try again",
+    "TAG_NOT_FOUND": "This tag is gone. The list is refreshed."
   }
 }

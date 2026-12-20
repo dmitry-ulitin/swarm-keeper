@@ -72,6 +72,13 @@ function parsePersonIds(value: unknown): string[] {
   return [...new Set(value as string[])];
 }
 
+/** `{ from, to }`: a tag's name in any case, and the name it gets (trimmed, 1–100). */
+export function parseTagRename(body: unknown): { from: string; to: string } {
+  if (!body || typeof body !== 'object') throw invalid('body');
+  const { from, to } = body as { from?: unknown; to?: unknown };
+  return { from: parseText(from, MAX_TAG, 'from'), to: parseText(to, MAX_TAG, 'to') };
+}
+
 /** `{ title?, date?, tagNames?, personIds? }`, at least one. */
 export function parseDocumentPatch(body: unknown): DocumentPatch {
   if (!body || typeof body !== 'object') throw invalid('body');

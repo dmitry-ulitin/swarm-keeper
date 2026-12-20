@@ -2,9 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { computed, signal } from '@angular/core';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
-import type { UploadItemState, UploadSummary } from '../data-access';
+import type { SkipPlace, UploadItemState, UploadSummary } from '../data-access';
 
 // ng test runs from apps/web.
 const json = (path: string): Translation => JSON.parse(readFileSync(path, 'utf8'));
@@ -61,6 +61,9 @@ export function fakeQueue(
     };
   });
   const shared = signal(false);
+  /** The run's skipped files, as the real queue counts them per run. */
+  const runSkipped = signal<{ count: number; place: SkipPlace }>({ count: 0, place: 'media' });
+  const skippedAlone = new Subject<{ count: number; place: SkipPlace }>();
   const lastRun = computed(() => {
     const now = summary();
     if (now.active > 0 || now.total === 0) return null;
@@ -74,6 +77,8 @@ export function fakeQueue(
       shared: shared(),
       documents: items().every((i) => i.kind === 'document'),
       convertible: items().filter((i) => i.convertible).length,
+      skipped: runSkipped().count,
+      skippedPlace: runSkipped().place,
     };
   });
   return {
@@ -81,6 +86,8 @@ export function fakeQueue(
     progress,
     summary,
     lastRun,
+    runSkipped,
+    skippedAlone,
     add: vi.fn(),
     retry: vi.fn(),
     retryFailed: vi.fn(),

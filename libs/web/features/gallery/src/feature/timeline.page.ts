@@ -295,13 +295,15 @@ export class TimelinePage {
 
   private handOver(files: File[]): void {
     if (files.length === 0) return;
-    this.hub.enqueue(files);
+    const taken = this.hub.enqueue(files);
     // An archive is not unpacked: say so, or it looks as if it were uploading.
     const archives = files.filter((file) => isArchive(file));
+    // Nothing else could go: the upload indicator says why, and nothing is uploading.
+    if (archives.length === 0 && taken === 0) return;
     const message =
       archives.length > 0
         ? this.text('gallery.archives', { count: archives.length, name: archives[0]!.name })
-        : this.text('gallery.dropped', { count: files.length });
+        : this.text('gallery.dropped', { count: taken });
     this.snackBar
       .open(message, this.text('gallery.show'), { duration: 6000 })
       .onAction()

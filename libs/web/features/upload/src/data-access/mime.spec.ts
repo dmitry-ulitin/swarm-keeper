@@ -36,7 +36,9 @@ describe('mimeFor documents', () => {
     expect(mimeFor({ name: 'a.mp4', type: 'video/mp4' }, 'document')).toBeNull();
   });
 
-  it('skips PDFs among photos', () => {
-    expect(mimeFor({ name: 'a.pdf', type: 'application/pdf' })).toBeNull();
+  it('takes PDFs among photos too (they go up as documents)', () => {
+    expect(mimeFor({ name: 'a.pdf', type: 'application/pdf' })).toBe('application/pdf');
+    expect(mimeFor({ name: 'scan.PDF', type: '' })).toBe('application/pdf');
+    expect(mimeFor({ name: 'a.docx', type: '' })).toBeNull();
   });
 });

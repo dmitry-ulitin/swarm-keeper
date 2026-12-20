@@ -1,0 +1,74 @@
+<section class="people" data-test="tags">
+  <a class="back" matButton="text" routerLink="/documents">
+    <mat-icon svgIcon="arrow_back" />{{ 'documents.title' | transloco }}
+  </a>
+  <h1 class="title">{{ 'documents.tagsPage.title' | transloco }}</h1>
+
+  @if (tags.error()) {
+    <p class="note danger-note" role="alert">
+      {{ 'documents.tagsPage.loadError' | transloco }}
+      <button matButton="text" type="button" (click)="tags.reload()">
+        {{ 'documents.retry' | transloco }}
+      </button>
+    </p>
+  } @else if (tags.hasValue() && list().length === 0 && !tags.isLoading()) {
+    <div class="empty" data-test="tags-empty">
+      <mat-icon svgIcon="label" aria-hidden="true" />
+      <h2>{{ 'documents.tagsPage.empty.title' | transloco }}</h2>
+      <p>{{ 'documents.tagsPage.empty.text' | transloco }}</p>
+    </div>
+  }
+
+  <ul class="list">
+    @for (tag of list(); track tag.name) {
+      <li class="row" data-test="tag-row">
+        @if (renaming()?.from === tag.name) {
+          <form class="rename" (submit)="save(tag, $event)">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'documents.tagsPage.name' | transloco }}</mat-label>
+              <input
+                #name
+                matInput
+                data-test="tag-name-input"
+                [attr.maxlength]="maxName"
+                [value]="renaming()!.name"
+                (input)="typed(name.value)"
+                (keydown.escape)="renaming.set(null)"
+              />
+            </mat-form-field>
+            <button
+              matButton="filled"
+              type="submit"
+              data-test="tag-save"
+              [disabled]="!canSave(tag)"
+            >
+              {{ 'documents.tagsPage.save' | transloco }}
+            </button>
+            <button matButton="text" type="button" (click)="renaming.set(null)">
+              {{ 'documents.page.cancel' | transloco }}
+            </button>
+          </form>
+        } @else {
+          <span class="who">
+            <span class="name">{{ tag.name }}</span>
+            <span class="count">
+              {{ 'documents.tagsPage.count' | transloco: { count: tag.count } }}
+            </span>
+          </span>
+          <span class="row-actions">
+            <button
+              *skCan="['asset', 'create']"
+              matIconButton
+              type="button"
+              data-test="tag-rename"
+              [attr.aria-label]="'documents.tagsPage.rename' | transloco: { name: tag.name }"
+              (click)="rename(tag)"
+            >
+              <mat-icon svgIcon="edit" />
+            </button>
+          </span>
+        }
+      </li>
+    }
+  </ul>
+</section>

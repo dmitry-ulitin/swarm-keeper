@@ -44,6 +44,8 @@
     "uploadNothingNew": "Nothing new",
     "uploadDuplicates": "{count, plural, one {# was already in the archive} other {# were already in the archive}}",
     "uploadFailed": "{count} failed",
+    "uploadSkipped": "{count, plural, one {# file skipped} other {# files skipped}}: not photos, videos or PDFs",
+    "uploadSkippedDocuments": "{count, plural, one {# file skipped} other {# files skipped}}: not PDFs or images",
     "uploadShow": "Show",
     "uploadDetails": "Details",
     "uploadFinished": "Upload finished",

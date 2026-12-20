@@ -127,6 +127,11 @@ describe('DocumentsPage', () => {
     expect(el.querySelector('[data-test="documents-clear-search"]')).not.toBeNull();
   });
 
+  it('links to Tags next to People', async () => {
+    const { q } = await render();
+    expect(q('documents-tags-link')?.getAttribute('href')).toBe('/tags');
+  });
+
   it('hands picked files to the upload queue as documents', async () => {
     const { q } = await render();
     const hub = TestBed.inject(UploadHub);
@@ -137,7 +142,7 @@ describe('DocumentsPage', () => {
     const file = new File(['x'], 'scan.pdf', { type: 'application/pdf' });
     Object.defineProperty(input, 'files', { value: [file] });
     input.dispatchEvent(new Event('change'));
-    expect(got).toEqual([{ files: [file], kind: 'document' }]);
+    expect(got).toEqual([{ files: [file], kind: 'document', taken: expect.any(Function) }]);
   });
 
   it('a viewer gets no upload button', async () => {

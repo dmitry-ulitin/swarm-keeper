@@ -314,6 +314,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/documents/tags/rename': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Rename a tag on the documents the caller sees; a name another tag has merges them */
+    post: operations['renameDocumentTag'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/documents/{id}': {
     parameters: {
       query?: never;
@@ -1118,6 +1135,16 @@ export interface components {
       /** Format: date-time */
       updatedAt: string;
       userAgent: string | null;
+    };
+    TagRename: {
+      /** @description Any case */
+      from: string;
+      to: string;
+    };
+    TagRenameResult: {
+      /** @description Documents changed */
+      count: number;
+      name: string;
     };
     TimelineItem: {
       /** @description Whether the caller may change who sees it */
@@ -2100,6 +2127,56 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DocumentTagList'];
+        };
+      };
+    };
+  };
+  renameDocumentTag: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TagRename'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TagRenameResult'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
         };
       };
     };

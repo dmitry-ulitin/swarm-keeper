@@ -56,14 +56,14 @@ describe('UploadPage', () => {
     expect(parts(en.el)).toEqual([
       'Uploading: 4 of 5…',
       '1 duplicate',
-      '2 files skipped: not photos or videos',
+      '2 files skipped: not photos, videos or PDFs',
     ]);
     TestBed.resetTestingModule();
     const ru = await render(mixed(), 'ru');
     expect(parts(ru.el)).toEqual([
       'Загружаем: 4 из 5…',
       '1 дубликат',
-      'пропущено 2 файла: не фото и не видео',
+      'пропущено 2 файла: не фото, видео или PDF',
     ]);
   });
 
@@ -78,7 +78,7 @@ describe('UploadPage', () => {
     const ru = await render(fakeQueue([], 1, ['a.zip', 'b.rar']), 'ru');
     expect(parts(ru.el)).toEqual(
       expect.arrayContaining([
-        'пропущен 1 файл: не фото и не видео',
+        'пропущен 1 файл: не фото, видео или PDF',
         'пропущено 2 архива: распакуйте их и перетащите папки',
       ]),
     );
@@ -132,7 +132,7 @@ describe('UploadPage', () => {
       '2 uploaded',
       '1 duplicate',
       '1 failed',
-      '2 files skipped: not photos or videos',
+      '2 files skipped: not photos, videos or PDFs',
     ]);
     TestBed.resetTestingModule();
     const ru = await render(finished(), 'ru');
@@ -141,7 +141,7 @@ describe('UploadPage', () => {
       'загружено 2',
       '1 дубликат',
       '1 с ошибкой',
-      'пропущено 2 файла: не фото и не видео',
+      'пропущено 2 файла: не фото, видео или PDF',
     ]);
   });
 
@@ -172,6 +172,7 @@ describe('UploadPage', () => {
     const files = el.querySelector('[data-test="files-input"]') as HTMLInputElement;
     const folder = el.querySelector('[data-test="folder-input"]') as HTMLInputElement;
     expect(files.multiple).toBe(true);
+    expect(files.accept).toBe('image/*,video/*,application/pdf');
     expect(folder.hasAttribute('webkitdirectory')).toBe(true);
     const picked = [new File(['x'], 'a.jpg', { type: 'image/jpeg' })];
     Object.defineProperty(files, 'files', { value: picked });

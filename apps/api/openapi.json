@@ -1271,6 +1271,42 @@
         ],
         "type": "object"
       },
+      "TagRename": {
+        "properties": {
+          "from": {
+            "description": "Any case",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "to": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "TagRenameResult": {
+        "properties": {
+          "count": {
+            "description": "Documents changed",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "count"
+        ],
+        "type": "object"
+      },
       "TimelineItem": {
         "properties": {
           "canChangeVisibility": {
@@ -2857,6 +2893,68 @@
           }
         },
         "summary": "The tags on documents the caller sees, most used first",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/tags/rename": {
+      "post": {
+        "operationId": "renameDocumentTag",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagRenameResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Rename a tag on the documents the caller sees; a name another tag has merges them",
         "tags": [
           "documents"
         ]
