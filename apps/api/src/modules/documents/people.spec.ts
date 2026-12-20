@@ -35,6 +35,7 @@ const audit = (who: Person, id: string, action: string) =>
       .execute(),
   );
 const notFound = (id: string) => ({ code: 'PERSON_NOT_FOUND', params: { id } });
+const taken = (id: string) => ({ code: 'PERSON_NAME_TAKEN', params: { id } });
 
 describe('people', () => {
   it('a member adds and renames people; everyone sees them by name', async () => {
@@ -121,5 +122,48 @@ describe('people', () => {
     expect((await stranger.del('/people/not-a-uuid').expect(404)).body).toEqual(
       notFound('not-a-uuid'),
     );
+  });
+
+  it('a name the family already has, in any case, is refused with its holder', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const ivan = await person(a, 'Иван Иванович');
+    expect((await a.post('/people', { name: ' иван иванович ' }).expect(409)).body).toEqual(
+      taken(ivan.id),
+    );
+    const maria = await person(a, 'Мария');
+    expect(
+      (await a.patch(`/people/${maria.id}`, { name: 'ИВАН ИВАНОВИЧ' }).expect(409)).body,
+    ).toEqual(taken(ivan.id));
+    expect((await people(a)).map((p) => p.name)).toEqual(['Иван Иванович', 'Мария']);
+    expect(await audit(a, maria.id, 'person.rename')).toEqual([]);
+  });
+
+  it('a person may change the case of their own name', async () => {
+    const a = await newFamily().person();
+    const m = await person(a, 'мария');
+    expect((await a.patch(`/people/${m.id}`, { name: 'Мария' }).expect(200)).body).toMatchObject({
+      id: m.id,
+      name: 'Мария',
+    });
+  });
+
+  it('another family may have the same name', async () => {
+    const a = await newFamily().person();
+    const b = await newFamily().person();
+    await person(a, 'Anna');
+    await person(b, 'Anna');
+  });
+
+  it('two creations of one name at once: one wins, the other is refused', async () => {
+    const a = await newFamily().person();
+    const [x, y] = await Promise.all([
+      a.post('/people', { name: 'Пётр' }).then((r) => r),
+      a.post('/people', { name: 'пётр' }).then((r) => r),
+    ]);
+    expect([x.status, y.status].sort()).toEqual([201, 409]);
+    const [winner, loser] = x.status === 201 ? [x, y] : [y, x];
+    expect(loser.body).toEqual(taken((winner.body as { id: string }).id));
+    expect((await people(a)).map((p) => p.name)).toEqual([(winner.body as { name: string }).name]);
   });
 });

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
@@ -13,6 +13,15 @@ export interface PersonSummary {
 
 const notFound = (id: string) =>
   new NotFoundException({ code: 'PERSON_NOT_FOUND', params: { id } });
+const nameTaken = (id: string) =>
+  new ConflictException({ code: 'PERSON_NAME_TAKEN', params: { id } });
+
+/** A write that met another person's name: the unique index on `(family_id, lower(name))`. */
+const isNameConflict = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  (error as { code?: unknown }).code === '23505' &&
+  (error as { constraint?: unknown }).constraint === 'person_family_name_key';
 
 /** People named on documents: not necessarily users (grandparents, children). */
 @Injectable()
@@ -25,30 +34,58 @@ export class PeopleService {
   }
 
   async create(ctx: FamilyContext, name: string): Promise<PersonSummary> {
-    return this.familyDb.run(ctx, async (trx) => {
-      const row = await trx
-        .insertInto('person')
-        .values({ familyId: ctx.familyId, name, createdBy: ctx.userId })
-        .returning(['id', 'name'])
-        .executeTakeFirstOrThrow();
-      await this.audit(trx, ctx, row.id, 'person.create');
-      return { ...row, documentCount: 0 };
-    });
+    return this.unlessTaken(ctx, name, () =>
+      this.familyDb.run(ctx, async (trx) => {
+        const row = await trx
+          .insertInto('person')
+          .values({ familyId: ctx.familyId, name, createdBy: ctx.userId })
+          .returning(['id', 'name'])
+          .executeTakeFirstOrThrow();
+        await this.audit(trx, ctx, row.id, 'person.create');
+        return { ...row, documentCount: 0 };
+      }),
+    );
   }
 
   async rename(ctx: FamilyContext, id: string, name: string): Promise<PersonSummary> {
-    return this.familyDb.run(ctx, async (trx) => {
-      const person = await this.find(trx, id);
-      if (person.name !== name) {
-        await trx
-          .updateTable('person')
-          .set({ name, updatedAt: new Date() })
-          .where('id', '=', id)
-          .execute();
-        await this.audit(trx, ctx, id, 'person.rename', { from: person.name, to: name });
+    return this.unlessTaken(ctx, name, () =>
+      this.familyDb.run(ctx, async (trx) => {
+        const person = await this.find(trx, id);
+        if (person.name !== name) {
+          await trx
+            .updateTable('person')
+            .set({ name, updatedAt: new Date() })
+            .where('id', '=', id)
+            .execute();
+          await this.audit(trx, ctx, id, 'person.rename', { from: person.name, to: name });
+        }
+        return this.summaries(trx, ctx).where('person.id', '=', id).executeTakeFirstOrThrow();
+      }),
+    );
+  }
+
+  /**
+   * Runs a write that gives a person `name`; a name another person has (any case, Postgres's
+   * `lower`) is `409 PERSON_NAME_TAKEN` naming them. The failed transaction rolled back, so
+   * nothing is written. If the holder is gone by the time we look, the write is tried once more.
+   */
+  private async unlessTaken<T>(ctx: FamilyContext, name: string, write: () => Promise<T>) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await write();
+      } catch (error) {
+        if (!isNameConflict(error)) throw error;
+        const holder = await this.familyDb.run(ctx, (trx) =>
+          trx
+            .selectFrom('person')
+            .select('id')
+            .where(sql<string>`lower(name)`, '=', sql<string>`lower(${name})`)
+            .executeTakeFirst(),
+        );
+        if (holder) throw nameTaken(holder.id);
+        if (attempt > 0) throw error;
       }
-      return this.summaries(trx, ctx).where('person.id', '=', id).executeTakeFirstOrThrow();
-    });
+    }
   }
 
   /** Removes the person and their links; the documents stay, their sync state is bumped. */

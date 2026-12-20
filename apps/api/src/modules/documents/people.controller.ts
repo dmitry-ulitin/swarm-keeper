@@ -35,7 +35,7 @@ export class PeopleController {
   @ApiOperation({ operationId: 'createPerson', summary: 'Add a person' })
   @ApiBody({ schema: ref('PersonInput') })
   @ApiCreatedResponse({ schema: ref('Person') })
-  @ApiErrors(400, 403)
+  @ApiErrors(400, 403, 409)
   create(@Family() ctx: FamilyContext, @Body() body: unknown) {
     return this.people.create(ctx, parseName(body));
   }
@@ -45,7 +45,7 @@ export class PeopleController {
   @ApiOperation({ operationId: 'renamePerson', summary: 'Rename a person' })
   @ApiBody({ schema: ref('PersonInput') })
   @ApiOkResponse({ schema: ref('Person') })
-  @ApiErrors(400, 403, 404)
+  @ApiErrors(400, 403, 404, 409)
   rename(@Family() ctx: FamilyContext, @Param('id') id: string, @Body() body: unknown) {
     return this.people.rename(ctx, id, parseName(body));
   }

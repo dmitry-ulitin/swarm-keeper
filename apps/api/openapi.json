@@ -3701,6 +3701,16 @@
               }
             },
             "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
           }
         },
         "summary": "Add a person",
@@ -3806,6 +3816,16 @@
             "description": "An error code with params"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {

@@ -112,7 +112,7 @@ describe('archive tables under the family policy', () => {
       await sql`insert into album_asset (family_id, album_id, asset_id, added_by)
         values (${ctx.familyId}, ${album.rows[0]!.id}, ${asset.id}, ${ctx.userId})`.execute(trx);
       const person = await sql<{ id: string }>`insert into person (family_id, name, created_by)
-        values (${ctx.familyId}, 'Grandpa', ${ctx.userId}) returning id`.execute(trx);
+        values (${ctx.familyId}, ${'Grandpa ' + sha()}, ${ctx.userId}) returning id`.execute(trx);
       const tag = await sql<{ id: string }>`insert into tag (family_id, name)
         values (${ctx.familyId}, ${'t' + sha()}) returning id`.execute(trx);
       await sql`insert into asset_tag (family_id, asset_id, tag_id, name)
