@@ -65,6 +65,29 @@ describe('GET /documents?q= inside the text', () => {
     expect((await titles(a, 'р')).sort()).toEqual(['Other', 'Scan']);
   });
 
+  it('finds dates and numbers written with dots, dashes and slashes', async () => {
+    const a = await newFamily().person();
+    const doc = await document(a, { title: 'Scan 001' });
+    await pageText(a, doc.blobId, ['Родился 12.03.1985, паспорт 45-06 123456, дом 15/27']);
+    await document(a, { title: 'Other' });
+    for (const q of ['12.03.1985', '1985', '45-06', '06', '15/27']) {
+      expect(await titles(a, q), q).toEqual(['Scan 001']);
+    }
+    const match = (await search(a, '12.03.1985')).items[0]!.match!;
+    expect(match.text).toContain('Родился 12.03.1985, паспорт 45-06');
+    expect(marked(match)).toEqual(['12', '03', '1985']);
+  });
+
+  it('a query of stop words only still searches titles, tags and people', async () => {
+    const a = await newFamily().person();
+    await document(a, { title: 'Will of Ivan' });
+    const other = await document(a, { title: 'Scan' });
+    await pageText(a, other.blobId, ['It will be done']);
+    const [found] = (await search(a, 'will')).items;
+    expect(await titles(a, 'will')).toEqual(['Will of Ivan']);
+    expect(found?.match).toBeUndefined();
+  });
+
   it('stop words and one-letter words are dropped from the whole query', async () => {
     const a = await newFamily().person();
     const scan = await document(a, { title: 'Scan 001' });
@@ -73,7 +96,9 @@ describe('GET /documents?q= inside the text', () => {
     await pageText(a, passport.blobId, ['Passport of the citizen']);
     expect(await titles(a, 'свидетельство о рождении')).toEqual(['Scan 001']);
     expect(await titles(a, 'the passport')).toEqual(['Scan 002']);
-    expect((await titles(a, 'о the в')).sort()).toEqual(['Scan 001', 'Scan 002']);
+    // One-letter words only: no search at all. A stop word alone: titles, tags and people only.
+    expect((await titles(a, 'о в')).sort()).toEqual(['Scan 001', 'Scan 002']);
+    expect(await titles(a, 'о the в')).toEqual([]);
   });
 
   it("query syntax characters are words' separators, never operators", async () => {
