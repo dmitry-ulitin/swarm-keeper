@@ -1,29 +1,64 @@
-<a class="card" data-test="document-card" [routerLink]="['/documents', doc().id]">
-  <span class="cover">
-    @if (thumb(); as src) {
-      <img [src]="src" alt="" loading="lazy" />
-    } @else {
-      <span class="format">
-        <mat-icon [svgIcon]="icon()" aria-hidden="true" />
+<div class="card">
+  <a class="main" data-test="document-link" [routerLink]="['/documents', doc().id]">
+    <span class="cover">
+      @if (thumb(); as src) {
+        <img [src]="src" alt="" loading="lazy" />
+      } @else {
+        <span class="format">
+          <mat-icon [svgIcon]="icon()" aria-hidden="true" />
+        </span>
+      }
+    </span>
+    <span class="title" data-test="document-title">{{ doc().title }}</span>
+    @if (caption()) {
+      <span class="caption" data-test="document-caption">{{ caption() }}</span>
+    }
+    @if (date() || doc().visibility === 'private') {
+      <span class="meta">
+        @if (doc().visibility === 'private') {
+          <mat-icon
+            class="lock"
+            svgIcon="lock"
+            data-test="document-private"
+            role="img"
+            [attr.aria-label]="'documents.private' | transloco"
+          />
+        }
+        {{ date() }}
       </span>
     }
-  </span>
-  <span class="title" data-test="document-title">{{ doc().title }}</span>
-  @if (caption()) {
-    <span class="caption" data-test="document-caption">{{ caption() }}</span>
+    @if (parts() && !isPdf()) {
+      <span class="snippet" data-test="document-snippet">
+        <ng-container [ngTemplateOutlet]="fragment" />
+      </span>
+    }
+  </a>
+  @if (parts() && isPdf()) {
+    <a
+      class="snippet"
+      data-test="document-snippet"
+      target="_blank"
+      rel="noopener"
+      [href]="pageUrl()"
+      [attr.aria-label]="'documents.card.openAtPage' | transloco: { page: doc().match!.page }"
+    >
+      <ng-container [ngTemplateOutlet]="fragment" />
+      <span class="page">{{
+        pageKey() | transloco: { page: doc().match!.page, more: doc().match!.morePages }
+      }}</span>
+    </a>
   }
-  @if (date() || doc().visibility === 'private') {
-    <span class="meta">
-      @if (doc().visibility === 'private') {
-        <mat-icon
-          class="lock"
-          svgIcon="lock"
-          data-test="document-private"
-          role="img"
-          [attr.aria-label]="'documents.private' | transloco"
-        />
+</div>
+
+<ng-template #fragment>
+  <!-- Every part is an element: whitespace between them is dropped, never shown. -->
+  <q class="quote">
+    @for (part of parts(); track $index) {
+      @if (part.mark) {
+        <mark>{{ part.text }}</mark>
+      } @else {
+        <span>{{ part.text }}</span>
       }
-      {{ date() }}
-    </span>
-  }
-</a>
+    }
+  </q>
+</ng-template>

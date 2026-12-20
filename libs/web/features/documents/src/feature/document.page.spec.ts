@@ -19,6 +19,7 @@ const detail = (change: Partial<DocumentDetail> = {}): DocumentDetail => ({
     tags: ['Паспорт'],
     people: [{ id: 'p1', name: 'Иван' }],
   }),
+  text: { status: null, pagesRead: null, pagesWithText: null },
   originalName: 'scan.pdf',
   size: 1234,
   canEdit: true,

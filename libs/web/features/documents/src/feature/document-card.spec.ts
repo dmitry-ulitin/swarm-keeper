@@ -65,6 +65,50 @@ describe('DocumentCard', () => {
     expect((await render(doc('f'))).querySelector('[data-test="document-private"]')).toBeNull();
   });
 
+  it('shows the snippet with the matched words marked', async () => {
+    const match = { page: 3, morePages: 2, text: 'выдан ОВД района', highlights: [[6, 9]] };
+    const en = await render(doc('d', { match }));
+    const snippet = en.querySelector('[data-test="document-snippet"]');
+    expect([...snippet!.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['ОВД']);
+    expect(snippet!.querySelector('q')?.textContent).toBe('выдан ОВД района');
+    expect(snippet!.textContent).toContain('p. 3 and 2 more');
+    const ru = await render(doc('d', { match }), 'ru');
+    expect(ru.querySelector('[data-test="document-snippet"]')!.textContent).toContain(
+      'стр. 3 и ещё 2',
+    );
+    const one = await render(doc('d', { match: { ...match, morePages: 0 } }));
+    expect(one.querySelector('[data-test="document-snippet"]')!.textContent).toContain('p. 3');
+    expect(one.querySelector('[data-test="document-snippet"]')!.textContent).not.toContain('more');
+  });
+
+  it('the PDF snippet opens the original at its page in a new tab', async () => {
+    const match = { page: 3, morePages: 0, text: 'ОВД', highlights: [[0, 3]] };
+    const el = await render(doc('d1', { match }));
+    const link = el.querySelector<HTMLAnchorElement>('a[data-test="document-snippet"]')!;
+    expect(link.getAttribute('href')).toBe('/api/v1/assets/d1/original?inline=1#page=3');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener');
+    expect(link.getAttribute('aria-label')).toBe('Open the PDF at page 3');
+    expect(el.querySelector('a[data-test="document-link"]')?.getAttribute('href')).toBe(
+      '/documents/d1',
+    );
+    expect(el.querySelector('a a')).toBeNull();
+  });
+
+  it('an image document shows the snippet without a page, inside the card link', async () => {
+    const match = { page: 1, morePages: 0, text: 'Справка', highlights: [[0, 7]] };
+    const el = await render(doc('i', { mime: 'image/jpeg', pageCount: null, match }));
+    const snippet = el.querySelector('[data-test="document-snippet"]')!;
+    expect(snippet.tagName).not.toBe('A');
+    expect(snippet.closest('a')?.getAttribute('href')).toBe('/documents/i');
+    expect(snippet.textContent).not.toMatch(/p\. 1/);
+    expect(snippet.querySelector('mark')?.textContent).toBe('Справка');
+  });
+
+  it('no snippet without a match', async () => {
+    expect((await render(doc('d'))).querySelector('[data-test="document-snippet"]')).toBeNull();
+  });
+
   it('has no literal text in its template', () => {
     expect(literalText(`${UI}/document-card.html`)).toBe('');
   });
