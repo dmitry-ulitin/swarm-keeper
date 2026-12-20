@@ -8,7 +8,7 @@ import { ExtractText } from './extract-text.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
 import { HEIF_DECODER } from './media/heif-decoder.js';
 import type { OcrEngine } from './media/ocr.js';
-import { PDF_RENDERER, type PdfRenderer } from './media/pdf-renderer.js';
+import { PDF_RENDERER, PdfPageError, type PdfRenderer } from './media/pdf-renderer.js';
 import { ProcessBlob } from './process-blob.js';
 import { startArchiveApp, storedFixture } from './testing.js';
 
@@ -186,6 +186,39 @@ describe('ExtractText', () => {
       textError: 'TEXT_FAILED',
       textPages: null,
     });
+  });
+
+  it('a page that cannot be rendered in time is left blank, and the rest is read', async () => {
+    const s = await pendingDocument('text.pdf', 'application/pdf');
+    const asked: number[] = [];
+    const stuck: PdfRenderer = {
+      firstPage: () => Promise.reject(new Error('unused')),
+      async *pages(_path, from, to) {
+        asked.push(from);
+        for (let page = from; page <= to; page++) {
+          if (page === 2 && from <= 2) throw new PdfPageError('PDF_TIMEOUT', 2);
+          yield { page, pageCount: 3, text: `page ${page}`, image: null };
+        }
+      },
+    };
+    await familyDb.run(s.ctx, (trx) =>
+      trx.updateTable('blob').set({ pageCount: 3 }).where('id', '=', s.blobId).execute(),
+    );
+    await new ExtractText(
+      familyDb,
+      app.get(BLOB_STORAGE),
+      app.get(ExifToolHost),
+      app.get(HEIF_DECODER),
+      stuck,
+      new FakeOcr(),
+    ).run(s.job, { retryCount: 0, retryLimit: 3 });
+    expect(asked).toEqual([1, 3]);
+    expect((await pages(s.ctx, s.blobId)).map((p) => [p.page, p.text])).toEqual([
+      [1, 'page 1'],
+      [2, ''],
+      [3, 'page 3'],
+    ]);
+    expect(await blob(s.ctx, s.blobId)).toMatchObject({ textStatus: 'ready', textPages: 3 });
   });
 
   it('drops NUL characters a text layer may hold', async () => {

@@ -13,7 +13,7 @@ import { ExifToolHost } from './media/exiftool.provider.js';
 import { HEIF_DECODER, type HeifDecoder } from './media/heif-decoder.js';
 import { readMetadata } from './media/metadata.js';
 import { OCR_ENGINE, type OcrEngine } from './media/ocr.js';
-import { PDF_RENDERER, type PdfRenderer } from './media/pdf-renderer.js';
+import { PDF_RENDERER, PdfPageError, type PdfRenderer } from './media/pdf-renderer.js';
 import { uprightSource } from './media/upright-source.js';
 
 type Source = 'layer' | 'ocr';
@@ -24,8 +24,9 @@ type Source = 'layer' | 'ocr';
  * their text layer, or by OCR when a page's layer is (nearly) empty; an image as page 1, by OCR.
  * Each page is written as soon as it is read, so a retry goes on from the next one; a blob purged
  * or settled meanwhile takes no more pages and ends the job. Runs as the system actor. A page
- * that fails to render or read fails the attempt; the last attempt settles `failed` /
- * `TEXT_FAILED`, as does a PDF that pdf.js can no longer open.
+ * that cannot be rendered in time or in memory is left blank and the next one is read; any other
+ * failure fails the attempt, and the last attempt settles `failed` / `TEXT_FAILED`, as does at
+ * once a PDF that pdf.js can no longer open.
  */
 @Injectable()
 export class ExtractText {
@@ -114,10 +115,23 @@ export class ExtractText {
     start: number,
     last: number,
   ): Promise<boolean> {
-    for await (const page of this.pdf.pages(path, start, last)) {
-      const text = page.image ? await this.ocr.recognize(page.image) : page.text;
-      if (!(await this.write(ctx, blobId, page.page, text, page.image ? 'ocr' : 'layer'))) {
-        return false;
+    let next = start;
+    while (next <= last) {
+      try {
+        for await (const page of this.pdf.pages(path, next, last)) {
+          const text = page.image ? await this.ocr.recognize(page.image) : page.text;
+          if (!(await this.write(ctx, blobId, page.page, text, page.image ? 'ocr' : 'layer'))) {
+            return false;
+          }
+          next = page.page + 1;
+        }
+        return true;
+      } catch (error) {
+        if (!(error instanceof PdfPageError)) throw error;
+        // One heavy page never loses the others: it stays blank, and a new thread reads on.
+        this.logger.warn(`Blob ${blobId}: page ${error.page}: ${error.code}: left blank`);
+        if (!(await this.write(ctx, blobId, error.page, '', 'layer'))) return false;
+        next = error.page + 1;
       }
     }
     return true;

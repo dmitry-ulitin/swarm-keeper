@@ -38,8 +38,8 @@ async function languageFolder(): Promise<string> {
 
 /**
  * tesseract.js (WebAssembly in its own worker thread) with Russian and English: no OS packages.
- * One tesseract worker, made on first use and kept; a page that takes longer than the timeout
- * terminates it (the next page makes a new one) and reads as no text.
+ * One tesseract worker, made on first use and kept; a page that takes longer than the timeout,
+ * or that tesseract refuses, terminates it (the next page makes a new one) and reads as no text.
  */
 @Injectable()
 export class TesseractOcr implements OcrEngine, OnModuleDestroy {
@@ -67,6 +67,11 @@ export class TesseractOcr implements OcrEngine, OnModuleDestroy {
         return '';
       }
       return result.data.text;
+    } catch (error) {
+      // Tesseract refused the page: it reads as no text, and the next page gets a fresh worker.
+      this.logger.warn(`Tesseract refused a page: read as no text: ${String(error)}`);
+      await this.stop();
+      return '';
     } finally {
       clearTimeout(timer);
     }
@@ -81,19 +86,30 @@ export class TesseractOcr implements OcrEngine, OnModuleDestroy {
 
   private ready(): Promise<Worker> {
     this.folder ??= languageFolder();
-    this.worker ??= (async () =>
-      createWorker(LANGUAGES.join('+'), OEM.LSTM_ONLY, {
-        langPath: await this.folder!,
-        gzip: true,
-        cacheMethod: 'none',
-      }))();
+    if (!this.worker) {
+      const created = (async () =>
+        createWorker(LANGUAGES.join('+'), OEM.LSTM_ONLY, {
+          langPath: await this.folder!,
+          gzip: true,
+          cacheMethod: 'none',
+          // Without it tesseract.js throws a failed job from its message handler: an uncaught
+          // exception that would take the whole worker process down. The job's own promise
+          // rejects all the same.
+          errorHandler: () => {},
+        }))();
+      // A worker that could not start is not kept: the next page tries again.
+      this.worker = created.catch((error: unknown) => {
+        this.worker = null;
+        throw error;
+      });
+    }
     return this.worker;
   }
 
   private async stop(): Promise<void> {
     const worker = this.worker;
     this.worker = null;
-    if (worker) await (await worker).terminate();
+    if (worker) await (await worker.catch(() => null))?.terminate();
   }
 }
 

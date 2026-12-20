@@ -5,7 +5,7 @@ import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { fixture } from '../testing.js';
 import { MediaError } from './derivatives.js';
-import { PdfjsRenderer } from './pdf-renderer.js';
+import { PdfPageError, PdfjsRenderer } from './pdf-renderer.js';
 
 /** Share of pixels that are not white: a blank page renders ~0. */
 function ink(data: Uint8Array): number {
@@ -175,6 +175,16 @@ describe('PdfjsRenderer', () => {
         new MediaError('PDF_ENCRYPTED'),
       );
       expect(renderer.running).toBe(0);
+    });
+
+    it('names the page whose render never ends, and stops its thread', async () => {
+      const hang = join(tmpdir(), `pdf-hang-pages-${process.pid}.mjs`);
+      await writeFile(hang, 'setInterval(() => {}, 1000);\n');
+      const slow = new PdfjsRenderer({ timeoutMs: 200, workerUrl: new URL(`file://${hang}`) });
+      await expect(all(slow.pages(fixture('text.pdf'), 2, 2))).rejects.toEqual(
+        new PdfPageError('PDF_TIMEOUT', 2),
+      );
+      expect(slow.running).toBe(0);
     });
 
     it('stops its thread when the reader leaves early', async () => {

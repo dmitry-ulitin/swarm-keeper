@@ -16,9 +16,20 @@ export interface PdfRenderer {
   firstPage(path: string): Promise<{ image: RawImage; pageCount: number }>;
   /**
    * Pages `from` to `to` (clamped to the page count), one at a time, for their text: the text
-   * layer, and the page rendered for OCR when that layer is (nearly) empty. Same failures.
+   * layer, and the page rendered for OCR when that layer is (nearly) empty. Same failures; one
+   * page that takes too long or too much memory fails as a `PdfPageError` naming it.
    */
   pages(path: string, from: number, to: number): AsyncIterable<PdfPage>;
+}
+
+/** One page of `pages` that could not be rendered in time or in memory: the rest may still be. */
+export class PdfPageError extends MediaError {
+  constructor(
+    code: 'PDF_TIMEOUT' | 'PDF_TOO_LARGE',
+    readonly page: number,
+  ) {
+    super(code);
+  }
 }
 
 /** One page's text layer, and the page rendered for OCR when the layer holds almost nothing. */
@@ -113,6 +124,8 @@ export class PdfjsRenderer implements PdfRenderer {
       resourceLimits: this.limits(),
     });
     this.threads++;
+    // The page the thread is working on, to name it when that page fails.
+    let asking = from;
     // Messages and failures in arrival order; `ask` waits for the next one, at most the timeout.
     const inbox: (PageAnswer | Error)[] = [];
     let wake: (() => void) | null = null;
@@ -122,7 +135,11 @@ export class PdfjsRenderer implements PdfRenderer {
     };
     worker.on('message', (answer: PageAnswer) => push(answer));
     worker.once('error', (error: Error & { code?: string }) =>
-      push(error.code === 'ERR_WORKER_OUT_OF_MEMORY' ? new MediaError('PDF_TOO_LARGE') : error),
+      push(
+        error.code === 'ERR_WORKER_OUT_OF_MEMORY'
+          ? new PdfPageError('PDF_TOO_LARGE', asking)
+          : error,
+      ),
     );
     worker.once('exit', () => push(new Error('PDF render thread exited without an answer')));
     const ask = async (): Promise<PageAnswer> => {
@@ -131,7 +148,7 @@ export class PdfjsRenderer implements PdfRenderer {
         let timer: NodeJS.Timeout | undefined;
         await new Promise<void>((resolve) => {
           wake = resolve;
-          timer = setTimeout(() => push(new MediaError('PDF_TIMEOUT')), this.timeoutMs);
+          timer = setTimeout(() => push(new PdfPageError('PDF_TIMEOUT', asking)), this.timeoutMs);
         });
         clearTimeout(timer);
         wake = null;
@@ -145,6 +162,7 @@ export class PdfjsRenderer implements PdfRenderer {
         const answer = await ask();
         if (!answer.ok) throw new MediaError(answer.code);
         if (answer.done) return;
+        asking = answer.page + 1;
         yield {
           page: answer.page,
           pageCount: answer.pageCount,
