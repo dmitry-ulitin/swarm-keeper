@@ -1,0 +1,52 @@
+@let e = data.export();
+@if (e) {
+  <div matSnackBarLabel class="label" role="status">
+    @switch (e.status) {
+      @case ('queued') {
+        {{ 'downloads.snack.queued' | transloco }}
+      }
+      @case ('building') {
+        {{ 'downloads.snack.building' | transloco: { done: e.done, total: e.total } }}
+      }
+      @case ('ready') {
+        <span class="title">{{ 'downloads.snack.ready' | transloco }}</span>
+        @if (e.skipped > 0) {
+          <span class="note">{{
+            'downloads.notes.skipped' | transloco: { count: e.skipped }
+          }}</span>
+        }
+        @if (e.keptOriginal > 0) {
+          <span class="note">{{
+            'downloads.notes.keptOriginal' | transloco: { count: e.keptOriginal }
+          }}</span>
+        }
+      }
+      @default {
+        {{ 'downloads.snack.failed' | transloco }}
+      }
+    }
+  </div>
+  <div matSnackBarActions class="actions">
+    @if (e.status === 'queued' || e.status === 'building') {
+      <button
+        matButton
+        matSnackBarAction
+        type="button"
+        data-test="export-snack-cancel"
+        (click)="data.cancel()"
+      >
+        {{ 'downloads.snack.cancel' | transloco }}
+      </button>
+    } @else {
+      <button
+        matButton
+        matSnackBarAction
+        type="button"
+        data-test="export-snack-open"
+        (click)="data.open()"
+      >
+        {{ 'downloads.snack.open' | transloco }}
+      </button>
+    }
+  </div>
+}

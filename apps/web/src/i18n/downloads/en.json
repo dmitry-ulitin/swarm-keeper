@@ -1,0 +1,51 @@
+{
+  "dialog": {
+    "title": "Download {count, plural, one {# item} other {# items}}",
+    "titleCounting": "Download",
+    "counting": "Counting…",
+    "summary": "{count, plural, one {# item} other {# items}} · {size}",
+    "format": "Format",
+    "original": "Originals",
+    "originalHint": "Every file exactly as it was uploaded",
+    "jpeg": "JPEG (for printing)",
+    "jpegHint": "HEIC and RAW photos become JPEG and keep their date and place; videos stay as they are",
+    "start": "Download",
+    "cancel": "Cancel"
+  },
+  "errors": {
+    "EXPORT_TOO_LARGE": "Too much for one archive: at most {maxItems} files and {maxSize}. Select fewer.",
+    "EXPORT_BUSY": "Three archives are already being prepared. Wait until one is ready.",
+    "EXPORT_EMPTY": "There is nothing here to download.",
+    "unknown": "Could not start the download. Try again."
+  },
+  "snack": {
+    "queued": "Waiting in line…",
+    "building": "Preparing the archive… {done} of {total}",
+    "cancel": "Cancel",
+    "ready": "Archive ready",
+    "failed": "Could not prepare the archive",
+    "open": "Downloads"
+  },
+  "notes": {
+    "skipped": "{count, plural, one {# file no longer available} other {# files no longer available}}",
+    "keptOriginal": "{count, plural, one {# file kept as original} other {# files kept as originals}}"
+  },
+  "page": {
+    "empty": "Nothing here yet. Select photos in the timeline or open an album to download them.",
+    "items": "{count, plural, one {# item} other {# items}} · {format}",
+    "format": {
+      "original": "Originals",
+      "jpeg": "JPEG"
+    },
+    "state": {
+      "queued": "Waiting in line",
+      "building": "Preparing… {done} of {total}",
+      "ready": "Ready until {date}",
+      "failed": "Could not be prepared",
+      "cancelled": "Cancelled"
+    },
+    "download": "Download",
+    "delete": "Delete",
+    "cancel": "Cancel"
+  }
+}
