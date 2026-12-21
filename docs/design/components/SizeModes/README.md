@@ -9,11 +9,10 @@ Interface size is each member's personal setting: "Compact" (default) or "Large"
 - control height: `control-height` → `control-height-large`;
 - list row height: `row-height` → `row-height-large`;
 - icons: `icon-size` → `icon-size-large`;
-- timeline tile row: `tile-size` → `tile-size-large`;
 - text: `body`, `label`, `caption`… → `large-body`, `large-label`, `large-caption`…;
 - component padding: one step larger (`space-3` → `space-5` horizontally).
 
-**What doesn't change:** colors, radii, spacing between page blocks, the order and set of elements. Large mode is the same interface, not a simplified version.
+**What doesn't change:** colors, radii, spacing between page blocks, the order and set of elements, the size of photo tiles (its own switch, see PhotoTile). Large mode is the same interface, not a simplified version.
 
 **Invitations.** An admin can pick large mode in advance for the invitee (for grandma, say); the person can change it in "Settings → Appearance".
 

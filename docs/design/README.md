@@ -51,6 +51,7 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Trash | Корзина | Deleted items; kept for 30 days, then deleted forever. |
 | Favorites | Избранное | A member's personal picks: each member has their own. |
 | Invitation | Приглашение | An email with a link to join the family. |
+| Tile size: Small · Medium · Large | Размер плиток: мелкие · средние · крупные | How big photos are in the timeline, albums and the trash, on this device. |
 | Interface size: Compact · Large | Размер интерфейса: компактный · крупный | The size mode in settings. |
 
 Dates, numbers and sizes are formatted by the user's language through `Intl`, never by hand: "July 12, 2025", "1,284 photos", "3.4 MB" — «12 июля 2025», «1 284 фото», «3,4 МБ». Plurals use ICU plural rules (Russian has three forms: «1 фото», «3 дубликата», «5 дубликатов»).
@@ -85,14 +86,15 @@ Interface size is a personal member setting ("Settings → Appearance"). It is s
 | Controls | `control-height` 28px | `control-height-large` 44px |
 | List row | `row-height` 32px | `row-height-large` 52px |
 | Icons | `icon-size` 18px | `icon-size-large` 24px |
-| Timeline tile row | `tile-size` 120px | `tile-size-large` 180px |
 | Body text | `body` 13/18 | `large-body` 17/24 |
 | Buttons, menus | `label` 12/16 | `large-label` 16/22 |
 | Metadata | `caption` 11/14 | `large-caption` 15/20 |
 | Horizontal padding of buttons and rows | `space-3` | `space-5` |
 | Material density | -3 | 0 |
 
-**What doesn't change:** colors, radii, spacing between page blocks, the set of screens.
+**What doesn't change:** colors, radii, spacing between page blocks, the set of screens, and the size of photo tiles.
+
+**Tile size** is a separate choice made on the photo pages and kept per device: rows up to `tile-size-small` 120px, `tile-size-medium` 200px (the default) or `tile-size-large` 300px.
 
 **In any mode:** on touch screens (`pointer: coarse`) the hit area is at least `hit-target-touch` (40px) — the compact look stays and the invisible touch area grows. Browser zoom and the system font size work on top of the mode; layouts hold up to 200% zoom.
 
