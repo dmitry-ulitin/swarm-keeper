@@ -25,10 +25,17 @@ export function laneFor(items: number, bytes: number): string {
   return items <= SMALL_ITEMS && bytes <= SMALL_BYTES ? EXPORT_BUILD : EXPORT_BUILD_LARGE;
 }
 
-/** Where an export's ZIP is stored. */
-export function exportKey(familyId: string, id: string): string {
-  return `exports/${familyId}/${id}.zip`;
+/**
+ * Where one attempt of an export stores its ZIP. Each attempt has a key of its own, and every
+ * write of an attempt requires the row to still hold that key: an attempt that overran its expiry
+ * while a retry took over can only ever touch (and delete) its own object.
+ */
+export function exportKey(familyId: string, id: string, attempt: string): string {
+  return `exports/${familyId}/${id}-${attempt}.zip`;
 }
+
+/** Waiting or building rows untouched this long are given up by the nightly cleanup. */
+export const EXPORT_STUCK_DAYS = 2;
 
 /** The job that builds one export, as its requester. */
 export interface BuildExportJob {

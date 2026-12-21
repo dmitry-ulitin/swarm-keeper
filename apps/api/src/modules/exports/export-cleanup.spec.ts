@@ -103,6 +103,36 @@ describe('ExportCleanup', () => {
     expect(await storage.head(building.key)).not.toBeNull();
   });
 
+  it('fails exports stuck waiting or building for 2 days, and parks their objects', async () => {
+    const me = await newFamily().person();
+    const now = new Date();
+    const stuck = await exportIn(me, {
+      status: 'building',
+      stored: true,
+      updatedAt: new Date(now.getTime() - 2 * DAY - 1000),
+    });
+    const waiting = await exportIn(me, {
+      status: 'queued',
+      updatedAt: new Date(now.getTime() - 2 * DAY - 1000),
+    });
+    const live = await exportIn(me, {
+      status: 'building',
+      updatedAt: new Date(now.getTime() - DAY),
+    });
+
+    await app.get(ExportCleanup).run(now);
+
+    for (const gone of [stuck, waiting]) {
+      expect(await exportRow(app, me.ctx, gone.id)).toMatchObject({
+        status: 'failed',
+        error: 'PROCESSING_FAILED',
+        storageKey: null,
+      });
+    }
+    expect(await storage.head(stuck.key)).toBeNull();
+    expect((await exportRow(app, me.ctx, live.id))?.status).toBe('building');
+  });
+
   it('a member removed from the family loses their exports and their ZIPs are parked', async () => {
     const f = newFamily();
     const owner = await f.person('owner');

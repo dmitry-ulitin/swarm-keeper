@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { finished, pipeline } from 'node:stream/promises';
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'kysely';
 import yazl from 'yazl';
@@ -31,8 +32,18 @@ class StorageFailure extends Error {
   }
 }
 
-/** The requester cancelled (or deleted) the export while it was being built. */
+/**
+ * The requester cancelled (or deleted) the export while it was being built, or a newer attempt
+ * took it over: this attempt stops and removes only its own object.
+ */
 class Cancelled extends Error {}
+
+/** pg-boss gave up on this attempt (it expired): it stops between files like a failure. */
+class Expired extends Error {
+  constructor() {
+    super('the job expired');
+  }
+}
 
 interface Source {
   id: string;
@@ -62,7 +73,7 @@ export class BuildExport {
   async run(job: BuildExportJob, attempt: JobAttempt): Promise<void> {
     const ctx: FamilyContext = { familyId: job.familyId, userId: job.userId };
     try {
-      await this.build(ctx, job.exportId);
+      await this.build(ctx, job.exportId, attempt.signal);
     } catch (error) {
       if (error instanceof Cancelled) return;
       if (attempt.retryCount < attempt.retryLimit) throw error;
@@ -75,8 +86,12 @@ export class BuildExport {
     }
   }
 
-  private async build(ctx: FamilyContext, exportId: string): Promise<void> {
-    const key = exportKey(ctx.familyId, exportId);
+  private async build(
+    ctx: FamilyContext,
+    exportId: string,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    const key = exportKey(ctx.familyId, exportId, randomUUID());
     const start = await this.familyDb.run(ctx, async (trx) => {
       const member = await trx
         .selectFrom('member')
@@ -126,6 +141,9 @@ export class BuildExport {
     );
 
     const zip = new yazl.ZipFile();
+    // Destroying the output with an error (below) must never be an uncaught 'error' event, which
+    // ends the process: storage that already failed has stopped listening.
+    (zip.outputStream as unknown as Readable).on('error', () => undefined);
     const upload = this.storage
       .putStream(key, zip.outputStream as unknown as Readable, 'application/zip')
       .catch((error: unknown) => {
@@ -133,6 +151,15 @@ export class BuildExport {
       });
     // A failed or cancelled build destroys the stream: the upload is aborted, never completed.
     upload.catch(() => undefined);
+    // Storage that stops reading stops the files too: every wait on a file also ends when the
+    // upload fails, or the attempt would hang with a paused source.
+    const uploadFailed = upload.then(
+      () => new Promise<never>(() => undefined),
+      (error: unknown) => {
+        throw error;
+      },
+    );
+    uploadFailed.catch(() => undefined);
     const names = new EntryNames();
     let skipped = start.assetIds.length - sources.length;
     let keptOriginal = 0;
@@ -140,13 +167,23 @@ export class BuildExport {
     const work = await mkdtemp(join(tmpdir(), 'export-'));
     try {
       for (const source of sources) {
-        const added = await this.add(zip, names, source, start.format === 'jpeg', work);
+        if (signal?.aborted) throw new Expired();
+        const added = await this.add(
+          zip,
+          names,
+          source,
+          start.format === 'jpeg',
+          work,
+          uploadFailed,
+        );
         if (added === 'missing') skipped++;
         if (added === 'kept') keptOriginal++;
         done++;
-        if (done % STEP === 0) await this.progress(ctx, exportId, { done, skipped, keptOriginal });
+        if (done % STEP === 0) {
+          await this.progress(ctx, exportId, key, { done, skipped, keptOriginal });
+        }
       }
-      await this.progress(ctx, exportId, { done, skipped, keptOriginal });
+      await this.progress(ctx, exportId, key, { done, skipped, keptOriginal });
       zip.end();
       const { size } = await upload;
       const ready = await this.familyDb.run(ctx, async (trx) => {
@@ -162,11 +199,12 @@ export class BuildExport {
           })
           .where('id', '=', exportId)
           .where('status', '=', 'building')
+          .where('storageKey', '=', key)
           .returning('id')
           .executeTakeFirst();
         return row !== undefined;
       });
-      // Cancelled at the very end: the finished ZIP goes too.
+      // Cancelled (or taken over) at the very end: this attempt's ZIP goes too.
       if (!ready) await this.storage.delete(key);
     } catch (error) {
       (zip.outputStream as unknown as Readable).destroy(
@@ -187,6 +225,7 @@ export class BuildExport {
     source: Source,
     jpeg: boolean,
     work: string,
+    uploadFailed: Promise<never>,
   ): Promise<'added' | 'missing' | 'kept'> {
     let body: Readable;
     try {
@@ -203,7 +242,7 @@ export class BuildExport {
     const convertible = jpeg && source.mime.startsWith('image/');
     if (!convertible) {
       zip.addReadStream(body, names.take(name), options);
-      await finished(body);
+      await this.drained(body, uploadFailed);
       return 'added';
     }
     const dir = await mkdtemp(join(work, 'f-'));
@@ -232,17 +271,29 @@ export class BuildExport {
       }
       const stream = createReadStream(path);
       zip.addReadStream(stream, names.take(entry), options);
-      await finished(stream);
+      await this.drained(stream, uploadFailed);
       return result;
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
   }
 
-  /** Writes progress; a cancelled or deleted export stops the build. */
+  /** Waits until the ZIP has read `source`; a failed upload ends the wait, and the source. */
+  private async drained(source: Readable, uploadFailed: Promise<never>): Promise<void> {
+    try {
+      await Promise.race([finished(source), uploadFailed]);
+    } catch (error) {
+      source.destroy();
+      if (error instanceof StorageFailure) throw error;
+      throw new StorageFailure(error);
+    }
+  }
+
+  /** Writes progress; a cancelled export, or one a newer attempt took over, stops the build. */
   private async progress(
     ctx: FamilyContext,
     exportId: string,
+    key: string,
     p: { done: number; skipped: number; keptOriginal: number },
   ): Promise<void> {
     const row = await this.familyDb.run(ctx, (trx) =>
@@ -251,6 +302,7 @@ export class BuildExport {
         .set({ ...p, updatedAt: new Date() })
         .where('id', '=', exportId)
         .where('status', '=', 'building')
+        .where('storageKey', '=', key)
         .returning('id')
         .executeTakeFirst(),
     );

@@ -36,6 +36,11 @@ export class DownloadIndicator {
   private readonly snackBar = inject(MatSnackBar);
   private readonly router = inject(Router);
   private snack: MatSnackBarRef<ExportSnack> | null = null;
+  /**
+   * What the note last opened for. Another snack-bar (an Undo, say) replaces ours: progress alone
+   * does not take the place back, only a new export or a new state does.
+   */
+  private shown: { id: string; status: Export['status'] } | null = null;
   private dismissTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -71,9 +76,11 @@ export class DownloadIndicator {
     if (!current) {
       this.snack?.dismiss();
       this.snack = null;
+      this.shown = null;
       return;
     }
-    if (!this.snack) {
+    const changed = this.shown?.id !== current.id || this.shown.status !== current.status;
+    if (!this.snack && changed) {
       const ref = this.snackBar.openFromComponent(ExportSnack, {
         data: {
           export: this.queue.current,
@@ -93,6 +100,7 @@ export class DownloadIndicator {
       });
       this.snack = ref;
     }
+    this.shown = { id: current.id, status: current.status };
     if (current.status !== 'queued' && current.status !== 'building') {
       const id = current.id;
       this.dismissTimer = setTimeout(() => this.queue.dismiss(id), NOTE_MS);

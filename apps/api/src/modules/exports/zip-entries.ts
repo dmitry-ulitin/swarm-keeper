@@ -57,8 +57,9 @@ export function jpegName(name: string): string {
 /**
  * An entry's modification time: `sort_at` (the capture time, else the file's, else the upload's)
  * read as local wall time, so unpacked files sort as the timeline does; without it, the upload.
- * Times before 1980 stay: the ZIP writer clamps only the DOS field and keeps the real time in its
- * extended timestamp.
+ * Times before 1980 stay in the extended timestamp (the ZIP writer clamps only the DOS field),
+ * but that field holds unsigned seconds since 1970: earlier or past-2106 times are held at its
+ * ends, or the writer throws outside any handler and takes the worker down.
  */
 export function entryTime(sortAt: string | null, createdAt: Date): Date {
   if (!sortAt) return createdAt;
@@ -74,5 +75,8 @@ export function entryTime(sortAt: string | null, createdAt: Date): Date {
   ];
   const date = new Date(y, mo - 1, d, h, mi, s);
   date.setFullYear(y); // years 0–99 would otherwise mean 1900–1999
-  return date;
+  return new Date(Math.min(Math.max(date.getTime(), 0), UT_MAX_MS));
 }
+
+/** The last time the ZIP extended timestamp holds: 2^32 − 1 seconds after 1970. */
+const UT_MAX_MS = 0xffffffff * 1000;

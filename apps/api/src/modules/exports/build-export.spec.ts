@@ -61,11 +61,15 @@ const jobOf = (who: Person, exportId: string) => ({
   exportId,
 });
 
-/** A BuildExport whose storage reads go through `wrap`. */
-function builder(wrap: (key: string, n: number) => Promise<Readable>): BuildExport {
+/** A BuildExport whose storage reads go through `wrap` (and uploads through `put`, if given). */
+function builder(
+  wrap: (key: string, n: number) => Promise<Readable>,
+  put?: BlobStorage['putStream'],
+): BuildExport {
   let n = 0;
   const stub: BlobStorage = Object.create(storage, {
     read: { value: (key: string) => wrap(key, ++n) },
+    ...(put && { putStream: { value: put } }),
   });
   return new BuildExport(
     app.get(FamilyDb),
@@ -235,6 +239,79 @@ describe('BuildExport', () => {
     expect((await exportRow(app, me.ctx, made.id))?.skipped).toBe(1);
   });
 
+  it('a photo dated before 1970 is packed, its time held at 1970', async () => {
+    const me = await newFamily().person();
+    const old = await stored(me, 'no-exif.jpg', {
+      mime: 'image/jpeg',
+      takenAtLocal: '1965-05-01T08:30:00',
+    });
+    const made = await ask(me, [old.id]);
+    await app.get(BuildExport).run(jobOf(me, made.id), FIRST);
+    const got = await entries(me, made.id);
+    expect(got).toHaveLength(1);
+    expect(got[0]!.bytes.equals(old.bytes)).toBe(true);
+    expect(got[0]!.time.getTime()).toBe(0);
+    expect((await exportRow(app, me.ctx, made.id))?.status).toBe('ready');
+  });
+
+  it('an upload that fails mid-build ends the attempt instead of hanging', async () => {
+    const me = await newFamily().person();
+    const ids: string[] = [];
+    // 340 kB: more than the streams between the files and storage buffer.
+    for (let i = 0; i < 10; i++) {
+      ids.push((await stored(me, 'ocr-photo.jpg', { mime: 'image/jpeg', name: `u${i}.jpg` })).id);
+    }
+    const made = await ask(me, ids);
+    // Storage takes the first chunk, then stops reading and fails, as S3 does after its retries.
+    const failing: BlobStorage['putStream'] = (_key, body) =>
+      new Promise((_resolve, reject) => {
+        body.once('data', () => {
+          body.pause();
+          setTimeout(() => reject(new Error('s3 down')), 50);
+        });
+      });
+    await builder((key) => storage.read(key), failing).run(jobOf(me, made.id), LAST);
+    expect(await exportRow(app, me.ctx, made.id)).toMatchObject({
+      status: 'failed',
+      error: 'STORAGE_FAILED',
+    });
+  }, 20_000);
+
+  it('an older attempt still running never deletes the ZIP a newer one finished', async () => {
+    const me = await newFamily().person();
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      ids.push((await stored(me, 'no-exif.jpg', { mime: 'image/jpeg', name: `o${i}.jpg` })).id);
+    }
+    const made = await ask(me, ids);
+    // Attempt 1 overruns its expiry; pg-boss starts attempt 2 elsewhere, which finishes first.
+    await builder(async (key, n) => {
+      if (n === 2) {
+        await app.get(BuildExport).run(jobOf(me, made.id), { retryCount: 1, retryLimit: 2 });
+      }
+      return storage.read(key);
+    }).run(jobOf(me, made.id), FIRST);
+    expect(await exportRow(app, me.ctx, made.id)).toMatchObject({ status: 'ready', done: 4 });
+    expect(await entries(me, made.id)).toHaveLength(4);
+  });
+
+  it('an attempt whose job expired stops between files and leaves nothing', async () => {
+    const me = await newFamily().person();
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      ids.push((await stored(me, 'no-exif.jpg', { mime: 'image/jpeg', name: `x${i}.jpg` })).id);
+    }
+    const made = await ask(me, ids);
+    const expiry = new AbortController();
+    await builder(async (key, n) => {
+      if (n === 2) expiry.abort();
+      return storage.read(key);
+    }).run(jobOf(me, made.id), { ...LAST, signal: expiry.signal });
+    const row = await exportRow(app, me.ctx, made.id);
+    expect(row).toMatchObject({ status: 'failed', error: 'PROCESSING_FAILED' });
+    expect(await storage.head(row!.storageKey!)).toBeNull();
+  });
+
   it('cancel mid-build leaves no ZIP and status cancelled', async () => {
     const me = await newFamily().person();
     const ids: string[] = [];
@@ -248,7 +325,8 @@ describe('BuildExport', () => {
     }).run(jobOf(me, made.id), FIRST);
     const row = await exportRow(app, me.ctx, made.id);
     expect(row?.status).toBe('cancelled');
-    expect(await storage.head(`exports/${me.ctx.familyId}/${made.id}.zip`)).toBeNull();
+    expect(row?.storageKey).toMatch(new RegExp(`^exports/${me.ctx.familyId}/${made.id}-`));
+    expect(await storage.head(row!.storageKey!)).toBeNull();
     await me.get(`/exports/${made.id}/file`).expect(409);
   });
 

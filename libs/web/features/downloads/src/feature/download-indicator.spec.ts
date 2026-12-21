@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import type { Export } from '../data-access';
 import { AppearanceService, DownloadHub, provideWebCore } from '@swarm-keeper/web-core';
@@ -87,6 +88,21 @@ describe('DownloadIndicator', () => {
     expect(snack()?.textContent).toContain('1 file kept as original');
     expect(snack()?.querySelector('[data-test="export-snack-cancel"]')).toBeNull();
     expect(snack()?.querySelector('[data-test="export-snack-open"]')).not.toBeNull();
+  });
+
+  it('yields to another snack-bar until the export changes state', async () => {
+    const { step, snack } = await render();
+    await step(exported('e1', { status: 'building', done: 1, total: 4 }));
+    expect(snack()).not.toBeNull();
+    // Another page says "Moved to trash · Undo": that note must not be pushed out by progress.
+    TestBed.inject(MatSnackBar).open('Moved to trash', 'Undo');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(snack()).toBeNull();
+    await step(exported('e1', { status: 'building', done: 2, total: 4 }));
+    expect(snack()).toBeNull();
+    expect(document.body.textContent).toContain('Moved to trash');
+    await step(exported('e1', { status: 'ready', done: 4, total: 4 }));
+    expect(snack()?.textContent).toContain('Archive ready');
   });
 
   it('Cancel cancels the export', async () => {
