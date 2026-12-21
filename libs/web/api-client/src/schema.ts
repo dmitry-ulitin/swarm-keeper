@@ -349,6 +349,76 @@ export interface paths {
     patch: operations['updateDocument'];
     trace?: never;
   };
+  '/api/v1/exports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The caller's downloads that have not expired, newest first */
+    get: operations['listExports'];
+    put?: never;
+    /** Ask for a ZIP; the worker builds it */
+    post: operations['createExport'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/exports/estimate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** How many files and bytes a download would pack, without asking for it */
+    post: operations['estimateExport'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/exports/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One of the caller's downloads */
+    get: operations['getExport'];
+    put?: never;
+    post?: never;
+    /** Cancel a download being prepared, or delete one with its ZIP */
+    delete: operations['deleteExport'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/exports/{id}/file': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Redirects to a presigned download of a ready ZIP */
+    get: operations['downloadExport'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/family': {
     parameters: {
       query?: never;
@@ -997,6 +1067,78 @@ export interface components {
     EmptyResult: {
       /** @description How many items were deleted for good */
       purged: number;
+    };
+    Export: {
+      /** Format: date-time */
+      createdAt: string;
+      /** @description Files handled so far */
+      done: number;
+      /** @enum {string|null} */
+      error: 'NOT_A_MEMBER' | 'STORAGE_FAILED' | 'PROCESSING_FAILED' | null;
+      /**
+       * Format: date-time
+       * @description When a ready ZIP is deleted
+       */
+      expiresAt: string | null;
+      /** @enum {string} */
+      format: 'original' | 'jpeg';
+      /** Format: uuid */
+      id: string;
+      /** @description Files that could not be converted and went as originals */
+      keptOriginal: number;
+      /** @enum {string} */
+      kind: 'selection' | 'album';
+      /** @description The ZIP file name */
+      name: string;
+      /** Format: date-time */
+      readyAt: string | null;
+      /**
+       * Format: int64
+       * @description The ZIP, when ready
+       */
+      size: number | null;
+      /** @description Files no longer available to the caller when the ZIP was built */
+      skipped: number;
+      /** @enum {string} */
+      status: 'queued' | 'building' | 'ready' | 'failed' | 'cancelled';
+      total: number;
+    };
+    ExportEstimate: {
+      /**
+       * Format: int64
+       * @description Their originals, in bytes
+       */
+      bytes: number;
+      /** @description Files the caller sees in the set */
+      items: number;
+    };
+    /** @description Exactly one of assetIds and albumId */
+    ExportEstimateInput: {
+      /**
+       * Format: uuid
+       * @description Pack every item of this album the caller sees
+       */
+      albumId?: string;
+      /** @description Photos and videos to pack; those the caller does not see are left out */
+      assetIds?: string[];
+    };
+    /** @description Exactly one of assetIds and albumId */
+    ExportInput: {
+      /**
+       * Format: uuid
+       * @description Pack every item of this album the caller sees
+       */
+      albumId?: string;
+      /** @description Photos and videos to pack; those the caller does not see are left out */
+      assetIds?: string[];
+      /**
+       * @description jpeg: HEIC, RAW and other image formats become JPEG; the rest stay as they are
+       * @enum {string}
+       */
+      format: 'original' | 'jpeg';
+    };
+    ExportList: {
+      items: components['schemas']['Export'][];
     };
     FamilyMember: {
       /** @description Month and day (MM-DD); the year stays private */
@@ -2279,6 +2421,230 @@ export interface operations {
       };
       /** @description An error code with params */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  listExports: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExportList'];
+        };
+      };
+    };
+  };
+  createExport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExportInput'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Export'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  estimateExport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExportEstimateInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExportEstimate'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getExport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Export'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  deleteExport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  downloadExport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to a presigned URL served as an attachment */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
         headers: {
           [name: string]: unknown;
         };

@@ -1,6 +1,8 @@
 export { AssetsModule } from './assets.module.js';
 export { ASSETS_SCHEMAS, ApiErrors, ref } from './openapi.js';
 export { isUuid } from './ids.js';
+export { contentDisposition } from './content-disposition.js';
+export { orphanKeys } from './trash/purge.service.js';
 export { type Visibility, mayChangeVisibility, visibleAssets } from './visibility.js';
 export { setVisibilityIn } from './visibility.service.js';
 export { MAX_IDS, parseIds } from './trash/ids-input.js';

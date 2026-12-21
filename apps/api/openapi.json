@@ -749,6 +749,189 @@
         ],
         "type": "object"
       },
+      "Export": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "done": {
+            "description": "Files handled so far",
+            "type": "integer"
+          },
+          "error": {
+            "enum": [
+              "NOT_A_MEMBER",
+              "STORAGE_FAILED",
+              "PROCESSING_FAILED"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "When a ready ZIP is deleted",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "original",
+              "jpeg"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "keptOriginal": {
+            "description": "Files that could not be converted and went as originals",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "selection",
+              "album"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The ZIP file name",
+            "type": "string"
+          },
+          "readyAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "size": {
+            "description": "The ZIP, when ready",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Files no longer available to the caller when the ZIP was built",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "building",
+              "ready",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "format",
+          "status",
+          "done",
+          "total",
+          "skipped",
+          "keptOriginal",
+          "size",
+          "error",
+          "createdAt",
+          "readyAt",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "ExportEstimate": {
+        "properties": {
+          "bytes": {
+            "description": "Their originals, in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Files the caller sees in the set",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "ExportEstimateInput": {
+        "description": "Exactly one of assetIds and albumId",
+        "properties": {
+          "albumId": {
+            "description": "Pack every item of this album the caller sees",
+            "format": "uuid",
+            "type": "string"
+          },
+          "assetIds": {
+            "description": "Photos and videos to pack; those the caller does not see are left out",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ExportInput": {
+        "description": "Exactly one of assetIds and albumId",
+        "properties": {
+          "albumId": {
+            "description": "Pack every item of this album the caller sees",
+            "format": "uuid",
+            "type": "string"
+          },
+          "assetIds": {
+            "description": "Photos and videos to pack; those the caller does not see are left out",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "format": {
+            "description": "jpeg: HEIC, RAW and other image formats become JPEG; the rest stay as they are",
+            "enum": [
+              "original",
+              "jpeg"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "format"
+        ],
+        "type": "object"
+      },
+      "ExportList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Export"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "FamilyMember": {
         "properties": {
           "birthday": {
@@ -3141,6 +3324,277 @@
         "summary": "Change a document’s title, date, tags or people",
         "tags": [
           "documents"
+        ]
+      }
+    },
+    "/api/v1/exports": {
+      "get": {
+        "operationId": "listExports",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The caller's downloads that have not expired, newest first",
+        "tags": [
+          "exports"
+        ]
+      },
+      "post": {
+        "operationId": "createExport",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Ask for a ZIP; the worker builds it",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/exports/estimate": {
+      "post": {
+        "operationId": "estimateExport",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportEstimateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportEstimate"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "How many files and bytes a download would pack, without asking for it",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/exports/{id}": {
+      "delete": {
+        "operationId": "deleteExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Cancel a download being prepared, or delete one with its ZIP",
+        "tags": [
+          "exports"
+        ]
+      },
+      "get": {
+        "operationId": "getExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "One of the caller's downloads",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/exports/{id}/file": {
+      "get": {
+        "operationId": "downloadExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned URL served as an attachment"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Redirects to a presigned download of a ready ZIP",
+        "tags": [
+          "exports"
         ]
       }
     },
