@@ -33,6 +33,7 @@
   "page": {
     "empty": "Nothing here yet. Select photos in the timeline or open an album to download them.",
     "items": "{count, plural, one {# item} other {# items}} · {format}",
+    "itemsSize": "{count, plural, one {# item} other {# items}} · {format} · {size}",
     "format": {
       "original": "Originals",
       "jpeg": "JPEG"

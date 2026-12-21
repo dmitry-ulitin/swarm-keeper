@@ -33,6 +33,7 @@
   "page": {
     "empty": "Пока пусто. Выберите фото в ленте или откройте альбом, чтобы скачать их.",
     "items": "{count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}} · {format}",
+    "itemsSize": "{count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}} · {format} · {size}",
     "format": {
       "original": "Оригиналы",
       "jpeg": "JPEG"

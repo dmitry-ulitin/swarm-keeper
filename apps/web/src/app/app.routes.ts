@@ -28,6 +28,11 @@ export function appRoutes(dev: boolean): Routes {
                 import('@swarm-keeper/feature-family').then((m) => m.FAMILY_ROUTES),
             },
             {
+              path: 'downloads',
+              loadChildren: () =>
+                import('@swarm-keeper/feature-downloads').then((m) => m.DOWNLOADS_ROUTES),
+            },
+            {
               path: '',
               loadChildren: () =>
                 import('@swarm-keeper/feature-settings').then((m) => m.SETTINGS_ROUTES),

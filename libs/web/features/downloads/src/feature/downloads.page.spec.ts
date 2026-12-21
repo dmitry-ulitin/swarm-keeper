@@ -1,0 +1,174 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { provideTranslocoScope } from '@jsverse/transloco';
+import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
+import { provideIcons } from '@swarm-keeper/web-ui';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type Export, POLL_MS } from '../data-access';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { exported } from '../data-access/testing';
+import { DownloadsPage } from './downloads.page';
+import { FEATURE, fileLoader, literalText } from './testing';
+
+const LIST = '/api/v1/exports';
+
+const ALL: Export[] = [
+  exported('q', { status: 'queued', total: 3 }),
+  exported('b', { status: 'building', done: 37, total: 120, format: 'jpeg' }),
+  exported('r', {
+    status: 'ready',
+    kind: 'album',
+    name: 'Summer at the lake.zip',
+    done: 4,
+    total: 4,
+    size: 1_400_000_000,
+    skipped: 2,
+    keptOriginal: 1,
+    readyAt: '2026-12-21T10:05:00.000Z',
+    expiresAt: '2026-12-28T10:05:00.000Z',
+  }),
+  exported('f', { status: 'failed', error: 'STORAGE_FAILED' }),
+  exported('c', { status: 'cancelled' }),
+];
+
+/** `fake`: fake timers from the start, so the page's own 2 s timer is one of them. */
+async function render(o: { exports?: Export[]; lang?: 'en' | 'ru'; fake?: boolean } = {}) {
+  TestBed.resetTestingModule();
+  if (o.fake) vi.useFakeTimers();
+  TestBed.configureTestingModule({
+    providers: [
+      provideWebCore(),
+      provideHttpClientTesting(),
+      provideRouter([]),
+      provideIcons(),
+      fileLoader,
+      provideTranslocoScope('downloads'),
+      {
+        provide: AuthService,
+        useValue: { user: () => ({ id: 'u1' }), activeFamily: () => ({ id: 'f1' }) },
+      },
+    ],
+  });
+  TestBed.inject(AppearanceService).setLang(o.lang ?? 'en');
+  const http = TestBed.inject(HttpTestingController);
+  const fixture = TestBed.createComponent(DownloadsPage);
+  TestBed.tick();
+  http.expectOne(LIST).flush({ items: o.exports ?? ALL });
+  /** Runs effects, timers due now and change detection; never waits for a pending request. */
+  const settle = async () => {
+    for (let k = 0; k < 3; k++) {
+      TestBed.tick();
+      if (o.fake) await vi.advanceTimersByTimeAsync(0);
+      else await new Promise((resolve) => setTimeout(resolve));
+    }
+  };
+  await settle();
+  const el = fixture.nativeElement as HTMLElement;
+  const rows = () => [...el.querySelectorAll<HTMLElement>('[data-test="export-row"]')];
+  const text = (row: HTMLElement | undefined) => row?.textContent?.replace(/\s+/g, ' ').trim();
+  const hook = (row: HTMLElement | undefined, name: string) =>
+    row?.querySelector<HTMLElement>(`[data-test="${name}"]`) ?? null;
+  return { el, http, rows, text, hook, settle };
+}
+
+describe('DownloadsPage', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('lists exports with their state, size and actions', async () => {
+    const { rows, text, hook } = await render();
+    const [queued, building, ready, failed, cancelled] = rows();
+    expect(rows()).toHaveLength(5);
+
+    expect(text(queued)).toContain('3 items · Originals');
+    expect(text(queued)).toContain('Waiting in line');
+    expect(hook(queued, 'export-cancel')).not.toBeNull();
+    expect(hook(queued, 'export-download')).toBeNull();
+    expect(hook(queued, 'export-delete')).toBeNull();
+
+    expect(text(building)).toContain('120 items · JPEG');
+    expect(text(building)).toContain('Preparing… 37 of 120');
+
+    expect(text(ready)).toContain('Summer at the lake.zip');
+    expect(text(ready)).toContain('1.4 GB');
+    expect(text(ready)).toContain('Ready until Dec 28, 2026');
+    expect(text(ready)).toContain('2 files no longer available');
+    expect(text(ready)).toContain('1 file kept as original');
+    expect(hook(ready, 'export-download')?.getAttribute('href')).toBe('/api/v1/exports/r/file');
+    expect(hook(ready, 'export-delete')).not.toBeNull();
+    expect(hook(ready, 'export-cancel')).toBeNull();
+
+    expect(text(failed)).toContain('Could not be prepared');
+    expect(hook(failed, 'export-delete')).not.toBeNull();
+    expect(text(cancelled)).toContain('Cancelled');
+    expect(hook(cancelled, 'export-delete')).not.toBeNull();
+  });
+
+  it('says it in Russian', async () => {
+    const { rows, text } = await render({ lang: 'ru' });
+    expect(text(rows()[1])).toContain('120 файлов · JPEG');
+    expect(text(rows()[2])).toContain('Хранится до');
+  });
+
+  it('is empty with a hint', async () => {
+    const { el, rows } = await render({ exports: [] });
+    expect(rows()).toHaveLength(0);
+    expect(el.querySelector('[data-test="downloads-empty"]')?.textContent).toContain(
+      'Select photos in the timeline',
+    );
+  });
+
+  it('Delete removes a row; Cancel cancels', async () => {
+    const { rows, hook, http, settle } = await render();
+    hook(rows()[2], 'export-delete')!.click();
+    http
+      .expectOne({ method: 'DELETE', url: `${LIST}/r` })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    http.expectOne(LIST).flush({ items: ALL.filter((e) => e.id !== 'r') });
+    await settle();
+    expect(rows().map((r) => r.getAttribute('data-id'))).toEqual(['q', 'b', 'f', 'c']);
+
+    hook(rows()[0], 'export-cancel')!.click();
+    http
+      .expectOne({ method: 'DELETE', url: `${LIST}/q` })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    http.expectOne(LIST).flush({ items: ALL.filter((e) => e.id !== 'r' && e.id !== 'q') });
+    await settle();
+    expect(rows()).toHaveLength(3);
+  });
+
+  it('refreshes building rows until they are ready', async () => {
+    const { rows, text, http, settle } = await render({
+      fake: true,
+      exports: [exported('b', { status: 'building', done: 1, total: 4 })],
+    });
+    await vi.advanceTimersByTimeAsync(POLL_MS - 1);
+    TestBed.tick();
+    http.expectNone(LIST);
+    await vi.advanceTimersByTimeAsync(1);
+    TestBed.tick();
+    http
+      .expectOne(LIST)
+      .flush({ items: [exported('b', { status: 'building', done: 3, total: 4 })] });
+    await settle();
+    expect(text(rows()[0])).toContain('Preparing… 3 of 4');
+
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    TestBed.tick();
+    http.expectOne(LIST).flush({
+      items: [exported('b', { status: 'ready', size: 10, expiresAt: '2026-12-28T10:00:00.000Z' })],
+    });
+    await settle();
+    expect(text(rows()[0])).toContain('Ready until');
+
+    await vi.advanceTimersByTimeAsync(POLL_MS * 3);
+    TestBed.tick();
+    http.expectNone(LIST);
+  });
+
+  it('holds no literal text', () => {
+    expect(literalText(`${FEATURE}/downloads.page.html`)).toBe('');
+  });
+});

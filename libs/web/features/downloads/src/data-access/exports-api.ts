@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, httpResource } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type { Export, ExportEstimate, ExportList } from '@swarm-keeper/api-client';
 import type { DownloadTarget } from '@swarm-keeper/web-core';
@@ -35,4 +35,9 @@ export class ExportsApi {
   fileUrl(id: string): string {
     return `${BASE}/${id}/file`;
   }
+}
+
+/** `GET /api/v1/exports`: the caller's exports, newest first. Call in an injection context. */
+export function exportsResource() {
+  return httpResource<ExportList>(() => BASE);
 }

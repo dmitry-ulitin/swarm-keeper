@@ -81,6 +81,7 @@ describe('DownloadDialog', () => {
       'Too much for one archive: at most 5,000 files and 53.7 GB. Select fewer.',
     );
     expect(q('download-start')?.hasAttribute('disabled')).toBe(true);
+    expect(q('download-summary')).toBeNull();
   });
 
   it('says EXPORT_BUSY when the export cannot start, and stays open', async () => {

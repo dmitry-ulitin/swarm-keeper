@@ -1,0 +1,55 @@
+@if (list.hasValue() && exports().length === 0) {
+  <p class="empty" data-test="downloads-empty">{{ 'downloads.page.empty' | transloco }}</p>
+}
+<ul class="list">
+  @for (e of exports(); track e.id) {
+    <li class="row" data-test="export-row" [attr.data-id]="e.id">
+      <div class="info">
+        <span class="name">{{ e.name }}</span>
+        @let m = meta(e);
+        <span class="meta">{{
+          m.key | transloco: { count: e.total, format: (m.format | transloco), size: m.size }
+        }}</span>
+        <span class="state" [class.danger]="e.status === 'failed'">
+          {{
+            'downloads.page.state.' + e.status
+              | transloco: { done: e.done, total: e.total, date: date(e.expiresAt) }
+          }}
+        </span>
+        @if (e.status === 'ready') {
+          @if (e.skipped > 0) {
+            <span class="note">{{
+              'downloads.notes.skipped' | transloco: { count: e.skipped }
+            }}</span>
+          }
+          @if (e.keptOriginal > 0) {
+            <span class="note">{{
+              'downloads.notes.keptOriginal' | transloco: { count: e.keptOriginal }
+            }}</span>
+          }
+        }
+      </div>
+      <div class="actions">
+        @if (e.status === 'ready') {
+          <a matButton="filled" data-test="export-download" [href]="fileUrl(e.id)" download>
+            <mat-icon svgIcon="download" />{{ 'downloads.page.download' | transloco }}
+          </a>
+        }
+        @if (e.status === 'queued' || e.status === 'building') {
+          <button
+            matButton="outlined"
+            type="button"
+            data-test="export-cancel"
+            (click)="cancel(e.id)"
+          >
+            {{ 'downloads.page.cancel' | transloco }}
+          </button>
+        } @else {
+          <button matButton type="button" data-test="export-delete" (click)="remove(e.id)">
+            {{ 'downloads.page.delete' | transloco }}
+          </button>
+        }
+      </div>
+    </li>
+  }
+</ul>

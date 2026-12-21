@@ -1,19 +1,21 @@
 @let e = estimate();
 <h2 mat-dialog-title>
-  @if (e) {
-    {{ 'downloads.dialog.title' | transloco: { count: e.items } }}
-  } @else {
-    {{ 'downloads.dialog.titleCounting' | transloco }}
-  }
+  {{
+    (e ? 'downloads.dialog.title' : 'downloads.dialog.titleCounting')
+      | transloco: { count: e?.items }
+  }}
 </h2>
 <mat-dialog-content>
-  <p class="summary" data-test="download-summary">
-    @if (e) {
-      {{ 'downloads.dialog.summary' | transloco: { count: e.items, size: size() } }}
-    } @else if (!error()) {
-      {{ 'downloads.dialog.counting' | transloco }}
-    }
-  </p>
+  <!-- Nothing to say when the estimate was refused: the error below says why. -->
+  @if (e || !error()) {
+    <p class="summary" data-test="download-summary">
+      @if (e) {
+        {{ 'downloads.dialog.summary' | transloco: { count: e.items, size: size() } }}
+      } @else {
+        {{ 'downloads.dialog.counting' | transloco }}
+      }
+    </p>
+  }
   <mat-radio-group
     class="choices"
     [value]="format()"
