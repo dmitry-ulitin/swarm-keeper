@@ -8,7 +8,7 @@ import { holdPlace } from './hold-place';
   template: `<section #container>
     <header #heading data-top="60" data-bottom="100"></header>
     @for (tile of tiles(); track tile.id) {
-      <a [attr.data-id]="tile.id" [attr.data-top]="tile.top"></a>
+      <div [attr.data-id]="tile.id" [attr.data-top]="tile.top"></div>
     }
   </section>`,
 })
