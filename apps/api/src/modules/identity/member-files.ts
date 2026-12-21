@@ -145,3 +145,26 @@ export async function countPrivateFiles(
     .executeTakeFirstOrThrow();
   return Number(n);
 }
+
+/**
+ * A member who leaves or is removed: their ZIP downloads go (an export is its requester's alone),
+ * the objects parked for the nightly sweep. Tables only: identity does not import exports.
+ */
+export async function dropMemberExports(
+  trx: Transaction<DB>,
+  familyId: string,
+  memberUserId: string,
+): Promise<void> {
+  const gone = await trx
+    .deleteFrom('export')
+    .where('familyId', '=', familyId)
+    .where('userId', '=', memberUserId)
+    .returning('storageKey')
+    .execute();
+  const keys = gone.flatMap((row) => (row.storageKey ? [row.storageKey] : []));
+  if (keys.length === 0) return;
+  await trx
+    .insertInto('orphanObject')
+    .values(keys.map((storageKey) => ({ familyId, storageKey })))
+    .execute();
+}
