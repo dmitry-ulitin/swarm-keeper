@@ -8,6 +8,7 @@ const MARGIN = '800px';
  * the screen. The browser reports only changes, and on a wide screen a whole page of small tiles
  * may leave the end in view: so the end is watched anew each time `items` change. A failed load
  * changes no items and is not repeated by itself. Call it in an injection context.
+ * On a component (a Material button) the sentinel must be queried with `read: ElementRef`.
  */
 export function loadNearEnd(list: {
   sentinel: Signal<ElementRef<HTMLElement> | undefined>;

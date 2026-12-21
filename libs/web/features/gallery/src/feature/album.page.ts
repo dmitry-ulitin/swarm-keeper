@@ -2,7 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  type ElementRef,
+  ElementRef,
   afterNextRender,
   computed,
   effect,
@@ -120,7 +120,8 @@ export class AlbumPage {
   });
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
-  private readonly sentinel = viewChild<ElementRef<HTMLElement>>('sentinel');
+  /** Read as an element: the button is a Material component, and that is what a bare ref gives. */
+  private readonly sentinel = viewChild('sentinel', { read: ElementRef<HTMLElement> });
   private readonly width = signal(0);
   private readonly rowHeight = inject(TileSizeService).rowHeight;
   protected readonly gapPx = tokenPx('--space-0', 2);

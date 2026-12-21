@@ -26,7 +26,12 @@ const item = (id: string, change: Partial<AlbumItem> = {}): AlbumItem => ({
 });
 
 /** A stand-in for the route's AlbumStore, with the computed values the page reads. */
-function fakeStore(o: { album?: Album | null; items?: AlbumItem[]; status?: AlbumStatus }) {
+function fakeStore(o: {
+  album?: Album | null;
+  items?: AlbumItem[];
+  status?: AlbumStatus;
+  done?: boolean;
+}) {
   const items = signal(o.items ?? []);
   const selected = signal<ReadonlySet<string>>(new Set());
   const chosen = computed(() => items().filter((i) => selected().has(i.id)));
@@ -35,7 +40,7 @@ function fakeStore(o: { album?: Album | null; items?: AlbumItem[]; status?: Albu
     items,
     selected,
     status: signal<AlbumStatus>(o.status ?? 'ready'),
-    done: signal(true),
+    done: signal(o.done ?? true),
     loadingMore: signal(false),
     selectedCount: computed(() => selected().size),
     canRemoveSelection: computed(() => chosen().length > 0 && chosen().every((i) => i.canRemove)),
@@ -74,6 +79,7 @@ async function render(
     status?: AlbumStatus;
     answers?: unknown[];
     permissions?: string[];
+    done?: boolean;
   } = {},
 ) {
   TestBed.resetTestingModule();
@@ -320,6 +326,29 @@ describe('AlbumPage', () => {
     el.querySelector<HTMLElement>('[data-test="tiles-small"] button')!.click();
     await settle();
     expect(row()).toBe('120px');
+  });
+
+  it('loads the next page when the end comes near', async () => {
+    // The browser reports the button as soon as it is watched: it is in view.
+    const watched: unknown[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe(el: unknown) {
+          watched.push(el);
+          queueMicrotask(() => this.report([{ isIntersecting: true }]));
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      const { el, store } = await render({ items: [item('x')], done: false });
+      expect(watched[0]).toBe(el.querySelector('[data-test="load-more"]'));
+      expect(store.loadMore).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('an empty album says how to add photos', async () => {

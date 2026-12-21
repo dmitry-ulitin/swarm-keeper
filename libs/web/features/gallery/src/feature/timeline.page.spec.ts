@@ -121,9 +121,12 @@ async function render(
     add?: { run: ReturnType<typeof vi.fn> };
     /** Which action of a two-action snack is taken (its index), if any. */
     choose?: number;
+    /** Everything is loaded (the default), or there is another page. */
+    done?: boolean;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
+  store.done.set(o.done ?? true);
   const snack = vi.fn(() => ({ onAction: () => of(undefined) }));
   const actions = vi.fn(() => (o.choose === undefined ? EMPTY : of(o.choose)));
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
@@ -213,6 +216,29 @@ describe('TimelinePage', () => {
     TestBed.resetTestingModule();
     const empty = await render({ items: [], months: [] });
     expect(empty.el.querySelector('[data-test="tile-size"]')).toBeNull();
+  });
+
+  it('loads the next page when the end comes near', async () => {
+    // The browser reports the button as soon as it is watched: it is in view.
+    const watched: unknown[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe(el: unknown) {
+          watched.push(el);
+          queueMicrotask(() => this.report([{ isIntersecting: true }]));
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      const { el, store } = await render({ done: false });
+      expect(watched).toEqual([el.querySelector('[data-test="load-more"]')]);
+      expect(store.loadMore).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('tiles link to /photos/<id>', async () => {

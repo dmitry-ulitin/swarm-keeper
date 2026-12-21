@@ -99,6 +99,8 @@
 
   .tile-size {
     order: 1;
-    margin-inline-start: auto;
+    display: flex;
+    flex-basis: 100%;
+    justify-content: flex-end;
   }
 }

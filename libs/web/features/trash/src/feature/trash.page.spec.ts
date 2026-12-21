@@ -24,12 +24,20 @@ const ITEMS = [
 ];
 
 async function render(
-  o: { items?: TrashItem[]; permissions?: string[]; lang?: 'en' | 'ru'; confirm?: boolean } = {},
+  o: {
+    items?: TrashItem[];
+    permissions?: string[];
+    lang?: 'en' | 'ru';
+    confirm?: boolean;
+    nextCursor?: string;
+  } = {},
 ) {
   TestBed.resetTestingModule();
   const page: Page = { items: o.items ?? ITEMS, nextCursor: null };
   const api = {
-    page: vi.fn(async () => page),
+    page: vi.fn(async (cursor?: string | null) =>
+      cursor ? { items: [], nextCursor: null } : { ...page, nextCursor: o.nextCursor ?? null },
+    ),
     restore: vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] as string[] })),
     purge: vi.fn(async (ids: string[]) => ({ purged: ids })),
     empty: vi.fn(async () => ({ purged: page.items.length })),
@@ -91,6 +99,29 @@ describe('TrashPage', () => {
     await settle();
     expect(row()).toBe('300px');
     localStorage.clear();
+  });
+
+  it('loads the next page when the end comes near', async () => {
+    // The browser reports the button as soon as it is watched: it is in view.
+    const watched: unknown[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe(el: unknown) {
+          watched.push(el);
+          queueMicrotask(() => this.report([{ isIntersecting: true }]));
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      const { api } = await render({ nextCursor: 'next' });
+      expect((watched[0] as HTMLElement).getAttribute('data-test')).toBe('trash-more');
+      expect(api.page).toHaveBeenCalledWith('next');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('tiles show the days left', async () => {

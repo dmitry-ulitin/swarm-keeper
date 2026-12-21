@@ -33,6 +33,21 @@ import { TileSizeService } from './tile-size.service';
     :host {
       display: block;
       flex: none;
+      // With its border, as tall as the buttons around it: Material's are 40px in large mode.
+      --switch-h: min(var(--fa-control-h), var(--hit-target-touch));
+      --mat-button-toggle-height: calc(var(--switch-h) - var(--space-0));
+    }
+    // Never too small for a finger.
+    @media (pointer: coarse) {
+      :host {
+        --switch-h: var(--hit-target-touch);
+      }
+    }
+    // In line, so the row's height (a line height) holds it in the middle.
+    mat-icon {
+      inline-size: var(--fa-icon);
+      block-size: var(--fa-icon);
+      vertical-align: middle;
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
