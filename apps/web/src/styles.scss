@@ -137,6 +137,8 @@ html:not([data-size='large']) {
 // into view below it, not under it.
 html {
   scroll-padding-block-start: var(--shell-bar-h, 0);
+  // Tile rows fill the width: a scrollbar that comes and goes would lay them out again.
+  scrollbar-gutter: stable;
 }
 
 body {

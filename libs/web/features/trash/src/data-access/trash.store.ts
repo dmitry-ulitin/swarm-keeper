@@ -131,7 +131,13 @@ export const TrashStore = signalStore(
       async empty(): Promise<number> {
         const { purged } = await api.empty();
         generation++;
-        patchState(store, { items: [], nextCursor: null, selected: new Set<string>() });
+        patchState(store, {
+          items: [],
+          nextCursor: null,
+          // A page still loading is dropped, and nobody else would end its wait.
+          status: 'ready',
+          selected: new Set<string>(),
+        });
         return purged;
       },
     };

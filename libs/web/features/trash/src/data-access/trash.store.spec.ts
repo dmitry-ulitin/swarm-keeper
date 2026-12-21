@@ -97,6 +97,18 @@ describe('TrashStore', () => {
     expect(store.nextCursor()).toBeNull();
   });
 
+  it('emptying while a page loads leaves an empty trash, not an endless wait', async () => {
+    api.pages['first']!.nextCursor = 'n';
+    api.pages['n'] = { items: [trashed('d', '2026-11-30T12:00:00.000Z')], nextCursor: null };
+    const store = setup();
+    await store.load();
+    const more = store.loadMore();
+    await store.empty();
+    await more;
+    expect(store.items()).toEqual([]);
+    expect(store.status()).toBe('ready');
+  });
+
   it('reports a failed load', async () => {
     api.page.mockRejectedValueOnce(new Error('down'));
     const store = setup();

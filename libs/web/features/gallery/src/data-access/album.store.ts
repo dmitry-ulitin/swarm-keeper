@@ -119,6 +119,7 @@ export const AlbumStore = signalStore(
             nextCursor: page.nextCursor,
             done: page.nextCursor === null,
             loadingMore: false,
+            status: 'ready',
           });
         } catch {
           if (mine === generation) patchState(store, { loadingMore: false, status: 'error' });

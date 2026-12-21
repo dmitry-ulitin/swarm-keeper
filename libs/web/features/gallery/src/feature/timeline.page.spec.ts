@@ -77,7 +77,7 @@ function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
     months: signal(months),
     loading: signal(false),
     error: signal(false),
-    done: signal(true),
+    nextCursor: signal<string | null>(null),
     groups: () => {
       const out: { month: string; items: TimelineItem[] }[] = [];
       for (const item of list()) {
@@ -121,12 +121,12 @@ async function render(
     add?: { run: ReturnType<typeof vi.fn> };
     /** Which action of a two-action snack is taken (its index), if any. */
     choose?: number;
-    /** Everything is loaded (the default), or there is another page. */
-    done?: boolean;
+    /** There is another page (none by default). */
+    nextCursor?: string;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
-  store.done.set(o.done ?? true);
+  store.nextCursor.set(o.nextCursor ?? null);
   const snack = vi.fn(() => ({ onAction: () => of(undefined) }));
   const actions = vi.fn(() => (o.choose === undefined ? EMPTY : of(o.choose)));
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
@@ -218,6 +218,12 @@ describe('TimelinePage', () => {
     expect(empty.el.querySelector('[data-test="tile-size"]')).toBeNull();
   });
 
+  it('is not empty while there is more to load', async () => {
+    const { el } = await render({ items: [], nextCursor: 'next' });
+    expect(el.querySelector('[data-test="timeline-empty"]')).toBeNull();
+    expect(el.querySelector('[data-test="load-more"]')).not.toBeNull();
+  });
+
   it('loads the next page when the end comes near', async () => {
     // The browser reports the button as soon as it is watched: it is in view.
     const watched: unknown[] = [];
@@ -233,7 +239,7 @@ describe('TimelinePage', () => {
       },
     );
     try {
-      const { el, store } = await render({ done: false });
+      const { el, store } = await render({ nextCursor: 'next' });
       expect(watched).toEqual([el.querySelector('[data-test="load-more"]')]);
       expect(store.loadMore).toHaveBeenCalled();
     } finally {

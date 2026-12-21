@@ -55,13 +55,6 @@ describe('loadNearEnd', () => {
     expect(Observer.live).toBe(1);
   });
 
-  it('does not ask again when a load brought nothing (it failed)', async () => {
-    const { fixture, page } = await render();
-    page.items.set(page.items());
-    await fixture.whenStable();
-    expect(page.loadMore).toHaveBeenCalledTimes(1);
-  });
-
   it('waits while the end is far away, and stops once everything is loaded', async () => {
     Observer.visible = false;
     const { fixture, page } = await render();

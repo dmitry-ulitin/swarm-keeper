@@ -135,7 +135,11 @@ export class TimelinePage {
   });
 
   protected readonly empty = computed(
-    () => !this.store.loading() && !this.store.error() && this.store.items().length === 0,
+    () =>
+      !this.store.loading() &&
+      !this.store.error() &&
+      this.store.items().length === 0 &&
+      !this.store.nextCursor(),
   );
 
   constructor() {

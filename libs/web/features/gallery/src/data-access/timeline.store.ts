@@ -131,17 +131,26 @@ export const TimelineStore = signalStore(
     /** Bumped by every load from the top: a page requested before it is stale and dropped. */
     let generation = 0;
 
+    /** Reads from the top as far down as was shown: a reload never pulls the page from under a scroll. */
     async function load(): Promise<void> {
       const mine = ++generation;
+      const depth = store.items().length;
       patchState(store, { loading: true, error: false });
       try {
-        const [summary, page] = await Promise.all([api.summary(), api.page(null)]);
+        const [summary, first] = await Promise.all([api.summary(), api.page(null)]);
+        const items = [...first.items];
+        let nextCursor = first.nextCursor;
+        while (mine === generation && nextCursor !== null && items.length < depth) {
+          const page = await api.page(nextCursor);
+          items.push(...page.items);
+          nextCursor = page.nextCursor;
+        }
         if (mine !== generation) return;
         patchState(store, {
-          items: page.items,
-          nextCursor: page.nextCursor,
+          items,
+          nextCursor,
           months: summary.months,
-          done: page.nextCursor === null,
+          done: nextCursor === null,
           loading: false,
         });
       } catch {
@@ -268,6 +277,7 @@ export const TimelineStore = signalStore(
             nextCursor: page.nextCursor,
             done: page.nextCursor === null,
             loading: false,
+            error: false,
           });
         } catch {
           if (mine === generation) patchState(store, { loading: false, error: true });
@@ -301,10 +311,14 @@ export const TimelineStore = signalStore(
         const byId = new Map(fresh.filter((item) => item !== null).map((item) => [item.id, item]));
         const moved: TimelineItem[] = [];
         const kept: TimelineItem[] = [];
+        let changed = false;
         for (const item of store.items()) {
           const next = byId.get(item.id) ?? item;
+          changed ||= JSON.stringify(next) !== JSON.stringify(item);
           (next.sortAt === item.sortAt ? kept : moved).push(next);
         }
+        // The same tiles stay the same array: a new one asks for the next page again.
+        if (!changed) return;
         patchState(store, { items: placeAll(kept, moved, store.done()) });
         if (moved.length > 0) await refreshSummary();
       },

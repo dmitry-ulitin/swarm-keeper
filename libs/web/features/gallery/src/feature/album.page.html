@@ -117,7 +117,7 @@
       </header>
     }
 
-    @if (store.status() === 'ready' && store.items().length === 0) {
+    @if (store.status() === 'ready' && store.items().length === 0 && !store.nextCursor()) {
       <div class="message" data-test="album-empty">
         <mat-icon svgIcon="photo_library" aria-hidden="true" />
         <h2>{{ 'gallery.album.empty.title' | transloco }}</h2>
@@ -157,7 +157,7 @@
       </div>
     }
 
-    @if (!store.done() && store.items().length > 0) {
+    @if (store.nextCursor()) {
       <button
         #sentinel
         class="more"

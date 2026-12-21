@@ -30,7 +30,7 @@ function fakeStore(o: {
   album?: Album | null;
   items?: AlbumItem[];
   status?: AlbumStatus;
-  done?: boolean;
+  nextCursor?: string;
 }) {
   const items = signal(o.items ?? []);
   const selected = signal<ReadonlySet<string>>(new Set());
@@ -40,7 +40,7 @@ function fakeStore(o: {
     items,
     selected,
     status: signal<AlbumStatus>(o.status ?? 'ready'),
-    done: signal(o.done ?? true),
+    nextCursor: signal(o.nextCursor ?? null),
     loadingMore: signal(false),
     selectedCount: computed(() => selected().size),
     canRemoveSelection: computed(() => chosen().length > 0 && chosen().every((i) => i.canRemove)),
@@ -79,7 +79,7 @@ async function render(
     status?: AlbumStatus;
     answers?: unknown[];
     permissions?: string[];
-    done?: boolean;
+    nextCursor?: string;
   } = {},
 ) {
   TestBed.resetTestingModule();
@@ -328,6 +328,12 @@ describe('AlbumPage', () => {
     expect(row()).toBe('120px');
   });
 
+  it('is not empty while there is more to load', async () => {
+    const { el } = await render({ items: [], nextCursor: 'next' });
+    expect(el.querySelector('[data-test="album-empty"]')).toBeNull();
+    expect(el.querySelector('[data-test="load-more"]')).not.toBeNull();
+  });
+
   it('loads the next page when the end comes near', async () => {
     // The browser reports the button as soon as it is watched: it is in view.
     const watched: unknown[] = [];
@@ -343,7 +349,7 @@ describe('AlbumPage', () => {
       },
     );
     try {
-      const { el, store } = await render({ items: [item('x')], done: false });
+      const { el, store } = await render({ items: [item('x')], nextCursor: 'next' });
       expect(watched[0]).toBe(el.querySelector('[data-test="load-more"]'));
       expect(store.loadMore).toHaveBeenCalled();
     } finally {
