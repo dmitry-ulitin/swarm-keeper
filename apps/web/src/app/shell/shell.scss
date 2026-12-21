@@ -1,4 +1,4 @@
-// Tokens only; the content column has a readable maximum, never a fixed width.
+// Tokens only; the content column has a readable maximum (tile pages have none), never a fixed width.
 :host {
   display: flex;
   flex-direction: column;
@@ -97,6 +97,11 @@
   margin-inline: auto;
   padding: var(--space-5) var(--space-4);
   box-sizing: border-box;
+}
+
+// Photo tiles and album cards fill the window.
+.content.wide {
+  max-inline-size: none;
 }
 
 // Narrow screens: the sections take their own row under the header, so long names and large

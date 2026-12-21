@@ -31,6 +31,12 @@ export function navSection(url: string): 'photos' | 'albums' | 'documents' | nul
   return null;
 }
 
+/** Pages made of photo tiles or album cards use the whole window; text and forms keep a column. */
+export function isWide(url: string): boolean {
+  const path = url.split(/[?#]/)[0] ?? '';
+  return ['photos', 'albums'].includes(navSection(url) ?? '') || under(path, '/trash');
+}
+
 /**
  * Every signed-in screen: the header with its sections and the user menu, the page below. The
  * header stays at the top while the page scrolls; its height (it wraps on narrow screens and grows
@@ -84,6 +90,8 @@ export class Shell {
     { initialValue: this.router.url },
   );
   protected readonly section = computed(() => navSection(this.url()));
+
+  protected readonly wide = computed(() => isWide(this.url()));
 
   protected readonly initial = computed(() =>
     (this.auth.user()?.name || this.auth.user()?.email || '').charAt(0).toUpperCase(),
