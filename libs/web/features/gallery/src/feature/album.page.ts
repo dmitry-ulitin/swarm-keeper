@@ -22,7 +22,14 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AppearanceService, AuthService, DownloadHub } from '@swarm-keeper/web-core';
-import { PhotoTile, justify } from '@swarm-keeper/web-ui';
+import {
+  PhotoTile,
+  TileSizeService,
+  TileSizeSwitch,
+  justify,
+  loadNearEnd,
+  tokenPx,
+} from '@swarm-keeper/web-ui';
 import { firstValueFrom, map } from 'rxjs';
 import { type AlbumItem, AlbumStore } from '../data-access';
 import {
@@ -38,7 +45,7 @@ import {
   type SharePrivateData,
   type SharePrivateResult,
 } from '../ui';
-import { TilePress, tokenPx } from './tile-press';
+import { TilePress } from './tile-press';
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
@@ -72,6 +79,7 @@ function errorCode(error: unknown): string | null {
     RouterLink,
     RouterOutlet,
     SelectionBar,
+    TileSizeSwitch,
     TranslocoPipe,
     MatTooltipModule,
   ],
@@ -114,11 +122,7 @@ export class AlbumPage {
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
   private readonly sentinel = viewChild<ElementRef<HTMLElement>>('sentinel');
   private readonly width = signal(0);
-  private readonly rowHeight = computed(() =>
-    this.appearance.uiSize() === 'large'
-      ? tokenPx('--tile-size-large', 180)
-      : tokenPx('--tile-size', 120),
-  );
+  private readonly rowHeight = inject(TileSizeService).rowHeight;
   protected readonly gapPx = tokenPx('--space-0', 2);
 
   /** The album's photos in justified rows. */
@@ -139,18 +143,10 @@ export class AlbumPage {
       const id = this.albumId();
       untracked(() => void this.store.open(id));
     });
-    // Near the end of what is loaded, load the next page.
-    effect((onCleanup) => {
-      const el = this.sentinel()?.nativeElement;
-      if (!el || typeof IntersectionObserver === 'undefined') return;
-      const near = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) void this.store.loadMore();
-        },
-        { rootMargin: '800px' },
-      );
-      near.observe(el);
-      onCleanup(() => near.disconnect());
+    loadNearEnd({
+      sentinel: this.sentinel,
+      items: this.store.items,
+      loadMore: () => this.store.loadMore(),
     });
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {

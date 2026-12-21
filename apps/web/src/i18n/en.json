@@ -76,6 +76,12 @@
     "processing": "Processing…",
     "select": "Select",
     "private": "Private",
-    "document": "Document"
+    "document": "Document",
+    "size": {
+      "label": "Tile size",
+      "small": "Small",
+      "medium": "Medium",
+      "large": "Large"
+    }
   }
 }

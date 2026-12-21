@@ -61,6 +61,9 @@
             }}</span>
           </p>
         </div>
+        @if (store.items().length > 0) {
+          <sk-tile-size-switch class="tile-size" />
+        }
         @if (hasMenu()) {
           <button
             matIconButton
@@ -142,6 +145,7 @@
           >
             <sk-photo-tile
               [item]="tile.item"
+              [rowHeight]="row.height"
               [lang]="lang()"
               [selectable]="canSelect()"
               [selected]="store.selected().has(tile.item.id)"

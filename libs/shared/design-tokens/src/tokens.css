@@ -53,8 +53,9 @@
   --row-height-large: 52px;
   --icon-size: 18px;
   --icon-size-large: 24px;
-  --tile-size: 120px;
-  --tile-size-large: 180px;
+  --tile-size-small: 120px;
+  --tile-size-medium: 200px;
+  --tile-size-large: 300px;
   --album-card-min: 160px;
   --album-card-min-large: 220px;
   --document-card-min: 180px;

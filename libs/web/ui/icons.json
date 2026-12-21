@@ -1,5 +1,6 @@
 [
   "add",
+  "apps",
   "arrow_back",
   "aspect_ratio",
   "check",
@@ -16,6 +17,7 @@
   "edit",
   "error",
   "folder",
+  "grid_view",
   "group",
   "image",
   "info",
@@ -41,6 +43,7 @@
   "send",
   "settings",
   "shield",
+  "square",
   "upload",
   "wallpaper"
 ]

@@ -6,7 +6,7 @@
   --fa-control-h: var(--control-height);
   --fa-row-h: var(--row-height);
   --fa-icon: var(--icon-size);
-  --fa-tile: var(--tile-size);
+  --fa-tile: var(--tile-size-medium);
   --fa-pad-x: var(--space-3);
   --fa-gap: var(--space-2);
   --fa-fs-title: 15px; --fa-lh-title: 20px;
@@ -20,7 +20,7 @@
   --fa-control-h: var(--control-height-large);
   --fa-row-h: var(--row-height-large);
   --fa-icon: var(--icon-size-large);
-  --fa-tile: var(--tile-size-large);
+  --fa-tile: var(--tile-size-medium);
   --fa-pad-x: var(--space-5);
   --fa-gap: var(--space-3);
   --fa-fs-title: 19px; --fa-lh-title: 26px;

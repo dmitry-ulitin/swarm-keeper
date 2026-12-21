@@ -112,6 +112,18 @@ describe('PhotoTile', () => {
     expect(el.querySelector('[data-test="photo-tile"]')?.getAttribute('data-status')).toBe('ready');
   });
 
+  it('a row taller than the small thumb takes the big one on every screen', async () => {
+    const { el, fixture } = await render(tile('id1', '2024-03-02T10:00:00.000'));
+    const img = el.querySelector('img')!;
+    fixture.componentRef.setInput('rowHeight', 256);
+    await fixture.whenStable();
+    expect(img.getAttribute('src')).toBe('/api/v1/assets/id1/thumb?size=256');
+    fixture.componentRef.setInput('rowHeight', 300);
+    await fixture.whenStable();
+    expect(img.getAttribute('src')).toBe('/api/v1/assets/id1/thumb?size=512');
+    expect(img.getAttribute('srcset')).toBeNull();
+  });
+
   it('shows Processing… while processing', async () => {
     const { el } = await render(tile('id1', '2024-03-02T10:00:00.000', { status: 'processing' }));
     expect(el.querySelector('img')).toBeNull();

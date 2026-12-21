@@ -5,7 +5,6 @@ import {
   ElementRef,
   afterNextRender,
   computed,
-  effect,
   inject,
   signal,
   viewChild,
@@ -16,7 +15,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
-import { PhotoTile, justify } from '@swarm-keeper/web-ui';
+import { PhotoTile, TileSizeService, justify, loadNearEnd, tokenPx } from '@swarm-keeper/web-ui';
 import { firstValueFrom } from 'rxjs';
 import { type TrashItem, TrashStore } from '../data-access';
 import { ConfirmPurgeDialog, type ConfirmPurgeData } from '../ui';
@@ -30,13 +29,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SNACK_MS = 5000;
 /** Until the container is measured (and in tests), rows are laid out for this width. */
 const FALLBACK_WIDTH = 960;
-
-/** A CSS length token in px, read from the document; `fallback` when it is not available. */
-function tokenPx(name: string, fallback: number): number {
-  if (typeof document === 'undefined') return fallback;
-  const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
 
 /**
  * `/trash`: what the caller deleted (and, for owners and admins, the family's deleted shared
@@ -75,11 +67,7 @@ export class TrashPage {
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
   private readonly sentinel = viewChild<ElementRef<HTMLElement>>('sentinel');
   private readonly width = signal(0);
-  private readonly rowHeight = computed(() =>
-    this.appearance.uiSize() === 'large'
-      ? tokenPx('--tile-size-large', 180)
-      : tokenPx('--tile-size', 120),
-  );
+  private readonly rowHeight = inject(TileSizeService).rowHeight;
   private readonly gap = tokenPx('--space-0', 2);
   protected readonly gapPx = this.gap;
 
@@ -111,17 +99,10 @@ export class TrashPage {
 
   constructor() {
     void this.store.load();
-    effect((onCleanup) => {
-      const el = this.sentinel()?.nativeElement;
-      if (!el || typeof IntersectionObserver === 'undefined') return;
-      const near = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) void this.store.loadMore();
-        },
-        { rootMargin: '800px' },
-      );
-      near.observe(el);
-      onCleanup(() => near.disconnect());
+    loadNearEnd({
+      sentinel: this.sentinel,
+      items: this.store.items,
+      loadMore: () => this.store.loadMore(),
     });
     const destroyRef = inject(DestroyRef);
     // A click anywhere on a tile toggles it; the check ring (the keyboard's control) handles its

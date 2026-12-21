@@ -7,7 +7,7 @@ import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
   template: `<div class="qr" role="img" [attr.aria-label]="label()" [innerHTML]="svg()"></div>`,
   styles: `
     .qr {
-      inline-size: calc(var(--tile-size) * 1.5);
+      inline-size: calc(var(--tile-size-small) * 1.5);
       aspect-ratio: 1;
       margin-inline: auto;
       padding: var(--space-2);

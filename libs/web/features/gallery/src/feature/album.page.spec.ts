@@ -124,7 +124,10 @@ async function render(
 }
 
 describe('AlbumPage', () => {
-  afterEach(() => document.querySelectorAll('.cdk-overlay-container').forEach((n) => n.remove()));
+  afterEach(() => {
+    localStorage.clear();
+    document.querySelectorAll('.cdk-overlay-container').forEach((n) => n.remove());
+  });
 
   it('opens the album from the route and renders its tiles in order, each opening the viewer under it', async () => {
     const { el, store } = await render({ items: [item('x'), item('y'), item('z')] });
@@ -310,8 +313,18 @@ describe('AlbumPage', () => {
     );
   });
 
+  it('rows follow the chosen tile size', async () => {
+    const { el, settle } = await render({ items: [item('x')] });
+    const row = () => el.querySelector<HTMLElement>('.row')?.style.blockSize;
+    expect(row()).toBe('200px');
+    el.querySelector<HTMLElement>('[data-test="tiles-small"] button')!.click();
+    await settle();
+    expect(row()).toBe('120px');
+  });
+
   it('an empty album says how to add photos', async () => {
     const { el } = await render({ items: [] });
+    expect(el.querySelector('[data-test="tile-size"]')).toBeNull();
     expect(el.querySelector('[data-test="album-empty"]')).not.toBeNull();
   });
 

@@ -5,7 +5,6 @@ import {
   ElementRef,
   afterNextRender,
   computed,
-  effect,
   inject,
   signal,
   viewChild,
@@ -27,10 +26,18 @@ import {
   UploadHub,
 } from '@swarm-keeper/web-core';
 import { TimelineStore } from '../data-access';
-import { ActionSnackBar, PhotoTile, justify } from '@swarm-keeper/web-ui';
+import {
+  ActionSnackBar,
+  PhotoTile,
+  TileSizeService,
+  TileSizeSwitch,
+  justify,
+  loadNearEnd,
+  tokenPx,
+} from '@swarm-keeper/web-ui';
 import { ConfirmTrashDialog, type ConfirmTrashData, MonthHeading, SelectionBar } from '../ui';
 import { AddToAlbum } from './add-to-album';
-import { TilePress, tokenPx } from './tile-press';
+import { TilePress } from './tile-press';
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
@@ -61,6 +68,7 @@ const FALLBACK_WIDTH = 960;
     RouterLink,
     RouterOutlet,
     SelectionBar,
+    TileSizeSwitch,
     TranslocoPipe,
   ],
   templateUrl: './timeline.page.html',
@@ -103,11 +111,7 @@ export class TimelinePage {
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
   private readonly sentinel = viewChild<ElementRef<HTMLElement>>('sentinel');
   private readonly width = signal(0);
-  private readonly rowHeight = computed(() =>
-    this.appearance.uiSize() === 'large'
-      ? tokenPx('--tile-size-large', 180)
-      : tokenPx('--tile-size', 120),
-  );
+  private readonly rowHeight = inject(TileSizeService).rowHeight;
   private readonly gap = tokenPx('--space-0', 2);
   protected readonly gapPx = this.gap;
 
@@ -135,18 +139,10 @@ export class TimelinePage {
 
   constructor() {
     if (this.family()) void this.store.load();
-    // Near the end of what is loaded, load the next page.
-    effect((onCleanup) => {
-      const el = this.sentinel()?.nativeElement;
-      if (!el || typeof IntersectionObserver === 'undefined') return;
-      const near = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) void this.store.loadMore();
-        },
-        { rootMargin: '800px' },
-      );
-      near.observe(el);
-      onCleanup(() => near.disconnect());
+    loadNearEnd({
+      sentinel: this.sentinel,
+      items: this.store.items,
+      loadMore: () => this.store.loadMore(),
     });
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {

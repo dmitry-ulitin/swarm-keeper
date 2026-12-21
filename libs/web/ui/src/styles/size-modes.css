@@ -7,7 +7,6 @@
   --fa-control-h: var(--control-height);
   --fa-row-h: var(--row-height);
   --fa-icon: var(--icon-size);
-  --fa-tile: var(--tile-size);
   --fa-album-card: var(--album-card-min);
   --fa-document-card: var(--document-card-min);
   --fa-card-pad: var(--space-3);
@@ -27,7 +26,6 @@
   --fa-control-h: var(--control-height-large);
   --fa-row-h: var(--row-height-large);
   --fa-icon: var(--icon-size-large);
-  --fa-tile: var(--tile-size-large);
   --fa-album-card: var(--album-card-min-large);
   --fa-document-card: var(--document-card-min-large);
   --fa-card-pad: var(--space-4);

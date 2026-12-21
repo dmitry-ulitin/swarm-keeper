@@ -90,3 +90,15 @@
   display: block;
   margin: var(--space-4) auto;
 }
+
+// Narrow screens: the sizes take their own row, so the title keeps its width.
+@media (max-width: 37.5em) {
+  .head {
+    flex-wrap: wrap;
+  }
+
+  .tile-size {
+    order: 1;
+    margin-inline-start: auto;
+  }
+}

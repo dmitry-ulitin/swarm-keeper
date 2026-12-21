@@ -14,7 +14,7 @@ import {
 } from '@swarm-keeper/web-core';
 import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { EMPTY, of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
@@ -168,6 +168,8 @@ async function render(
 }
 
 describe('TimelinePage', () => {
+  afterEach(() => localStorage.clear());
+
   it('shows the family name, month headings with counts from the summary in the active locale', async () => {
     const { el, store } = await render();
     expect(store.load).toHaveBeenCalled();
@@ -186,6 +188,31 @@ describe('TimelinePage', () => {
     const ruMonths = Array.from(ru.el.querySelectorAll('[data-test="month"]'));
     expect(ruMonths[0]!.querySelector('.name')?.textContent?.trim()).toBe('Март 2024');
     expect(ruMonths[1]!.querySelector('.count')?.textContent?.trim()).toBe('1 фото');
+  });
+
+  it('rows are as tall as the chosen tile size, whatever the interface size', async () => {
+    const { el, fixture } = await render({ items: [ITEMS[0]!], months: [] });
+    const row = () => el.querySelector<HTMLElement>('.row')?.style.blockSize;
+    expect(row()).toBe('200px');
+    TestBed.inject(AppearanceService).setUiSize('large');
+    await fixture.whenStable();
+    expect(row()).toBe('200px');
+    el.querySelector<HTMLElement>('[data-test="tiles-large"] button')!.click();
+    await fixture.whenStable();
+    expect(row()).toBe('300px');
+    // Tall tiles take the sharper thumb.
+    expect(el.querySelector('img')?.getAttribute('src')).toContain('size=512');
+  });
+
+  it('offers no tile size without tiles or while selecting', async () => {
+    const { el, store, fixture } = await render();
+    expect(el.querySelector('[data-test="tile-size"]')).not.toBeNull();
+    store.toggle('a');
+    await fixture.whenStable();
+    expect(el.querySelector('[data-test="tile-size"]')).toBeNull();
+    TestBed.resetTestingModule();
+    const empty = await render({ items: [], months: [] });
+    expect(empty.el.querySelector('[data-test="tile-size"]')).toBeNull();
   });
 
   it('tiles link to /photos/<id>', async () => {
