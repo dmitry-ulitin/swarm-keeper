@@ -71,7 +71,7 @@ export class ExportsController {
 
   @Get(':id')
   @RequirePermission('asset', 'read')
-  @ApiOperation({ operationId: 'getExport', summary: 'One of the caller\'s downloads' })
+  @ApiOperation({ operationId: 'getExport', summary: "One of the caller's downloads" })
   @ApiOkResponse({ schema: ref('Export') })
   @ApiErrors(404)
   get(@Family() ctx: FamilyContext, @Param('id') id: string) {

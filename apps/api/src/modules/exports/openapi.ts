@@ -32,7 +32,8 @@ export const EXPORTS_SCHEMAS: Record<string, SchemaObject> = {
       format: {
         type: 'string',
         enum: ['original', 'jpeg'],
-        description: 'jpeg: HEIC, RAW and other image formats become JPEG; the rest stay as they are',
+        description:
+          'jpeg: HEIC, RAW and other image formats become JPEG; the rest stay as they are',
       },
     },
   },

@@ -31,3 +31,48 @@ export function exportFileName(o: {
   if (o.kind === 'album') return `${clean(o.title ?? '') || 'album'}.zip`;
   return `photos-${o.createdAt.toISOString().slice(0, 10)}.zip`;
 }
+
+/** Unique entry names within one ZIP: a name taken again, in any case, gets ` (2)`, ` (3)`… */
+export class EntryNames {
+  private readonly taken = new Set<string>();
+
+  take(name: string): string {
+    const dot = name.lastIndexOf('.');
+    const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    let candidate = name;
+    for (let n = 2; this.taken.has(candidate.toLowerCase()); n++) {
+      candidate = `${base} (${n})${ext}`;
+    }
+    this.taken.add(candidate.toLowerCase());
+    return candidate;
+  }
+}
+
+/** A converted file's name: its extension becomes `.jpg`. */
+export function jpegName(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return `${dot > 0 ? name.slice(0, dot) : name}.jpg`;
+}
+
+/**
+ * An entry's modification time: `sort_at` (the capture time, else the file's, else the upload's)
+ * read as local wall time, so unpacked files sort as the timeline does; without it, the upload.
+ * Times before 1980 stay: the ZIP writer clamps only the DOS field and keeps the real time in its
+ * extended timestamp.
+ */
+export function entryTime(sortAt: string | null, createdAt: Date): Date {
+  if (!sortAt) return createdAt;
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})/.exec(sortAt);
+  if (!m) return createdAt;
+  const [y, mo, d, h, mi, s] = m.slice(1).map(Number) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const date = new Date(y, mo - 1, d, h, mi, s);
+  date.setFullYear(y); // years 0–99 would otherwise mean 1900–1999
+  return date;
+}

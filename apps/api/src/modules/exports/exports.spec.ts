@@ -78,9 +78,7 @@ describe('POST /exports/estimate', () => {
     const ids = Array.from({ length: 5000 }, () => crypto.randomUUID());
     const most = await me.post('/exports/estimate', { assetIds: ids }).expect(422);
     expect(most.body.code).toBe('EXPORT_EMPTY');
-    await me
-      .post('/exports/estimate', { assetIds: [...ids, crypto.randomUUID()] })
-      .expect(400);
+    await me.post('/exports/estimate', { assetIds: [...ids, crypto.randomUUID()] }).expect(400);
   });
 
   it('refuses a set the caller sees nothing of with EXPORT_EMPTY', async () => {
@@ -114,9 +112,7 @@ describe('POST /exports', () => {
     const a = await seed(me, { takenAtLocal: '2020-01-02T10:00:00' });
     const b = await seed(me, { takenAtLocal: '2019-01-02T10:00:00' });
     const hidden = await seed(other, { visibility: 'private' });
-    const res = await create(me, { assetIds: [a.id, b.id, hidden.id], format: 'jpeg' }).expect(
-      201,
-    );
+    const res = await create(me, { assetIds: [a.id, b.id, hidden.id], format: 'jpeg' }).expect(201);
     const body = res.body as ExportBody;
     expect(body).toMatchObject({
       kind: 'selection',
@@ -168,7 +164,8 @@ describe('POST /exports', () => {
     const f = newFamily();
     const me = await f.person();
     const id = (await seed(me)).id;
-    for (let i = 0; i < 3; i++) await create(me, { assetIds: [id], format: 'original' }).expect(201);
+    for (let i = 0; i < 3; i++)
+      await create(me, { assetIds: [id], format: 'original' }).expect(201);
     const res = await create(me, { assetIds: [id], format: 'original' }).expect(429);
     expect(res.body.code).toBe('EXPORT_BUSY');
   });
@@ -232,7 +229,9 @@ describe('reading and deleting exports', () => {
     expect(res.body.code).toBe('EXPORT_NOT_READY');
 
     const key = `exports/${me.ctx.familyId}/${made.id}.zip`;
-    await app.get<BlobStorage>(BLOB_STORAGE).put(key, new Uint8Array([80, 75, 5, 6]), 'application/zip');
+    await app
+      .get<BlobStorage>(BLOB_STORAGE)
+      .put(key, new Uint8Array([80, 75, 5, 6]), 'application/zip');
     await app.get(FamilyDb).run(me.ctx, (trx) =>
       trx
         .updateTable('export')
@@ -265,13 +264,15 @@ describe('reading and deleting exports', () => {
 
     const ready = (await create(me, { assetIds: [id], format: 'original' }).expect(201)).body;
     const key = `exports/${me.ctx.familyId}/${ready.id}.zip`;
-    await app.get(FamilyDb).run(me.ctx, (trx) =>
-      trx
-        .updateTable('export')
-        .set({ status: 'ready', storageKey: key, size: 4 })
-        .where('id', '=', ready.id)
-        .execute(),
-    );
+    await app
+      .get(FamilyDb)
+      .run(me.ctx, (trx) =>
+        trx
+          .updateTable('export')
+          .set({ status: 'ready', storageKey: key, size: 4 })
+          .where('id', '=', ready.id)
+          .execute(),
+      );
     await me.del(`/exports/${ready.id}`).expect(204);
     expect(await exportRow(app, me.ctx, ready.id)).toBeUndefined();
     const parked = await app
