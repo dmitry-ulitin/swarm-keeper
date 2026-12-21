@@ -11,7 +11,9 @@
     "@playwright/test": "1.65.1",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
+    "@types/yauzl": "3.4.0",
     "pg": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "yauzl": "3.4.0"
   }
 }
