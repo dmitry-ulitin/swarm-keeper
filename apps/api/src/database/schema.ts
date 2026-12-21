@@ -161,6 +161,30 @@ export interface DocumentMeta {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface Export {
+  albumId: string | null;
+  assetIds: string[];
+  bytes: Int8;
+  createdAt: Generated<Timestamp>;
+  done: Generated<number>;
+  error: string | null;
+  expiresAt: Timestamp | null;
+  familyId: string;
+  format: string;
+  id: Generated<string>;
+  keptOriginal: Generated<number>;
+  kind: string;
+  name: string;
+  readyAt: Timestamp | null;
+  size: Int8 | null;
+  skipped: Generated<number>;
+  status: Generated<string>;
+  storageKey: string | null;
+  total: number;
+  updatedAt: Generated<Timestamp>;
+  userId: string;
+}
+
 export interface Invitation {
   createdAt: Generated<Timestamp>;
   email: string;
@@ -337,6 +361,7 @@ export interface DB {
   blobDerivative: BlobDerivative;
   blobPageText: BlobPageText;
   documentMeta: DocumentMeta;
+  export: Export;
   invitation: Invitation;
   member: Member;
   organization: Organization;
