@@ -14,7 +14,7 @@ import {
 } from '@swarm-keeper/web-core';
 import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { EMPTY, of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
@@ -77,7 +77,7 @@ function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
     months: signal(months),
     loading: signal(false),
     error: signal(false),
-    done: signal(true),
+    nextCursor: signal<string | null>(null),
     groups: () => {
       const out: { month: string; items: TimelineItem[] }[] = [];
       for (const item of list()) {
@@ -121,9 +121,12 @@ async function render(
     add?: { run: ReturnType<typeof vi.fn> };
     /** Which action of a two-action snack is taken (its index), if any. */
     choose?: number;
+    /** There is another page (none by default). */
+    nextCursor?: string;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
+  store.nextCursor.set(o.nextCursor ?? null);
   const snack = vi.fn(() => ({ onAction: () => of(undefined) }));
   const actions = vi.fn(() => (o.choose === undefined ? EMPTY : of(o.choose)));
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
@@ -168,6 +171,8 @@ async function render(
 }
 
 describe('TimelinePage', () => {
+  afterEach(() => localStorage.clear());
+
   it('shows the family name, month headings with counts from the summary in the active locale', async () => {
     const { el, store } = await render();
     expect(store.load).toHaveBeenCalled();
@@ -186,6 +191,60 @@ describe('TimelinePage', () => {
     const ruMonths = Array.from(ru.el.querySelectorAll('[data-test="month"]'));
     expect(ruMonths[0]!.querySelector('.name')?.textContent?.trim()).toBe('Март 2024');
     expect(ruMonths[1]!.querySelector('.count')?.textContent?.trim()).toBe('1 фото');
+  });
+
+  it('rows are as tall as the chosen tile size, whatever the interface size', async () => {
+    const { el, fixture } = await render({ items: [ITEMS[0]!], months: [] });
+    const row = () => el.querySelector<HTMLElement>('.row')?.style.blockSize;
+    expect(row()).toBe('200px');
+    TestBed.inject(AppearanceService).setUiSize('large');
+    await fixture.whenStable();
+    expect(row()).toBe('200px');
+    el.querySelector<HTMLElement>('[data-test="tiles-large"] button')!.click();
+    await fixture.whenStable();
+    expect(row()).toBe('300px');
+    // Tall tiles take the sharper thumb.
+    expect(el.querySelector('img')?.getAttribute('src')).toContain('size=512');
+  });
+
+  it('offers no tile size without tiles or while selecting', async () => {
+    const { el, store, fixture } = await render();
+    expect(el.querySelector('[data-test="tile-size"]')).not.toBeNull();
+    store.toggle('a');
+    await fixture.whenStable();
+    expect(el.querySelector('[data-test="tile-size"]')).toBeNull();
+    TestBed.resetTestingModule();
+    const empty = await render({ items: [], months: [] });
+    expect(empty.el.querySelector('[data-test="tile-size"]')).toBeNull();
+  });
+
+  it('is not empty while there is more to load', async () => {
+    const { el } = await render({ items: [], nextCursor: 'next' });
+    expect(el.querySelector('[data-test="timeline-empty"]')).toBeNull();
+    expect(el.querySelector('[data-test="load-more"]')).not.toBeNull();
+  });
+
+  it('loads the next page when the end comes near', async () => {
+    // The browser reports the button as soon as it is watched: it is in view.
+    const watched: unknown[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe(el: unknown) {
+          watched.push(el);
+          queueMicrotask(() => this.report([{ isIntersecting: true }]));
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      const { el, store } = await render({ nextCursor: 'next' });
+      expect(watched).toEqual([el.querySelector('[data-test="load-more"]')]);
+      expect(store.loadMore).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('tiles link to /photos/<id>', async () => {

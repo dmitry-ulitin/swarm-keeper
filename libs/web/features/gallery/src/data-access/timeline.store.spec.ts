@@ -102,6 +102,53 @@ describe('TimelineStore', () => {
     expect(store.loading()).toBe(false);
   });
 
+  it('a failed page keeps the tiles, and the next one that loads clears the error', async () => {
+    const { store } = setup();
+    await store.load();
+    const shown = store.items();
+    api.page.mockRejectedValueOnce(new Error('offline'));
+    await store.loadMore();
+    expect(store.error()).toBe(true);
+    // The very same array: a new one would ask for the page again at once.
+    expect(store.items()).toBe(shown);
+    await store.loadMore();
+    expect(store.error()).toBe(false);
+    expect(store.items().map((item) => item.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('a reload reads as far down as was shown', async () => {
+    const { store } = setup();
+    await store.load();
+    await store.loadMore();
+    api.pages['first'] = {
+      items: [tile('new', '2024-03-03T10:00:00.000'), ...api.pages['first']!.items],
+      nextCursor: 'c1',
+    };
+    api.pages['c1'] = { ...api.pages['c1']!, nextCursor: 'c2' };
+    api.pages['c2'] = { items: [tile('old', '2020-01-01T10:00:00.000')], nextCursor: null };
+    await store.load();
+    expect(store.items().map((item) => item.id)).toEqual(['new', 'a', 'b']);
+    await store.loadMore();
+    await store.load();
+    expect(store.items().map((item) => item.id)).toEqual(['new', 'a', 'b', 'c']);
+    expect(store.nextCursor()).toBe('c2');
+    expect(store.done()).toBe(false);
+  });
+
+  it('a poll that finds nothing new leaves the tiles alone', async () => {
+    const busy = tile('p', '2024-03-02T10:00:00.000', { status: 'processing' });
+    api.pages['first'] = { items: [busy], nextCursor: 'c1' };
+    api.asset.mockImplementation(async () => ({ ...busy }));
+    const { store } = setup();
+    await store.load();
+    const shown = store.items();
+    await store.pollProcessing();
+    expect(store.items()).toBe(shown);
+    api.asset.mockRejectedValue(new Error('offline'));
+    await store.pollProcessing();
+    expect(store.items()).toBe(shown);
+  });
+
   it('polls at most 20 processing items every 5 s and replaces them when ready', async () => {
     api.pages['first'] = {
       items: Array.from({ length: 25 }, (_, i) =>

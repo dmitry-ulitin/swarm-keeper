@@ -26,7 +26,12 @@ const item = (id: string, change: Partial<AlbumItem> = {}): AlbumItem => ({
 });
 
 /** A stand-in for the route's AlbumStore, with the computed values the page reads. */
-function fakeStore(o: { album?: Album | null; items?: AlbumItem[]; status?: AlbumStatus }) {
+function fakeStore(o: {
+  album?: Album | null;
+  items?: AlbumItem[];
+  status?: AlbumStatus;
+  nextCursor?: string;
+}) {
   const items = signal(o.items ?? []);
   const selected = signal<ReadonlySet<string>>(new Set());
   const chosen = computed(() => items().filter((i) => selected().has(i.id)));
@@ -35,7 +40,7 @@ function fakeStore(o: { album?: Album | null; items?: AlbumItem[]; status?: Albu
     items,
     selected,
     status: signal<AlbumStatus>(o.status ?? 'ready'),
-    done: signal(true),
+    nextCursor: signal(o.nextCursor ?? null),
     loadingMore: signal(false),
     selectedCount: computed(() => selected().size),
     canRemoveSelection: computed(() => chosen().length > 0 && chosen().every((i) => i.canRemove)),
@@ -74,6 +79,7 @@ async function render(
     status?: AlbumStatus;
     answers?: unknown[];
     permissions?: string[];
+    nextCursor?: string;
   } = {},
 ) {
   TestBed.resetTestingModule();
@@ -124,7 +130,10 @@ async function render(
 }
 
 describe('AlbumPage', () => {
-  afterEach(() => document.querySelectorAll('.cdk-overlay-container').forEach((n) => n.remove()));
+  afterEach(() => {
+    localStorage.clear();
+    document.querySelectorAll('.cdk-overlay-container').forEach((n) => n.remove());
+  });
 
   it('opens the album from the route and renders its tiles in order, each opening the viewer under it', async () => {
     const { el, store } = await render({ items: [item('x'), item('y'), item('z')] });
@@ -310,8 +319,47 @@ describe('AlbumPage', () => {
     );
   });
 
+  it('rows follow the chosen tile size', async () => {
+    const { el, settle } = await render({ items: [item('x')] });
+    const row = () => el.querySelector<HTMLElement>('.row')?.style.blockSize;
+    expect(row()).toBe('200px');
+    el.querySelector<HTMLElement>('[data-test="tiles-small"] button')!.click();
+    await settle();
+    expect(row()).toBe('120px');
+  });
+
+  it('is not empty while there is more to load', async () => {
+    const { el } = await render({ items: [], nextCursor: 'next' });
+    expect(el.querySelector('[data-test="album-empty"]')).toBeNull();
+    expect(el.querySelector('[data-test="load-more"]')).not.toBeNull();
+  });
+
+  it('loads the next page when the end comes near', async () => {
+    // The browser reports the button as soon as it is watched: it is in view.
+    const watched: unknown[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe(el: unknown) {
+          watched.push(el);
+          queueMicrotask(() => this.report([{ isIntersecting: true }]));
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      const { el, store } = await render({ items: [item('x')], nextCursor: 'next' });
+      expect(watched[0]).toBe(el.querySelector('[data-test="load-more"]'));
+      expect(store.loadMore).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('an empty album says how to add photos', async () => {
     const { el } = await render({ items: [] });
+    expect(el.querySelector('[data-test="tile-size"]')).toBeNull();
     expect(el.querySelector('[data-test="album-empty"]')).not.toBeNull();
   });
 

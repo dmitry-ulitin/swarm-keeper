@@ -3,8 +3,23 @@
   min-block-size: 50dvh;
 }
 
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  // Sticks under the shell's header, so the tile size can be changed anywhere in the timeline.
+  position: sticky;
+  inset-block-start: var(--shell-bar-h, 0);
+  z-index: 1;
+  padding-block: var(--space-2);
+  margin-block-start: calc(-1 * var(--space-2));
+  background: var(--surface-100);
+}
+
 .title {
-  margin: 0 0 var(--space-2);
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
   font-size: var(--fa-fs-title);
   line-height: var(--fa-lh-title);
   overflow-wrap: anywhere;
@@ -18,6 +33,8 @@
 
 .row > .tile-link {
   display: block;
+  // Focus scrolls a tile into view below the sticky heading, not under it.
+  scroll-margin-block-start: calc(var(--fa-control-h) + var(--space-4));
   // A long press selects: no text selection or link callout on touch.
   user-select: none;
   -webkit-touch-callout: none;

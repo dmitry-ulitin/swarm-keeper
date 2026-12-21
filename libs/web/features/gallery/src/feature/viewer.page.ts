@@ -167,9 +167,12 @@ export class ViewerPage {
     // The page beneath must not scroll under the viewer.
     const root = document.documentElement;
     root.style.overflow = 'hidden';
+    // The room kept for the scrollbar (scrollbar-gutter) shows the root: dark, like the viewer.
+    root.style.background = 'var(--viewer-bg)';
     inject(DestroyRef).onDestroy(() => {
       this.alive = false;
       root.style.overflow = '';
+      root.style.background = '';
       const shown = this.store.id();
       // Once the timeline is back, focus returns to the tile of what was shown last.
       const href = this.path(shown ?? '').join('/');

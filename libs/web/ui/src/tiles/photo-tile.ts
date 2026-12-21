@@ -53,6 +53,8 @@ export class PhotoTile {
   readonly item = input.required<TileView>();
   /** The interface language, for the date in the label. */
   readonly lang = input('en');
+  /** The height of the tile's row in px: a tall one takes the bigger thumb. */
+  readonly rowHeight = input(0);
   /** Shows the check ring that toggles the tile in or out of a selection. */
   readonly selectable = input(false);
   readonly selected = input(false);
@@ -75,8 +77,11 @@ export class PhotoTile {
   });
 
   protected readonly thumb = computed(() => `/api/v1/assets/${this.item().id}/thumb`);
-  protected readonly srcset = computed(
-    () => `${this.thumb()}?size=256 1x, ${this.thumb()}?size=512 2x`,
+  /** Thumbs are 256 or 512px tall: a taller row needs the big one on every screen. */
+  private readonly big = computed(() => this.rowHeight() > 256);
+  protected readonly src = computed(() => `${this.thumb()}?size=${this.big() ? 512 : 256}`);
+  protected readonly srcset = computed(() =>
+    this.big() ? null : `${this.thumb()}?size=256 1x, ${this.thumb()}?size=512 2x`,
   );
   protected readonly label = computed(() => {
     const local = this.item().takenAt?.local ?? this.item().sortAt;

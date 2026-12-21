@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
-import { provideIcons } from '@swarm-keeper/web-ui';
+import { TileSizeService, provideIcons } from '@swarm-keeper/web-ui';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { type TrashItem, TrashApi, type TrashPage as Page, TrashStore } from '../data-access';
@@ -24,12 +24,20 @@ const ITEMS = [
 ];
 
 async function render(
-  o: { items?: TrashItem[]; permissions?: string[]; lang?: 'en' | 'ru'; confirm?: boolean } = {},
+  o: {
+    items?: TrashItem[];
+    permissions?: string[];
+    lang?: 'en' | 'ru';
+    confirm?: boolean;
+    nextCursor?: string;
+  } = {},
 ) {
   TestBed.resetTestingModule();
   const page: Page = { items: o.items ?? ITEMS, nextCursor: null };
   const api = {
-    page: vi.fn(async () => page),
+    page: vi.fn(async (cursor?: string | null) =>
+      cursor ? { items: [], nextCursor: null } : { ...page, nextCursor: o.nextCursor ?? null },
+    ),
     restore: vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] as string[] })),
     purge: vi.fn(async (ids: string[]) => ({ purged: ids })),
     empty: vi.fn(async () => ({ purged: page.items.length })),
@@ -81,6 +89,39 @@ describe('TrashPage', () => {
     expect(headings).toHaveLength(2);
     expect(headings[0]).toMatch(/^Deleted December 15/);
     expect(el.querySelectorAll('[data-test="trash-tile"]')).toHaveLength(3);
+  });
+
+  it('rows follow the tile size chosen on the photo pages', async () => {
+    const { el, settle } = await render();
+    const row = () => el.querySelector<HTMLElement>('.row')?.style.blockSize;
+    expect(row()).toBe('200px');
+    TestBed.inject(TileSizeService).set('large');
+    await settle();
+    expect(row()).toBe('300px');
+    localStorage.clear();
+  });
+
+  it('loads the next page when the end comes near', async () => {
+    // The browser reports the button as soon as it is watched: it is in view.
+    const watched: unknown[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe(el: unknown) {
+          watched.push(el);
+          queueMicrotask(() => this.report([{ isIntersecting: true }]));
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      const { api } = await render({ nextCursor: 'next' });
+      expect((watched[0] as HTMLElement).getAttribute('data-test')).toBe('trash-more');
+      expect(api.page).toHaveBeenCalledWith('next');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('tiles show the days left', async () => {

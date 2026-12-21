@@ -58,6 +58,17 @@ describe('AlbumStore', () => {
     expect(api.page).toHaveBeenCalledTimes(2);
   });
 
+  it('a page that loads after a failed one clears the error', async () => {
+    const store = setup();
+    await store.open('x');
+    api.page.mockRejectedValueOnce(new Error('offline'));
+    await store.loadMore();
+    expect(store.status()).toBe('error');
+    await store.loadMore();
+    expect(store.status()).toBe('ready');
+    expect(store.items().map((i) => i.id)).toEqual(['a', 'b', 'c']);
+  });
+
   it('an album the caller cannot see is missing', async () => {
     api.get.mockRejectedValueOnce({ status: 404, error: { code: 'ALBUM_NOT_FOUND', params: {} } });
     const store = setup();

@@ -9,7 +9,7 @@
     <span class="processing">{{ 'tiles.processing' | transloco }}</span>
   } @else if (item().status === 'ready' && !broken()) {
     <img
-      [src]="thumb() + '?size=256'"
+      [src]="src()"
       [attr.srcset]="srcset()"
       loading="lazy"
       decoding="async"

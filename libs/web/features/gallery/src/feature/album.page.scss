@@ -7,7 +7,13 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  margin-block-end: var(--space-3);
+  // Sticks under the shell's header, as on the timeline.
+  position: sticky;
+  inset-block-start: var(--shell-bar-h, 0);
+  z-index: 1;
+  padding-block: var(--space-2);
+  margin-block: calc(-1 * var(--space-2)) var(--space-1);
+  background: var(--surface-100);
 }
 
 .heading {
@@ -45,6 +51,8 @@
 
 .row > .tile-link {
   display: block;
+  // Focus scrolls a tile into view below the sticky heading, not under it.
+  scroll-margin-block-start: calc(var(--fa-control-h) + var(--space-8));
   // A long press selects: no text selection or link callout on touch.
   user-select: none;
   -webkit-touch-callout: none;
@@ -89,4 +97,20 @@
 .more {
   display: block;
   margin: var(--space-4) auto;
+}
+
+// Narrow screens: the sizes take their own row, so the title keeps its width; so tall a heading
+// scrolls away with the page.
+@media (max-width: 37.5em) {
+  .head {
+    position: static;
+    flex-wrap: wrap;
+  }
+
+  .tile-size {
+    order: 1;
+    display: flex;
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
 }

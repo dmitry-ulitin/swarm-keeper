@@ -5,7 +5,6 @@ import {
   ElementRef,
   afterNextRender,
   computed,
-  effect,
   inject,
   signal,
   viewChild,
@@ -27,10 +26,19 @@ import {
   UploadHub,
 } from '@swarm-keeper/web-core';
 import { TimelineStore } from '../data-access';
-import { ActionSnackBar, PhotoTile, justify } from '@swarm-keeper/web-ui';
+import {
+  ActionSnackBar,
+  PhotoTile,
+  TileSizeService,
+  TileSizeSwitch,
+  justify,
+  holdPlace,
+  loadNearEnd,
+  tokenPx,
+} from '@swarm-keeper/web-ui';
 import { ConfirmTrashDialog, type ConfirmTrashData, MonthHeading, SelectionBar } from '../ui';
 import { AddToAlbum } from './add-to-album';
-import { TilePress, tokenPx } from './tile-press';
+import { TilePress } from './tile-press';
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
@@ -61,6 +69,7 @@ const FALLBACK_WIDTH = 960;
     RouterLink,
     RouterOutlet,
     SelectionBar,
+    TileSizeSwitch,
     TranslocoPipe,
   ],
   templateUrl: './timeline.page.html',
@@ -101,13 +110,11 @@ export class TimelinePage {
   });
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
-  private readonly sentinel = viewChild<ElementRef<HTMLElement>>('sentinel');
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  /** Read as an element: the button is a Material component, and that is what a bare ref gives. */
+  private readonly sentinel = viewChild('sentinel', { read: ElementRef<HTMLElement> });
   private readonly width = signal(0);
-  private readonly rowHeight = computed(() =>
-    this.appearance.uiSize() === 'large'
-      ? tokenPx('--tile-size-large', 180)
-      : tokenPx('--tile-size', 120),
-  );
+  private readonly rowHeight = inject(TileSizeService).rowHeight;
   private readonly gap = tokenPx('--space-0', 2);
   protected readonly gapPx = this.gap;
 
@@ -130,23 +137,24 @@ export class TimelinePage {
   });
 
   protected readonly empty = computed(
-    () => !this.store.loading() && !this.store.error() && this.store.items().length === 0,
+    () =>
+      !this.store.loading() &&
+      !this.store.error() &&
+      this.store.items().length === 0 &&
+      !this.store.nextCursor(),
   );
 
   constructor() {
     if (this.family()) void this.store.load();
-    // Near the end of what is loaded, load the next page.
-    effect((onCleanup) => {
-      const el = this.sentinel()?.nativeElement;
-      if (!el || typeof IntersectionObserver === 'undefined') return;
-      const near = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) void this.store.loadMore();
-        },
-        { rootMargin: '800px' },
-      );
-      near.observe(el);
-      onCleanup(() => near.disconnect());
+    holdPlace({
+      container: this.container,
+      heading: this.heading,
+      rowHeight: this.rowHeight,
+    });
+    loadNearEnd({
+      sentinel: this.sentinel,
+      items: this.store.items,
+      loadMore: () => this.store.loadMore(),
     });
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {

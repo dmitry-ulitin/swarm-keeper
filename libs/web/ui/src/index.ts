@@ -1,6 +1,11 @@
 export { FileSizePipe, formatFileSize } from './file-size.pipe';
 export { ICONS, provideIcons } from './icons';
 export { type JustifiedRow, type JustifiedTile, justify } from './tiles/justify';
+export { holdPlace } from './tiles/hold-place';
+export { loadNearEnd } from './tiles/near-end';
+export { TileSizeService, type TileSize } from './tiles/tile-size.service';
+export { TileSizeSwitch } from './tiles/tile-size-switch';
+export { tokenPx } from './tiles/token-px';
 export { PhotoTile, type TileView, formatDuration } from './tiles/photo-tile';
 export { LocaleDateAdapter, fromIsoDate, toIsoDate } from './dates/locale-date';
 export { ActionSnackBar } from './snack/action-snack-bar';

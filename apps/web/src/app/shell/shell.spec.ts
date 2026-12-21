@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { AuthService, type MeResponse, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { describe, expect, it, vi } from 'vitest';
-import { Shell, navSection } from './shell';
+import { Shell, isWide, navSection } from './shell';
 
 const ME: MeResponse = {
   user: {
@@ -156,6 +156,32 @@ describe('Shell', () => {
       expect(navSection('/documents/x')).toBe('documents');
       expect(navSection('/people')).toBe('documents');
       expect(navSection('/documentsx')).toBeNull();
+    });
+
+    it('tile pages use the whole window, text and forms keep a column', async () => {
+      for (const url of [
+        '/',
+        '/?from=mail',
+        '/photos/x',
+        '/albums',
+        '/albums/a',
+        '/albums/a/photos/x',
+        '/trash',
+      ]) {
+        expect(isWide(url), url).toBe(true);
+      }
+      for (const url of [
+        '/documents',
+        '/documents/x',
+        '/people',
+        '/tags',
+        '/settings/profile',
+        '/upload',
+        '/albumsx',
+        '/trashed',
+      ]) {
+        expect(isWide(url), url).toBe(false);
+      }
     });
   });
 });
