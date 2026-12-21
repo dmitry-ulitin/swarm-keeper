@@ -1,6 +1,7 @@
 export { FileSizePipe, formatFileSize } from './file-size.pipe';
 export { ICONS, provideIcons } from './icons';
 export { type JustifiedRow, type JustifiedTile, justify } from './tiles/justify';
+export { holdPlace } from './tiles/hold-place';
 export { loadNearEnd } from './tiles/near-end';
 export { TileSizeService, type TileSize } from './tiles/tile-size.service';
 export { TileSizeSwitch } from './tiles/tile-size-switch';

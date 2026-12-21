@@ -24,7 +24,7 @@
         (hide)="changeVisibility('private')"
       />
     } @else {
-      <header class="head">
+      <header #heading class="head">
         <h1 class="title" data-test="family">{{ current.name }}</h1>
         @if (store.items().length > 0) {
           <sk-tile-size-switch />

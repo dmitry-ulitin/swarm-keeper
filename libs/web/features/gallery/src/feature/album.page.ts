@@ -27,6 +27,7 @@ import {
   TileSizeService,
   TileSizeSwitch,
   justify,
+  holdPlace,
   loadNearEnd,
   tokenPx,
 } from '@swarm-keeper/web-ui';
@@ -120,6 +121,7 @@ export class AlbumPage {
   });
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   /** Read as an element: the button is a Material component, and that is what a bare ref gives. */
   private readonly sentinel = viewChild('sentinel', { read: ElementRef<HTMLElement> });
   private readonly width = signal(0);
@@ -143,6 +145,11 @@ export class AlbumPage {
     effect(() => {
       const id = this.albumId();
       untracked(() => void this.store.open(id));
+    });
+    holdPlace({
+      container: this.container,
+      heading: this.heading,
+      rowHeight: this.rowHeight,
     });
     loadNearEnd({
       sentinel: this.sentinel,

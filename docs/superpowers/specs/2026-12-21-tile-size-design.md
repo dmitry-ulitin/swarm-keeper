@@ -11,11 +11,12 @@ On a monitor the timeline sits in the shell's 48rem column, with wide empty band
 - Pages made of tiles use the whole window width: the timeline, the albums list, an album, the trash, and the timeline or album beneath the viewer. The page's side padding (`space-4`) stays. Documents, people, tags, settings and upload keep the 48rem column: they are text and forms.
 - Tile size: Small, Medium (default) or Large, a row height of up to 120, 200 or 300px. It no longer depends on the interface size.
 - A three-icon switch in the heading row of the timeline and of an album, with tooltips and labels. It is not shown on an empty page, nor while selecting (the selection bar takes the heading's place). The trash follows the chosen size without a switch of its own.
+- The heading with the switch sticks to the top while the page scrolls (added after the owner tried it), and changing the size keeps the photo being looked at in place. Under 37.5em an album's heading scrolls away: a long title would take half the screen.
 - The choice is kept per device, in `localStorage`. An unknown value, or storage that is off, means Medium.
 
 ## Non-goals
 
-Album card size, a continuous slider, a sticky switch (it scrolls away with the heading), virtual scrolling, any API or database change.
+Album card size, a continuous slider, virtual scrolling, any API or database change.
 
 ## Approaches
 
