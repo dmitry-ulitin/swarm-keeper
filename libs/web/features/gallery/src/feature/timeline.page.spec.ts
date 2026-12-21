@@ -5,7 +5,13 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import type { TimelineItem, TimelineMonth } from '../data-access';
-import { AppearanceService, AuthService, UploadHub, provideWebCore } from '@swarm-keeper/web-core';
+import {
+  AppearanceService,
+  AuthService,
+  DownloadHub,
+  UploadHub,
+  provideWebCore,
+} from '@swarm-keeper/web-core';
 import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { EMPTY, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -634,12 +640,30 @@ describe('TimelinePage', () => {
       expect(store.selectedCount()).toBe(1);
     });
 
-    it('a viewer gets no check rings', async () => {
-      const { el } = await render({ permissions: ['asset:read'] });
-      expect(el.querySelector('[data-test="tile-check"]')).toBeNull();
-      expect(el.querySelector('sk-photo-tile.selectable')).toBeNull();
-      const member = (TestBed.resetTestingModule(), await render());
-      expect(member.el.querySelector('sk-photo-tile.selectable')).not.toBeNull();
+    it('a viewer can select and their bar offers only Download', async () => {
+      const items = ITEMS.map((item) => ({
+        ...item,
+        canDelete: false,
+        canChangeVisibility: false,
+      }));
+      const { el, store, fixture } = await render({ items, permissions: ['asset:read'] });
+      expect(el.querySelector('sk-photo-tile.selectable')).not.toBeNull();
+      store.toggle('a');
+      await fixture.whenStable();
+      expect(el.querySelector('[data-test="selection-download"]')).not.toBeNull();
+      expect(el.querySelector('[data-test="selection-add"]')).toBeNull();
+      expect(el.querySelector('[data-test="selection-more"]')).toBeNull();
+    });
+
+    it('Download hands the selected ids to the hub and keeps the selection', async () => {
+      const { el, store, fixture } = await render();
+      const request = vi.spyOn(TestBed.inject(DownloadHub), 'request');
+      store.toggle('a');
+      store.toggle('c');
+      await fixture.whenStable();
+      (el.querySelector('[data-test="selection-download"]') as HTMLElement).click();
+      expect(request).toHaveBeenCalledExactlyOnceWith({ assetIds: ['a', 'c'] });
+      expect(store.selectedCount()).toBe(2);
     });
   });
 

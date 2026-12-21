@@ -5,7 +5,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 
 /**
  * `/settings`: one tab per route. Profile, Appearance and Security come from the settings
- * feature, Family from the family feature; the app holds the tabs because it may use both.
+ * feature, Family from the family feature, Downloads from the downloads feature; the app holds the tabs because it may use both.
  */
 @Component({
   selector: 'sk-settings-layout',
@@ -33,6 +33,9 @@ import { TranslocoPipe } from '@jsverse/transloco';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SettingsLayout {
-  /** t(shell.tabs.profile, shell.tabs.appearance, shell.tabs.security, shell.tabs.family) */
-  protected readonly tabs = ['profile', 'appearance', 'security', 'family'] as const;
+  /**
+   * t(shell.tabs.profile, shell.tabs.appearance, shell.tabs.security, shell.tabs.family,
+   *   shell.tabs.downloads)
+   */
+  protected readonly tabs = ['profile', 'appearance', 'security', 'family', 'downloads'] as const;
 }

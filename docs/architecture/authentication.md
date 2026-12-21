@@ -126,6 +126,7 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 | Edit and delete others' shared items | yes | yes | no | no |
 | Invite and remove members, change roles | yes | yes | no | no |
 | Empty the trash, export the archive | yes | yes | no | no |
+| Download photos and albums they see as a ZIP (A10a) | yes | yes | yes | yes |
 | Delete the family, transfer ownership | yes | no | no | no |
 | Mark own favorites | yes | yes | yes | yes |
 

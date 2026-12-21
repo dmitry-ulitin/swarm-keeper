@@ -153,13 +153,22 @@ async function photoByAnother(browser: Browser, lang: Lang, tag: string): Promis
   return name;
 }
 
-test('a viewer sees no check rings and no trash link', async ({ page, lang, browser }, info) => {
+test('a viewer selects only to download and has no trash link', async ({
+  page,
+  lang,
+  browser,
+}, info) => {
   const tag = `${info.project.name}-${Date.now()}`;
   const name = await photoByAnother(browser, lang, tag);
   await signedIn(page, lang, 'trash-viewer', 'viewer');
   const tile = await readyTile(page, name);
+  // Since A10a a viewer selects photos to download them: the bar offers Download and nothing else.
   await tile.hover();
-  await expect(page.locator(hook('tile-check'))).toHaveCount(0);
+  await tile.locator(hook('tile-check')).click();
+  await expect(page.locator(hook('selection-download'))).toBeVisible();
+  await expect(page.locator(hook('selection-more'))).toHaveCount(0);
+  await expect(page.locator(hook('selection-add'))).toHaveCount(0);
+  await page.locator(hook('selection-clear')).click();
   await page.locator(hook('user-menu')).click();
   await expect(page.locator(hook('menu-settings'))).toBeVisible();
   await expect(page.locator(hook('menu-trash'))).toHaveCount(0);

@@ -17,10 +17,14 @@ const SCHEMA = 'pgboss';
  * The pg-boss queue inside PostgreSQL. Its schema comes from a migration; this service never
  * runs DDL (`migrate: false`), since it connects as the application role.
  */
-/** Which attempt of a job this is: the last one has `retryCount === retryLimit`. */
+/**
+ * Which attempt of a job this is: the last one has `retryCount === retryLimit`. `signal` aborts
+ * when pg-boss gives up on the attempt (it expired): a long handler stops at its next check.
+ */
 export interface JobAttempt {
   retryCount: number;
   retryLimit: number;
+  signal?: AbortSignal;
 }
 
 @Injectable()
@@ -91,7 +95,11 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       },
       async (jobs: JobWithMetadata<T>[]) => {
         for (const job of jobs) {
-          await handler(job.data, { retryCount: job.retryCount, retryLimit: job.retryLimit });
+          await handler(job.data, {
+            retryCount: job.retryCount,
+            retryLimit: job.retryLimit,
+            signal: job.signal,
+          });
         }
       },
     );

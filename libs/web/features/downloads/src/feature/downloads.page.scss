@@ -1,0 +1,59 @@
+// Tokens only; no fixed widths. A row: what the export is on one side, its actions on the other;
+// on a narrow screen the actions go under the text.
+:host {
+  display: block;
+}
+
+.empty {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-3);
+  border-block-end: thin solid var(--border);
+}
+
+.info {
+  display: flex;
+  flex: 1 1 calc(var(--fa-row-h) * 6);
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.name {
+  font-weight: var(--type-body-strong-weight);
+  overflow-wrap: anywhere;
+}
+
+.meta,
+.state,
+.note {
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.state.danger {
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}

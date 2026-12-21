@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { SettingsLayout } from './settings-layout';
 
 describe('SettingsLayout', () => {
-  it('the settings tabs are Profile, Appearance, Security, Family', async () => {
+  it('the settings tabs are Profile, Appearance, Security, Family, Downloads', async () => {
     TestBed.configureTestingModule({ providers: [provideWebCore(), provideRouter([])] });
     const fixture = TestBed.createComponent(SettingsLayout);
     await fixture.whenStable();
@@ -17,12 +17,14 @@ describe('SettingsLayout', () => {
       'tab-appearance',
       'tab-security',
       'tab-family',
+      'tab-downloads',
     ]);
     expect(tabs.map((tab) => tab.getAttribute('href'))).toEqual([
       '/profile',
       '/appearance',
       '/security',
       '/family',
+      '/downloads',
     ]);
   });
 });

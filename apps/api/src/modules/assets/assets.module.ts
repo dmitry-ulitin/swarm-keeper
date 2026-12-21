@@ -62,5 +62,7 @@ import { VisibilityService } from './visibility.service.js';
     VisibilityService,
     KindService,
   ],
+  // The exports module builds ZIPs with the same decoders, and parks objects for the sweep.
+  exports: [HEIF_DECODER, ExifToolHost, PurgeService],
 })
 export class AssetsModule {}

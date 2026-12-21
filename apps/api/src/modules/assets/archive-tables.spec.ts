@@ -30,6 +30,7 @@ const ARCHIVE_TABLES = [
   'asset_person',
   'document_meta',
   'blob_page_text',
+  'export',
 ] as const;
 
 describe('archive tables under the family policy', () => {
@@ -124,6 +125,9 @@ describe('archive tables under the family policy', () => {
         values (${asset.id}, ${ctx.familyId}, 'Passport')`.execute(trx);
       await sql`insert into blob_page_text (blob_id, family_id, page, text, source)
         values (${blob.id}, ${ctx.familyId}, 1, 'Passport of the family', 'ocr')`.execute(trx);
+      await sql`insert into export (family_id, user_id, kind, name, format, asset_ids, total, bytes)
+        values (${ctx.familyId}, ${ctx.userId}, 'selection', 'photos.zip', 'original',
+          ${sql`array[${asset.id}]::uuid[]`}, 1, 5)`.execute(trx);
       return { blobId: blob.id, assetId: asset.id };
     });
   }

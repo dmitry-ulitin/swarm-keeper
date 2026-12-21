@@ -30,7 +30,11 @@ class MailerModule {}
     AuthModule.forRootAsync({
       imports: [MailerModule],
       inject: [DATABASE, MAILER],
-      useFactory: (db: Database, mailer: Mailer) => ({ auth: createAuth(db, authEnv(), mailer) }),
+      useFactory: (db: Database, mailer: Mailer) => ({
+        auth: createAuth(db, authEnv(), mailer),
+        // A download of 5000 selected photos sends ~195 kB of ids; the default is 100 kB.
+        bodyParser: { json: { limit: '1mb' } },
+      }),
     }),
   ],
   controllers: [MeController, InvitationsController, SessionsController, MembersController],

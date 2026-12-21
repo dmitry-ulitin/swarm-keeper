@@ -17,7 +17,12 @@ import {
 } from '../../database/index.js';
 import { TRASH_DAYS } from './retention.js';
 import { recordAuditEvent } from '../audit/index.js';
-import { countPrivateFiles, hidePrivateAlbums, trashPrivateFiles } from './member-files.js';
+import {
+  countPrivateFiles,
+  dropMemberExports,
+  hidePrivateAlbums,
+  trashPrivateFiles,
+} from './member-files.js';
 import { LAST_OWNER, checkManage } from './member-rules.js';
 import { MAILER, type Mailer } from './mailer.js';
 import { SINGLE_ROLE_REQUIRED } from './organization-hooks.js';
@@ -193,6 +198,7 @@ export class MembersService {
     const now = new Date();
     await trashPrivateFiles(trx, ctx.familyId, target.userId, ctx.userId, now);
     await hidePrivateAlbums(trx, ctx.familyId, target.userId, now);
+    await dropMemberExports(trx, ctx.familyId, target.userId);
     await trx.deleteFrom('member').where('id', '=', target.id).execute();
     // Their open sessions move to the family they joined first among those left, or to none.
     const next = await trx

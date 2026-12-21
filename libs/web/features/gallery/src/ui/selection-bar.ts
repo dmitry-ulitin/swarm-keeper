@@ -10,8 +10,8 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { map } from 'rxjs';
 
 /**
- * Takes the page header's place while tiles are selected: how many, clear, the page's main action
- * (Add to album or Remove from album) as a labelled button, and the rest in a More menu (who sees
+ * Takes the page header's place while tiles are selected: how many, clear, Download and the page's
+ * main action (Add to album or Remove from album) as labelled buttons, and the rest in a More menu (who sees
  * them, then Delete last, set apart: it is not an action to keep in plain sight), so the row
  * never overflows however many actions there are. On a phone the main action becomes an icon.
  */
@@ -43,6 +43,8 @@ export class SelectionBar {
   readonly canAddToAlbum = input(false);
   /** Every selected item is the caller's own photo: offer Make a document. */
   readonly canMakeDocument = input(false);
+  /** Offer Download (whoever sees the items: viewers too). */
+  readonly canDownload = input(false);
   readonly clear = output<void>();
   readonly delete = output<void>();
   readonly share = output<void>();
@@ -50,6 +52,7 @@ export class SelectionBar {
   readonly remove = output<void>();
   readonly addToAlbum = output<void>();
   readonly makeDocument = output<void>();
+  readonly download = output<void>();
 
   /** Wider than a phone (37.5em, as in the viewer and the shell): actions show their labels. */
   protected readonly wide = toSignal(
@@ -60,11 +63,20 @@ export class SelectionBar {
   );
 
   /**
-   * The labelled action: the page's main one. Delete is kept out of sight, last in More.
-   * t(gallery.selection.addToAlbum, gallery.selection.remove)
+   * The labelled actions: Download, then the page's main one. Delete is kept out of sight, last
+   * in More.
+   * t(gallery.selection.download, gallery.selection.addToAlbum, gallery.selection.remove)
    */
   protected readonly actions = computed(() => {
     const list: { hook: string; icon: string; label: string; run: () => void }[] = [];
+    if (this.canDownload()) {
+      list.push({
+        hook: 'selection-download',
+        icon: 'download',
+        label: 'gallery.selection.download',
+        run: () => this.download.emit(),
+      });
+    }
     if (this.canAddToAlbum()) {
       list.push({
         hook: 'selection-add',

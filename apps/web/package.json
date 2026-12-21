@@ -31,6 +31,7 @@
     "@swarm-keeper/api-client": "workspace:*",
     "@swarm-keeper/feature-auth": "workspace:*",
     "@swarm-keeper/feature-documents": "workspace:*",
+    "@swarm-keeper/feature-downloads": "workspace:*",
     "@swarm-keeper/feature-family": "workspace:*",
     "@swarm-keeper/feature-gallery": "workspace:*",
     "@swarm-keeper/feature-settings": "workspace:*",

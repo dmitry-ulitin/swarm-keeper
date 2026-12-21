@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DOWNLOADS_ROUTES } from '@swarm-keeper/feature-downloads';
 import { FAMILY_ROUTES } from '@swarm-keeper/feature-family';
 import { SETTINGS_ROUTES } from '@swarm-keeper/feature-settings';
 import { appRoutes } from './app.routes';
@@ -28,12 +29,13 @@ describe('appRoutes', () => {
     expect(first).toMatchObject({ path: '', pathMatch: 'full', redirectTo: 'profile' });
   });
 
-  it('/settings/family comes from the family feature, the rest from settings', async () => {
+  it('/settings/family and /settings/downloads come from their features, the rest from settings', async () => {
     const children = settings()?.children ?? [];
-    expect(children.map((route) => route.path)).toEqual(['', 'family', '']);
+    expect(children.map((route) => route.path)).toEqual(['', 'family', 'downloads', '']);
     const load = (i: number) => (children[i]?.loadChildren as () => Promise<unknown>)();
     expect(await load(1)).toBe(FAMILY_ROUTES);
-    expect(await load(2)).toBe(SETTINGS_ROUTES);
+    expect(await load(2)).toBe(DOWNLOADS_ROUTES);
+    expect(await load(3)).toBe(SETTINGS_ROUTES);
   });
 
   it('/family/members lands on /settings/family', () => {

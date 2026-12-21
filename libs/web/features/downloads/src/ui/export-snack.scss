@@ -1,0 +1,25 @@
+// As the shared action snack: the message, then the action on the same line; on a narrow screen
+// the action goes under a long message.
+:host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.label {
+  flex: 1 1 calc(var(--fa-row-h) * 6);
+}
+
+.title,
+.note {
+  display: block;
+}
+
+.note {
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.actions {
+  margin-inline-start: auto;
+}

@@ -1,0 +1,53 @@
+@let e = estimate();
+<h2 mat-dialog-title>
+  {{
+    (e ? 'downloads.dialog.title' : 'downloads.dialog.titleCounting')
+      | transloco: { count: e?.items }
+  }}
+</h2>
+<mat-dialog-content>
+  <!-- Nothing to say when the estimate was refused: the error below says why. -->
+  @if (e || !error()) {
+    <p class="summary" data-test="download-summary">
+      @if (e) {
+        {{ 'downloads.dialog.summary' | transloco: { count: e.items, size: size() } }}
+      } @else {
+        {{ 'downloads.dialog.counting' | transloco }}
+      }
+    </p>
+  }
+  <mat-radio-group
+    class="choices"
+    [value]="format()"
+    (change)="format.set($event.value)"
+    [attr.aria-label]="'downloads.dialog.format' | transloco"
+  >
+    <mat-radio-button value="original" data-test="download-format-original">
+      <span class="choice">{{ 'downloads.dialog.original' | transloco }}</span>
+      <small class="hint">{{ 'downloads.dialog.originalHint' | transloco }}</small>
+    </mat-radio-button>
+    <mat-radio-button value="jpeg" data-test="download-format-jpeg">
+      <span class="choice">{{ 'downloads.dialog.jpeg' | transloco }}</span>
+      <small class="hint">{{ 'downloads.dialog.jpegHint' | transloco }}</small>
+    </mat-radio-button>
+  </mat-radio-group>
+  @if (error(); as err) {
+    <p class="note danger" role="alert" data-test="download-error">
+      {{ err.key | transloco: err.params }}
+    </p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions>
+  <button matButton="text" type="button" data-test="download-cancel" [mat-dialog-close]="undefined">
+    {{ 'downloads.dialog.cancel' | transloco }}
+  </button>
+  <button
+    matButton="filled"
+    type="button"
+    data-test="download-start"
+    [disabled]="!canStart()"
+    (click)="start()"
+  >
+    {{ 'downloads.dialog.start' | transloco }}
+  </button>
+</mat-dialog-actions>

@@ -21,6 +21,8 @@
     @if (selecting()) {
       <sk-selection-bar
         [count]="store.selectedCount()"
+        [canDownload]="true"
+        (download)="downloadSelection()"
         [canRemove]="store.canRemoveSelection()"
         [canDelete]="store.canDeleteSelection()"
         [canShare]="store.selectionVisibility().canChange && store.selectionVisibility().anyPrivate"
@@ -71,6 +73,11 @@
             <mat-icon svgIcon="more_vert" />
           </button>
           <mat-menu #menu="matMenu" xPosition="before">
+            @if (album.count > 0) {
+              <button mat-menu-item type="button" data-test="album-download" (click)="download()">
+                <mat-icon svgIcon="download" />{{ 'gallery.album.download' | transloco }}
+              </button>
+            }
             @if (album.canEdit) {
               <button mat-menu-item type="button" data-test="album-rename" (click)="rename()">
                 <mat-icon svgIcon="edit" />{{ 'gallery.album.rename' | transloco }}

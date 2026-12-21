@@ -5,7 +5,12 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
+import {
+  AppearanceService,
+  AuthService,
+  DownloadHub,
+  provideWebCore,
+} from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -161,6 +166,40 @@ describe('AlbumPage', () => {
       album: anAlbum('a', { canEdit: false, canDelete: false, canChangeVisibility: false }),
     });
     expect(r.q('album-menu')).toBeNull();
+  });
+
+  it('the album menu downloads the album, for a viewer too, unless it is empty', async () => {
+    const r = await render({
+      album: anAlbum('a', {
+        count: 3,
+        canEdit: false,
+        canDelete: false,
+        canChangeVisibility: false,
+      }),
+      permissions: ['asset:read'],
+    });
+    const request = vi.spyOn(TestBed.inject(DownloadHub), 'request');
+    await r.click('album-menu');
+    expect(r.q('album-rename')).toBeNull();
+    await r.click('album-download');
+    expect(request).toHaveBeenCalledExactlyOnceWith({ albumId: 'a' });
+
+    const empty = await render({ album: anAlbum('a', { count: 0 }) });
+    await empty.click('album-menu');
+    expect(empty.q('album-download')).toBeNull();
+  });
+
+  it('a selection in an album downloads those items', async () => {
+    const r = await render({
+      items: [item('x', { canRemove: false, canDelete: false }), item('y', { canRemove: false })],
+      permissions: ['asset:read'],
+    });
+    const request = vi.spyOn(TestBed.inject(DownloadHub), 'request');
+    r.store.toggle('y');
+    await r.settle();
+    expect(r.q('selection-remove')).toBeNull();
+    await r.click('selection-download');
+    expect(request).toHaveBeenCalledExactlyOnceWith({ assetIds: ['y'] });
   });
 
   it('renames through the album dialog', async () => {

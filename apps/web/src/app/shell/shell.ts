@@ -16,6 +16,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { DownloadIndicator } from '@swarm-keeper/feature-downloads';
 import { UploadButton, UploadIndicator } from '@swarm-keeper/feature-upload';
 import { AuthService, CanDirective } from '@swarm-keeper/web-core';
 
@@ -38,6 +39,7 @@ export function navSection(url: string): 'photos' | 'albums' | 'documents' | nul
 @Component({
   selector: 'sk-shell',
   imports: [
+    DownloadIndicator,
     CanDirective,
     MatButtonModule,
     MatIconModule,

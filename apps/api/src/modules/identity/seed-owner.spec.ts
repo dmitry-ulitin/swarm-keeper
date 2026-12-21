@@ -19,6 +19,7 @@ describe('seedOwner', () => {
     const owner = ownerDatabase();
     try {
       for (const table of [
+        'export',
         'audit_event',
         'tombstone',
         'orphan_object',

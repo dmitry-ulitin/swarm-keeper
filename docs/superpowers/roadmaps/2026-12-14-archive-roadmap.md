@@ -25,6 +25,8 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A8a+ | Documents polish | A8a | PDFs go to Documents from any upload, skipped files explained, Show to family kept, viewer Undo stays put, a Tags page that renames and merges tags |
 | A8b | OCR and full-text search | A8a+ | Text from PDFs and scans (rus+eng), per page; the Documents search finds words inside, with a marked fragment and its page |
 | A9 | Native sync | A6a | `/sync` with cursor and tombstones, batch hash check |
+| A10a | ZIP downloads | A8b | Chosen photos or a whole album download as a ZIP, originals or JPEG for printing, built by the worker; Settings → Downloads lists them |
+| A10b | Archive export | A10a | A member's whole archive ("all mine") with metadata sidecars, split into parts, announced by email; a removed or leaving member downloads their private files from the email |
 
 A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise. A5 waits for the home NAS (its design is written, not yet approved), so A6a went ahead of it on 2026-12-15; A6 was split into A6a, A6b and A6c.
 
@@ -139,6 +141,12 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - Design `docs/superpowers/specs/2026-12-21-text-search-design.md`, plan `docs/superpowers/plans/2026-12-21-text-search.md`.
 - **Settled:** text per page on the blob (`blob_page_text`, one `russian` tsvector that also stems English), read by a job of its own (`asset.extract-text`, one at a time): the pdf.js text layer, `tesseract.js` (rus+eng, WebAssembly, language data from npm) for pages without one and for image documents, at most 100 pages. Asked for when a document's bytes are processed, on a document upload of processed bytes and on Make a document; a nightly safety net (and one run at worker start) backfills older documents and gives up after 3 days. The Documents search field also searches the text: every word somewhere, stop words dropped, the last word a prefix, metadata matches first; a card shows a fragment with the words marked and the page (the owner's pick over an own viewer), and a PDF's fragment opens the PDF at that page. The document page tells whether the text was read.
 - **Deferred:** an own pdf.js viewer with highlights on the page (word boxes from OCR); showing or copying the text; a global `/search`; fuzzy matching of OCR errors; handwriting and pre-1918 spelling (tesseract reads them poorly); orientation detection for sideways scans.
+
+#### A10a. ZIP downloads
+
+- Design `docs/superpowers/specs/2026-12-21-download-zip-design.md`, plan `docs/superpowers/plans/2026-12-21-download-zip.md`.
+- **Settled:** each member downloads only what they see (viewers too). A selection (up to 5000 items and 50 GiB) or a whole album's photos and videos; Originals, or JPEG for printing (HEIC and RAW converted, metadata copied, videos as they are; a file that cannot be converted stays original and is counted). The worker builds a stored ZIP into storage (`exports/<family>/<id>-<attempt>.zip`), two lanes by size, at most 3 being prepared per member; entry names are the original names made safe and unique, entry times the photo's own; files that went private or to the trash since the request are left out and counted. The ZIP is kept 7 days; a member who leaves or is removed loses theirs. The web asks Originals or JPEG, follows the export with a progress note and starts the download when ready; Settings → Downloads lists, cancels and deletes them.
+- **Deferred to A10b:** the whole archive and "all mine", metadata sidecars, splitting into parts, the email, and the removed or leaving member's download from the email. Also deferred: a ZIP download from the Documents pages.
 
 ### A9. Native sync
 
