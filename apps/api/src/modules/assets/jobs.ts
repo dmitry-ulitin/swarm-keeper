@@ -4,6 +4,7 @@ export const CLEANUP_UPLOADS = 'upload.cleanup';
 export const PROCESS_BLOB = 'asset.process-blob';
 export const TRANSCODE_VIDEO = 'asset.transcode-video';
 export const PURGE_TRASH = 'trash.purge';
+export const TEXT_SAFETY_NET = 'text.safety-net';
 
 /** A large HEIC decode takes seconds; a stuck attempt expires and is retried. */
 export const PROCESS_RETRY = { retryLimit: 5, retryBackoff: true, expireInSeconds: 30 * 60 };
@@ -25,6 +26,18 @@ export const TRANSCODE_RETRY = { retryLimit: 3, retryBackoff: true, expireInSeco
 
 /** The 720p rendition of a ready video blob, and its poster if it has none (videos from A2). */
 export interface TranscodeVideoJob {
+  familyId: string;
+  blobId: string;
+}
+
+export const EXTRACT_TEXT = 'asset.extract-text';
+/** A 100-page scan is read page by page for many minutes: an attempt may run for an hour or two. */
+export const EXTRACT_RETRY = { retryLimit: 3, retryBackoff: true, expireInSeconds: 2 * 60 * 60 };
+/** Pages read per blob, at most. */
+export const TEXT_PAGE_LIMIT = 100;
+
+/** The text of a ready blob that a document uses, page by page (A8b). */
+export interface ExtractTextJob {
   familyId: string;
   blobId: string;
 }

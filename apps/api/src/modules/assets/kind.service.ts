@@ -7,7 +7,9 @@ import {
 } from '@nestjs/common';
 import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
+import { JobsService } from '../jobs/index.js';
 import { titleFromName } from './document-title.js';
+import { requestText } from './text-request.js';
 import { parseIds } from './trash/ids-input.js';
 import { mayChangeVisibility, visibleAssets } from './visibility.js';
 
@@ -35,7 +37,10 @@ export function parseKindInput(body: unknown): { ids: string[]; kind: SwitchKind
  */
 @Injectable()
 export class KindService {
-  constructor(private readonly familyDb: FamilyDb) {}
+  constructor(
+    private readonly familyDb: FamilyDb,
+    private readonly jobs: JobsService,
+  ) {}
 
   async set(ctx: FamilyContext, ids: string[], kind: SwitchKind): Promise<KindResult> {
     const changed = await this.familyDb.run(ctx, async (trx) => {
@@ -43,7 +48,14 @@ export class KindService {
         .innerJoin('blob', 'blob.id', 'asset.blobId')
         .where('asset.familyId', '=', ctx.familyId)
         .where('asset.id', 'in', ids)
-        .select(['asset.id', 'asset.ownerId', 'asset.kind', 'asset.originalName', 'blob.mime'])
+        .select([
+          'asset.id',
+          'asset.ownerId',
+          'asset.kind',
+          'asset.originalName',
+          'asset.blobId',
+          'blob.mime',
+        ])
         .forUpdate('asset')
         .execute();
       const found = new Map(rows.map((r) => [r.id, r]));
@@ -77,6 +89,13 @@ export class KindService {
           )
           .onConflict((oc) => oc.column('assetId').doNothing())
           .execute();
+        // Read for search, unless these bytes were read (or asked for) before.
+        await requestText(
+          trx,
+          this.jobs,
+          ctx.familyId,
+          changed.map((id) => found.get(id)!.blobId),
+        );
       }
       for (const id of changed) {
         await recordAuditEvent(trx, {

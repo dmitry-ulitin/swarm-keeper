@@ -97,6 +97,13 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /** Worker only: sends a job now, outside any transaction (a run at start-up, say). */
+  async sendNow(name: string, data: object = {}): Promise<void> {
+    this.assertWorker('sendNow');
+    await this.ensureQueue(name);
+    await this.boss.send(name, data);
+  }
+
   /** Worker only: sends a job on a cron schedule (UTC). */
   async schedule(name: string, cron: string): Promise<void> {
     this.assertWorker('schedule');

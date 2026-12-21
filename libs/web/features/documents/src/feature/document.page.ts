@@ -100,6 +100,23 @@ export class DocumentPage {
   });
 
   protected readonly isPdf = computed(() => this.doc()?.mime === 'application/pdf');
+  /** Whether the text was read for search: a line key and its params, and the 100-page cap. */
+  protected readonly textLine = computed(() => {
+    const doc = this.doc();
+    const text = doc?.text;
+    if (!doc || !text?.status) return null;
+    if (text.status !== 'ready') return { key: `documents.page.text.${text.status}`, params: {} };
+    const found = text.pagesWithText ?? 0;
+    if (found === 0) return { key: 'documents.page.text.none', params: {} };
+    if (doc.mime !== 'application/pdf') return { key: 'documents.page.text.found', params: {} };
+    const read = text.pagesRead ?? 0;
+    const total = doc.pageCount ?? read;
+    return {
+      key: 'documents.page.text.onPages',
+      params: { count: found },
+      partial: read < total ? { read, total } : null,
+    };
+  });
   protected readonly original = computed(() => `/api/v1/assets/${this.id()}/original`);
   protected readonly preview = computed(() => `/api/v1/assets/${this.id()}/preview`);
   protected readonly date = computed(() => {

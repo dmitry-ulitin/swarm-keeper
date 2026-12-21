@@ -19,6 +19,7 @@ const detail = (change: Partial<DocumentDetail> = {}): DocumentDetail => ({
     tags: ['Паспорт'],
     people: [{ id: 'p1', name: 'Иван' }],
   }),
+  text: { status: null, pagesRead: null, pagesWithText: null },
   originalName: 'scan.pdf',
   size: 1234,
   canEdit: true,
@@ -89,6 +90,40 @@ describe('DocumentPage', () => {
     expect(failed.q('doc-preview')).toBeNull();
     expect(failed.el.textContent).toContain('No preview for this file');
     expect(failed.q('doc-download')).not.toBeNull();
+  });
+
+  it('tells the text state', async () => {
+    const text = async (
+      t: DocumentDetail['text'],
+      change: Partial<DocumentDetail> = {},
+      lang: 'en' | 'ru' = 'en',
+    ) => {
+      const { q } = await render(detail({ text: t, pageCount: 12, ...change }), lang);
+      const line = q('doc-text');
+      // Its parts, as the page shows them: CSS puts a ` · ` between them.
+      return line
+        ? [...line.querySelectorAll('span')].map((part) => part.textContent?.trim()).join(' · ')
+        : null;
+    };
+    const ready = (pagesRead: number, pagesWithText: number) =>
+      ({ status: 'ready', pagesRead, pagesWithText }) as const;
+    expect(await text({ status: null, pagesRead: null, pagesWithText: null })).toBeNull();
+    expect(await text({ status: 'pending', pagesRead: null, pagesWithText: null })).toBe(
+      'Recognizing text…',
+    );
+    expect(await text(ready(12, 12))).toBe('Text on 12 pages');
+    expect(await text(ready(100, 90), { pageCount: 340 })).toBe(
+      'Text on 90 pages · first 100 of 340 pages read',
+    );
+    expect(await text(ready(1, 1), { mime: 'image/jpeg', pageCount: null })).toBe('Text found');
+    expect(await text(ready(1, 0), { mime: 'image/jpeg', pageCount: null })).toBe('No text found');
+    expect(await text(ready(12, 0))).toBe('No text found');
+    expect(await text({ status: 'failed', pagesRead: null, pagesWithText: null })).toBe(
+      'Could not recognize the text',
+    );
+    expect(await text(ready(1, 1), { pageCount: 1 }, 'ru')).toBe('Текст на 1 странице');
+    expect(await text(ready(3, 3), { pageCount: 3 }, 'ru')).toBe('Текст на 3 страницах');
+    expect(await text(ready(5, 5), { pageCount: 5 }, 'ru')).toBe('Текст на 5 страницах');
   });
 
   it('downloads always, and opens only a PDF in the browser', async () => {

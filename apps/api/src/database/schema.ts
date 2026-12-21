@@ -122,6 +122,10 @@ export interface Blob {
   sha256: string;
   size: Int8;
   storageKey: string;
+  textError: string | null;
+  textPages: number | null;
+  textRequestedAt: Timestamp | null;
+  textStatus: string | null;
   videoError: string | null;
   width: number | null;
 }
@@ -137,6 +141,16 @@ export interface BlobDerivative {
   size: Int8;
   storageKey: string;
   width: number;
+}
+
+export interface BlobPageText {
+  blobId: string;
+  createdAt: Generated<Timestamp>;
+  familyId: string;
+  page: number;
+  source: string;
+  text: string;
+  tsv: Generated<string | null>;
 }
 
 export interface DocumentMeta {
@@ -321,6 +335,7 @@ export interface DB {
   auditEvent: AuditEvent;
   blob: Blob;
   blobDerivative: BlobDerivative;
+  blobPageText: BlobPageText;
   documentMeta: DocumentMeta;
   invitation: Invitation;
   member: Member;

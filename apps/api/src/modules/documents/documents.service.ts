@@ -1,9 +1,27 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { deleteRights, isUuid, mayDelete, visibleAssets } from '../assets/index.js';
-import { type DocumentPatch, type DocumentQuery, encodeDocumentCursor } from './document-input.js';
+import {
+  type DocumentPatch,
+  type DocumentQuery,
+  encodeDocumentCursor,
+  encodeOffsetCursor,
+} from './document-input.js';
+import {
+  type DocumentMatch,
+  bestPage,
+  documentHasAll,
+  fragments,
+  metadataHasAll,
+  textSearch,
+} from './text-search.js';
 import { documentRights, mayEditDocument } from './rights.js';
 import { moveTag, setPeople, setTags } from './links.js';
 
@@ -19,9 +37,19 @@ export interface DocumentSummary {
   pageCount: number | null;
   mime: string;
   createdAt: string;
+  /** Where a search's words were found in the text (searches only). */
+  match?: DocumentMatch;
+}
+
+/** Whether the document's text was read for search: pages read, and those holding any text. */
+export interface DocumentText {
+  status: 'pending' | 'ready' | 'failed' | null;
+  pagesRead: number | null;
+  pagesWithText: number | null;
 }
 
 export interface DocumentDetail extends DocumentSummary {
+  text: DocumentText;
   originalName: string;
   size: number;
   canEdit: boolean;
@@ -32,8 +60,6 @@ export interface DocumentDetail extends DocumentSummary {
 
 const CURSOR_TEXT = 'YYYY-MM-DD"T"HH24:MI:SS.US';
 const notFound = () => new NotFoundException({ code: 'DOCUMENT_NOT_FOUND', params: {} });
-/** `%`, `_` and `\` match themselves in a search. */
-const likeEscape = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 /** Live documents the caller sees, with their description, tags and people. */
 function documents(trx: Transaction<DB>, ctx: FamilyContext) {
@@ -90,7 +116,12 @@ export class DocumentsService {
     ctx: FamilyContext,
     query: DocumentQuery,
   ): Promise<{ items: DocumentSummary[]; nextCursor: string | null }> {
-    const rows = await this.familyDb.run(ctx, (trx) => {
+    return this.familyDb.run(ctx, async (trx) => {
+      const search = query.q === null ? null : await textSearch(trx, query.q);
+      const byOffset = query.cursor !== null && 'offset' in query.cursor;
+      if (query.cursor !== null && byOffset !== (search !== null)) {
+        throw new BadRequestException({ code: 'INVALID_REQUEST', params: { field: 'cursor' } });
+      }
       let q = documents(trx, ctx);
       if (query.tag !== null) {
         q = q.where(
@@ -104,33 +135,65 @@ export class DocumentsService {
             where ap.asset_id = asset.id and ap.person_id = ${query.person}::uuid)`,
         );
       }
-      if (query.q !== null) {
-        const like = `%${likeEscape(query.q)}%`;
-        q = q.where(
-          sql<boolean>`(document_meta.title ilike ${like}
-            or exists (select 1 from asset_tag at
-              where at.asset_id = asset.id and at.name ilike ${like})
-            or exists (select 1 from asset_person ap join person p on p.id = ap.person_id
-              where ap.asset_id = asset.id and p.name ilike ${like}))`,
-        );
+      if (search === null) {
+        const cursor = query.cursor as { at: string; id: string } | null;
+        if (cursor) {
+          q = q.where(
+            sql<boolean>`(asset.created_at, asset.id) <
+              (${cursor.at}::timestamp at time zone 'UTC', ${cursor.id}::uuid)`,
+          );
+        }
+        const rows = await q
+          .orderBy('asset.createdAt', 'desc')
+          .orderBy('asset.id', 'desc')
+          .limit(query.limit + 1)
+          .execute();
+        const page = rows.slice(0, query.limit);
+        return {
+          items: page.map((row) => toSummary(row, ctx)),
+          nextCursor:
+            rows.length > query.limit ? encodeDocumentCursor(page[page.length - 1]!) : null,
+        };
       }
-      if (query.cursor) {
-        q = q.where(
-          sql<boolean>`(asset.created_at, asset.id) <
-            (${query.cursor.at}::timestamp at time zone 'UTC', ${query.cursor.id}::uuid)`,
-        );
-      }
-      return q
+      // Every word somewhere; documents whose title, tags or people hold them all come first,
+      // then the rest by the rank of their best page, then the newest.
+      const offset = (query.cursor as { offset: number } | null)?.offset ?? 0;
+      const rows = await q
+        .where(documentHasAll(search))
+        .leftJoin(bestPage(search).as('best'), (join) => join.onTrue())
+        .select([
+          'asset.blobId',
+          metadataHasAll(search).as('metadataHasAll'),
+          sql<number | null>`best.page`.as('matchPage'),
+          sql<number | null>`best.more_pages`.as('morePages'),
+        ])
+        .orderBy(metadataHasAll(search), 'desc')
+        .orderBy(sql`coalesce(best.rank, 0)`, 'desc')
         .orderBy('asset.createdAt', 'desc')
         .orderBy('asset.id', 'desc')
+        .offset(offset)
         .limit(query.limit + 1)
         .execute();
+      const page = rows.slice(0, query.limit);
+      const matched = page.flatMap((r) =>
+        r.matchPage === null ? [] : [{ blobId: r.blobId, page: r.matchPage }],
+      );
+      const found = await fragments(trx, search, matched);
+      return {
+        items: page.map((row) => {
+          const summary = toSummary(row, ctx);
+          const fragment =
+            row.matchPage === null ? undefined : found.get(`${row.blobId}:${row.matchPage}`);
+          return fragment
+            ? {
+                ...summary,
+                match: { page: row.matchPage!, morePages: row.morePages!, ...fragment },
+              }
+            : summary;
+        }),
+        nextCursor: rows.length > query.limit ? encodeOffsetCursor(offset + query.limit) : null,
+      };
     });
-    const page = rows.slice(0, query.limit);
-    return {
-      items: page.map((row) => toSummary(row, ctx)),
-      nextCursor: rows.length > query.limit ? encodeDocumentCursor(page[page.length - 1]!) : null,
-    };
   }
 
   /**
@@ -247,6 +310,23 @@ export class DocumentsService {
     });
   }
 
+  private async text(trx: Transaction<DB>, id: string): Promise<DocumentText> {
+    const row = await trx
+      .selectFrom('asset')
+      .innerJoin('blob', 'blob.id', 'asset.blobId')
+      .select(['blob.textStatus', 'blob.textPages'])
+      .select(
+        sql<number>`(select count(*) from blob_page_text t
+          where t.blob_id = blob.id and btrim(t.text, E' \t\n\r\f') <> '')::int`.as('withText'),
+      )
+      .where('asset.id', '=', id)
+      .executeTakeFirstOrThrow();
+    const status = row.textStatus as DocumentText['status'];
+    return status === 'ready'
+      ? { status, pagesRead: row.textPages, pagesWithText: row.withText }
+      : { status, pagesRead: null, pagesWithText: null };
+  }
+
   /** A live document the caller sees, locked for the rest of the transaction. */
   private async find(trx: Transaction<DB>, ctx: FamilyContext, id: string) {
     if (!isUuid(id)) throw notFound();
@@ -272,6 +352,7 @@ export class DocumentsService {
     const mine = row.ownerId === ctx.userId;
     return {
       ...toSummary(row, ctx),
+      text: await this.text(trx, id),
       originalName: row.originalName,
       size: Number(row.size),
       canEdit: mayEditDocument(ctx, rights, row),

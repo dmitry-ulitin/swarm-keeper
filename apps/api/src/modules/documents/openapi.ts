@@ -42,6 +42,40 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
       pageCount: { type: 'integer', nullable: true, description: 'PDFs only' },
       mime: { type: 'string' },
       createdAt: { type: 'string', format: 'date-time' },
+      match: {
+        ...ref('DocumentMatch'),
+        description:
+          'Where the search words were found in the text: searches only, text matches only',
+      },
+    },
+  },
+  DocumentText: {
+    type: 'object',
+    description: 'Whether the text was read for search',
+    required: ['status', 'pagesRead', 'pagesWithText'],
+    properties: {
+      status: {
+        type: 'string',
+        enum: ['pending', 'ready', 'failed'],
+        nullable: true,
+        description: 'null: not asked for yet, or the file could not be processed',
+      },
+      pagesRead: { type: 'integer', nullable: true, description: 'Pages read (at most 100)' },
+      pagesWithText: { type: 'integer', nullable: true, description: 'Pages read that hold text' },
+    },
+  },
+  DocumentMatch: {
+    type: 'object',
+    required: ['page', 'morePages', 'text', 'highlights'],
+    properties: {
+      page: { type: 'integer', description: 'The best page, from 1 (1 for an image)' },
+      morePages: { type: 'integer', description: 'Other pages where a search word is found' },
+      text: { type: 'string', description: 'A fragment of that page, plain text' },
+      highlights: {
+        type: 'array',
+        description: 'Matched words in `text`: [start, end) in UTF-16 code units',
+        items: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2 },
+      },
     },
   },
   Document: {
@@ -50,6 +84,7 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
       {
         type: 'object',
         required: [
+          'text',
           'originalName',
           'size',
           'canEdit',
@@ -58,6 +93,7 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
           'canMoveToPhotos',
         ],
         properties: {
+          text: ref('DocumentText'),
           originalName: { type: 'string' },
           size: { type: 'integer' },
           canEdit: { type: 'boolean', description: 'Title, date, tags and people' },

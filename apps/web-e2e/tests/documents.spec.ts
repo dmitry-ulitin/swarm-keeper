@@ -153,13 +153,11 @@ test('the header Upload makes an image a document while Documents is open', asyn
   await signedIn(page, lang, 'header-docs');
 
   await page.goto('/documents');
-  await page
-    .locator(hook('upload-input'))
-    .setInputFiles({
-      name: `passport-${tag}.jpg`,
-      mimeType: 'image/jpeg',
-      buffer: uniqueJpeg(tag),
-    });
+  await page.locator(hook('upload-input')).setInputFiles({
+    name: `passport-${tag}.jpg`,
+    mimeType: 'image/jpeg',
+    buffer: uniqueJpeg(tag),
+  });
   await expect(card(page, `passport-${tag}`)).toHaveCount(1, { timeout: 60_000 });
 });
 
@@ -202,4 +200,39 @@ test('renaming a tag into another one merges them', async ({ page, lang }, info)
   await expect(page.locator(hook('tag-chip'))).toHaveText([first]);
   await page.locator(hook('tag-chip')).click();
   await expect(page.locator(hook('document-card'))).toHaveCount(2);
+});
+
+test('a member finds a PDF by a word inside it and opens it at that page', async ({
+  page,
+  lang,
+}, info) => {
+  const tag = `${info.project.name}-${Date.now()}`;
+  const texts = text(lang, 'documents');
+  await signedIn(page, lang, 'docs-text');
+
+  await page.goto('/documents');
+  // text.pdf says "Swarm Keeper test" on both of its pages: its text layer is read, no OCR.
+  await page.locator(hook('documents-file-input')).setInputFiles({
+    name: `text-${tag}.pdf`,
+    mimeType: 'application/pdf',
+    buffer: Buffer.concat([fixture('text.pdf'), Buffer.from(`\n%${tag}\n`)]),
+  });
+  await expect(card(page, `text-${tag}`)).toHaveCount(1, { timeout: 60_000 });
+
+  // The worker previews it, then reads its text: search until the fragment shows.
+  const snippet = card(page, `text-${tag}`).locator(hook('document-snippet'));
+  await expect(async () => {
+    await page.reload();
+    await page.locator(hook('documents-search')).fill('keeper');
+    await expect(snippet).toHaveCount(1, { timeout: 3_000 });
+  }).toPass({ timeout: 90_000 });
+  await expect(snippet.locator('mark')).toHaveText([/keeper/i]);
+  const pageText = t(texts, 'card.pageMore').replace('{page}', '1').replace('{more}', '1');
+  await expect(snippet).toContainText(pageText);
+  await expect(snippet).toHaveAttribute('href', /\/original\?inline=1#page=1$/);
+  await expect(snippet).toHaveAttribute('target', '_blank');
+
+  // A word that is nowhere finds nothing.
+  await page.locator(hook('documents-search')).fill(`nowhere${Date.now()}`);
+  await expect(page.locator(hook('document-card'))).toHaveCount(0);
 });

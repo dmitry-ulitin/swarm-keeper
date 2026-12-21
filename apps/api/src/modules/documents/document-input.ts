@@ -19,8 +19,11 @@ export interface DocumentPatch {
   personIds?: string[];
 }
 
+/** Where a page starts: after a document (newest first), or an offset into a search's order. */
+export type DocumentCursor = { at: string; id: string } | { offset: number };
+
 export interface DocumentQuery {
-  cursor: { at: string; id: string } | null;
+  cursor: DocumentCursor | null;
   limit: number;
   tag: string | null;
   person: string | null;
@@ -95,7 +98,13 @@ export function parseDocumentPatch(body: unknown): DocumentPatch {
 export const encodeDocumentCursor = (row: { cursorAt: string; id: string }) =>
   Buffer.from(JSON.stringify([row.cursorAt, row.id])).toString('base64url');
 
-function parseCursor(value: unknown): { at: string; id: string } | null {
+/** A search's pages go by offset: its order (relevance) has no stable key to page after. */
+export const encodeOffsetCursor = (offset: number) =>
+  Buffer.from(JSON.stringify(['o', offset])).toString('base64url');
+
+const MAX_OFFSET = 100_000;
+
+function parseCursor(value: unknown): DocumentCursor | null {
   if (value === undefined) return null;
   if (typeof value !== 'string') throw invalid('cursor');
   try {
@@ -109,6 +118,16 @@ function parseCursor(value: unknown): { at: string; id: string } | null {
       isUuid(parsed[1])
     ) {
       return { at: parsed[0], id: parsed[1] };
+    }
+    if (
+      Array.isArray(parsed) &&
+      parsed.length === 2 &&
+      parsed[0] === 'o' &&
+      Number.isInteger(parsed[1]) &&
+      parsed[1] > 0 &&
+      parsed[1] <= MAX_OFFSET
+    ) {
+      return { offset: parsed[1] as number };
     }
   } catch {
     // Not base64url JSON: refused below.

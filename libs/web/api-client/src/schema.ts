@@ -921,6 +921,17 @@ export interface components {
       canMoveToPhotos: boolean;
       originalName: string;
       size: number;
+      text: components['schemas']['DocumentText'];
+    };
+    DocumentMatch: {
+      /** @description Matched words in `text`: [start, end) in UTF-16 code units */
+      highlights: number[][];
+      /** @description Other pages where a search word is found */
+      morePages: number;
+      /** @description The best page, from 1 (1 for an image) */
+      page: number;
+      /** @description A fragment of that page, plain text */
+      text: string;
     };
     DocumentPage: {
       items: components['schemas']['DocumentSummary'][];
@@ -945,6 +956,8 @@ export interface components {
       date: string | null;
       /** Format: uuid */
       id: string;
+      /** @description Where the search words were found in the text: searches only, text matches only */
+      match?: components['schemas']['DocumentMatch'];
       mime: string;
       /** @description The caller owns it */
       mine: boolean;
@@ -968,6 +981,18 @@ export interface components {
         count: number;
         name: string;
       }[];
+    };
+    /** @description Whether the text was read for search */
+    DocumentText: {
+      /** @description Pages read (at most 100) */
+      pagesRead: number | null;
+      /** @description Pages read that hold text */
+      pagesWithText: number | null;
+      /**
+       * @description null: not asked for yet, or the file could not be processed
+       * @enum {string|null}
+       */
+      status: 'pending' | 'ready' | 'failed' | null;
     };
     EmptyResult: {
       /** @description How many items were deleted for good */

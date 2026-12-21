@@ -9,6 +9,7 @@ import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
 import { titleFromName } from './document-title.js';
 import { PROCESS_BLOB, PROCESS_RETRY, type VerifyUploadJob } from './jobs.js';
+import { requestText } from './text-request.js';
 
 type Failure = 'HASH_MISMATCH' | 'FORBIDDEN' | 'UPLOAD_MISSING';
 
@@ -181,6 +182,8 @@ export class VerifyUpload {
               title: titleFromName(upload.originalName),
             })
             .execute();
+          // Bytes already processed are read for search now; processing asks for the rest.
+          await requestText(trx, this.jobs, job.familyId, [blob.id]);
         }
         // The same file in the owner's trash goes for good: an owner never holds it twice.
         const trashed = await trx

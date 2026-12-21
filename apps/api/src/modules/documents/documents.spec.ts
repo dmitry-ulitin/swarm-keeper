@@ -8,7 +8,7 @@ import { type DocumentBody, type Person, documentKit, startDocumentsApp } from '
 let app: INestApplication;
 let db: Database;
 let auth: Auth;
-const { newFamily, seed, document, person } = documentKit(() => ({ app, db, auth }));
+const { newFamily, seed, document, person, pageText } = documentKit(() => ({ app, db, auth }));
 
 beforeAll(async () => {
   ({ app, db, auth } = await startDocumentsApp());
@@ -80,7 +80,9 @@ describe('GET /documents', () => {
     expect(await titles(a, `?q=${encodeURIComponent('ПАСПОРТ')}`)).toEqual(['Паспорт Ивана']);
     expect(await titles(a, `?q=${encodeURIComponent('медиц')}`)).toEqual(['Справка']);
     expect(await titles(a, `?q=${encodeURIComponent('петров')}`)).toEqual(['Паспорт Ивана']);
-    expect(await titles(a, '?q=%25')).toEqual([]);
+    // `%` is no wildcard: it only separates words, and a query with no words lists everything.
+    expect(await titles(a, '?q=%25')).toEqual(await titles(a));
+    expect(await titles(a, `?q=${encodeURIComponent('пас%ххх')}`)).toEqual([]);
     await a.get('/documents?person=nope').expect(400);
   });
 
@@ -163,6 +165,23 @@ describe('GET /documents/:id', () => {
     expect((await viewer.get(`/documents/${doc.id}`).expect(200)).body).toMatchObject({
       canEdit: false,
     });
+  });
+
+  it('tells the text state', async () => {
+    const a = await newFamily().person();
+    const doc = await document(a);
+    const text = async () =>
+      ((await a.get(`/documents/${doc.id}`).expect(200)).body as { text: unknown }).text;
+    const setBlob = (values: Record<string, unknown>) =>
+      rows(a, (trx) => trx.updateTable('blob').set(values).where('id', '=', doc.blobId).execute());
+    expect(await text()).toEqual({ status: null, pagesRead: null, pagesWithText: null });
+    await setBlob({ textStatus: 'pending' });
+    expect(await text()).toEqual({ status: 'pending', pagesRead: null, pagesWithText: null });
+    await setBlob({ textStatus: null });
+    await pageText(a, doc.blobId, ['a', '  \n ', 'b']);
+    expect(await text()).toEqual({ status: 'ready', pagesRead: 3, pagesWithText: 2 });
+    await setBlob({ textStatus: 'failed', textError: 'TEXT_FAILED' });
+    expect(await text()).toEqual({ status: 'failed', pagesRead: null, pagesWithText: null });
   });
 
   it('is DOCUMENT_NOT_FOUND for what the caller cannot see or that is no document', async () => {

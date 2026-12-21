@@ -1,7 +1,7 @@
 # Media fixtures
 
 Small files for the worker processing tests (`apps/api/src/modules/assets/media`, `process-blob.spec.ts`).
-`make-fixtures.sh` regenerates them in a throwaway `alpine:3.22` container (exiftool, libheif, ffmpeg, ImageMagick, qpdf), so the host needs only Docker. The output is committed; rerun only to change a fixture.
+`make-fixtures.sh` regenerates them in a throwaway `alpine:3.22` container (exiftool, libheif, ffmpeg, ImageMagick, qpdf, DejaVu fonts), so the host needs only Docker. The output is committed; rerun only to change a fixture.
 
 | File | What it is |
 | --- | --- |
@@ -18,6 +18,9 @@ Small files for the worker processing tests (`apps/api/src/modules/assets/media`
 | `scan.pdf` | 1 A4 page holding a 1240×1754 JPEG at 150 dpi, as a scanner writes one |
 | `encrypted.pdf` | `text.pdf` with a user password (`qpdf --encrypt`, AES-256) |
 | `truncated.pdf` | the first 300 bytes of `text.pdf` |
+| `ocr-scan.pdf` | 1 A4 page at 300 dpi, an image with no text layer: "Свидетельство о рождении", "Иванова Анна Петровна", "Birth certificate 1956" (DejaVu Sans), for OCR |
+| `ocr-photo.jpg` | 1600×1200 shown, stored rotated (EXIF orientation 6): "Свидетельство о рождении", "Birth certificate 1956" |
+| `long.pdf` | 101 text pages from `make_pdf.py`: one over the 100-page text limit |
 | `raw.dng` | a minimal DNG written by `make_dng.py`: a 32×24 16-bit CFA raw plus a 320×240 JPEG preview in IFD0, the way cameras embed one (exiftool reads it as `PreviewImage`) |
 
 Every file is synthetic (gradients and test patterns), made here, with no third-party content.

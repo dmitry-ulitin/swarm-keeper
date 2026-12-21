@@ -1,7 +1,7 @@
 {
   "title": "Documents",
   "upload": "Upload",
-  "search": "Search titles, tags and people",
+  "search": "Search titles, tags, people and text",
   "clearSearch": "Clear search",
   "person": "Person",
   "anyone": "Anyone",
@@ -18,6 +18,11 @@
     "title": "Nothing matches these filters",
     "clear": "Clear filters"
   },
+  "card": {
+    "page": "p. {page}",
+    "pageMore": "p. {page} and {more} more",
+    "openAtPage": "Open the PDF at page {page}"
+  },
   "page": {
     "titleLabel": "Title",
     "dateLabel": "Date on the document",
@@ -27,6 +32,15 @@
     "people": "People",
     "file": "File",
     "pages": "{count, plural, one {# page} other {# pages}}",
+    "text": {
+      "label": "Text",
+      "pending": "Recognizing text…",
+      "onPages": "Text on {count, plural, one {# page} other {# pages}}",
+      "partial": "first {read} of {total} pages read",
+      "found": "Text found",
+      "none": "No text found",
+      "failed": "Could not recognize the text"
+    },
     "whoSees": "Who sees it",
     "family": "The whole family",
     "download": "Download",

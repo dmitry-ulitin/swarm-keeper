@@ -32,6 +32,8 @@
     "@nestjs/platform-express": "catalog:",
     "@nestjs/swagger": "catalog:",
     "@swarm-keeper/permissions": "workspace:*",
+    "@tesseract.js-data/eng": "catalog:",
+    "@tesseract.js-data/rus": "catalog:",
     "@thallesp/nestjs-better-auth": "2.8.0",
     "better-auth": "catalog:",
     "exiftool-vendored": "catalog:",
@@ -44,7 +46,8 @@
     "pg-boss": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",
-    "sharp": "catalog:"
+    "sharp": "catalog:",
+    "tesseract.js": "catalog:"
   },
   "devDependencies": {
     "@nestjs/testing": "catalog:",

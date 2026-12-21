@@ -15,10 +15,25 @@
   border-radius: var(--radius-md);
   background: var(--surface-000);
   color: var(--ink);
-  text-decoration: none;
 }
 
-.card:focus-visible {
+// The card's own link (to the document page) and, after a search, a PDF's fragment link.
+.main,
+a.snippet {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-xs);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.main:focus-visible,
+a.snippet:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--space-0);
 }
@@ -44,7 +59,7 @@
   object-position: center;
 }
 
-.card:hover .cover img {
+.main:hover .cover img {
   opacity: 0.92;
 }
 
@@ -92,4 +107,40 @@
 .lock {
   inline-size: var(--fa-fs-caption);
   block-size: var(--fa-fs-caption);
+}
+
+// A fragment of the text where the search found its words: at most three lines, the words on
+// the accent's warm container.
+.snippet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  padding-block-start: var(--space-1);
+  border-block-start: thin solid var(--border);
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.quote {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+mark {
+  border-radius: var(--radius-xs);
+  background: var(--accent-container);
+  color: var(--on-accent-container);
+}
+
+.page {
+  color: var(--brand);
+}
+
+a.snippet:hover .page {
+  text-decoration: underline;
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, FamilyDb } from '../../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
@@ -284,6 +285,27 @@ describe('the trash', () => {
       purged: [trashed.id],
     });
     expect(await trashIds(owner)).toEqual([]);
+  });
+
+  it('purging the last asset of a blob drops its page text', async () => {
+    const owner = await newFamily().person('owner');
+    const x = await seed(owner, { deleted: true });
+    const pages = () =>
+      app
+        .get(FamilyDb)
+        .run(owner.ctx, (trx) =>
+          sql<{ n: string }>`select count(*) as n from blob_page_text where blob_id = ${x.blobId}`
+            .execute(trx)
+            .then((r) => Number(r.rows[0]!.n)),
+        );
+    await app.get(FamilyDb).run(owner.ctx, (trx) =>
+      sql`insert into blob_page_text (blob_id, family_id, page, text, source) values
+        (${x.blobId}, ${owner.ctx.familyId}, 1, 'one', 'layer'),
+        (${x.blobId}, ${owner.ctx.familyId}, 2, 'two', 'ocr')`.execute(trx),
+    );
+    expect(await pages()).toBe(2);
+    await owner.post('/trash/purge', { ids: [x.id] }).expect(200);
+    expect(await pages()).toBe(0);
   });
 
   it('a trashed asset keeps its thumbnail for whoever sees it in the trash', async () => {

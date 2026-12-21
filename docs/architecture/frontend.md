@@ -77,13 +77,13 @@ Boundary rules:
 
 There is no global NgRx Store: simple reads use `httpResource`, complex state lives in a SignalStore per feature.
 
-| Case | Tool | Examples |
-| --- | --- | --- |
-| Reading one entity or a short list | `httpResource` in a component or store | Document card, member list, album |
-| Large lists, selection, optimistic updates | NgRx SignalStore per feature | Timeline with cursor pagination, multi-select of photos, trash |
-| Long-running background processes | App-level service + RxJS + IndexedDB | Upload queue |
-| Session, active family, permissions | Signals in `AuthService` (core) | Header, guards, permission directive |
-| Forms | Signal Forms | Invitation, editing document metadata |
+| Case                                       | Tool                                   | Examples                                                       |
+| ------------------------------------------ | -------------------------------------- | -------------------------------------------------------------- |
+| Reading one entity or a short list         | `httpResource` in a component or store | Document card, member list, album                              |
+| Large lists, selection, optimistic updates | NgRx SignalStore per feature           | Timeline with cursor pagination, multi-select of photos, trash |
+| Long-running background processes          | App-level service + RxJS + IndexedDB   | Upload queue                                                   |
+| Session, active family, permissions        | Signals in `AuthService` (core)        | Header, guards, permission directive                           |
+| Forms                                      | Signal Forms                           | Invitation, editing document metadata                          |
 
 Switching the active family resets every feature store and refetches `GET /me`. Stores are provided at the feature route level (`providers` in the lazy route), not in `root`, so leaving a page frees memory.
 
@@ -96,25 +96,25 @@ The web app uses Better Auth's httpOnly cookie on the same domain as the API, an
 - **The `*skCan="['asset', 'delete']"` directive** (`CanDirective`, `libs/web/core`; `sk` is the project prefix) hides buttons based on the permission list from `/me`. For "own" items (editing your own photo) it also takes `skCanOwnerId`, used once "own item" statements exist.
 - **HTTP interceptor:** on 401 it goes to `/login` and remembers where the user was heading; 403 shows a clear message rather than a "server error"; the `TWO_FACTOR_REQUIRED` code leads to `/settings/security` for 2FA setup.
 
-| Route | What's there | Access |
-| --- | --- | --- |
-| `/login` | Passkey, password, 2FA | Everyone |
-| `/invite/:token` | Create an account from an invitation; the link also verifies the email | Via link |
-| `/` and `/photos/:id` | Timeline and the viewer on top of it | Family members |
-| `/albums`, `/albums/:albumId` and `/albums/:albumId/photos/:id` | Albums, one album, and the viewer on top of it | Family members (a private album: its author only) |
-| `/documents`, `/documents/:id` | Documents with previews and metadata: filters by tag, person and a word of a title, tag or name; Upload sends files to the shared queue as documents | Family members (a private document: its owner only) |
-| `/people` | The family's people named on documents: add, rename, delete (admins and owners) | Family members |
-| `/tags` | The tags on documents the caller sees: rename, or merge into another tag after a confirmation | Family members |
-| `/search` | Search by metadata and OCR | Family members |
-| `/upload` | Upload queue | member and above |
-| `/trash` | Trash | member and above; emptying — admin |
-| `/settings` | Tabs: Profile, Appearance, Security, Family (opens Profile) | Signed-in user |
-| `/settings/profile` | Your name and birthday | Signed-in user |
-| `/settings/appearance` | Interface language and size | Signed-in user |
-| `/settings/security` | Passkeys, 2FA, active sessions | Signed-in user |
-| `/settings/family` | The family's name, your role, members; invitations and member actions for admins and owners; Leave | Signed-in user |
-| `/family/members` | Redirects to `/settings/family` (old links and emails) | — |
-| `/favorites` | Personal favorites | Family members |
+| Route                                                           | What's there                                                                                                                                         | Access                                              |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `/login`                                                        | Passkey, password, 2FA                                                                                                                               | Everyone                                            |
+| `/invite/:token`                                                | Create an account from an invitation; the link also verifies the email                                                                               | Via link                                            |
+| `/` and `/photos/:id`                                           | Timeline and the viewer on top of it                                                                                                                 | Family members                                      |
+| `/albums`, `/albums/:albumId` and `/albums/:albumId/photos/:id` | Albums, one album, and the viewer on top of it                                                                                                       | Family members (a private album: its author only)   |
+| `/documents`, `/documents/:id`                                  | Documents with previews and metadata: filters by tag, person and a word of a title, tag or name; Upload sends files to the shared queue as documents | Family members (a private document: its owner only) |
+| `/people`                                                       | The family's people named on documents: add, rename, delete (admins and owners)                                                                      | Family members                                      |
+| `/tags`                                                         | The tags on documents the caller sees: rename, or merge into another tag after a confirmation                                                        | Family members                                      |
+| `/search`                                                       | Search by metadata and OCR                                                                                                                           | Family members                                      |
+| `/upload`                                                       | Upload queue                                                                                                                                         | member and above                                    |
+| `/trash`                                                        | Trash                                                                                                                                                | member and above; emptying — admin                  |
+| `/settings`                                                     | Tabs: Profile, Appearance, Security, Family (opens Profile)                                                                                          | Signed-in user                                      |
+| `/settings/profile`                                             | Your name and birthday                                                                                                                               | Signed-in user                                      |
+| `/settings/appearance`                                          | Interface language and size                                                                                                                          | Signed-in user                                      |
+| `/settings/security`                                            | Passkeys, 2FA, active sessions                                                                                                                       | Signed-in user                                      |
+| `/settings/family`                                              | The family's name, your role, members; invitations and member actions for admins and owners; Leave                                                   | Signed-in user                                      |
+| `/family/members`                                               | Redirects to `/settings/family` (old links and emails)                                                                                               | —                                                   |
+| `/favorites`                                                    | Personal favorites                                                                                                                                   | Family members                                      |
 
 ## Gallery and viewer
 
@@ -137,7 +137,7 @@ The gallery's main risk is performance with tens of thousands of photos, so only
 - **Selection bar layout.** One labelled button for the page's main action (Add to album on the timeline, Remove from album in an album); every other action goes in the More menu (⋮), so the row never overflows in Russian or large mode. Delete is kept out of plain sight: last in that menu, after a divider. Under 37.5em the labelled button becomes an icon button with a tooltip.
 - **Add to album (A7).** For `album:create`: in the timeline's selection bar and in the viewer. `AddToAlbum` (root service in the gallery) lists the albums with `canAdd`, or creates a new one in place (title, Family / Only me), then, for a family album holding some of the caller's own private photos, asks "N photos are visible only to you. Show them to the family?" with Show and add / Add, keep private (Cancel adds nothing). It adds in requests of 500, says "N photos added to «title»" with Open, and the photos shown to the family on the way flip in place on the page and in the viewer.
 - **Trash (`/trash`, A6a).** Its own feature (`@swarm-keeper/feature-trash`), linked from the account menu for `asset:delete`. Tiles grouped by the day they were deleted, each with the whole days left before the nightly purge; a tap toggles the selection (tiles never open the viewer). Restore for everyone on the page; Delete forever and Empty trash, after a danger confirmation naming the count, only with `archive:purge-trash`. An empty trash says what happens to deleted items and when.
-- **Documents (A8a).** Its own feature (`@swarm-keeper/feature-documents`) with `/documents`, `/documents/:id` and `/people`; `DocumentsStore` is provided on the route. The list: a search over titles, tags and people (300 ms debounce), a person select and tag toggle buttons (a `?tag=` query param preselects one), and `DocumentCard`s, newest first. The document page reads with `httpResource`: the first-page preview (a note while it is made, or when it could not be), title, date (`Intl`, `dateStyle: 'long'`), tags (links to the list filtered by them), people, the file and who sees it; Download, Open (PDFs, in the browser's own viewer), Edit, Show to family / Make private, Move to photos and Delete, the last three with Undo. Edit is a Signal Form: title, a datepicker date (`LocaleDateAdapter` from web-ui; text it cannot read is an error, never a cleared date), `TagInput` and `PersonInput` (chips with autocomplete; Add "name" unless that exact name exists). The People page renames in place and deletes after a dialog (`asset:manage`); a name another person has, in any case, cannot be saved and is explained under the field, and Add "name" on a document picks that person if someone else has just added them. In the gallery, Make a document is in the selection bar's More menu and in the viewer (not in an album) for the caller's own photos; its snack-bar has Undo and Open (`ActionSnackBar` in web-ui). The trash lists documents. **A8a+:** a PDF dropped or picked anywhere (the timeline, `/upload`, the header's Upload) goes up as a document, while photos and videos in the same drop go to photos. The Tags page (`/tags`, linked next to People) renames a tag in place; a name another tag has, in any case, asks before merging into that tag's spelling. The header's Upload is the only upload button: while a documents page is shown (the list, a document, People, Tags; `UploadHub.uploadDocumentsHere`) it picks PDFs and images as documents; only the empty list keeps its own Upload, which does the same. A8b adds a pdf.js viewer and search over extracted text with highlighting.
+- **Documents (A8a).** Its own feature (`@swarm-keeper/feature-documents`) with `/documents`, `/documents/:id` and `/people`; `DocumentsStore` is provided on the route. The list: a search over titles, tags and people (300 ms debounce), a person select and tag toggle buttons (a `?tag=` query param preselects one), and `DocumentCard`s, newest first. The document page reads with `httpResource`: the first-page preview (a note while it is made, or when it could not be), title, date (`Intl`, `dateStyle: 'long'`), tags (links to the list filtered by them), people, the file and who sees it; Download, Open (PDFs, in the browser's own viewer), Edit, Show to family / Make private, Move to photos and Delete, the last three with Undo. Edit is a Signal Form: title, a datepicker date (`LocaleDateAdapter` from web-ui; text it cannot read is an error, never a cleared date), `TagInput` and `PersonInput` (chips with autocomplete; Add "name" unless that exact name exists). The People page renames in place and deletes after a dialog (`asset:manage`); a name another person has, in any case, cannot be saved and is explained under the field, and Add "name" on a document picks that person if someone else has just added them. In the gallery, Make a document is in the selection bar's More menu and in the viewer (not in an album) for the caller's own photos; its snack-bar has Undo and Open (`ActionSnackBar` in web-ui). The trash lists documents. **A8a+:** a PDF dropped or picked anywhere (the timeline, `/upload`, the header's Upload) goes up as a document, while photos and videos in the same drop go to photos. The Tags page (`/tags`, linked next to People) renames a tag in place; a name another tag has, in any case, asks before merging into that tag's spelling. The header's Upload is the only upload button: while a documents page is shown (the list, a document, People, Tags; `UploadHub.uploadDocumentsHere`) it picks PDFs and images as documents; only the empty list keeps its own Upload, which does the same. **A8b:** the list's search field ("Search titles, tags, people and text") also searches inside documents' text, and the server orders the results (title, tag and person matches first, then by relevance); a card whose text matched shows a fragment with the words marked and the page, and a PDF's fragment opens the PDF at that page in a new tab. The document page tells whether its text was read: "Recognizing text…", "Text on N pages" (plus "first 100 of M pages read" past the cap), "Text found" for an image, "No text found", or "Could not recognize the text"; it does not poll, a reload shows the new state.
 
 ## Uploading from a computer
 
@@ -155,14 +155,14 @@ The queue lives in an app-level service, navigation doesn't interrupt it, and pr
 
 The web and native apps share no code, only the API. So everything that must behave the same is defined in the API, not in web code.
 
-| What's shared | How it's ensured |
-| --- | --- |
-| Types and endpoints | The OpenAPI spec is published from CI; the Angular and native clients are generated from it |
-| Version compatibility | `/api/v1`, additive changes only; `oasdiff` in CI catches breaking ones. Native apps update with a delay |
-| UI permissions | `GET /me` returns the role and permission list in the active family; both clients show buttons by it |
-| Upload protocol | SHA-256 → batch hash check → multipart via presigned URLs → `complete`; on iOS parts go to background `URLSession` tasks, on Android via WorkManager |
-| Sync | A "changes after cursor" endpoint with tombstones for deletions; needed by the native cache |
-| Authentication | Web — cookie, native — bearer; for passkeys in the native app the domain serves `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` |
+| What's shared         | How it's ensured                                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Types and endpoints   | The OpenAPI spec is published from CI; the Angular and native clients are generated from it                                                                  |
+| Version compatibility | `/api/v1`, additive changes only; `oasdiff` in CI catches breaking ones. Native apps update with a delay                                                     |
+| UI permissions        | `GET /me` returns the role and permission list in the active family; both clients show buttons by it                                                         |
+| Upload protocol       | SHA-256 → batch hash check → multipart via presigned URLs → `complete`; on iOS parts go to background `URLSession` tasks, on Android via WorkManager         |
+| Sync                  | A "changes after cursor" endpoint with tombstones for deletions; needed by the native cache                                                                  |
+| Authentication        | Web — cookie, native — bearer; for passkeys in the native app the domain serves `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` |
 
 The native app's stack (Swift + Kotlin, Kotlin Multiplatform or Flutter) doesn't affect the web or the API and can be chosen later.
 

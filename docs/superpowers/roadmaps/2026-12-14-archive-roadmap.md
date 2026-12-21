@@ -23,7 +23,7 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A7 | Albums | A5 | Albums with covers; photos added and removed |
 | A8a | Documents, people, tags | A5 | Documents with a title, date, tags and people; PDF previews; Documents and People pages; Make a document / Move to photos |
 | A8a+ | Documents polish | A8a | PDFs go to Documents from any upload, skipped files explained, Show to family kept, viewer Undo stays put, a Tags page that renames and merges tags |
-| A8b | OCR and full-text search | A8a+ | Text from PDFs and scans (rus+eng), full-text search with highlighting |
+| A8b | OCR and full-text search | A8a+ | Text from PDFs and scans (rus+eng), per page; the Documents search finds words inside, with a marked fragment and its page |
 | A9 | Native sync | A6a | `/sync` with cursor and tombstones, batch hash check |
 
 A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise. A5 waits for the home NAS (its design is written, not yet approved), so A6a went ahead of it on 2026-12-15; A6 was split into A6a, A6b and A6c.
@@ -136,7 +136,9 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 #### A8b. OCR and full-text search
 
-- All in Node: pdf.js text layer for electronic PDFs, `tesseract.js` (rus+eng) behind an `OcrEngine` interface for scans; `extracted_text` and a `tsvector` on `document_meta`, `pg_trgm` for names; search with highlighting; a pdf.js viewer.
+- Design `docs/superpowers/specs/2026-12-21-text-search-design.md`, plan `docs/superpowers/plans/2026-12-21-text-search.md`.
+- **Settled:** text per page on the blob (`blob_page_text`, one `russian` tsvector that also stems English), read by a job of its own (`asset.extract-text`, one at a time): the pdf.js text layer, `tesseract.js` (rus+eng, WebAssembly, language data from npm) for pages without one and for image documents, at most 100 pages. Asked for when a document's bytes are processed, on a document upload of processed bytes and on Make a document; a nightly safety net (and one run at worker start) backfills older documents and gives up after 3 days. The Documents search field also searches the text: every word somewhere, stop words dropped, the last word a prefix, metadata matches first; a card shows a fragment with the words marked and the page (the owner's pick over an own viewer), and a PDF's fragment opens the PDF at that page. The document page tells whether the text was read.
+- **Deferred:** an own pdf.js viewer with highlights on the page (word boxes from OCR); showing or copying the text; a global `/search`; fuzzy matching of OCR errors; handwriting and pre-1918 spelling (tesseract reads them poorly); orientation detection for sideways scans.
 
 ### A9. Native sync
 
