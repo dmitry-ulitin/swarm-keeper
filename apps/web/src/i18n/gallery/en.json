@@ -58,7 +58,8 @@
     "addToAlbum": "Add to album",
     "remove": "Remove from album",
     "more": "More actions",
-    "makeDocument": "Make a document"
+    "makeDocument": "Make a document",
+    "download": "Download"
   },
   "trash": {
     "moved": "{count, plural, one {# item moved to trash} other {# items moved to trash}}",
@@ -135,7 +136,8 @@
     "removed": "{count, plural, one {# photo removed from the album} other {# photos removed from the album}}",
     "failed": "Could not change the album. Try again",
     "othersPhotos": "Other people added photos to this album, so it stays with the family",
-    "coverChanged": "Cover changed"
+    "coverChanged": "Cover changed",
+    "download": "Download album"
   },
   "addToAlbum": {
     "title": "Add to album",

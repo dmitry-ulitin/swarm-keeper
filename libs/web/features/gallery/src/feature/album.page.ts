@@ -21,7 +21,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, DownloadHub } from '@swarm-keeper/web-core';
 import { PhotoTile, justify } from '@swarm-keeper/web-ui';
 import { firstValueFrom, map } from 'rxjs';
 import { type AlbumItem, AlbumStore } from '../data-access';
@@ -83,6 +83,7 @@ function errorCode(error: unknown): string | null {
 export class AlbumPage {
   protected readonly store = inject(AlbumStore);
   private readonly auth = inject(AuthService);
+  private readonly downloads = inject(DownloadHub);
   private readonly appearance = inject(AppearanceService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -94,12 +95,14 @@ export class AlbumPage {
     inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('albumId') ?? '')),
     { requireSync: true },
   );
-  /** Tiles can be selected by whoever may delete something; viewers get no check rings. */
-  protected readonly canSelect = computed(() => this.auth.permissions().includes('asset:delete'));
+  /** Tiles can be selected by whoever sees them: viewers too, to download them. */
+  protected readonly canSelect = computed(() => this.auth.permissions().includes('asset:read'));
   protected readonly selecting = computed(() => this.store.selectedCount() > 0);
   protected readonly hasMenu = computed(() => {
     const album = this.store.album();
-    return !!album && (album.canEdit || album.canDelete || album.canChangeVisibility);
+    return (
+      !!album && (album.count > 0 || album.canEdit || album.canDelete || album.canChangeVisibility)
+    );
   });
 
   protected readonly press = new TilePress({
@@ -216,6 +219,16 @@ export class AlbumPage {
     } catch {
       this.say(this.text('gallery.album.failed'));
     }
+  }
+
+  /** The selection stays: the person may still change their mind in the dialog. */
+  protected downloadSelection(): void {
+    this.downloads.request({ assetIds: [...this.store.selected()] });
+  }
+
+  /** Every item of the album the caller sees, as a ZIP. */
+  protected download(): void {
+    this.downloads.request({ albumId: this.albumId() });
   }
 
   protected async deleteSelection(): Promise<void> {

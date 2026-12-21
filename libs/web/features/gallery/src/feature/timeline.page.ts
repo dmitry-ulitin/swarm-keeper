@@ -21,9 +21,10 @@ import type { TimelineItem } from '../data-access';
 import {
   AppearanceService,
   AuthService,
-  UploadHub,
+  DownloadHub,
   filesFromDrop,
   isArchive,
+  UploadHub,
 } from '@swarm-keeper/web-core';
 import { TimelineStore } from '../data-access';
 import { ActionSnackBar, PhotoTile, justify } from '@swarm-keeper/web-ui';
@@ -73,6 +74,7 @@ const FALLBACK_WIDTH = 960;
 export class TimelinePage {
   protected readonly store = inject(TimelineStore);
   private readonly auth = inject(AuthService);
+  private readonly downloads = inject(DownloadHub);
   private readonly appearance = inject(AppearanceService);
   private readonly hub = inject(UploadHub);
   private readonly snackBar = inject(MatSnackBar);
@@ -85,8 +87,8 @@ export class TimelinePage {
   protected readonly lang = this.appearance.lang;
   protected readonly family = computed(() => this.auth.activeFamily());
   protected readonly canUpload = computed(() => this.auth.permissions().includes('asset:create'));
-  /** Tiles can be selected by whoever may delete something; viewers get no check rings. */
-  protected readonly canSelect = computed(() => this.auth.permissions().includes('asset:delete'));
+  /** Tiles can be selected by whoever sees them: viewers too, to download them. */
+  protected readonly canSelect = computed(() => this.auth.permissions().includes('asset:read'));
   protected readonly selecting = computed(() => this.store.selectedCount() > 0);
   protected readonly canAddToAlbum = computed(() =>
     this.auth.permissions().includes('album:create'),
@@ -177,6 +179,11 @@ export class TimelinePage {
 
   protected escape(): void {
     if (this.selecting()) this.store.clearSelection();
+  }
+
+  /** The selection stays: the person may still change their mind in the dialog. */
+  protected downloadSelection(): void {
+    this.downloads.request({ assetIds: [...this.store.selected()] });
   }
 
   protected async deleteSelection(): Promise<void> {

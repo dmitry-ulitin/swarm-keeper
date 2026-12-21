@@ -9,6 +9,8 @@
     @if (selecting()) {
       <sk-selection-bar
         [count]="store.selectedCount()"
+        [canDownload]="true"
+        (download)="downloadSelection()"
         [canAddToAlbum]="canAddToAlbum()"
         [canDelete]="store.canDeleteSelection()"
         [canShare]="store.selectionVisibility().canChange && store.selectionVisibility().anyPrivate"
