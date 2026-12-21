@@ -52,4 +52,21 @@ test('a member uploads a photo and finds it in the timeline', async ({ page, lan
       await img.evaluate((el) => (el as { complete: boolean; naturalWidth: number }).naturalWidth),
     ).toBeGreaterThan(0);
   }).toPass({ timeout: 60_000 });
+
+  // The timeline fills a wide window; the tile size chosen there stays on this device.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const timeline = page.locator(hook('timeline'));
+  await expect.poll(async () => (await timeline.boundingBox())?.width).toBeGreaterThan(1300);
+  const tile = section.locator(hook('photo-link')).first();
+  const height = async () => Math.round((await tile.boundingBox())?.height ?? 0);
+  const names = text(lang, 'root');
+  const size = (name: string) => page.getByRole('radio', { name: t(names, `tiles.size.${name}`) });
+  await expect(size('medium')).toBeChecked();
+  await size('small').click();
+  await expect.poll(height).toBeLessThanOrEqual(120);
+  await size('large').click();
+  await expect.poll(height).toBeGreaterThan(200);
+  await page.reload();
+  await expect(size('large')).toBeChecked();
+  await expect.poll(height).toBeGreaterThan(200);
 });
