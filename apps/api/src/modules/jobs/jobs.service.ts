@@ -66,7 +66,13 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     trx: Transaction<DB>,
     name: string,
     data: object,
-    options: { retryLimit?: number; retryBackoff?: boolean; expireInSeconds?: number } = {},
+    options: {
+      retryLimit?: number;
+      /** Seconds before the first retry; with `retryBackoff` each next one waits longer. */
+      retryDelay?: number;
+      retryBackoff?: boolean;
+      expireInSeconds?: number;
+    } = {},
   ): Promise<void> {
     await this.ensureQueue(name);
     await this.boss.send(name, data, { ...options, db: fromKysely(trx) });

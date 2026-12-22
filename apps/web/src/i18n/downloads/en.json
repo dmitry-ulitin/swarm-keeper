@@ -51,7 +51,9 @@
     "kind": {
       "mine": "My archive",
       "family": "Family archive"
-    }
+    },
+    "loadFailed": "Could not load your downloads.",
+    "retry": "Try again"
   },
   "archive": {
     "mine": "Download everything of mine",

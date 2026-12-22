@@ -12,8 +12,15 @@
     {{ 'downloads.archive.family' | transloco }}
   </button>
 </div>
-@if (list.hasValue() && exports().length === 0) {
+@if (loaded()?.length === 0) {
   <p class="empty" data-test="downloads-empty">{{ 'downloads.page.empty' | transloco }}</p>
+} @else if (!loaded() && list.error()) {
+  <div class="error" role="alert" data-test="downloads-error">
+    <p class="empty">{{ 'downloads.page.loadFailed' | transloco }}</p>
+    <button matButton="outlined" type="button" data-test="downloads-retry" (click)="list.reload()">
+      {{ 'downloads.page.retry' | transloco }}
+    </button>
+  </div>
 }
 <ul class="list">
   @for (e of exports(); track e.id) {

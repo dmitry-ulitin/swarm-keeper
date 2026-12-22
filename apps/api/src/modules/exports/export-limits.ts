@@ -21,7 +21,7 @@ export const EXPORT_CLEANUP = 'export.cleanup';
 export const EXPORT_ANNOUNCE = 'export.announce';
 
 /** A mail server down for a while must not cost the requester the news. */
-export const EXPORT_ANNOUNCE_RETRY = { retryLimit: 5, retryBackoff: true };
+export const EXPORT_ANNOUNCE_RETRY = { retryLimit: 8, retryDelay: 60, retryBackoff: true };
 
 /** Originals one part of an archive export may hold; a larger single file is a part by itself. */
 export const PART_MAX_BYTES = 10 * 2 ** 30;
@@ -34,6 +34,9 @@ const SMALL_BYTES = 2 * 2 ** 30;
 
 /** A 5,000-photo JPEG export takes hours: an attempt may run long before it expires. */
 export const EXPORT_RETRY = { retryLimit: 2, retryBackoff: true, expireInSeconds: 6 * 60 * 60 };
+
+/** One part of an archive: a short outage of the storage must not cost the parts already built. */
+export const PART_RETRY = { ...EXPORT_RETRY, retryLimit: 5, retryDelay: 60 };
 
 /** The queue an export of `items` files and `bytes` of originals goes to. */
 export function laneFor(items: number, bytes: number): string {

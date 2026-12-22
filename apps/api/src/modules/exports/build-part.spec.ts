@@ -137,6 +137,28 @@ describe('BuildPart', () => {
     await me.get(`/exports/${id}/parts/2/file`).expect(302);
   });
 
+  it('retries wait out a short outage of the storage or the mail server', async () => {
+    const me = await newFamily().person();
+    await twoParts(me);
+    const { id } = await ask(me);
+    await run(me, id, 1);
+    await run(me, id, 2);
+    const { rows } = await sql<{ name: string; retryLimit: number; retryDelay: number }>`
+      select name, retry_limit, retry_delay, retry_backoff from pgboss.job
+      where data->>'exportId' = ${id} order by created_on, data->>'part'`.execute(db);
+    const part = {
+      name: 'export.build-large',
+      retryLimit: 5,
+      retryDelay: 60,
+      retryBackoff: true,
+    };
+    expect(rows).toEqual([
+      part,
+      part,
+      { name: 'export.announce', retryLimit: 8, retryDelay: 60, retryBackoff: true },
+    ]);
+  });
+
   it('a retry rebuilds only its part', async () => {
     const me = await newFamily().person();
     await twoParts(me);

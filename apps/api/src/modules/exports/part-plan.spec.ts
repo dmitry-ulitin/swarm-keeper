@@ -50,6 +50,16 @@ describe('planParts', () => {
     ]);
   });
 
+  it('keeps names apart that differ only in their Unicode form: a Mac takes them for one', () => {
+    const files = ['NFC', 'NFD'].map((form) =>
+      file({ originalName: 'Договор найма.pdf'.normalize(form), kind: 'document' }),
+    );
+    expect(names(files)).toEqual([
+      'Documents/Договор найма.pdf'.normalize('NFC'),
+      'Documents/Договор найма (2).pdf'.normalize('NFC'),
+    ]);
+  });
+
   it('never gives a file the name of a sidecar, or a sidecar the name of a file', () => {
     for (const order of [
       ['a.jpg', 'a.jpg.json'],

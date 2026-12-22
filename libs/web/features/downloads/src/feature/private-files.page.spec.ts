@@ -153,6 +153,25 @@ describe('PrivateFilesPage', () => {
     expect(text()).toContain('Ивановы');
   });
 
+  it('keeps the page and goes on asking after a failed poll, but not once the files are gone', async () => {
+    const { hook, text, answer, http } = await render({
+      answer: files({ export: mine({ status: 'building', done: 7 }) }),
+    });
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    TestBed.tick();
+    await answer(502);
+    expect(hook('private-error')).toBeNull();
+    expect(text()).toContain('Preparing… 7 of 1,204');
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    TestBed.tick();
+    await answer(404);
+    expect(hook('private-empty')).not.toBeNull();
+    expect(hook('private-files')).toBeNull();
+    await vi.advanceTimersByTimeAsync(POLL_MS * 3);
+    TestBed.tick();
+    http.expectNone(URL_);
+  });
+
   it('holds no literal text', () => {
     expect(literalText(`${FEATURE}/private-files.page.html`)).toBe('');
   });

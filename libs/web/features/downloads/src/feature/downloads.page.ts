@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -43,9 +50,12 @@ export class DownloadsPage {
   private readonly dialog = inject(MatDialog);
   protected readonly lang = inject(AppearanceService).lang;
   protected readonly list = exportsResource();
-  protected readonly exports = computed(() =>
-    this.list.hasValue() ? this.list.value().items : [],
-  );
+  /** The last list that loaded, kept through a failed poll; null until one has. */
+  protected readonly loaded = linkedSignal<Export[] | null, Export[] | null>({
+    source: () => (this.list.hasValue() ? this.list.value().items : null),
+    computation: (items, previous) => items ?? previous?.value ?? null,
+  });
+  protected readonly exports = computed(() => this.loaded() ?? []);
   private readonly dates = computed(
     () => new Intl.DateTimeFormat(this.lang(), { dateStyle: 'medium' }),
   );

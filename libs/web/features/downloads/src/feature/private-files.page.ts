@@ -5,6 +5,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -12,7 +13,7 @@ import { ActivatedRoute } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AppearanceService } from '@swarm-keeper/web-core';
 import { FileSizePipe } from '@swarm-keeper/web-ui';
-import { DepartedApi, POLL_MS, departedResource } from '../data-access';
+import { DepartedApi, type DepartedFiles, POLL_MS, departedResource } from '../data-access';
 import { ExportParts } from '../ui';
 
 /**
@@ -38,9 +39,18 @@ export class PrivateFilesPage {
     const error = this.files.error();
     return error instanceof HttpErrorResponse && error.status === 404;
   });
-  protected readonly current = computed(() =>
-    this.files.hasValue() ? this.files.value().export : null,
-  );
+  /** What loaded last, kept through a failed poll; null until then, and once nothing is left. */
+  protected readonly loaded = linkedSignal<
+    { files: DepartedFiles | null; gone: boolean },
+    DepartedFiles | null
+  >({
+    source: () => ({
+      files: this.files.hasValue() ? this.files.value() : null,
+      gone: this.gone(),
+    }),
+    computation: ({ files, gone }, previous) => (gone ? null : (files ?? previous?.value ?? null)),
+  });
+  protected readonly current = computed(() => this.loaded()?.export ?? null);
   protected readonly working = computed(() => {
     const status = this.current()?.status;
     return status === 'queued' || status === 'building';

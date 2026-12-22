@@ -34,7 +34,13 @@ const ALL: Export[] = [
 
 /** `fake`: fake timers from the start, so the page's own 2 s timer is one of them. */
 async function render(
-  o: { exports?: Export[]; lang?: 'en' | 'ru'; fake?: boolean; permissions?: string[] } = {},
+  o: {
+    exports?: Export[];
+    lang?: 'en' | 'ru';
+    fake?: boolean;
+    permissions?: string[];
+    failed?: boolean;
+  } = {},
 ) {
   TestBed.resetTestingModule();
   const open = vi.fn();
@@ -62,7 +68,9 @@ async function render(
   const http = TestBed.inject(HttpTestingController);
   const fixture = TestBed.createComponent(DownloadsPage);
   TestBed.tick();
-  http.expectOne(LIST).flush({ items: o.exports ?? ALL });
+  const first = http.expectOne(LIST);
+  if (o.failed) first.flush(null, { status: 502, statusText: 'Bad Gateway' });
+  else first.flush({ items: o.exports ?? ALL });
   /** Runs effects, timers due now and change detection; never waits for a pending request. */
   const settle = async () => {
     for (let k = 0; k < 3; k++) {
@@ -243,6 +251,37 @@ describe('DownloadsPage', () => {
     http.expectOne(LIST).flush({ items: [archive({ status: 'ready', size: 1 })] });
     await settle();
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('keeps the list and goes on asking after a failed poll', async () => {
+    const { rows, text, http, settle } = await render({
+      fake: true,
+      exports: [archive({ status: 'building', done: 1 })],
+    });
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    TestBed.tick();
+    http.expectOne(LIST).flush(null, { status: 502, statusText: 'Bad Gateway' });
+    await settle();
+    expect(text(rows()[0])).toContain('Preparing… 1 of 9');
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    TestBed.tick();
+    http.expectOne(LIST).flush({ items: [archive({ status: 'building', done: 5 })] });
+    await settle();
+    expect(text(rows()[0])).toContain('Preparing… 5 of 9');
+  });
+
+  it('says when the list could not be loaded, and tries again', async () => {
+    const { el, rows, http, settle } = await render({ failed: true });
+    expect(el.querySelector('[data-test="downloads-empty"]')).toBeNull();
+    expect(el.querySelector('[data-test="downloads-error"]')?.textContent).toContain(
+      'Could not load your downloads.',
+    );
+    el.querySelector<HTMLElement>('[data-test="downloads-retry"]')!.click();
+    TestBed.tick();
+    http.expectOne(LIST).flush({ items: ALL });
+    await settle();
+    expect(rows()).toHaveLength(5);
+    expect(el.querySelector('[data-test="downloads-error"]')).toBeNull();
   });
 
   it('holds no literal text', () => {

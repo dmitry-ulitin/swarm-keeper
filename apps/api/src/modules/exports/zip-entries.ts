@@ -6,10 +6,12 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
 
 /**
  * `name` without control characters, without leading dots and separators (no hidden files, no
- * `../`), its other separators as `_`; may be empty. `_DSC0001.ARW` keeps its underscore.
+ * `../`), its other separators as `_`; may be empty. In one Unicode form (NFC): a Mac may send
+ * `й` as two characters, and takes both forms for one name when unpacking. `_DSC0001.ARW` keeps its underscore.
  */
 function clean(name: string): string {
   return name
+    .normalize('NFC')
     .replace(CONTROL, '')
     .trim()
     .replace(/^[./\\\s]+/, '')

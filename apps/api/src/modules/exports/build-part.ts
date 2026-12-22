@@ -14,7 +14,7 @@ import {
   EXPORT_ANNOUNCE_RETRY,
   EXPORT_BUILD_LARGE,
   EXPORT_KEEP_DAYS,
-  EXPORT_RETRY,
+  PART_RETRY,
   partKey,
 } from './export-limits.js';
 import { type ArchiveKind, releaseParts } from './export-view.js';
@@ -228,7 +228,7 @@ export class BuildPart {
       .executeTakeFirst();
     if (next) {
       const nextJob: BuildPartJob = { ...job, part: next.number };
-      await this.jobs.send(trx, EXPORT_BUILD_LARGE, nextJob, EXPORT_RETRY);
+      await this.jobs.send(trx, EXPORT_BUILD_LARGE, nextJob, PART_RETRY);
       return;
     }
     const { size } = await trx

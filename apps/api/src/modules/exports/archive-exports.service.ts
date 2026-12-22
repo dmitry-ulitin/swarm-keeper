@@ -16,7 +16,7 @@ import {
   ARCHIVE_MAX_ACTIVE,
   type BuildPartJob,
   EXPORT_BUILD_LARGE,
-  EXPORT_RETRY,
+  PART_RETRY,
   EXPORT_URL_SECONDS,
 } from './export-limits.js';
 import {
@@ -105,7 +105,7 @@ export async function startArchiveExport(
       .execute();
   }
   const job: BuildPartJob = { ...ctx, exportId: row.id, part: 1 };
-  await jobs.send(trx, EXPORT_BUILD_LARGE, job, EXPORT_RETRY);
+  await jobs.send(trx, EXPORT_BUILD_LARGE, job, PART_RETRY);
   return exportView(trx, row);
 }
 

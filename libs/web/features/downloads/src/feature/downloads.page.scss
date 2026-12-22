@@ -20,6 +20,13 @@
   color: var(--ink-muted);
 }
 
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
 .list {
   display: flex;
   flex-direction: column;

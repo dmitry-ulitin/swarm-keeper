@@ -1,15 +1,7 @@
 <h1 class="title">{{ 'downloads.privateFiles.title' | transloco }}</h1>
 @if (gone()) {
   <p class="text" data-test="private-empty">{{ 'downloads.privateFiles.empty' | transloco }}</p>
-} @else if (files.error()) {
-  <div class="error" role="alert" data-test="private-error">
-    <p class="text">{{ 'downloads.privateFiles.failed' | transloco }}</p>
-    <button matButton="outlined" type="button" data-test="private-retry" (click)="files.reload()">
-      {{ 'downloads.privateFiles.retry' | transloco }}
-    </button>
-  </div>
-} @else if (files.hasValue()) {
-  @let f = files.value();
+} @else if (loaded(); as f) {
   <section class="files" data-test="private-files">
     <p class="text">{{ 'downloads.privateFiles.from' | transloco: { family: f.familyName } }}</p>
     <p class="summary">
@@ -61,4 +53,11 @@
       </button>
     }
   </section>
+} @else if (files.error()) {
+  <div class="error" role="alert" data-test="private-error">
+    <p class="text">{{ 'downloads.privateFiles.failed' | transloco }}</p>
+    <button matButton="outlined" type="button" data-test="private-retry" (click)="files.reload()">
+      {{ 'downloads.privateFiles.retry' | transloco }}
+    </button>
+  </div>
 }
