@@ -36,6 +36,36 @@ export async function signIn(
 
 export const signInOwner = () => signIn(OWNER.email, OWNER.password, ownerSecret());
 
+/** The owner's session with one of their families active. */
+async function ownerIn(name: string) {
+  const ctx = await signInOwner();
+  const me = (await (await ctx.get('/api/v1/me')).json()) as {
+    families: { id: string; name: string }[];
+  };
+  const family = me.families.find((f) => f.name === name);
+  if (!family) throw new Error(`No family ${name}`);
+  const active = await ctx.post('/api/auth/organization/set-active', {
+    data: { organizationId: family.id },
+  });
+  expect(active.ok(), await active.text()).toBe(true);
+  return { ctx, family };
+}
+
+/** The owner removes a member of the first family. */
+export async function removeMember(email: string): Promise<void> {
+  const { ctx, family } = await ownerIn(OWNER.family);
+  try {
+    const { rows } = await sql(
+      'select m.id from member m join "user" u on u.id = m.user_id where u.email = $1 and m.organization_id = $2',
+      [email, family.id],
+    );
+    const res = await ctx.delete(`/api/v1/family/members/${rows[0].id}`);
+    expect(res.ok(), await res.text()).toBe(true);
+  } finally {
+    await ctx.dispose();
+  }
+}
+
 /** An invitation from the owner into one of their families; returns its id. */
 export async function invite(input: {
   email: string;
@@ -43,17 +73,8 @@ export async function invite(input: {
   role?: string;
   family?: string;
 }) {
-  const ctx = await signInOwner();
+  const { ctx, family } = await ownerIn(input.family ?? OWNER.family);
   try {
-    const me = (await (await ctx.get('/api/v1/me')).json()) as {
-      families: { id: string; name: string }[];
-    };
-    const family = me.families.find((f) => f.name === (input.family ?? OWNER.family));
-    if (!family) throw new Error(`No family ${input.family}`);
-    const active = await ctx.post('/api/auth/organization/set-active', {
-      data: { organizationId: family.id },
-    });
-    expect(active.ok(), await active.text()).toBe(true);
     const res = await ctx.post('/api/auth/organization/invite-member', {
       data: {
         email: input.email,
@@ -144,6 +165,29 @@ export async function mailSubjects(to: string): Promise<string[]> {
     expect(res.ok(), await res.text()).toBe(true);
     const body = (await res.json()) as { messages: { Subject: string }[] };
     return body.messages.map((message) => message.Subject);
+  } finally {
+    await ctx.dispose();
+  }
+}
+
+/** The plain text of the newest email to an address that matches; waits for it to arrive. */
+export async function mailText(to: string, matching: RegExp): Promise<string> {
+  const ctx = await request.newContext();
+  try {
+    let found = '';
+    await expect(async () => {
+      const res = await ctx.get(`${MAILPIT}/api/v1/search`, { params: { query: `to:"${to}"` } });
+      const { messages } = (await res.json()) as { messages: { ID: string }[] };
+      const texts = await Promise.all(
+        messages.map(async ({ ID }) => {
+          const message = await ctx.get(`${MAILPIT}/api/v1/message/${ID}`);
+          return ((await message.json()) as { Text: string }).Text;
+        }),
+      );
+      found = texts.find((body) => matching.test(body)) ?? '';
+      expect(found).not.toBe('');
+    }).toPass({ timeout: 30_000 });
+    return found;
   } finally {
     await ctx.dispose();
   }
