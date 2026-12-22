@@ -148,6 +148,11 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - **Settled:** each member downloads only what they see (viewers too). A selection (up to 5000 items and 50 GiB) or a whole album's photos and videos; Originals, or JPEG for printing (HEIC and RAW converted, metadata copied, videos as they are; a file that cannot be converted stays original and is counted). The worker builds a stored ZIP into storage (`exports/<family>/<id>-<attempt>.zip`), two lanes by size, at most 3 being prepared per member; entry names are the original names made safe and unique, entry times the photo's own; files that went private or to the trash since the request are left out and counted. The ZIP is kept 7 days; a member who leaves or is removed loses theirs. The web asks Originals or JPEG, follows the export with a progress note and starts the download when ready; Settings → Downloads lists, cancels and deletes them.
 - **Deferred to A10b:** the whole archive and "all mine", metadata sidecars, splitting into parts, the email, and the removed or leaving member's download from the email. Also deferred: a ZIP download from the Documents pages.
 
+#### A10b. Archive export
+
+- Went ahead of A5 on 2026-12-22: the home NAS is not there yet. Design `docs/superpowers/specs/2026-12-22-archive-export-design.md`, plan `docs/superpowers/plans/2026-12-22-archive-export.md`.
+- **Settled:** everything of one's own for every member, the family archive for owners and admins (other members' private files never included), originals by year with a JSON sidecar each, in ZIP parts of at most 10 GiB or 5000 files that unpack together. One being prepared per person; an email when ready; parts kept 7 days. Someone who left or was removed downloads their private files from the link in the email, signed in, without rejoining, until the files are erased. This closes what A6c left open.
+
 ### A9. Native sync
 
 - `GET /api/v1/sync?cursor=…` over the synced tables, tombstones, and "which of these hashes don't you have?" for auto-upload.
