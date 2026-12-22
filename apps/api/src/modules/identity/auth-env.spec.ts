@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEV_AUTH_SECRET, authEnv } from './auth-env.js';
+import { DEV_AUTH_SECRET, authEnv, publicUrl } from './auth-env.js';
 
 const SECRET = 's'.repeat(32);
 
@@ -51,5 +51,19 @@ describe('authEnv', () => {
     const base = { BETTER_AUTH_URL: 'https://a', PASSKEY_RP_ID: 'a' };
     expect(() => authEnv({ ...base, BETTER_AUTH_SECRET: DEV_AUTH_SECRET })).toThrow(/dev secret/);
     expect(() => authEnv({ ...base, BETTER_AUTH_SECRET: 'short' })).toThrow(/at least 32/);
+  });
+});
+
+describe('publicUrl', () => {
+  it('needs no auth secret, so the worker can run without one', () => {
+    expect(publicUrl({ BETTER_AUTH_URL: 'https://archive.example/' })).toBe(
+      'https://archive.example',
+    );
+  });
+
+  it('has a dev default, and is required anywhere else', () => {
+    expect(publicUrl({ NODE_ENV: 'development' })).toBe('http://localhost:4200');
+    expect(() => publicUrl({ NODE_ENV: 'production' })).toThrow('BETTER_AUTH_URL is required');
+    expect(() => publicUrl({})).toThrow('BETTER_AUTH_URL is required');
   });
 });

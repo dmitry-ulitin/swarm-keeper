@@ -194,6 +194,7 @@ export interface ExportPart {
   id: Generated<string>;
   number: number;
   size: Int8 | null;
+  skipped: Generated<number>;
   status: Generated<string>;
   storageKey: string | null;
   updatedAt: Generated<Timestamp>;

@@ -155,16 +155,43 @@ export async function dropMemberExports(
   familyId: string,
   memberUserId: string,
 ): Promise<void> {
-  const gone = await trx
-    .deleteFrom('export')
-    .where('familyId', '=', familyId)
-    .where('userId', '=', memberUserId)
-    .returning('storageKey')
-    .execute();
-  const keys = gone.flatMap((row) => (row.storageKey ? [row.storageKey] : []));
+  const ids = (
+    await trx
+      .selectFrom('export')
+      .select('id')
+      .where('familyId', '=', familyId)
+      .where('userId', '=', memberUserId)
+      .forUpdate()
+      .execute()
+  ).map((row) => row.id);
+  if (ids.length === 0) return;
+  const keys = await exportStorageKeys(trx, familyId, ids);
+  await trx.deleteFrom('export').where('id', 'in', ids).execute();
   if (keys.length === 0) return;
   await trx
     .insertInto('orphanObject')
     .values(keys.map((storageKey) => ({ familyId, storageKey })))
     .execute();
+}
+
+/** Every object these exports hold: their own ZIP, or the ZIPs of their parts. */
+export async function exportStorageKeys(
+  trx: Transaction<DB>,
+  familyId: string,
+  exportIds: string[],
+): Promise<string[]> {
+  if (exportIds.length === 0) return [];
+  const own = await trx
+    .selectFrom('export')
+    .select('storageKey')
+    .where('familyId', '=', familyId)
+    .where('id', 'in', exportIds)
+    .execute();
+  const parts = await trx
+    .selectFrom('exportPart')
+    .select('storageKey')
+    .where('familyId', '=', familyId)
+    .where('exportId', 'in', exportIds)
+    .execute();
+  return [...own, ...parts].flatMap((row) => (row.storageKey ? [row.storageKey] : []));
 }

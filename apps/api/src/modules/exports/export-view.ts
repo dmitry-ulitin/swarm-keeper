@@ -1,7 +1,8 @@
 import { NotFoundException } from '@nestjs/common';
 import type { Selectable, Transaction } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
-import { isUuid } from '../assets/index.js';
+import { isUuid, orphanKeys } from '../assets/index.js';
+import { exportStorageKeys } from '../identity/index.js';
 import type { ExportFormat } from './export-input.js';
 
 export type ExportRow = Selectable<DB['export']>;
@@ -85,6 +86,21 @@ export async function exportViews(trx: Transaction<DB>, rows: ExportRow[]): Prom
 
 export async function exportView(trx: Transaction<DB>, row: ExportRow): Promise<ExportView> {
   return (await exportViews(trx, [row]))[0]!;
+}
+
+/** The objects of these exports are parked for deletion, and their parts hold none any more. */
+export async function releaseParts(
+  trx: Transaction<DB>,
+  familyId: string,
+  exportIds: string[],
+): Promise<void> {
+  if (exportIds.length === 0) return;
+  await orphanKeys(trx, familyId, await exportStorageKeys(trx, familyId, exportIds));
+  await trx
+    .updateTable('exportPart')
+    .set({ status: 'queued', storageKey: null, size: null, updatedAt: new Date() })
+    .where('exportId', 'in', exportIds)
+    .execute();
 }
 
 /** The caller's own export, else EXPORT_NOT_FOUND (another member's included). */

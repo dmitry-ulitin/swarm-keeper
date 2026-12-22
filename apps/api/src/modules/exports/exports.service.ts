@@ -11,6 +11,7 @@ import type { DB, FamilyContext } from '../../database/index.js';
 import { FamilyDb } from '../../database/index.js';
 import { visibleAlbums } from '../albums/index.js';
 import { contentDisposition, orphanKeys, visibleAssets } from '../assets/index.js';
+import { exportStorageKeys } from '../identity/index.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import type { ExportFormat, ExportTarget } from './export-input.js';
@@ -29,6 +30,7 @@ import {
   exportView,
   exportViews,
   ownExport,
+  releaseParts,
 } from './export-view.js';
 import { exportFileName } from './zip-entries.js';
 
@@ -136,6 +138,8 @@ export class ExportsService {
     await this.familyDb.run(ctx, async (trx) => {
       const row = await ownExport(trx, ctx, id, true);
       if (row.status === 'queued' || row.status === 'building') {
+        // The parts already built go now; the one being built stops at its next check.
+        if (ARCHIVE_KINDS.includes(row.kind)) await releaseParts(trx, ctx.familyId, [row.id]);
         await trx
           .updateTable('export')
           .set({ status: 'cancelled', updatedAt: new Date() })
@@ -143,8 +147,8 @@ export class ExportsService {
           .execute();
         return;
       }
+      await orphanKeys(trx, ctx.familyId, await exportStorageKeys(trx, ctx.familyId, [row.id]));
       await trx.deleteFrom('export').where('id', '=', row.id).execute();
-      if (row.storageKey) await orphanKeys(trx, ctx.familyId, [row.storageKey]);
     });
   }
 }

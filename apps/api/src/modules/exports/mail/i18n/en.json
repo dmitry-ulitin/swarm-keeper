@@ -1,0 +1,9 @@
+{
+  "archiveReady": {
+    "subject": "Your archive is ready",
+    "heading": "Your archive is ready",
+    "body": "Your archive is ready, parts: {parts}. You can download it until {date}.",
+    "action": "Open downloads",
+    "ignore": "Only you can download it: sign in with your own account."
+  }
+}

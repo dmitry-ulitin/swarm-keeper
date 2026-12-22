@@ -20,6 +20,9 @@ export const EXPORT_CLEANUP = 'export.cleanup';
 /** Tells the requester by email that every part of their archive export is ready (A10b). */
 export const EXPORT_ANNOUNCE = 'export.announce';
 
+/** A mail server down for a while must not cost the requester the news. */
+export const EXPORT_ANNOUNCE_RETRY = { retryLimit: 5, retryBackoff: true };
+
 /** Originals one part of an archive export may hold; a larger single file is a part by itself. */
 export const PART_MAX_BYTES = 10 * 2 ** 30;
 export const PART_MAX_ITEMS = 5000;

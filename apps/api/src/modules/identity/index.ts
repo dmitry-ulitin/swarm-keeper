@@ -1,4 +1,4 @@
-export { authEnv } from './auth-env.js';
+export { authEnv, publicUrl } from './auth-env.js';
 export { RequirePermission, TWO_FACTOR_REQUIRED } from './require-permission.js';
 export { Family } from './family-context.js';
 export { memberCan } from './member-can.js';
@@ -17,5 +17,6 @@ export {
 } from './family-operator.js';
 export { SmtpMailer } from './smtp-mailer.js';
 export { IDENTITY_SCHEMAS } from './openapi.js';
-export { restoreMemberFiles } from './member-files.js';
+export { composeEmail, emailLocale } from './auth-emails.js';
+export { exportStorageKeys, restoreMemberFiles } from './member-files.js';
 export { TRASH_DAYS } from './retention.js';

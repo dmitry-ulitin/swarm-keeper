@@ -22,7 +22,8 @@ function fill(template: string, vars: Vars): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => vars[key] ?? match);
 }
 
-interface Parts {
+/** The texts of an email with one button. */
+export interface EmailParts {
   subject: string;
   heading: string;
   body: string;
@@ -31,11 +32,12 @@ interface Parts {
   expires?: string;
 }
 
-function compose(
+/** An email with one button; `{name}` placeholders in the texts come from `vars`. */
+export function composeEmail(
   to: string,
   url: string,
   locale: EmailLocale,
-  parts: Parts,
+  parts: EmailParts,
   vars: Vars,
 ): OutgoingMail {
   const t = (s: string) => fill(s, vars);
@@ -63,7 +65,7 @@ export function invitationEmail(input: {
 }): OutgoingMail {
   const locale = emailLocale(input.locale);
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(input.expiresAt);
-  return compose(input.to, input.url, locale, TEXTS[locale].invitation, {
+  return composeEmail(input.to, input.url, locale, TEXTS[locale].invitation, {
     inviter: input.inviterName,
     family: input.familyName,
     date,
@@ -76,7 +78,7 @@ export function verifyEmailEmail(input: {
   locale: unknown;
 }): OutgoingMail {
   const locale = emailLocale(input.locale);
-  return compose(input.to, input.url, locale, TEXTS[locale].verifyEmail, {});
+  return composeEmail(input.to, input.url, locale, TEXTS[locale].verifyEmail, {});
 }
 
 export function resetPasswordEmail(input: {
@@ -85,7 +87,7 @@ export function resetPasswordEmail(input: {
   locale: unknown;
 }): OutgoingMail {
   const locale = emailLocale(input.locale);
-  return compose(input.to, input.url, locale, TEXTS[locale].resetPassword, {});
+  return composeEmail(input.to, input.url, locale, TEXTS[locale].resetPassword, {});
 }
 
 interface ExitParts {

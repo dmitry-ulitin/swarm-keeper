@@ -169,4 +169,51 @@ describe('ExportCleanup', () => {
     expect(await exportRow(app, owner.ctx, ready.id)).toBeUndefined();
     expect(await parked(owner, ready.key)).toHaveLength(1);
   });
+
+  /** An archive export in `status` with one part already stored. */
+  async function archiveIn(
+    who: Person,
+    state: { status: string; expiresAt?: Date; updatedAt?: Date },
+  ): Promise<{ id: string; key: string }> {
+    await seed(who);
+    const id = (await who.post('/exports/mine').expect(201)).body.id as string;
+    const key = `exports/${who.ctx.familyId}/${id}-1-x.zip`;
+    await storage.put(key, new Uint8Array([80, 75, 5, 6]), 'application/zip');
+    await app.get(FamilyDb).run(who.ctx, async (trx) => {
+      await trx
+        .updateTable('exportPart')
+        .set({ status: 'ready', storageKey: key, size: 4 })
+        .where('exportId', '=', id)
+        .execute();
+      await trx.updateTable('export').set(state).where('id', '=', id).execute();
+    });
+    return { id, key };
+  }
+
+  it('the parts of an expired, stuck or deleted archive export go with it', async () => {
+    const now = new Date();
+    const past = new Date(now.getTime() - 3 * DAY);
+    const me = await newFamily().person();
+    const expired = await archiveIn(me, { status: 'ready', expiresAt: past });
+    const stuck = await archiveIn(me, { status: 'building', updatedAt: past });
+    await app.get(ExportCleanup).run(now);
+    const deleted = await archiveIn(me, { status: 'ready' });
+    await me.del(`/exports/${deleted.id}`).expect(204);
+    await app.get(ExportCleanup).run(now);
+
+    expect(await exportRow(app, me.ctx, expired.id)).toBeUndefined();
+    expect(await exportRow(app, me.ctx, stuck.id)).toMatchObject({ status: 'failed' });
+    expect(await exportRow(app, me.ctx, deleted.id)).toBeUndefined();
+    for (const { key } of [expired, stuck, deleted]) expect(await storage.head(key)).toBeNull();
+  });
+
+  it('a member who leaves loses the parts of an archive export too', async () => {
+    const f = newFamily();
+    const owner = await f.person('owner');
+    const member = await f.person();
+    const { id, key } = await archiveIn(member, { status: 'building' });
+    await member.post('/family/leave').expect(200);
+    expect(await exportRow(app, owner.ctx, id)).toBeUndefined();
+    expect(await parked(owner, key)).toHaveLength(1);
+  });
 });

@@ -25,6 +25,7 @@ export async function up(db: Kysely<any>): Promise<void> {
     .addColumn('entry_names', sql`text[]`, (c) => c.notNull())
     .addColumn('bytes', 'bigint', (c) => c.notNull())
     .addColumn('size', 'bigint')
+    .addColumn('skipped', 'integer', (c) => c.notNull().defaultTo(0))
     .addColumn('status', 'text', (c) =>
       c
         .notNull()
