@@ -31,6 +31,7 @@ const ARCHIVE_TABLES = [
   'document_meta',
   'blob_page_text',
   'export',
+  'export_part',
 ] as const;
 
 describe('archive tables under the family policy', () => {
@@ -125,9 +126,13 @@ describe('archive tables under the family policy', () => {
         values (${asset.id}, ${ctx.familyId}, 'Passport')`.execute(trx);
       await sql`insert into blob_page_text (blob_id, family_id, page, text, source)
         values (${blob.id}, ${ctx.familyId}, 1, 'Passport of the family', 'ocr')`.execute(trx);
-      await sql`insert into export (family_id, user_id, kind, name, format, asset_ids, total, bytes)
+      const download = await sql<{ id: string }>`insert into export
+        (family_id, user_id, kind, name, format, asset_ids, total, bytes)
         values (${ctx.familyId}, ${ctx.userId}, 'selection', 'photos.zip', 'original',
-          ${sql`array[${asset.id}]::uuid[]`}, 1, 5)`.execute(trx);
+          ${sql`array[${asset.id}]::uuid[]`}, 1, 5) returning id`.execute(trx);
+      await sql`insert into export_part (family_id, export_id, number, asset_ids, entry_names, bytes)
+        values (${ctx.familyId}, ${download.rows[0]!.id}, 1, ${sql`array[${asset.id}]::uuid[]`},
+          array['2024/a.jpg'], 5)`.execute(trx);
       return { blobId: blob.id, assetId: asset.id };
     });
   }

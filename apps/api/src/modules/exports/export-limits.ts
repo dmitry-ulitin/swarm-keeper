@@ -14,6 +14,15 @@ export const EXPORT_BUILD = 'export.build';
 export const EXPORT_BUILD_LARGE = 'export.build-large';
 export const EXPORT_CLEANUP = 'export.cleanup';
 
+/** Tells the requester by email that every part of their archive export is ready (A10b). */
+export const EXPORT_ANNOUNCE = 'export.announce';
+
+/** Originals one part of an archive export may hold; a larger single file is a part by itself. */
+export const PART_MAX_BYTES = 10 * 2 ** 30;
+export const PART_MAX_ITEMS = 5000;
+/** Archive exports a person may have waiting or being built at once, per family. */
+export const ARCHIVE_MAX_ACTIVE = 1;
+
 const SMALL_ITEMS = 200;
 const SMALL_BYTES = 2 * 2 ** 30;
 
@@ -34,6 +43,16 @@ export function exportKey(familyId: string, id: string, attempt: string): string
   return `exports/${familyId}/${id}-${attempt}.zip`;
 }
 
+/** Where one attempt of one part of an archive export stores its ZIP; see `exportKey`. */
+export function partKey(
+  familyId: string,
+  exportId: string,
+  number: number,
+  attempt: string,
+): string {
+  return `exports/${familyId}/${exportId}-${number}-${attempt}.zip`;
+}
+
 /** Waiting or building rows untouched this long are given up by the nightly cleanup. */
 export const EXPORT_STUCK_DAYS = 2;
 
@@ -42,4 +61,9 @@ export interface BuildExportJob {
   familyId: string;
   userId: string;
   exportId: string;
+}
+
+/** The job that builds one part of an archive export; finishing it queues the next. */
+export interface BuildPartJob extends BuildExportJob {
+  part: number;
 }

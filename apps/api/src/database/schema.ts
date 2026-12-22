@@ -185,6 +185,20 @@ export interface Export {
   userId: string;
 }
 
+export interface ExportPart {
+  assetIds: string[];
+  bytes: Int8;
+  entryNames: string[];
+  exportId: string;
+  familyId: string;
+  id: Generated<string>;
+  number: number;
+  size: Int8 | null;
+  status: Generated<string>;
+  storageKey: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Invitation {
   createdAt: Generated<Timestamp>;
   email: string;
@@ -362,6 +376,7 @@ export interface DB {
   blobPageText: BlobPageText;
   documentMeta: DocumentMeta;
   export: Export;
+  exportPart: ExportPart;
   invitation: Invitation;
   member: Member;
   organization: Organization;
