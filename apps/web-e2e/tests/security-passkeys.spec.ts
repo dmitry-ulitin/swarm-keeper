@@ -22,6 +22,8 @@ test('a passkey-only member adds, renames and deletes passkeys but keeps the las
   await expect(keys).toHaveCount(2);
 
   await keys.nth(1).locator(hook('rename-passkey')).click();
+  // The field is on the page a moment before the form is bound to it: typing then would be lost.
+  await expect(page.locator(hook('name'))).toHaveValue(/./);
   await page.locator(hook('name')).fill('Phone');
   await page.locator(hook('save')).click();
   await expect(keys.nth(1)).toContainText('Phone');
