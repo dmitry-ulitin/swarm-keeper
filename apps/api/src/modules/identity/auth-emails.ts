@@ -19,7 +19,12 @@ type Vars = Record<string, string>;
 
 function fill(template: string, vars: Vars): string {
   // One pass, so a name that looks like a placeholder is never expanded.
-  return template.replace(/\{(\w+)\}/g, (match, key: string) => vars[key] ?? match);
+  // A Russian date ends with `г.`: at the end of a sentence one full stop is enough.
+  return template.replace(/\{(\w+)\}(\.?)/g, (match, key: string, stop: string) => {
+    const value = vars[key];
+    if (value === undefined) return match;
+    return value.endsWith('.') ? value : value + stop;
+  });
 }
 
 /** The texts of an email with one button. */

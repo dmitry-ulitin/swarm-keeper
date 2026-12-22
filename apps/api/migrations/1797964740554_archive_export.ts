@@ -42,7 +42,10 @@ export async function up(db: Kysely<any>): Promise<void> {
 export async function down(db: Kysely<any>): Promise<void> {
   await db.schema.dropTable('export_part').execute();
   await sql`drop index export_one_archive_idx`.execute(db);
+  // Row security is forced on the owner too: held back, the delete would leave the rows in place.
+  await sql`alter table export no force row level security`.execute(db);
   await sql`delete from export where kind in ('mine', 'family', 'departed')`.execute(db);
+  await sql`alter table export force row level security`.execute(db);
   await sql`alter table export drop constraint export_kind_check`.execute(db);
   await sql`alter table export add constraint export_kind_check
     check (kind in ('selection', 'album'))`.execute(db);

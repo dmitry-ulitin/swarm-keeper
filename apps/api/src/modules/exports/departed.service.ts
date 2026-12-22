@@ -19,7 +19,6 @@ import {
   exportView,
   removeExport,
 } from './export-view.js';
-import type { PlanFile } from './part-plan.js';
 
 export interface DepartedFiles extends ArchiveEstimate {
   familyName: string;
@@ -44,7 +43,7 @@ export class DepartedService {
   ) {}
 
   summary(userId: string, familyId: string): Promise<DepartedFiles> {
-    return this.run(userId, familyId, async (trx, ctx, files) => {
+    return this.run(userId, familyId, async (trx, ctx) => {
       const family = await trx
         .selectFrom('organization')
         .select('name')
@@ -55,7 +54,9 @@ export class DepartedService {
       const row = await latest(trx, ctx);
       return {
         familyName: family.name,
-        ...estimateArchive(files),
+        // The page asks every 2 s while an archive is prepared: its parts already know the totals.
+        ...((row && (await plannedTotals(trx, row))) ??
+          estimateArchive(await planFiles(departedAssets(trx, ctx)))),
         eraseAt: eraseAt.toISOString(),
         export: row ? await exportView(trx, row) : null,
       };
@@ -63,7 +64,7 @@ export class DepartedService {
   }
 
   create(userId: string, familyId: string): Promise<ExportView> {
-    return this.run(userId, familyId, async (trx, ctx, files) => {
+    return this.run(userId, familyId, async (trx, ctx) => {
       // A new one replaces those that ended, so their ZIPs do not pile up.
       const ended = await trx
         .selectFrom('export')
@@ -74,6 +75,7 @@ export class DepartedService {
         .forUpdate()
         .execute();
       for (const row of ended) await removeExport(trx, ctx.familyId, row);
+      const files = await planFiles(departedAssets(trx, ctx));
       return startArchiveExport(trx, this.jobs, ctx, 'departed', files);
     });
   }
@@ -97,16 +99,33 @@ export class DepartedService {
   private async run<T>(
     userId: string,
     familyId: string,
-    fn: (trx: Transaction<DB>, ctx: FamilyContext, files: PlanFile[]) => Promise<T>,
+    fn: (trx: Transaction<DB>, ctx: FamilyContext) => Promise<T>,
   ): Promise<T> {
     if (!isUuid(familyId)) throw notFound();
     const ctx: FamilyContext = { familyId: familyId.toLowerCase(), userId };
     return this.familyDb.run(ctx, async (trx) => {
-      const files = await planFiles(departedAssets(trx, ctx));
-      if (files.length === 0) throw notFound();
-      return fn(trx, ctx, files);
+      const any = await departedAssets(trx, ctx).select('asset.id').limit(1).executeTakeFirst();
+      if (!any) throw notFound();
+      return fn(trx, ctx);
     });
   }
+}
+
+/**
+ * What an export of these files holds, as planned; null for one that failed. The files cannot
+ * have changed since: nobody but their owner reaches them, and coming back drops the export.
+ */
+async function plannedTotals(
+  trx: Transaction<DB>,
+  row: ExportRow,
+): Promise<ArchiveEstimate | null> {
+  if (!['queued', 'building', 'ready'].includes(row.status)) return null;
+  const { parts, bytes } = await trx
+    .selectFrom('exportPart')
+    .select((eb) => [eb.fn.countAll<string>().as('parts'), eb.fn.sum<string>('bytes').as('bytes')])
+    .where('exportId', '=', row.id)
+    .executeTakeFirstOrThrow();
+  return { items: row.total, bytes: Number(bytes ?? 0), parts: Number(parts) };
 }
 
 /** The caller's newest download of these files that is of any use: not cancelled, not expired. */

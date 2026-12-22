@@ -20,12 +20,14 @@ import { TRASH_DAYS } from './retention.js';
 import { recordAuditEvent } from '../audit/index.js';
 import {
   countPrivateFiles,
+  dropFamilyExports,
   dropMemberExports,
   hidePrivateAlbums,
   trashPrivateFiles,
 } from './member-files.js';
 import { LAST_OWNER, checkManage } from './member-rules.js';
 import { MAILER, type Mailer } from './mailer.js';
+import { permissionsOf } from './rules.js';
 import { SINGLE_ROLE_REQUIRED } from './organization-hooks.js';
 
 interface MemberRow {
@@ -266,6 +268,9 @@ export class MembersService {
       checkManage(actor, target, role);
       if (target.role === role) return { id: target.id, role };
       await trx.updateTable('member').set({ role }).where('id', '=', target.id).execute();
+      if (!permissionsOf(role).includes('archive:export')) {
+        await dropFamilyExports(trx, ctx.familyId, target.userId);
+      }
       await recordAuditEvent(trx, {
         familyId: ctx.familyId,
         actorId: ctx.userId,

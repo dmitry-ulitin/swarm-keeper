@@ -17,6 +17,38 @@ describe('cleanName', () => {
   });
 });
 
+describe('long names', () => {
+  const size = (name: string) => Buffer.byteLength(name);
+
+  it('are cut so that a number and .json still fit in the 255 bytes a file system allows', () => {
+    const name = cleanName(`${'Й'.repeat(250)}.jpg`);
+    expect(name).toMatch(/^Й+\.jpg$/);
+    expect(size(`${name.replace('.jpg', ' (4999).jpg')}.json`)).toBeLessThanOrEqual(255);
+    expect(size(name)).toBeGreaterThan(200);
+  });
+
+  it('are never cut inside a character', () => {
+    const name = cleanName(`a${'👨‍👩‍👧'.repeat(30)}.heic`);
+    expect(name).toMatch(/^a(👨‍👩‍👧)+\.heic$/u);
+  });
+
+  it('may have no real extension', () => {
+    expect(size(cleanName('Й'.repeat(250)))).toBeLessThanOrEqual(240);
+    expect(size(cleanName(`a.${'Й'.repeat(250)}`))).toBeLessThanOrEqual(240);
+  });
+
+  it('leave the others alone', () => {
+    const name = `${'x'.repeat(200)}.jpg`;
+    expect(cleanName(name)).toBe(name);
+  });
+
+  it("hold for the ZIP's own name", () => {
+    const zip = exportFileName({ kind: 'album', title: 'Й'.repeat(200), createdAt: new Date() });
+    expect(size(zip)).toBeLessThanOrEqual(240);
+    expect(zip).toMatch(/Й\.zip$/);
+  });
+});
+
 describe('exportFileName', () => {
   it('names an album after its title', () => {
     expect(exportFileName({ kind: 'album', title: 'Лето/2024', createdAt: new Date() })).toBe(

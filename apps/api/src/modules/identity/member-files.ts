@@ -160,11 +160,20 @@ export async function dropMemberExports(
   await dropExports(trx, familyId, memberUserId);
 }
 
+/** A member who may no longer export the family's archive: those they have go, finished or not. */
+export async function dropFamilyExports(
+  trx: Transaction<DB>,
+  familyId: string,
+  memberUserId: string,
+): Promise<void> {
+  await dropExports(trx, familyId, memberUserId, 'family');
+}
+
 async function dropExports(
   trx: Transaction<DB>,
   familyId: string,
   userId: string,
-  kind?: 'departed',
+  kind?: 'departed' | 'family',
 ): Promise<void> {
   let q = trx
     .selectFrom('export')

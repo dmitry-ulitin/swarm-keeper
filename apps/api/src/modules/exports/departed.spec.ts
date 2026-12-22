@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 import { restoreMemberFiles } from '../identity/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
@@ -12,8 +12,15 @@ import { addMember, clientIp } from '../identity/testing.js';
 import { type Person, peopleKit } from '../assets/people.testing.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
+import { planFiles } from './archive-exports.service.js';
 import { BuildPart } from './build-part.js';
 import { type ExportBody, exportRow, startExportsApp, storedKit, zipEntries } from './testing.js';
+
+// The real thing, watched: reading every file is what a poll must not do.
+vi.mock('./archive-exports.service.js', async (original) => {
+  const real = await original<typeof import('./archive-exports.service.js')>();
+  return { ...real, planFiles: vi.fn(real.planFiles) };
+});
 
 let app: INestApplication;
 let db: Database;
@@ -102,6 +109,20 @@ describe('a departed member', () => {
     const got = await zipEntries(storage, (await partKeyOf(me, made.id))!);
     expect(got).toHaveLength(2);
     expect(got[0]!.bytes.equals(file.bytes)).toBe(true);
+  });
+
+  it('says the same while the archive is prepared, without reading every file again', async () => {
+    const { me } = await departed();
+    const { body: before } = await me.get(url(me)).expect(200);
+    await me.post(url(me, '/export')).expect(201);
+    vi.mocked(planFiles).mockClear();
+    const { body: during } = await me.get(url(me)).expect(200);
+    expect(during).toEqual({ ...before, export: expect.objectContaining({ status: 'queued' }) });
+    await me.get(url(me, '/export/parts/1/file')).expect(409);
+    await me.del(url(me, '/export')).expect(204);
+    expect(planFiles).not.toHaveBeenCalled();
+    const { body: after } = await me.get(url(me)).expect(200);
+    expect(after).toEqual(before);
   });
 
   it('asks for one at a time, and may cancel it', async () => {

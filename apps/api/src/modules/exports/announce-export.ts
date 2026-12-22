@@ -22,7 +22,14 @@ export class AnnounceExport {
       const row = await trx
         .selectFrom('export')
         .innerJoin('user', 'user.id', 'export.userId')
-        .select(['export.kind', 'export.expiresAt', 'user.email', 'user.locale'])
+        .innerJoin('organization', 'organization.id', 'export.familyId')
+        .select([
+          'export.kind',
+          'export.expiresAt',
+          'user.email',
+          'user.locale',
+          'organization.name as familyName',
+        ])
         .where('export.id', '=', exportId)
         .where('export.userId', '=', ctx.userId)
         .where('export.status', '=', 'ready')
@@ -44,6 +51,7 @@ export class AnnounceExport {
       archiveReadyEmail({
         to: found.email,
         locale: found.locale,
+        familyName: found.familyName,
         parts: found.parts,
         expiresAt: new Date(found.expiresAt!),
         url: this.base + path,
