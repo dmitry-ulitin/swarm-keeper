@@ -1,0 +1,37 @@
+<h2 mat-dialog-title>{{ 'downloads.archive.' + kind + 'Title' | transloco }}</h2>
+<mat-dialog-content>
+  <p class="text">{{ 'downloads.archive.' + kind + 'Text' | transloco }}</p>
+  @if (kind === 'family') {
+    <p class="text" data-test="archive-family-note">
+      {{ 'downloads.archive.familyNote' | transloco }}
+    </p>
+  }
+  <!-- Nothing to say when the estimate was refused: the error below says why. -->
+  @if (estimate(); as e) {
+    <p class="summary" data-test="archive-summary">
+      {{
+        'downloads.archive.summary' | transloco: { count: e.items, size: size(), parts: e.parts }
+      }}
+    </p>
+    <p class="text">{{ 'downloads.archive.email' | transloco }}</p>
+  } @else if (!error()) {
+    <p class="text">{{ 'downloads.archive.counting' | transloco }}</p>
+  }
+  @if (error(); as key) {
+    <p class="note danger" role="alert" data-test="archive-error">{{ key | transloco }}</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions>
+  <button matButton="text" type="button" [mat-dialog-close]="undefined">
+    {{ 'downloads.archive.cancel' | transloco }}
+  </button>
+  <button
+    matButton="filled"
+    type="button"
+    data-test="archive-start"
+    [disabled]="!canStart()"
+    (click)="start()"
+  >
+    {{ 'downloads.archive.start' | transloco }}
+  </button>
+</mat-dialog-actions>

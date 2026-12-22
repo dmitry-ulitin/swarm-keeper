@@ -280,6 +280,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/departed/{familyId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The caller's private files left in a family they are no longer in */
+    get: operations['getDepartedFiles'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/departed/{familyId}/export': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask for those files, in parts */
+    post: operations['createDepartedExport'];
+    /** Cancel the download being prepared, or delete a finished one */
+    delete: operations['deleteDepartedExport'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/departed/{familyId}/export/parts/{n}/file': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Redirects to a presigned download of a ready part */
+    get: operations['downloadDepartedPart'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/documents': {
     parameters: {
       query?: never;
@@ -384,6 +436,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/exports/family': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask for the family's files and the caller's own private ones, in parts */
+    post: operations['createFamilyArchive'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/exports/family/estimate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** How many files, bytes and parts the family's archive would be */
+    post: operations['estimateFamilyArchive'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/exports/mine': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask for all the caller's own files, in parts; an email says when they are ready */
+    post: operations['createMyArchive'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/exports/mine/estimate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** How many files, bytes and parts the caller's own archive would be */
+    post: operations['estimateMyArchive'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/exports/{id}': {
     parameters: {
       query?: never;
@@ -411,6 +531,23 @@ export interface paths {
     };
     /** Redirects to a presigned download of a ready ZIP */
     get: operations['downloadExport'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/exports/{id}/parts/{n}/file': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Redirects to a presigned download of a ready part of an archive export */
+    get: operations['downloadExportPart'];
     put?: never;
     post?: never;
     delete?: never;
@@ -921,6 +1058,17 @@ export interface components {
         [key: string]: unknown;
       };
     };
+    ArchiveEstimate: {
+      /**
+       * Format: int64
+       * @description Their originals, in bytes
+       */
+      bytes: number;
+      /** @description Files to pack */
+      items: number;
+      /** @description ZIPs they are split into */
+      parts: number;
+    };
     AssetDetails: {
       camera: {
         lens: string | null;
@@ -981,6 +1129,21 @@ export interface components {
     };
     DeleteResult: {
       deleted: string[];
+    };
+    DepartedFiles: {
+      /** Format: int64 */
+      bytes: number;
+      /**
+       * Format: date-time
+       * @description When they are erased
+       */
+      eraseAt: string;
+      export: components['schemas']['Export'] | null;
+      familyName: string;
+      /** @description Private files left in the family */
+      items: number;
+      /** @description ZIPs they would be split into */
+      parts: number;
     };
     Document: components['schemas']['DocumentSummary'] & {
       canChangeVisibility: boolean;
@@ -1086,10 +1249,15 @@ export interface components {
       id: string;
       /** @description Files that could not be converted and went as originals */
       keptOriginal: number;
-      /** @enum {string} */
-      kind: 'selection' | 'album';
-      /** @description The ZIP file name */
+      /**
+       * @description mine, family and departed are archive exports, which come in parts
+       * @enum {string}
+       */
+      kind: 'selection' | 'album' | 'mine' | 'family' | 'departed';
+      /** @description The ZIP file name; for an archive export, without `-<part>.zip` */
       name: string;
+      /** @description The ZIPs of an archive export; empty for a selection or an album */
+      parts: components['schemas']['ExportPart'][];
       /** Format: date-time */
       readyAt: string | null;
       /**
@@ -1139,6 +1307,17 @@ export interface components {
     };
     ExportList: {
       items: components['schemas']['Export'][];
+    };
+    ExportPart: {
+      /** @description From 1 */
+      number: number;
+      /**
+       * Format: int64
+       * @description The ZIP, when ready
+       */
+      size: number | null;
+      /** @enum {string} */
+      status: 'queued' | 'building' | 'ready';
     };
     FamilyMember: {
       /** @description Month and day (MM-DD); the year stays private */
@@ -2243,6 +2422,142 @@ export interface operations {
       };
     };
   };
+  getDepartedFiles: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        familyId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DepartedFiles'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  createDepartedExport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        familyId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Export'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  deleteDepartedExport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        familyId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  downloadDepartedPart: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        familyId: string;
+        n: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to a presigned URL served as an attachment */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
   listDocuments: {
     parameters: {
       query?: {
@@ -2558,6 +2873,136 @@ export interface operations {
       };
     };
   };
+  createFamilyArchive: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Export'];
+        };
+      };
+      /** @description An error code with params */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  estimateFamilyArchive: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ArchiveEstimate'];
+        };
+      };
+      /** @description An error code with params */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  createMyArchive: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Export'];
+        };
+      };
+      /** @description An error code with params */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  estimateMyArchive: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ArchiveEstimate'];
+        };
+      };
+      /** @description An error code with params */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
   getExport: {
     parameters: {
       query?: never;
@@ -2622,6 +3067,45 @@ export interface operations {
       header?: never;
       path: {
         id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to a presigned URL served as an attachment */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  downloadExportPart: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        n: string;
       };
       cookie?: never;
     };

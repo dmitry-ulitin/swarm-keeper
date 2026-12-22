@@ -61,6 +61,11 @@ export function appRoutes(dev: boolean): Routes {
           path: 'trash',
           loadChildren: () => import('@swarm-keeper/feature-trash').then((m) => m.TRASH_ROUTES),
         },
+        {
+          path: 'private-files/:familyId',
+          loadChildren: () =>
+            import('@swarm-keeper/feature-downloads').then((m) => m.PRIVATE_FILES_ROUTES),
+        },
         // The members page used to live here; links in old emails and bookmarks still work.
         { path: 'family/members', pathMatch: 'full', redirectTo: '/settings/family' },
       ],

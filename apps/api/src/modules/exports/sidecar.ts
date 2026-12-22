@@ -1,0 +1,133 @@
+import { type Transaction, sql } from 'kysely';
+import type { DB, FamilyContext } from '../../database/index.js';
+import { visibleAlbums } from '../albums/index.js';
+import { LOCAL_TEXT } from '../assets/index.js';
+import type { ArchiveKind } from './export-view.js';
+
+/**
+ * What the archive knows about a file beyond its bytes, written as JSON beside it in an archive
+ * export: the archive must outlive the app. Fields are only ever added within a version.
+ */
+export interface Sidecar {
+  version: 1;
+  originalName: string;
+  kind: string;
+  /** Wall time as shot; the offset from UTC in minutes only when the file states it. */
+  takenAt: { local: string; offsetMinutes: number | null } | null;
+  fileModifiedAt: string | null;
+  uploadedAt: string;
+  uploadedBy: string | null;
+  visibility: string;
+  location: { latitude: number; longitude: number; altitude: number | null } | null;
+  camera: { make: string | null; model: string | null; lens: string | null } | null;
+  albums: string[];
+  tags: string[];
+  people: string[];
+  document: { title: string; date: string | null } | null;
+}
+
+/**
+ * The sidecars of `assetIds`, which the caller has already checked. Albums are those the requester
+ * sees; someone who left sees only their own private ones, hidden since.
+ */
+export async function sidecars(
+  trx: Transaction<DB>,
+  ctx: FamilyContext,
+  kind: ArchiveKind,
+  assetIds: string[],
+): Promise<Map<string, Sidecar>> {
+  const among = (column: string) => sql<boolean>`${sql.ref(column)} = any(${assetIds}::uuid[])`;
+  const rows = await trx
+    .selectFrom('asset')
+    .leftJoin('photoMeta', 'photoMeta.blobId', 'asset.blobId')
+    .leftJoin('documentMeta', 'documentMeta.assetId', 'asset.id')
+    .leftJoin('user', 'user.id', 'asset.ownerId')
+    .where('asset.familyId', '=', ctx.familyId)
+    .where(among('asset.id'))
+    .select([
+      'asset.id',
+      'asset.originalName',
+      'asset.kind',
+      'asset.takenAtOffset',
+      'asset.fileModifiedAt',
+      'asset.createdAt',
+      'asset.visibility',
+      'user.name as uploader',
+      'photoMeta.latitude',
+      'photoMeta.longitude',
+      'photoMeta.altitude',
+      'photoMeta.cameraMake',
+      'photoMeta.cameraModel',
+      'photoMeta.lens',
+      'documentMeta.title',
+      'documentMeta.documentDate',
+      sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
+    ])
+    .execute();
+
+  const seen =
+    kind === 'departed'
+      ? trx
+          .selectFrom('album')
+          .where('album.familyId', '=', ctx.familyId)
+          .where('album.authorId', '=', ctx.userId)
+          .where('album.hiddenWithMemberAt', 'is not', null)
+      : visibleAlbums(trx, ctx);
+  const albums = await seen
+    .innerJoin('albumAsset', 'albumAsset.albumId', 'album.id')
+    .where(among('albumAsset.assetId'))
+    .select(['albumAsset.assetId', 'album.title as name'])
+    .execute();
+  const tags = await trx
+    .selectFrom('assetTag')
+    .where('familyId', '=', ctx.familyId)
+    .where(among('assetId'))
+    .select(['assetId', 'name'])
+    .execute();
+  const people = await trx
+    .selectFrom('assetPerson')
+    .innerJoin('person', 'person.id', 'assetPerson.personId')
+    .where('assetPerson.familyId', '=', ctx.familyId)
+    .where(among('assetPerson.assetId'))
+    .select(['assetPerson.assetId', 'person.name'])
+    .execute();
+  const [albumsOf, tagsOf, peopleOf] = [grouped(albums), grouped(tags), grouped(people)];
+
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        version: 1,
+        originalName: row.originalName,
+        kind: row.kind,
+        takenAt: row.takenAtLocal
+          ? { local: row.takenAtLocal, offsetMinutes: row.takenAtOffset }
+          : null,
+        fileModifiedAt: row.fileModifiedAt ? new Date(row.fileModifiedAt).toISOString() : null,
+        uploadedAt: new Date(row.createdAt).toISOString(),
+        uploadedBy: row.uploader,
+        visibility: row.visibility,
+        location:
+          row.latitude !== null && row.longitude !== null
+            ? { latitude: row.latitude, longitude: row.longitude, altitude: row.altitude }
+            : null,
+        camera:
+          row.cameraMake || row.cameraModel || row.lens
+            ? { make: row.cameraMake, model: row.cameraModel, lens: row.lens }
+            : null,
+        albums: albumsOf.get(row.id) ?? [],
+        tags: tagsOf.get(row.id) ?? [],
+        people: peopleOf.get(row.id) ?? [],
+        document: row.title === null ? null : { title: row.title, date: row.documentDate },
+      },
+    ]),
+  );
+}
+
+/** The names of each asset, sorted. */
+function grouped(rows: { assetId: string; name: string }[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { assetId, name } of rows) out.set(assetId, [...(out.get(assetId) ?? []), name]);
+  for (const names of out.values()) names.sort((a, b) => a.localeCompare(b));
+  return out;
+}

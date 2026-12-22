@@ -264,6 +264,29 @@
         ],
         "type": "object"
       },
+      "ArchiveEstimate": {
+        "properties": {
+          "bytes": {
+            "description": "Their originals, in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Files to pack",
+            "type": "integer"
+          },
+          "parts": {
+            "description": "ZIPs they are split into",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "bytes",
+          "parts"
+        ],
+        "type": "object"
+      },
       "AssetDetails": {
         "properties": {
           "camera": {
@@ -452,6 +475,47 @@
         },
         "required": [
           "deleted"
+        ],
+        "type": "object"
+      },
+      "DepartedFiles": {
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "eraseAt": {
+            "description": "When they are erased",
+            "format": "date-time",
+            "type": "string"
+          },
+          "export": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Export"
+              }
+            ],
+            "nullable": true
+          },
+          "familyName": {
+            "type": "string"
+          },
+          "items": {
+            "description": "Private files left in the family",
+            "type": "integer"
+          },
+          "parts": {
+            "description": "ZIPs they would be split into",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "familyName",
+          "items",
+          "bytes",
+          "parts",
+          "eraseAt",
+          "export"
         ],
         "type": "object"
       },
@@ -790,15 +854,26 @@
             "type": "integer"
           },
           "kind": {
+            "description": "mine, family and departed are archive exports, which come in parts",
             "enum": [
               "selection",
-              "album"
+              "album",
+              "mine",
+              "family",
+              "departed"
             ],
             "type": "string"
           },
           "name": {
-            "description": "The ZIP file name",
+            "description": "The ZIP file name; for an archive export, without `-<part>.zip`",
             "type": "string"
+          },
+          "parts": {
+            "description": "The ZIPs of an archive export; empty for a selection or an album",
+            "items": {
+              "$ref": "#/components/schemas/ExportPart"
+            },
+            "type": "array"
           },
           "readyAt": {
             "format": "date-time",
@@ -843,7 +918,8 @@
           "error",
           "createdAt",
           "readyAt",
-          "expiresAt"
+          "expiresAt",
+          "parts"
         ],
         "type": "object"
       },
@@ -929,6 +1005,34 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "ExportPart": {
+        "properties": {
+          "number": {
+            "description": "From 1",
+            "type": "integer"
+          },
+          "size": {
+            "description": "The ZIP, when ready",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "building",
+              "ready"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "size",
+          "status"
         ],
         "type": "object"
       },
@@ -3054,6 +3158,182 @@
         ]
       }
     },
+    "/api/v1/departed/{familyId}": {
+      "get": {
+        "operationId": "getDepartedFiles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "familyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartedFiles"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The caller's private files left in a family they are no longer in",
+        "tags": [
+          "departed"
+        ]
+      }
+    },
+    "/api/v1/departed/{familyId}/export": {
+      "delete": {
+        "operationId": "deleteDepartedExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "familyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Cancel the download being prepared, or delete a finished one",
+        "tags": [
+          "departed"
+        ]
+      },
+      "post": {
+        "operationId": "createDepartedExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "familyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Ask for those files, in parts",
+        "tags": [
+          "departed"
+        ]
+      }
+    },
+    "/api/v1/departed/{familyId}/export/parts/{n}/file": {
+      "get": {
+        "operationId": "downloadDepartedPart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "familyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned URL served as an attachment"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Redirects to a presigned download of a ready part",
+        "tags": [
+          "departed"
+        ]
+      }
+    },
     "/api/v1/documents": {
       "get": {
         "operationId": "listDocuments",
@@ -3481,6 +3761,154 @@
         ]
       }
     },
+    "/api/v1/exports/family": {
+      "post": {
+        "operationId": "createFamilyArchive",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Ask for the family's files and the caller's own private ones, in parts",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/exports/family/estimate": {
+      "post": {
+        "operationId": "estimateFamilyArchive",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveEstimate"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "How many files, bytes and parts the family's archive would be",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/exports/mine": {
+      "post": {
+        "operationId": "createMyArchive",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Ask for all the caller's own files, in parts; an email says when they are ready",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/exports/mine/estimate": {
+      "post": {
+        "operationId": "estimateMyArchive",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveEstimate"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "How many files, bytes and parts the caller's own archive would be",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/v1/exports/{id}": {
       "delete": {
         "operationId": "deleteExport",
@@ -3593,6 +4021,58 @@
           }
         },
         "summary": "Redirects to a presigned download of a ready ZIP",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/exports/{id}/parts/{n}/file": {
+      "get": {
+        "operationId": "downloadExportPart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned URL served as an attachment"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Redirects to a presigned download of a ready part of an archive export",
         "tags": [
           "exports"
         ]

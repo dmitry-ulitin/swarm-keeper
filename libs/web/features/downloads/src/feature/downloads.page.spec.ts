@@ -5,7 +5,7 @@ import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type Export, POLL_MS } from '../data-access';
+import { type Export, OPEN_DOWNLOAD, POLL_MS } from '../data-access';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { exported } from '../data-access/testing';
 import { DownloadsPage } from './downloads.page';
@@ -33,8 +33,17 @@ const ALL: Export[] = [
 ];
 
 /** `fake`: fake timers from the start, so the page's own 2 s timer is one of them. */
-async function render(o: { exports?: Export[]; lang?: 'en' | 'ru'; fake?: boolean } = {}) {
+async function render(
+  o: {
+    exports?: Export[];
+    lang?: 'en' | 'ru';
+    fake?: boolean;
+    permissions?: string[];
+    failed?: boolean;
+  } = {},
+) {
   TestBed.resetTestingModule();
+  const open = vi.fn();
   if (o.fake) vi.useFakeTimers();
   TestBed.configureTestingModule({
     providers: [
@@ -43,10 +52,15 @@ async function render(o: { exports?: Export[]; lang?: 'en' | 'ru'; fake?: boolea
       provideRouter([]),
       provideIcons(),
       fileLoader,
+      { provide: OPEN_DOWNLOAD, useValue: open },
       provideTranslocoScope('downloads'),
       {
         provide: AuthService,
-        useValue: { user: () => ({ id: 'u1' }), activeFamily: () => ({ id: 'f1' }) },
+        useValue: {
+          user: () => ({ id: 'u1' }),
+          activeFamily: () => ({ id: 'f1' }),
+          permissions: () => o.permissions ?? ['asset:read'],
+        },
       },
     ],
   });
@@ -54,7 +68,9 @@ async function render(o: { exports?: Export[]; lang?: 'en' | 'ru'; fake?: boolea
   const http = TestBed.inject(HttpTestingController);
   const fixture = TestBed.createComponent(DownloadsPage);
   TestBed.tick();
-  http.expectOne(LIST).flush({ items: o.exports ?? ALL });
+  const first = http.expectOne(LIST);
+  if (o.failed) first.flush(null, { status: 502, statusText: 'Bad Gateway' });
+  else first.flush({ items: o.exports ?? ALL });
   /** Runs effects, timers due now and change detection; never waits for a pending request. */
   const settle = async () => {
     for (let k = 0; k < 3; k++) {
@@ -69,7 +85,7 @@ async function render(o: { exports?: Export[]; lang?: 'en' | 'ru'; fake?: boolea
   const text = (row: HTMLElement | undefined) => row?.textContent?.replace(/\s+/g, ' ').trim();
   const hook = (row: HTMLElement | undefined, name: string) =>
     row?.querySelector<HTMLElement>(`[data-test="${name}"]`) ?? null;
-  return { el, http, rows, text, hook, settle };
+  return { el, http, rows, text, hook, settle, open };
 }
 
 describe('DownloadsPage', () => {
@@ -166,6 +182,106 @@ describe('DownloadsPage', () => {
     await vi.advanceTimersByTimeAsync(POLL_MS * 3);
     TestBed.tick();
     http.expectNone(LIST);
+  });
+
+  const archive = (change: Partial<Export>) =>
+    exported('m', { kind: 'mine', name: 'my-archive-2026-12-22', total: 9, ...change });
+
+  it('offers everything of mine to all, the family archive to those who may', async () => {
+    const button = (el: HTMLElement, name: string) => el.querySelector(`[data-test="${name}"]`);
+    const member = await render();
+    expect(button(member.el, 'archive-mine')).not.toBeNull();
+    expect(button(member.el, 'archive-family')).toBeNull();
+    const owner = await render({ permissions: ['asset:read', 'archive:export'] });
+    expect(button(owner.el, 'archive-family')).not.toBeNull();
+  });
+
+  it('a ready archive has a download for each part, and none for the whole', async () => {
+    const { rows, text, hook } = await render({
+      exports: [
+        archive({
+          status: 'ready',
+          size: 15_000_000_000,
+          expiresAt: '2026-12-29T10:00:00.000Z',
+          parts: [
+            { number: 1, size: 10_000_000_000, status: 'ready' },
+            { number: 2, size: 5_000_000_000, status: 'ready' },
+          ],
+        }),
+      ],
+    });
+    const [row] = rows();
+    expect(text(row)).toContain('My archive');
+    expect(hook(row, 'export-download')).toBeNull();
+    const parts = [...row!.querySelectorAll<HTMLAnchorElement>('[data-test="export-part"]')];
+    expect(parts.map((a) => a.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      expect.stringContaining('Part 1 · 10 GB'),
+      expect.stringContaining('Part 2 · 5 GB'),
+    ]);
+    expect(parts[1]!.getAttribute('href')).toBe('/api/v1/exports/m/parts/2/file');
+  });
+
+  it('while an archive is built its finished parts can be taken, and it can be cancelled', async () => {
+    const { rows, text, hook } = await render({
+      exports: [
+        archive({
+          status: 'building',
+          done: 4310,
+          total: 12873,
+          parts: [
+            { number: 1, size: 10, status: 'ready' },
+            { number: 2, size: null, status: 'building' },
+          ],
+        }),
+      ],
+    });
+    const [row] = rows();
+    expect(text(row)).toContain('Preparing… 4,310 of 12,873');
+    expect(row!.querySelectorAll('[data-test="export-part"]')).toHaveLength(1);
+    expect(hook(row, 'export-cancel')).not.toBeNull();
+  });
+
+  it('an archive that becomes ready does not start downloading by itself', async () => {
+    const { http, settle, open } = await render({
+      fake: true,
+      exports: [archive({ status: 'building' })],
+    });
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    TestBed.tick();
+    http.expectOne(LIST).flush({ items: [archive({ status: 'ready', size: 1 })] });
+    await settle();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('keeps the list and goes on asking after a failed poll', async () => {
+    const { rows, text, http, settle } = await render({
+      fake: true,
+      exports: [archive({ status: 'building', done: 1 })],
+    });
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    TestBed.tick();
+    http.expectOne(LIST).flush(null, { status: 502, statusText: 'Bad Gateway' });
+    await settle();
+    expect(text(rows()[0])).toContain('Preparing… 1 of 9');
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    TestBed.tick();
+    http.expectOne(LIST).flush({ items: [archive({ status: 'building', done: 5 })] });
+    await settle();
+    expect(text(rows()[0])).toContain('Preparing… 5 of 9');
+  });
+
+  it('says when the list could not be loaded, and tries again', async () => {
+    const { el, rows, http, settle } = await render({ failed: true });
+    expect(el.querySelector('[data-test="downloads-empty"]')).toBeNull();
+    expect(el.querySelector('[data-test="downloads-error"]')?.textContent).toContain(
+      'Could not load your downloads.',
+    );
+    el.querySelector<HTMLElement>('[data-test="downloads-retry"]')!.click();
+    TestBed.tick();
+    http.expectOne(LIST).flush({ items: ALL });
+    await settle();
+    expect(rows()).toHaveLength(5);
+    expect(el.querySelector('[data-test="downloads-error"]')).toBeNull();
   });
 
   it('holds no literal text', () => {

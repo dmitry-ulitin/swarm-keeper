@@ -22,7 +22,8 @@ function fill(template: string, vars: Vars): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => vars[key] ?? match);
 }
 
-interface Parts {
+/** The texts of an email with one button. */
+export interface EmailParts {
   subject: string;
   heading: string;
   body: string;
@@ -31,11 +32,12 @@ interface Parts {
   expires?: string;
 }
 
-function compose(
+/** An email with one button; `{name}` placeholders in the texts come from `vars`. */
+export function composeEmail(
   to: string,
   url: string,
   locale: EmailLocale,
-  parts: Parts,
+  parts: EmailParts,
   vars: Vars,
 ): OutgoingMail {
   const t = (s: string) => fill(s, vars);
@@ -63,7 +65,7 @@ export function invitationEmail(input: {
 }): OutgoingMail {
   const locale = emailLocale(input.locale);
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(input.expiresAt);
-  return compose(input.to, input.url, locale, TEXTS[locale].invitation, {
+  return composeEmail(input.to, input.url, locale, TEXTS[locale].invitation, {
     inviter: input.inviterName,
     family: input.familyName,
     date,
@@ -76,7 +78,7 @@ export function verifyEmailEmail(input: {
   locale: unknown;
 }): OutgoingMail {
   const locale = emailLocale(input.locale);
-  return compose(input.to, input.url, locale, TEXTS[locale].verifyEmail, {});
+  return composeEmail(input.to, input.url, locale, TEXTS[locale].verifyEmail, {});
 }
 
 export function resetPasswordEmail(input: {
@@ -85,7 +87,7 @@ export function resetPasswordEmail(input: {
   locale: unknown;
 }): OutgoingMail {
   const locale = emailLocale(input.locale);
-  return compose(input.to, input.url, locale, TEXTS[locale].resetPassword, {});
+  return composeEmail(input.to, input.url, locale, TEXTS[locale].resetPassword, {});
 }
 
 interface ExitParts {
@@ -93,29 +95,33 @@ interface ExitParts {
   heading: string;
   body: string;
   files: string;
+  download: string;
+  action: string;
   back: string;
 }
 
-/** Leaving a family, by one's own choice or not: no link, the date the private files go. */
+/**
+ * Leaving a family, by one's own choice or not: the date the private files go, and where to
+ * download them until then. The text is the same for someone who had none.
+ */
 function exitEmail(
-  to: string,
   locale: EmailLocale,
   parts: ExitParts,
-  familyName: string,
-  filesDeleteAt: Date,
+  { to, familyName, filesDeleteAt, url }: FamilyExitInput,
 ): OutgoingMail {
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(
     filesDeleteAt,
   );
   const t = (s: string) => fill(s, { family: familyName, date });
   const heading = t(parts.heading);
-  const paragraphs = [t(parts.body), t(parts.files), t(parts.back)];
+  const paragraphs = [t(parts.body), t(parts.files), t(parts.download), t(parts.back)];
   const footer = TEXTS[locale].footer;
+  const action = { label: t(parts.action), url };
   return {
     to,
     subject: t(parts.subject).replace(/[\r\n]+/g, ' '),
-    html: renderLayout({ lang: locale, heading, paragraphs, notes: [], footer }),
-    text: [heading, ...paragraphs, footer].join('\n\n') + '\n',
+    html: renderLayout({ lang: locale, heading, paragraphs, action, notes: [], footer }),
+    text: [heading, ...paragraphs, `${action.label}: ${url}`, footer].join('\n\n') + '\n',
   };
 }
 
@@ -124,26 +130,16 @@ export interface FamilyExitInput {
   locale: unknown;
   familyName: string;
   filesDeleteAt: Date;
+  /** Their private files, for as long as they last. */
+  url: string;
 }
 
 export function memberRemovedEmail(input: FamilyExitInput): OutgoingMail {
   const locale = emailLocale(input.locale);
-  return exitEmail(
-    input.to,
-    locale,
-    TEXTS[locale].memberRemoved,
-    input.familyName,
-    input.filesDeleteAt,
-  );
+  return exitEmail(locale, TEXTS[locale].memberRemoved, input);
 }
 
 export function memberLeftEmail(input: FamilyExitInput): OutgoingMail {
   const locale = emailLocale(input.locale);
-  return exitEmail(
-    input.to,
-    locale,
-    TEXTS[locale].memberLeft,
-    input.familyName,
-    input.filesDeleteAt,
-  );
+  return exitEmail(locale, TEXTS[locale].memberLeft, input);
 }

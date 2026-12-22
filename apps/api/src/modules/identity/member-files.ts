@@ -68,7 +68,8 @@ export async function hidePrivateAlbums(
 }
 
 /**
- * A member is back: their hidden albums return, and the private assets that went to the trash with them come back. One whose
+ * A member is back: their hidden albums return, and the private assets that went to the trash with
+ * them come back; a download of those files asked for meanwhile goes. One whose
  * owner already has the same bytes live stays in the trash, unmarked, and expires as usual.
  * Returns the restored ids.
  */
@@ -77,6 +78,7 @@ export async function restoreMemberFiles(
   familyId: string,
   memberUserId: string,
 ): Promise<string[]> {
+  await dropExports(trx, familyId, memberUserId, 'departed');
   await trx
     .updateTable('album')
     .set({ hiddenWithMemberAt: null, updatedAt: new Date() })
@@ -155,16 +157,50 @@ export async function dropMemberExports(
   familyId: string,
   memberUserId: string,
 ): Promise<void> {
-  const gone = await trx
-    .deleteFrom('export')
+  await dropExports(trx, familyId, memberUserId);
+}
+
+async function dropExports(
+  trx: Transaction<DB>,
+  familyId: string,
+  userId: string,
+  kind?: 'departed',
+): Promise<void> {
+  let q = trx
+    .selectFrom('export')
+    .select('id')
     .where('familyId', '=', familyId)
-    .where('userId', '=', memberUserId)
-    .returning('storageKey')
-    .execute();
-  const keys = gone.flatMap((row) => (row.storageKey ? [row.storageKey] : []));
+    .where('userId', '=', userId);
+  if (kind) q = q.where('kind', '=', kind);
+  const ids = (await q.forUpdate().execute()).map((row) => row.id);
+  if (ids.length === 0) return;
+  const keys = await exportStorageKeys(trx, familyId, ids);
+  await trx.deleteFrom('export').where('id', 'in', ids).execute();
   if (keys.length === 0) return;
   await trx
     .insertInto('orphanObject')
     .values(keys.map((storageKey) => ({ familyId, storageKey })))
     .execute();
+}
+
+/** Every object these exports hold: their own ZIP, or the ZIPs of their parts. */
+export async function exportStorageKeys(
+  trx: Transaction<DB>,
+  familyId: string,
+  exportIds: string[],
+): Promise<string[]> {
+  if (exportIds.length === 0) return [];
+  const own = await trx
+    .selectFrom('export')
+    .select('storageKey')
+    .where('familyId', '=', familyId)
+    .where('id', 'in', exportIds)
+    .execute();
+  const parts = await trx
+    .selectFrom('exportPart')
+    .select('storageKey')
+    .where('familyId', '=', familyId)
+    .where('exportId', 'in', exportIds)
+    .execute();
+  return [...own, ...parts].flatMap((row) => (row.storageKey ? [row.storageKey] : []));
 }

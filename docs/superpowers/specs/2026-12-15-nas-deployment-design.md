@@ -78,7 +78,7 @@ Services:
 
 All data lives under one directory set by `DATA_DIR` in `.env` (a UGOS shared folder on the data pool), so the owner knows what to back up by hand and what to keep when moving.
 
-Settings in `.env` on the NAS (never committed; `deploy/nas/.env.example` lists them with comments): `NODE_ENV=production`, `APP_HOST`, `S3_HOST`, `BETTER_AUTH_URL=https://$APP_HOST`, `PASSKEY_RP_ID=$APP_HOST`, `BETTER_AUTH_SECRET`, the Postgres owner and app passwords, `DATABASE_URL`, `DATABASE_OWNER_URL`, the Garage RPC secret, admin token and S3 key, `S3_ENDPOINT` (internal) and `S3_PUBLIC_ENDPOINT=https://$S3_HOST`, `SMTP_URL` (Mailpit), `MAIL_FROM`, `TRUSTED_PROXIES` (the Caddy hop only), `DATA_DIR`. A script generates the secrets for a fresh `.env`.
+Settings in `.env` on the NAS (never committed; `deploy/nas/.env.example` lists them with comments): `NODE_ENV=production`, `APP_HOST`, `S3_HOST`, `BETTER_AUTH_URL=https://$APP_HOST`, `PASSKEY_RP_ID=$APP_HOST`, `BETTER_AUTH_SECRET`, the Postgres owner and app passwords, `DATABASE_URL`, `DATABASE_OWNER_URL`, the Garage RPC secret, admin token and S3 key, `S3_ENDPOINT` (internal) and `S3_PUBLIC_ENDPOINT=https://$S3_HOST`, `SMTP_URL` (Mailpit), `MAIL_FROM`, `TRUSTED_PROXIES` (the Caddy hop only), `DATA_DIR`. The worker needs `BETTER_AUTH_URL`, `SMTP_URL` and `MAIL_FROM` as well as the API: it emails links to finished archives (A10b). An archive export keeps a second copy of its files in Garage for 7 days, so the data disks need room for it. A script generates the secrets for a fresh `.env`.
 
 ### HTTPS at home
 

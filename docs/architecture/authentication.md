@@ -127,8 +127,11 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 | Invite and remove members, change roles | yes | yes | no | no |
 | Empty the trash, export the archive | yes | yes | no | no |
 | Download photos and albums they see as a ZIP (A10a) | yes | yes | yes | yes |
+| Download everything of their own (A10b) | yes | yes | yes | yes |
 | Delete the family, transfer ownership | yes | no | no | no |
 | Mark own favorites | yes | yes | yes | yes |
+
+**Someone who left (A10b).** A person who left a family or was removed is not a member and has no role there. The `/departed/:familyId` routes let them download the private files they had, until those are erased: they need a session, and the access rule is owning private files marked `trashed_with_member` in that family. The link in the email carries no secret: opened without a session it leads to sign-in and back.
 
 **Albums** (A7) follow the same matrix, with these rules in the service layer:
 

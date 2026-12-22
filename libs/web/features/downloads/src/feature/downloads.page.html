@@ -1,11 +1,33 @@
-@if (list.hasValue() && exports().length === 0) {
+<div class="archives">
+  <button matButton="outlined" type="button" data-test="archive-mine" (click)="prepare('mine')">
+    {{ 'downloads.archive.mine' | transloco }}
+  </button>
+  <button
+    *skCan="['archive', 'export']"
+    matButton="outlined"
+    type="button"
+    data-test="archive-family"
+    (click)="prepare('family')"
+  >
+    {{ 'downloads.archive.family' | transloco }}
+  </button>
+</div>
+@if (loaded()?.length === 0) {
   <p class="empty" data-test="downloads-empty">{{ 'downloads.page.empty' | transloco }}</p>
+} @else if (!loaded() && list.error()) {
+  <div class="error" role="alert" data-test="downloads-error">
+    <p class="empty">{{ 'downloads.page.loadFailed' | transloco }}</p>
+    <button matButton="outlined" type="button" data-test="downloads-retry" (click)="list.reload()">
+      {{ 'downloads.page.retry' | transloco }}
+    </button>
+  </div>
 }
 <ul class="list">
   @for (e of exports(); track e.id) {
     <li class="row" data-test="export-row" [attr.data-id]="e.id">
       <div class="info">
-        <span class="name">{{ e.name }}</span>
+        @let archive = archiveName(e);
+        <span class="name">{{ archive ? (archive | transloco) : e.name }}</span>
         @let m = meta(e);
         <span class="meta">{{
           m.key | transloco: { count: e.total, format: (m.format | transloco), size: m.size }
@@ -13,7 +35,7 @@
         <span class="state" [class.danger]="e.status === 'failed'">
           {{
             'downloads.page.state.' + e.status
-              | transloco: { done: e.done, total: e.total, date: date(e.expiresAt) }
+              | transloco: { done: number(e.done), total: number(e.total), date: date(e.expiresAt) }
           }}
         </span>
         @if (e.status === 'ready') {
@@ -30,7 +52,7 @@
         }
       </div>
       <div class="actions">
-        @if (e.status === 'ready') {
+        @if (e.status === 'ready' && !archive) {
           <a matButton="filled" data-test="export-download" [href]="fileUrl(e.id)" download>
             <mat-icon svgIcon="download" />{{ 'downloads.page.download' | transloco }}
           </a>
@@ -50,6 +72,14 @@
           </button>
         }
       </div>
+      @if (archive && (e.status === 'ready' || e.status === 'building')) {
+        <sk-export-parts
+          class="parts"
+          [parts]="e.parts"
+          [url]="partUrls().get(e.id)!"
+          [lang]="lang()"
+        />
+      }
     </li>
   }
 </ul>

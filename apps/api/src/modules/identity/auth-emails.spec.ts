@@ -139,19 +139,22 @@ describe('every email', () => {
 
 describe('memberRemovedEmail and memberLeftEmail', () => {
   const filesDeleteAt = new Date('2027-01-15T10:00:00Z');
+  const url = 'https://archive.example/private-files/0193-abc';
 
-  it('the removal email in ru names the family and the erase date, and offers no link', () => {
+  it('the removal email in ru names the family, the erase date and where to download', () => {
     const mail = memberRemovedEmail({
       to: 'a@example.test',
       locale: 'ru',
       familyName: 'Ивановы',
       filesDeleteAt,
+      url,
     });
     expect(mail.subject).toContain('Ивановы');
     expect(mail.text).toContain('Ивановы');
     expect(mail.text).toContain('15 января 2027');
-    expect(mail.html).not.toContain('<a href');
-    expect(mail.text).not.toContain('http');
+    expect(mail.text).toContain('Если у вас там были личные файлы');
+    expect(mail.text).toContain(`Ваши личные файлы: ${url}`);
+    expect(mail.html).toContain(url);
   });
 
   it('the leave email in en', () => {
@@ -160,10 +163,12 @@ describe('memberRemovedEmail and memberLeftEmail', () => {
       locale: 'en',
       familyName: 'Smiths',
       filesDeleteAt,
+      url,
     });
     expect(mail.subject).toContain('Smiths');
     expect(mail.text).toContain('You left the family');
     expect(mail.text).toContain('January 15, 2027');
-    expect(mail.html).not.toContain('<a href');
+    expect(mail.text).toContain('If you had private files there');
+    expect(mail.text).toContain(`Your private files: ${url}`);
   });
 });

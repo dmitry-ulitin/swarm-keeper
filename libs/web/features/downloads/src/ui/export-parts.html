@@ -1,0 +1,8 @@
+@for (part of ready(); track part.number) {
+  <a matButton="outlined" data-test="export-part" [href]="url()(part.number)" download>
+    <mat-icon svgIcon="download" />{{
+      'downloads.archive.part'
+        | transloco: { n: part.number, size: (part.size ?? 0 | fileSize: lang()) }
+    }}
+  </a>
+}

@@ -17,5 +17,6 @@ export const exported = (id: string, change: Partial<Export> = {}): Export => ({
   createdAt: '2026-12-21T10:00:00.000Z',
   readyAt: null,
   expiresAt: null,
+  parts: [],
   ...change,
 });

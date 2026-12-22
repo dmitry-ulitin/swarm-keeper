@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DATABASE, type Database, FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
-import { PurgeService, orphanKeys } from '../assets/index.js';
+import { PurgeService } from '../assets/index.js';
 import { EXPORT_KEEP_DAYS, EXPORT_STUCK_DAYS } from './export-limits.js';
+import { releaseParts } from './export-view.js';
 
 const DAY_MS = 86_400_000;
 
@@ -26,39 +27,37 @@ export class ExportCleanup {
     const families = await this.db.selectFrom('organization').select('id').execute();
     for (const { id: familyId } of families) {
       await this.familyDb.run({ familyId, userId: SYSTEM_ACTOR }, async (trx) => {
-        const gone = await trx
-          .deleteFrom('export')
-          .where((eb) =>
-            eb.or([
-              eb.and([eb('status', '=', 'ready'), eb('expiresAt', '<', now)]),
-              eb.and([eb('status', 'in', ['failed', 'cancelled']), eb('updatedAt', '<', ended)]),
-            ]),
-          )
-          .returning('storageKey')
-          .execute();
-        const stuck = await trx
-          .selectFrom('export')
-          .select(['id', 'storageKey'])
-          .where('status', 'in', ['queued', 'building'])
-          .where('updatedAt', '<', stale)
-          .forUpdate()
-          .execute();
+        const gone = (
+          await trx
+            .selectFrom('export')
+            .select('id')
+            .where((eb) =>
+              eb.or([
+                eb.and([eb('status', '=', 'ready'), eb('expiresAt', '<', now)]),
+                eb.and([eb('status', 'in', ['failed', 'cancelled']), eb('updatedAt', '<', ended)]),
+              ]),
+            )
+            .forUpdate()
+            .execute()
+        ).map((row) => row.id);
+        const stuck = (
+          await trx
+            .selectFrom('export')
+            .select('id')
+            .where('status', 'in', ['queued', 'building'])
+            .where('updatedAt', '<', stale)
+            .forUpdate()
+            .execute()
+        ).map((row) => row.id);
+        await releaseParts(trx, familyId, [...gone, ...stuck]);
+        if (gone.length > 0) await trx.deleteFrom('export').where('id', 'in', gone).execute();
         if (stuck.length > 0) {
           await trx
             .updateTable('export')
             .set({ status: 'failed', error: 'PROCESSING_FAILED', storageKey: null, updatedAt: now })
-            .where(
-              'id',
-              'in',
-              stuck.map((row) => row.id),
-            )
+            .where('id', 'in', stuck)
             .execute();
         }
-        await orphanKeys(
-          trx,
-          familyId,
-          [...gone, ...stuck].flatMap((row) => (row.storageKey ? [row.storageKey] : [])),
-        );
       });
       await this.purge.sweep(familyId);
     }

@@ -1,6 +1,8 @@
 /** Development and tests only: signs dev sessions. Refused anywhere else. */
 export const DEV_AUTH_SECRET = 'dev-only-swarm-keeper-auth-secret-0123456789';
 
+const DEV_BASE_URL = 'http://localhost:4200';
+
 export interface AuthEnv {
   /** Signs cookies and tokens (BETTER_AUTH_SECRET), at least 32 characters. */
   secret: string;
@@ -24,16 +26,7 @@ export interface AuthEnv {
  */
 export function authEnv(env: NodeJS.ProcessEnv = process.env): AuthEnv {
   const dev = env['NODE_ENV'] === 'development' || env['NODE_ENV'] === 'test';
-  const setting = (name: string, devDefault: string): string => {
-    const value = env[name]?.trim();
-    if (value) {
-      return value;
-    }
-    if (!dev) {
-      throw new Error(`${name} is required unless NODE_ENV is development or test`);
-    }
-    return devDefault;
-  };
+  const setting = (name: string, devDefault: string) => required(env, name, devDefault);
 
   const secret = setting('BETTER_AUTH_SECRET', DEV_AUTH_SECRET);
   if (!dev && secret === DEV_AUTH_SECRET) {
@@ -42,7 +35,7 @@ export function authEnv(env: NodeJS.ProcessEnv = process.env): AuthEnv {
   if (secret.length < 32) {
     throw new Error('BETTER_AUTH_SECRET must be at least 32 characters');
   }
-  const baseURL = setting('BETTER_AUTH_URL', 'http://localhost:4200');
+  const baseURL = setting('BETTER_AUTH_URL', DEV_BASE_URL);
 
   return {
     secret,
@@ -54,4 +47,24 @@ export function authEnv(env: NodeJS.ProcessEnv = process.env): AuthEnv {
       .map((proxy) => proxy.trim())
       .filter(Boolean),
   };
+}
+
+/**
+ * The origin people open, without a trailing slash, for links in emails sent outside the API: the
+ * worker needs it, and no auth secret. Fails closed like `authEnv`.
+ */
+export function publicUrl(env: NodeJS.ProcessEnv = process.env): string {
+  return required(env, 'BETTER_AUTH_URL', DEV_BASE_URL).replace(/\/+$/, '');
+}
+
+/** A setting; its dev default applies only when NODE_ENV is `development` or `test`. */
+function required(env: NodeJS.ProcessEnv, name: string, devDefault: string): string {
+  const value = env[name]?.trim();
+  if (value) {
+    return value;
+  }
+  if (env['NODE_ENV'] !== 'development' && env['NODE_ENV'] !== 'test') {
+    throw new Error(`${name} is required unless NODE_ENV is development or test`);
+  }
+  return devDefault;
 }

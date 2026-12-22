@@ -1,1 +1,1 @@
-export { DOWNLOADS_ROUTES, DownloadIndicator } from './feature';
+export { DOWNLOADS_ROUTES, DownloadIndicator, PRIVATE_FILES_ROUTES } from './feature';

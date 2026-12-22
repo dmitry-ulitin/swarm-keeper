@@ -1,25 +1,30 @@
-import { readFile } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
-import yauzl from 'yauzl';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { type Person, peopleKit } from '../assets/people.testing.js';
-// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
-import { fixture } from '../assets/testing.js';
 import { ExifToolHost, HEIF_DECODER, type HeifDecoder } from '../assets/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import { BuildExport } from './build-export.js';
-import { type ExportBody, exportRow, startExportsApp } from './testing.js';
+import {
+  type ExportBody,
+  type ZipEntry,
+  exportRow,
+  startExportsApp,
+  storedKit,
+  zipEntries,
+} from './testing.js';
 
 let app: INestApplication;
 let db: Database;
 let auth: Auth;
 let storage: BlobStorage;
-const { newFamily, seed } = peopleKit(() => ({ app, db, auth }));
+const kit = peopleKit(() => ({ app, db, auth }));
+const { newFamily, seed } = kit;
+const stored = storedKit(() => app, kit.seed);
 
 beforeAll(async () => {
   ({ app, db, auth } = await startExportsApp());
@@ -29,27 +34,6 @@ afterAll(() => app.close());
 
 const FIRST = { retryCount: 0, retryLimit: 2 };
 const LAST = { retryCount: 2, retryLimit: 2 };
-
-/** A seeded asset whose bytes are a fixture, stored where its blob says. */
-async function stored(
-  who: Person,
-  file: string,
-  o: Parameters<typeof seed>[1] & { mime: string },
-): Promise<{ id: string; bytes: Buffer }> {
-  const bytes = await readFile(fixture(file));
-  const { id, blobId } = await seed(who, { name: file, size: bytes.length, ...o });
-  const blob = await app
-    .get(FamilyDb)
-    .run(who.ctx, (trx) =>
-      trx
-        .selectFrom('blob')
-        .select('storageKey')
-        .where('id', '=', blobId)
-        .executeTakeFirstOrThrow(),
-    );
-  await storage.put(blob.storageKey, bytes, o.mime);
-  return { id, bytes };
-}
 
 async function ask(who: Person, assetIds: string[], format: 'original' | 'jpeg' = 'original') {
   return (await who.post('/exports', { assetIds, format }).expect(201)).body as ExportBody;
@@ -79,45 +63,9 @@ function builder(
   );
 }
 
-interface Entry {
-  name: string;
-  bytes: Buffer;
-  time: Date;
-}
-
 /** The entries of an export's ZIP, in order. */
-async function entries(who: Person, exportId: string): Promise<Entry[]> {
-  const row = await exportRow(app, who.ctx, exportId);
-  const body = await storage.read(row!.storageKey!);
-  const chunks: Buffer[] = [];
-  for await (const chunk of body) chunks.push(chunk as Buffer);
-  const zip = await new Promise<yauzl.ZipFile>((resolve, reject) =>
-    yauzl.fromBuffer(Buffer.concat(chunks), { lazyEntries: true }, (e, z) =>
-      e ? reject(e) : resolve(z),
-    ),
-  );
-  const out: Entry[] = [];
-  await new Promise<void>((resolve, reject) => {
-    zip.on('entry', (entry: yauzl.Entry) => {
-      zip.openReadStream(entry, (e, stream) => {
-        if (e) return reject(e);
-        const parts: Buffer[] = [];
-        stream.on('data', (c: Buffer) => parts.push(c));
-        stream.on('end', () => {
-          out.push({
-            name: entry.fileName,
-            bytes: Buffer.concat(parts),
-            time: entry.getLastModDate(),
-          });
-          zip.readEntry();
-        });
-      });
-    });
-    zip.on('end', resolve);
-    zip.on('error', reject);
-    zip.readEntry();
-  });
-  return out;
+async function entries(who: Person, exportId: string): Promise<ZipEntry[]> {
+  return zipEntries(storage, (await exportRow(app, who.ctx, exportId))!.storageKey!);
 }
 
 describe('BuildExport', () => {
