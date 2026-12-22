@@ -1,0 +1,112 @@
+// Tokens only. The name gives way first: on a narrow screen it is cut short, never the menu.
+:host {
+  display: flex;
+  min-inline-size: 0;
+}
+
+.family {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: var(--fa-control-h);
+  padding: 0 var(--space-2) 0 var(--space-0);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--type-body-strong-weight);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.family:hover,
+.family[aria-expanded='true'] {
+  background: var(--surface-200);
+}
+
+.family:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--space-0);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sign {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: calc(var(--fa-control-h) - var(--space-1));
+  block-size: calc(var(--fa-control-h) - var(--space-1));
+  border-radius: var(--radius-xs);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: var(--fa-fs-label);
+  font-weight: var(--type-body-strong-weight);
+}
+
+.sign.warm {
+  background: var(--accent-container);
+  color: var(--on-accent-container);
+}
+
+.chevron {
+  flex: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-1);
+}
+
+.about {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.title {
+  font-weight: var(--type-body-strong-weight);
+  overflow-wrap: anywhere;
+}
+
+.caption {
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.check {
+  display: inline-flex;
+  color: var(--brand);
+}
+
+.divider {
+  margin-block: var(--space-1);
+  border-block-start: thin solid var(--border);
+}
+
+// On a narrow screen the header sets this element's width. Too little for a readable name (large
+// mode, an upload under way): the sign stands alone and the name stays for screen readers.
+@media (max-width: 37.5em) {
+  :host {
+    container-type: inline-size;
+  }
+}
+
+@container (max-width: 7em) {
+  .name {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
+}

@@ -1,14 +1,6 @@
-import {
-  DOCUMENT,
-  Injectable,
-  InjectionToken,
-  computed,
-  effect,
-  inject,
-  signal,
-} from '@angular/core';
+import { DOCUMENT, Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
 import type { Export } from '@swarm-keeper/api-client';
-import { AuthService } from '@swarm-keeper/web-core';
+import { onAccountChange } from '@swarm-keeper/web-core';
 import { ExportsApi } from './exports-api';
 
 /** How often an export being prepared is asked again. */
@@ -34,7 +26,6 @@ const working = (e: Export) => e.status === 'queued' || e.status === 'building';
 @Injectable({ providedIn: 'root' })
 export class ExportQueue {
   private readonly api = inject(ExportsApi);
-  private readonly auth = inject(AuthService);
   private readonly open = inject(OPEN_DOWNLOAD);
   private readonly exports = signal<readonly Export[]>([]);
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -47,12 +38,7 @@ export class ExportQueue {
   });
 
   constructor() {
-    let owner: string | null = null;
-    effect(() => {
-      const key = `${this.auth.user()?.id ?? ''}|${this.auth.activeFamily()?.id ?? ''}`;
-      if (owner !== null && key !== owner) this.reset();
-      owner = key;
-    });
+    onAccountChange(() => this.reset());
   }
 
   /** Follows an export just created. */

@@ -6,17 +6,17 @@
 <title>FamilySwitcher — preview</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<style>.fa-menu { margin: var(--space-1) 0 0 var(--space-3); }</style>
+<style>.fa-menu { margin: var(--space-1) calc(var(--fa-control-h) + var(--space-5)) 0 auto; }</style>
 </head>
 <body>
 <div class="fa-bar">
+  <span style="flex:1"></span>
+  <span class="fa-caption">Uploading 12 of 40</span>
+  <button class="fa-btn fa-btn-primary"><svg class="fa-ico" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>Upload</button>
   <button class="fa-family-btn" aria-haspopup="menu" aria-expanded="true">
     <span class="fa-family-mark">P</span>The Petrovs
     <svg class="fa-ico" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
   </button>
-  <span style="flex:1"></span>
-  <span class="fa-caption">Uploading 12 of 40</span>
-  <button class="fa-btn fa-btn-primary"><svg class="fa-ico" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>Upload</button>
   <span class="fa-avatar fa-avatar-warm">DP</span>
 </div>
 <div class="fa-menu" role="menu" aria-label="Family switcher">

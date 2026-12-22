@@ -37,6 +37,10 @@
   "shell": {
     "appName": "Swarm Keeper",
     "userMenu": "Меню аккаунта",
+    "families": "Ваши семьи",
+    "familyInfo": "{role, select, owner {Владелец} admin {Админ} member {Участник} other {Просмотр}} · {count, plural, one {# участник} few {# участника} many {# участников} other {# участника}}",
+    "familyMembers": "Участники и приглашения",
+    "familySwitchFailed": "Не удалось переключить семью. Попробуйте ещё раз.",
     "signOut": "Выйти",
     "upload": "Загрузить",
     "uploading": "{count, plural, one {Загружается # файл} few {Загружаются # файла} many {Загружаются # файлов} other {Загружаются # файла}}, {percent}%",

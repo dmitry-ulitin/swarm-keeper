@@ -24,7 +24,7 @@ export interface MeResponse {
     /** `YYYY-MM-DD`, or null. */
     birthday: string | null;
   };
-  families: { id: string; name: string; role: string }[];
+  families: { id: string; name: string; role: string; memberCount: number }[];
   activeFamilyId: string | null;
   role: string | null;
   permissions: string[];
@@ -170,6 +170,18 @@ export class AuthService {
       ?.organizationId;
     if (familyId) await this.call(this.client.organization.setActive({ organizationId: familyId }));
     await this.refresh();
+  }
+
+  /**
+   * Makes another of the caller's families the active one and reads /me again. Rejects when the
+   * server refuses or /me does not show the switch.
+   */
+  async switchFamily(familyId: string): Promise<void> {
+    await this.call(this.client.organization.setActive({ organizationId: familyId }));
+    // A /me already under way may have been answered before the switch.
+    if (this.pending) await this.pending;
+    await this.refresh();
+    if (this.activeFamily()?.id !== familyId) throw new AuthError(UNKNOWN);
   }
 
   /** Registers a passkey for the signed-in user (the browser asks for it). */

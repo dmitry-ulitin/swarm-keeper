@@ -210,6 +210,47 @@ describe('AuthService', () => {
     });
   });
 
+  describe('switching the family', () => {
+    const second = { id: 'f2', name: 'Петровы', role: 'viewer', memberCount: 3 };
+    const both = { ...ME, families: [...ME.families, second] };
+
+    it('sets the active family, then reloads /me', async () => {
+      const setActive = vi.fn(() => ok({}));
+      const auth = setup(fakeClient({ organization: organization({ setActive }) }));
+      const done = auth.switchFamily('f2');
+      await vi.waitFor(() => http.expectOne('/api/v1/me').flush({ ...both, activeFamilyId: 'f2' }));
+      await done;
+      expect(setActive).toHaveBeenCalledWith({ organizationId: 'f2' });
+      expect(auth.activeFamily()?.name).toBe('Петровы');
+    });
+
+    it('does not settle for a /me asked before the switch', async () => {
+      const auth = setup();
+      void auth.refresh();
+      const early = http.expectOne('/api/v1/me');
+      const done = auth.switchFamily('f2');
+      await new Promise((resolve) => setTimeout(resolve));
+      early.flush(both);
+      await vi.waitFor(() => http.expectOne('/api/v1/me').flush({ ...both, activeFamilyId: 'f2' }));
+      await done;
+      expect(auth.activeFamily()?.id).toBe('f2');
+    });
+
+    it('rejects when the server refuses, and when /me cannot be read afterwards', async () => {
+      const setActive = vi.fn(() => fail('FORBIDDEN'));
+      const refused = setup(fakeClient({ organization: organization({ setActive }) }));
+      await expect(refused.switchFamily('f2')).rejects.toBeInstanceOf(AuthError);
+      TestBed.resetTestingModule();
+      const unread = setup();
+      const done = unread.switchFamily('f2');
+      const failed = expect(done).rejects.toBeInstanceOf(AuthError);
+      await vi.waitFor(() =>
+        http.expectOne('/api/v1/me').flush(null, { status: 500, statusText: 'Server Error' }),
+      );
+      await failed;
+    });
+  });
+
   describe('two-factor', () => {
     it('starts 2FA with the password and returns the URI and codes', async () => {
       const enable = vi.fn(() =>

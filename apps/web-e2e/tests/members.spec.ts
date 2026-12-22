@@ -94,6 +94,6 @@ test('the owner makes a member admin, then removes them; they get an email', asy
   const theirs = await context.newPage();
   await signInPage(theirs, email, password);
   await theirs.goto('/');
-  await expect(theirs.locator(hook('family'))).toHaveText(t(text(lang, 'gallery'), 'noFamily'));
+  await expect(theirs.locator(hook('no-family'))).toHaveText(t(text(lang, 'gallery'), 'noFamily'));
   await context.close();
 });

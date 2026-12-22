@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { PartUrl, UploadInitStarted, UploadStatus } from '@swarm-keeper/api-client';
-import { AuthService, UploadHub, isArchive } from '@swarm-keeper/web-core';
+import { UploadHub, isArchive, onAccountChange } from '@swarm-keeper/web-core';
 import {
   EMPTY,
   Subject,
@@ -121,7 +121,6 @@ export class UploadQueue {
   private readonly api = inject(UPLOAD_API);
   private readonly hasher = inject(HASHER);
   private readonly hub = inject(UploadHub);
-  private readonly auth = inject(AuthService);
 
   private readonly state = signal<readonly UploadItemState[]>([]);
   private readonly skipped = signal(0);
@@ -232,12 +231,7 @@ export class UploadQueue {
       .subscribe((request) => request.taken?.(this.add(request.files, request.kind)));
     // Files belong to the account and family that picked them: another session never uploads
     // them. Sign-out or a switch drops the queue; work in flight stops at its next step.
-    let owner: string | null = null;
-    effect(() => {
-      const key = `${this.auth.user()?.id ?? ''}|${this.auth.activeFamily()?.id ?? ''}`;
-      if (owner !== null && key !== owner) this.reset();
-      owner = key;
-    });
+    onAccountChange(() => this.reset());
     // Leaving the page drops the files held in memory: ask first while anything is running.
     effect((onCleanup) => {
       if (this.summary().active === 0 || typeof window === 'undefined') return;

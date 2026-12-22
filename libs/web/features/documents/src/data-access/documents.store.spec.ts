@@ -1,6 +1,7 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { DocumentPage } from '@swarm-keeper/api-client';
-import { UploadHub } from '@swarm-keeper/web-core';
+import { AuthService, UploadHub } from '@swarm-keeper/web-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentsApi, type DocumentQuery } from './documents-api';
 import { DocumentsStore } from './documents.store';
@@ -16,10 +17,15 @@ class FakeApi {
 
 describe('DocumentsStore', () => {
   let api: FakeApi;
+  const family = signal({ id: 'f1' });
 
   function setup() {
     TestBed.configureTestingModule({
-      providers: [DocumentsStore, { provide: DocumentsApi, useValue: api }],
+      providers: [
+        DocumentsStore,
+        { provide: DocumentsApi, useValue: api },
+        { provide: AuthService, useValue: { user: () => ({ id: 'u1' }), activeFamily: family } },
+      ],
     });
     return TestBed.inject(DocumentsStore);
   }
@@ -27,6 +33,7 @@ describe('DocumentsStore', () => {
   beforeEach(() => {
     TestBed.resetTestingModule();
     api = new FakeApi();
+    family.set({ id: 'f1' });
   });
 
   it('loads the first page and the tags', async () => {
@@ -35,6 +42,19 @@ describe('DocumentsStore', () => {
     expect(store.items().map((d) => d.id)).toEqual(['a', 'b']);
     expect(store.tags()).toEqual([{ name: 'Паспорт', count: 2 }]);
     expect(store.status()).toBe('ready');
+  });
+
+  it('forgets the list, the filters and late answers when the family changes', async () => {
+    const store = setup();
+    TestBed.tick();
+    await store.setTag('Паспорт');
+    const late = store.setQuery('виза');
+    family.set({ id: 'f2' });
+    TestBed.tick();
+    await late;
+    expect(store.items()).toEqual([]);
+    expect(store.tags()).toEqual([]);
+    expect([store.tag(), store.q(), store.status()]).toEqual([null, '', 'idle']);
   });
 
   it('appends the next page', async () => {

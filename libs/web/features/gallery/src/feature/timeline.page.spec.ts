@@ -173,10 +173,11 @@ async function render(
 describe('TimelinePage', () => {
   afterEach(() => localStorage.clear());
 
-  it('shows the family name, month headings with counts from the summary in the active locale', async () => {
+  it('shows its title, month headings with counts from the summary in the active locale', async () => {
     const { el, store } = await render();
     expect(store.load).toHaveBeenCalled();
-    expect(el.querySelector('[data-test="family"]')?.textContent).toContain('Ивановы');
+    expect(el.querySelector('h1')?.textContent).toBe('Photos');
+    expect(el.textContent).not.toContain('Ивановы');
     const months = Array.from(el.querySelectorAll('[data-test="month"]'));
     expect(months.map((m) => m.querySelector('.name')?.textContent?.trim())).toEqual([
       'March 2024',
@@ -349,7 +350,7 @@ describe('TimelinePage', () => {
 
   it('says so when there is no family', async () => {
     const { el, store } = await render({ family: null });
-    expect(el.querySelector('[data-test="family"]')?.textContent?.trim()).toBe(
+    expect(el.querySelector('[data-test="no-family"]')?.textContent?.trim()).toBe(
       'You are not in any family. Ask a family member for an invitation.',
     );
     expect(store.load).not.toHaveBeenCalled();
@@ -465,10 +466,10 @@ describe('TimelinePage', () => {
       const items = [ITEMS[0]!, { ...ITEMS[1]!, canDelete: false }, ITEMS[2]!];
       const { el, store, fixture } = await render({ items });
       expect(el.querySelector('[data-test="selection-bar"]')).toBeNull();
-      expect(el.querySelector('h1[data-test="family"]')).not.toBeNull();
+      expect(el.querySelector('h1')).not.toBeNull();
       store.toggle('a');
       await fixture.whenStable();
-      expect(el.querySelector('h1[data-test="family"]')).toBeNull();
+      expect(el.querySelector('h1')).toBeNull();
       const bar = el.querySelector('[data-test="selection-bar"]')!;
       expect(bar.querySelector('[data-test="selection-count"]')?.textContent?.trim()).toBe(
         'Selected: 1',

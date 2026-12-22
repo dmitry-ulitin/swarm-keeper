@@ -24,4 +24,14 @@ test('a member of one family accepts an invitation to a second', async ({ page, 
     families: { name: string }[];
   };
   expect(me.families.map((f) => f.name).sort()).toEqual([SECOND_FAMILY, 'Ивановы'].sort());
+
+  // Back to the first family from the header; a reload stays there.
+  await page.goto('/albums');
+  await page.locator(hook('family')).click();
+  await page.locator(hook('family-option')).filter({ hasText: 'Ивановы' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator(hook('family'))).toContainText('Ивановы');
+  await expect(page.locator(hook('timeline'))).toBeVisible();
+  await page.reload();
+  await expect(page.locator(hook('family'))).toContainText('Ивановы');
 });

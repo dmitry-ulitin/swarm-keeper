@@ -7,18 +7,21 @@ import {
   afterNextRender,
   computed,
   inject,
+  signal,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { DownloadIndicator } from '@swarm-keeper/feature-downloads';
 import { UploadButton, UploadIndicator } from '@swarm-keeper/feature-upload';
 import { AuthService, CanDirective } from '@swarm-keeper/web-core';
+import { FamilySwitcher } from './family-switcher';
 
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 
@@ -47,6 +50,7 @@ export function isWide(url: string): boolean {
   imports: [
     DownloadIndicator,
     CanDirective,
+    FamilySwitcher,
     MatButtonModule,
     MatIconModule,
     MatMenuModule,
@@ -63,11 +67,20 @@ export function isWide(url: string): boolean {
 export class Shell {
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly transloco = inject(TranslocoService);
   private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');
+
+  /** The active family is changing: no page is shown until the new one is known. */
+  protected readonly switching = signal(false);
+  /** The session, and so the active family, is shared by the browser's tabs. */
+  private readonly tabs = new BroadcastChannel('sk-family');
 
   constructor() {
     const root = inject(DOCUMENT).documentElement;
     const destroyRef = inject(DestroyRef);
+    this.tabs.onmessage = () => void this.reopen(() => this.auth.refresh());
+    destroyRef.onDestroy(() => this.tabs.close());
     afterNextRender(() => {
       if (typeof ResizeObserver === 'undefined') return;
       const bar = this.bar().nativeElement;
@@ -96,6 +109,28 @@ export class Shell {
   protected readonly initial = computed(() =>
     (this.auth.user()?.name || this.auth.user()?.email || '').charAt(0).toUpperCase(),
   );
+
+  protected switchFamily(id: string): Promise<void> {
+    return this.reopen(async () => {
+      await this.auth.switchFamily(id);
+      this.tabs.postMessage(id);
+    });
+  }
+
+  /** Changes the family with no page open, then opens the photos from the top. */
+  private async reopen(change: () => Promise<void>): Promise<void> {
+    this.switching.set(true);
+    try {
+      await change();
+      await this.router.navigateByUrl('/');
+    } catch {
+      this.snackBar.open(this.transloco.translate('shell.familySwitchFailed'), undefined, {
+        duration: 6000,
+      });
+    } finally {
+      this.switching.set(false);
+    }
+  }
 
   protected async signOut(): Promise<void> {
     await this.auth.signOut();
