@@ -47,6 +47,30 @@
     },
     "download": "Download",
     "delete": "Delete",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "kind": {
+      "mine": "My archive",
+      "family": "Family archive"
+    }
+  },
+  "archive": {
+    "mine": "Download everything of mine",
+    "family": "Download the family archive",
+    "mineTitle": "Everything of mine",
+    "familyTitle": "Family archive",
+    "mineText": "All your photos, videos and documents, private ones included, with their dates, places, albums and tags.",
+    "familyText": "All the family's photos, videos and documents and your own private ones, with their dates, places, albums and tags.",
+    "familyNote": "Other members' private files are not included.",
+    "counting": "Counting…",
+    "summary": "{count, plural, one {# file} other {# files}} · {size} · {parts, plural, one {# part} other {# parts}}",
+    "email": "We'll email you when it is ready.",
+    "start": "Prepare the archive",
+    "cancel": "Cancel",
+    "part": "Part {n} · {size}",
+    "errors": {
+      "EXPORT_BUSY": "An archive is already being prepared.",
+      "EXPORT_EMPTY": "There is nothing here to download.",
+      "unknown": "Could not start. Try again."
+    }
   }
 }

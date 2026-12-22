@@ -1,10 +1,13 @@
 import { HttpClient, httpResource } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import type { Export, ExportEstimate, ExportList } from '@swarm-keeper/api-client';
+import type { ArchiveEstimate, Export, ExportEstimate, ExportList } from '@swarm-keeper/api-client';
 import type { DownloadTarget } from '@swarm-keeper/web-core';
 import { firstValueFrom } from 'rxjs';
 
 const BASE = '/api/v1/exports';
+
+/** Everything of one's own, or the family's archive. */
+export type ArchiveKind = 'mine' | 'family';
 
 /** The caller's ZIP downloads. */
 @Injectable({ providedIn: 'root' })
@@ -17,6 +20,14 @@ export class ExportsApi {
 
   create(target: DownloadTarget, format: Export['format']): Promise<Export> {
     return firstValueFrom(this.http.post<Export>(BASE, { ...target, format }));
+  }
+
+  estimateArchive(kind: ArchiveKind): Promise<ArchiveEstimate> {
+    return firstValueFrom(this.http.post<ArchiveEstimate>(`${BASE}/${kind}/estimate`, null));
+  }
+
+  createArchive(kind: ArchiveKind): Promise<Export> {
+    return firstValueFrom(this.http.post<Export>(`${BASE}/${kind}`, null));
   }
 
   list(): Promise<ExportList> {
@@ -34,6 +45,11 @@ export class ExportsApi {
   /** The ZIP itself: a redirect to storage, served as an attachment. */
   fileUrl(id: string): string {
     return `${BASE}/${id}/file`;
+  }
+
+  /** One part of an archive export. */
+  partUrl(id: string, n: number): string {
+    return `${BASE}/${id}/parts/${n}/file`;
   }
 }
 

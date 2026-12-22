@@ -1,0 +1,30 @@
+// Tokens only; no fixed widths.
+.text,
+.summary {
+  margin: 0 0 var(--space-3);
+}
+
+.text {
+  color: var(--ink-muted);
+}
+
+.summary {
+  font-weight: var(--type-body-strong-weight);
+}
+
+.note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.note.danger {
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+}
+
+mat-dialog-actions {
+  flex-wrap: wrap;
+}

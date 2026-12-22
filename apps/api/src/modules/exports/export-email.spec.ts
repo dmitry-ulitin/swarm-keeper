@@ -23,6 +23,6 @@ describe('archiveReadyEmail', () => {
     expect(mail.subject).toBe('Ваш архив готов');
     expect(mail.text).toContain('частей: 3');
     expect(mail.text).toContain('29 декабря 2026');
-    expect(mail.text).toContain(`Открыть загрузки: ${base.url}`);
+    expect(mail.text).toContain(`Открыть выгрузки: ${base.url}`);
   });
 });
