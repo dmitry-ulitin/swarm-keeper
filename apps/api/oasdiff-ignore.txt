@@ -6,3 +6,14 @@
 # A8a documents: `kind` gains `document`. Only the web app consumes the API and it ships with it.
 GET /api/v1/assets/{id} added the new `document` enum value to the `kind` response property for the response status `200`
 GET /api/v1/timeline added the new `document` enum value to the `items/items/kind` response property for the response status `200`
+
+# A10b archive exports: `kind` gains `mine`, `family` and `departed`. Same reason.
+GET /api/v1/exports added the new `mine` enum value to the `items/items/kind` response property for the response status `200`
+GET /api/v1/exports added the new `family` enum value to the `items/items/kind` response property for the response status `200`
+GET /api/v1/exports added the new `departed` enum value to the `items/items/kind` response property for the response status `200`
+POST /api/v1/exports added the new `mine` enum value to the `kind` response property for the response status `201`
+POST /api/v1/exports added the new `family` enum value to the `kind` response property for the response status `201`
+POST /api/v1/exports added the new `departed` enum value to the `kind` response property for the response status `201`
+GET /api/v1/exports/{id} added the new `mine` enum value to the `kind` response property for the response status `200`
+GET /api/v1/exports/{id} added the new `family` enum value to the `kind` response property for the response status `200`
+GET /api/v1/exports/{id} added the new `departed` enum value to the `kind` response property for the response status `200`

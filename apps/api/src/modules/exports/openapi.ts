@@ -62,11 +62,19 @@ export const EXPORTS_SCHEMAS: Record<string, SchemaObject> = {
       'createdAt',
       'readyAt',
       'expiresAt',
+      'parts',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
-      kind: { type: 'string', enum: ['selection', 'album'] },
-      name: { type: 'string', description: 'The ZIP file name' },
+      kind: {
+        type: 'string',
+        enum: ['selection', 'album', 'mine', 'family', 'departed'],
+        description: 'mine, family and departed are archive exports, which come in parts',
+      },
+      name: {
+        type: 'string',
+        description: 'The ZIP file name; for an archive export, without `-<part>.zip`',
+      },
       format: { type: 'string', enum: ['original', 'jpeg'] },
       status: { type: 'string', enum: ['queued', 'building', 'ready', 'failed', 'cancelled'] },
       done: { type: 'integer', description: 'Files handled so far' },
@@ -91,6 +99,29 @@ export const EXPORTS_SCHEMAS: Record<string, SchemaObject> = {
         format: 'date-time',
         description: 'When a ready ZIP is deleted',
       }),
+      parts: {
+        type: 'array',
+        items: ref('ExportPart'),
+        description: 'The ZIPs of an archive export; empty for a selection or an album',
+      },
+    },
+  },
+  ExportPart: {
+    type: 'object',
+    required: ['number', 'size', 'status'],
+    properties: {
+      number: { type: 'integer', description: 'From 1' },
+      size: nullable({ type: 'integer', format: 'int64', description: 'The ZIP, when ready' }),
+      status: { type: 'string', enum: ['queued', 'building', 'ready'] },
+    },
+  },
+  ArchiveEstimate: {
+    type: 'object',
+    required: ['items', 'bytes', 'parts'],
+    properties: {
+      items: { type: 'integer', description: 'Files to pack' },
+      bytes: { type: 'integer', format: 'int64', description: 'Their originals, in bytes' },
+      parts: { type: 'integer', description: 'ZIPs they are split into' },
     },
   },
   ExportList: {

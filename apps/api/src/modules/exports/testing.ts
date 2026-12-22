@@ -30,7 +30,7 @@ export async function startExportsApp(): Promise<{
 
 export interface ExportBody {
   id: string;
-  kind: 'selection' | 'album';
+  kind: 'selection' | 'album' | 'mine' | 'family' | 'departed';
   name: string;
   format: 'original' | 'jpeg';
   status: 'queued' | 'building' | 'ready' | 'failed' | 'cancelled';
@@ -43,6 +43,7 @@ export interface ExportBody {
   createdAt: string;
   readyAt: string | null;
   expiresAt: string | null;
+  parts: { number: number; size: number | null; status: 'queued' | 'building' | 'ready' }[];
 }
 
 /** The export row as stored, read inside the requester's family. */

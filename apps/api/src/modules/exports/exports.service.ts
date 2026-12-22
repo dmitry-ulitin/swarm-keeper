@@ -6,11 +6,11 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { Selectable, Transaction } from 'kysely';
+import type { Transaction } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
 import { FamilyDb } from '../../database/index.js';
 import { visibleAlbums } from '../albums/index.js';
-import { contentDisposition, isUuid, orphanKeys, visibleAssets } from '../assets/index.js';
+import { contentDisposition, orphanKeys, visibleAssets } from '../assets/index.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import type { ExportFormat, ExportTarget } from './export-input.js';
@@ -20,57 +20,19 @@ import {
   EXPORT_MAX_BYTES,
   EXPORT_MAX_ITEMS,
   EXPORT_RETRY,
+  EXPORT_URL_SECONDS,
   laneFor,
 } from './export-limits.js';
+import {
+  ARCHIVE_KINDS,
+  type ExportView,
+  exportView,
+  exportViews,
+  ownExport,
+} from './export-view.js';
 import { exportFileName } from './zip-entries.js';
 
-type Export = DB['export'];
-
-/** An export as its requester sees it. */
-export interface ExportView {
-  id: string;
-  kind: 'selection' | 'album';
-  name: string;
-  format: ExportFormat;
-  status: 'queued' | 'building' | 'ready' | 'failed' | 'cancelled';
-  done: number;
-  total: number;
-  skipped: number;
-  keptOriginal: number;
-  size: number | null;
-  error: string | null;
-  createdAt: string;
-  readyAt: string | null;
-  expiresAt: string | null;
-}
-
-/** A presigned download stays valid long enough to start; S3 checks it only at the start. */
-const URL_SECONDS = 60 * 60;
-
-const notFound = () => new NotFoundException({ code: 'EXPORT_NOT_FOUND', params: {} });
 const albumNotFound = () => new NotFoundException({ code: 'ALBUM_NOT_FOUND', params: {} });
-
-const iso = (value: Date | string | null): string | null =>
-  value === null ? null : new Date(value).toISOString();
-
-function toView(row: Selectable<Export>): ExportView {
-  return {
-    id: row.id,
-    kind: row.kind as ExportView['kind'],
-    name: row.name,
-    format: row.format as ExportFormat,
-    status: row.status as ExportView['status'],
-    done: row.done,
-    total: row.total,
-    skipped: row.skipped,
-    keptOriginal: row.keptOriginal,
-    size: row.size === null ? null : Number(row.size),
-    error: row.error,
-    createdAt: iso(row.createdAt)!,
-    readyAt: iso(row.readyAt),
-    expiresAt: iso(row.expiresAt),
-  };
-}
 
 /**
  * ZIP downloads of photos the caller sees: asked for here, built by the worker. An export is its
@@ -101,6 +63,7 @@ export class ExportsService {
         .selectFrom('export')
         .select((eb) => eb.fn.countAll<string>().as('n'))
         .where('userId', '=', ctx.userId)
+        .where('kind', 'in', ['selection', 'album'])
         .where('status', 'in', ['queued', 'building'])
         .executeTakeFirstOrThrow();
       if (Number(active.n) >= EXPORT_MAX_ACTIVE) {
@@ -130,7 +93,7 @@ export class ExportsService {
         .executeTakeFirstOrThrow();
       const job: BuildExportJob = { familyId: ctx.familyId, userId: ctx.userId, exportId: row.id };
       await this.jobs.send(trx, laneFor(set.ids.length, set.bytes), job, EXPORT_RETRY);
-      return toView(row);
+      return exportView(trx, row);
     });
   }
 
@@ -140,25 +103,29 @@ export class ExportsService {
         .selectFrom('export')
         .selectAll()
         .where('userId', '=', ctx.userId)
+        .where('kind', '!=', 'departed')
         .where((eb) => eb.or([eb('expiresAt', 'is', null), eb('expiresAt', '>', new Date())]))
         .orderBy('createdAt', 'desc')
         .orderBy('id', 'desc')
         .execute();
-      return { items: rows.map(toView) };
+      return { items: await exportViews(trx, rows) };
     });
   }
 
   get(ctx: FamilyContext, id: string): Promise<ExportView> {
-    return this.familyDb.run(ctx, async (trx) => toView(await own(trx, ctx, id)));
+    return this.familyDb.run(ctx, async (trx) => exportView(trx, await ownExport(trx, ctx, id)));
   }
 
   async fileUrl(ctx: FamilyContext, id: string): Promise<string> {
-    const row = await this.familyDb.run(ctx, (trx) => own(trx, ctx, id));
+    const row = await this.familyDb.run(ctx, (trx) => ownExport(trx, ctx, id));
+    if (ARCHIVE_KINDS.includes(row.kind)) {
+      throw new HttpException({ code: 'EXPORT_IN_PARTS', params: {} }, HttpStatus.CONFLICT);
+    }
     if (row.status !== 'ready' || !row.storageKey) {
       throw new HttpException({ code: 'EXPORT_NOT_READY', params: {} }, HttpStatus.CONFLICT);
     }
     return this.storage.presignGet(row.storageKey, {
-      expiresIn: URL_SECONDS,
+      expiresIn: EXPORT_URL_SECONDS,
       contentType: 'application/zip',
       contentDisposition: contentDisposition(row.name, 'attachment'),
     });
@@ -167,7 +134,7 @@ export class ExportsService {
   /** Cancels an export still waiting or being built; deletes any other, with its ZIP. */
   async remove(ctx: FamilyContext, id: string): Promise<void> {
     await this.familyDb.run(ctx, async (trx) => {
-      const row = await own(trx, ctx, id, true);
+      const row = await ownExport(trx, ctx, id, true);
       if (row.status === 'queued' || row.status === 'building') {
         await trx
           .updateTable('export')
@@ -180,25 +147,6 @@ export class ExportsService {
       if (row.storageKey) await orphanKeys(trx, ctx.familyId, [row.storageKey]);
     });
   }
-}
-
-/** The caller's own export, else EXPORT_NOT_FOUND (another member's included). */
-async function own(
-  trx: Transaction<DB>,
-  ctx: FamilyContext,
-  id: string,
-  forUpdate = false,
-): Promise<Selectable<Export>> {
-  if (!isUuid(id)) throw notFound();
-  let q = trx
-    .selectFrom('export')
-    .selectAll()
-    .where('id', '=', id.toLowerCase())
-    .where('userId', '=', ctx.userId);
-  if (forUpdate) q = q.forUpdate();
-  const row = await q.executeTakeFirst();
-  if (!row) throw notFound();
-  return row;
 }
 
 /**

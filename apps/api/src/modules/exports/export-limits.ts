@@ -9,6 +9,9 @@ export const EXPORT_MAX_ACTIVE = 3;
 /** Days a ready ZIP is kept, and a failed or cancelled row lingers. */
 export const EXPORT_KEEP_DAYS = 7;
 
+/** A presigned download stays valid long enough to start; S3 checks it only at the start. */
+export const EXPORT_URL_SECONDS = 60 * 60;
+
 /** Small exports: a few photos for a print shop never wait behind a whole archive. */
 export const EXPORT_BUILD = 'export.build';
 export const EXPORT_BUILD_LARGE = 'export.build-large';

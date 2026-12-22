@@ -35,15 +35,22 @@ export function exportFileName(o: {
 /** Unique entry names within one ZIP: a name taken again, in any case, gets ` (2)`, ` (3)`… */
 export class EntryNames {
   private readonly taken = new Set<string>();
+  /** The number to try next for a name, so thousands of equal names stay cheap. */
+  private readonly next = new Map<string, number>();
 
-  take(name: string): string {
+  /** `companion` names a second entry that goes with the first and must be free as well. */
+  take(name: string, companion?: (name: string) => string): string {
     const dot = name.lastIndexOf('.');
     const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    const wanted = (candidate: string) =>
+      [candidate, ...(companion ? [companion(candidate)] : [])].map((n) => n.toLowerCase());
     let candidate = name;
-    for (let n = 2; this.taken.has(candidate.toLowerCase()); n++) {
-      candidate = `${base} (${n})${ext}`;
+    let n = this.next.get(name.toLowerCase()) ?? 2;
+    while (wanted(candidate).some((entry) => this.taken.has(entry))) {
+      candidate = `${base} (${n++})${ext}`;
     }
-    this.taken.add(candidate.toLowerCase());
+    this.next.set(name.toLowerCase(), n);
+    for (const entry of wanted(candidate)) this.taken.add(entry);
     return candidate;
   }
 }
