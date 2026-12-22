@@ -177,8 +177,11 @@ export class AuthService {
     await this.call(this.client.passkey.addPasskey(name ? { name } : undefined));
   }
 
+  /** Oldest first: the server gives them in no order, and a rename would move its row. */
   async listPasskeys(): Promise<PasskeyView[]> {
-    return (await this.call(this.client.passkey.listUserPasskeys())) ?? [];
+    const keys = (await this.call(this.client.passkey.listUserPasskeys())) ?? [];
+    const time = (key: PasskeyView) => new Date(key.createdAt).getTime();
+    return [...keys].sort((a, b) => time(a) - time(b));
   }
 
   async renamePasskey(id: string, name: string): Promise<void> {

@@ -68,6 +68,19 @@ describe('AuthService', () => {
     expect((error as AuthError).code).toBe('INVALID_EMAIL_OR_PASSWORD');
   });
 
+  it('lists passkeys oldest first, whatever order the server gives', async () => {
+    const key = (id: string, createdAt: string) => ({ id, name: id, createdAt });
+    const auth = setup(
+      fakeClient({
+        passkey: {
+          listUserPasskeys: () =>
+            ok([key('new', '2026-12-22T10:00:01.000Z'), key('old', '2026-12-22T10:00:00.000Z')]),
+        },
+      }),
+    );
+    expect((await auth.listPasskeys()).map((k) => k.id)).toEqual(['old', 'new']);
+  });
+
   it('signs up with a passkey, sending the invitation context, then loads /me', async () => {
     let seen: unknown;
     const auth = setup(
