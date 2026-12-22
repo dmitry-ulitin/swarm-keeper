@@ -68,7 +68,8 @@ export class PrivateFilesPage {
     });
   }
 
-  /** The erase date is a UTC day, the one the email names. */
+  // Both dates are UTC days, the ones the emails name: an archive may expire with the files.
+
   protected eraseDay(iso: string): string {
     return new Intl.DateTimeFormat(this.lang(), { dateStyle: 'long', timeZone: 'UTC' }).format(
       new Date(iso),
@@ -77,7 +78,9 @@ export class PrivateFilesPage {
 
   protected date(iso: string | null): string {
     return iso
-      ? new Intl.DateTimeFormat(this.lang(), { dateStyle: 'medium' }).format(new Date(iso))
+      ? new Intl.DateTimeFormat(this.lang(), { dateStyle: 'medium', timeZone: 'UTC' }).format(
+          new Date(iso),
+        )
       : '';
   }
 

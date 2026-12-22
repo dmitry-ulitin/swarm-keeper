@@ -73,13 +73,14 @@
       "EXPORT_BUSY": "An archive is already being prepared.",
       "EXPORT_EMPTY": "There is nothing here to download.",
       "unknown": "Could not start. Try again."
-    }
+    },
+    "retry": "Try again"
   },
   "privateFiles": {
     "title": "Your private files",
     "from": "From the family “{family}”",
     "summary": "{count, plural, one {# file} other {# files}} · {size} · {parts, plural, one {# part} other {# parts}}",
-    "until": "Available until {date}, then they are erased.",
+    "until": "They will be erased on {date}. Download them before that day.",
     "prepare": "Prepare the archive",
     "email": "We'll email you when it is ready.",
     "empty": "There is nothing here to download. The files were erased, or you are in the family again.",

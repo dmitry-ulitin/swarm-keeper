@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { NO_MIGRATIONS } from 'kysely/migration';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -34,6 +35,42 @@ describe('migrations', () => {
     expect(state.tables).toEqual(
       expect.arrayContaining(['user', 'session', 'organization', 'member']),
     );
+  });
+
+  it('undoes archive exports as an owner that row security holds back', async () => {
+    const { down } = (await import(
+      new URL('../../migrations/1797964740554_archive_export.ts', import.meta.url).href
+    )) as { down: (db: unknown) => Promise<void> };
+    const familyId = randomUUID();
+    const userId = randomUUID();
+    const undo = new Error('undo');
+    // All of it, the role included, is rolled back.
+    const run = db.transaction().execute(async (trx) => {
+      await sql`insert into organization (id, name, slug, created_at)
+        values (${familyId}, 'x', ${familyId}, now())`.execute(trx);
+      await sql`insert into "user" (id, name, email, email_verified, locale, ui_size)
+        values (${userId}, 'x', ${`${userId}@example.test`}, true, 'en', 'compact')`.execute(trx);
+      await sql`insert into export
+        (family_id, user_id, kind, name, format, asset_ids, total, bytes, status)
+        values (${familyId}, ${userId}, 'mine', 'x', 'original', '{}', 1, 1, 'ready'),
+          (${familyId}, ${userId}, 'album', 'y', 'original', '{}', 1, 1, 'ready')`.execute(trx);
+      await sql`create role plain_owner`.execute(trx);
+      await sql`alter table export owner to plain_owner`.execute(trx);
+      await sql`alter table export_part owner to plain_owner`.execute(trx);
+      await sql`set local role plain_owner`.execute(trx);
+      await down(trx);
+      await sql`reset role`.execute(trx);
+      const kinds = await sql<{ kind: string }>`
+        select kind from export where family_id = ${familyId}`.execute(trx);
+      expect(kinds.rows).toEqual([{ kind: 'album' }]);
+      const forced = await sql<{ forced: boolean }>`
+        select relforcerowsecurity as forced from pg_class where oid = 'export'::regclass`.execute(
+        trx,
+      );
+      expect(forced.rows).toEqual([{ forced: true }]);
+      throw undo;
+    });
+    await expect(run).rejects.toBe(undo);
   });
 
   // Every down undoes its up: all the way down leaves an empty schema, and back up restores it.

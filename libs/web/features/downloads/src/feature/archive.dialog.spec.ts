@@ -89,6 +89,37 @@ describe('ArchiveDialog', () => {
     expect(close).not.toHaveBeenCalled();
   });
 
+  it('tries the estimate again after a network error', async () => {
+    const { http, hook, start, settle, estimate, text } = await render('mine');
+    estimate.flush(null, { status: 502, statusText: 'Bad Gateway' });
+    await settle();
+    expect(hook('archive-error')?.textContent).toContain('Could not start. Try again.');
+    expect(start().textContent).toContain('Try again');
+    expect(start().disabled).toBe(false);
+    start().click();
+    await settle();
+    expect(hook('archive-error')).toBeNull();
+    http.expectOne('/api/v1/exports/mine/estimate').flush({ items: 5, bytes: 10, parts: 1 });
+    await settle();
+    expect(text()).toContain('5 files');
+    expect(start().textContent).toContain('Prepare the archive');
+  });
+
+  it('tries to start again after a network error', async () => {
+    const { http, close, start, settle, estimate } = await render('mine');
+    estimate.flush({ items: 5, bytes: 10, parts: 1 });
+    await settle();
+    start().click();
+    http.expectOne('/api/v1/exports/mine').flush(null, { status: 502, statusText: 'No' });
+    await settle();
+    expect(close).not.toHaveBeenCalled();
+    start().click();
+    const made = exported('m', { kind: 'mine' });
+    http.expectOne('/api/v1/exports/mine').flush(made);
+    await settle();
+    expect(close).toHaveBeenCalledWith(made);
+  });
+
   it('holds no literal text', () => {
     expect(literalText(`${FEATURE}/archive.dialog.html`)).toBe('');
   });

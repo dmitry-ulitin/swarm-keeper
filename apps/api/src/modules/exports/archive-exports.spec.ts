@@ -170,6 +170,52 @@ describe('POST /exports/family', () => {
   });
 });
 
+describe('a role change', () => {
+  it('that takes away archive:export takes the finished family archive, and only it', async () => {
+    const family = newFamily();
+    const owner = await family.person('owner');
+    const admin = await family.person('admin');
+    await seed(admin);
+    const ready = async (path: string) => {
+      const { id } = (await admin.post(path).expect(201)).body as ExportBody;
+      await app.get(FamilyDb).run(admin.ctx, async (trx) => {
+        const expiresAt = new Date(Date.now() + 86_400_000);
+        await trx
+          .updateTable('export')
+          .set({ status: 'ready', expiresAt })
+          .where('id', '=', id)
+          .execute();
+        await trx
+          .updateTable('exportPart')
+          .set({ status: 'ready', storageKey: `test/${id}` })
+          .where('exportId', '=', id)
+          .execute();
+      });
+      return id;
+    };
+    const all = await ready('/exports/family');
+    const mine = await ready('/exports/mine');
+    const { id } = await db
+      .selectFrom('member')
+      .select('id')
+      .where('organizationId', '=', admin.ctx.familyId)
+      .where('userId', '=', admin.ctx.userId)
+      .executeTakeFirstOrThrow();
+
+    await owner.post(`/family/members/${id}/role`, { role: 'owner' }).expect(200);
+    await admin.get(`/exports/${all}/parts/1/file`).expect(302);
+
+    await owner.post(`/family/members/${id}/role`, { role: 'member' }).expect(200);
+    const res = await admin.get(`/exports/${all}/parts/1/file`).expect(404);
+    expect(res.body.code).toBe('EXPORT_NOT_FOUND');
+    await admin.get(`/exports/${mine}/parts/1/file`).expect(302);
+    const keys = await app
+      .get(FamilyDb)
+      .run(admin.ctx, (trx) => trx.selectFrom('orphanObject').select('storageKey').execute());
+    expect(keys.map((k) => k.storageKey)).toEqual([`test/${all}`]);
+  });
+});
+
 describe('GET /exports/:id/parts/:n/file', () => {
   async function asked(who: Person): Promise<ExportBody> {
     await seed(who);

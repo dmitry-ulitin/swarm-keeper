@@ -19,9 +19,37 @@ function clean(name: string): string {
     .trim();
 }
 
-/** A safe file name for a ZIP entry: no folders, nothing hidden; `file` when nothing is left. */
+/**
+ * Bytes of UTF-8 a name may take. Common file systems allow 255: the rest is room for a number
+ * (` (4999)`) and the sidecar's `.json`.
+ */
+const NAME_MAX_BYTES = 240;
+/** Anything longer after the last dot is part of the name, not an extension. */
+const EXT_MAX_BYTES = 20;
+
+const characters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+/** `name` cut to what a file system takes, between whole characters, keeping its extension. */
+function shorten(name: string): string {
+  if (Buffer.byteLength(name) <= NAME_MAX_BYTES) return name;
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 && Buffer.byteLength(name.slice(dot)) <= EXT_MAX_BYTES ? name.slice(dot) : '';
+  let room = NAME_MAX_BYTES - Buffer.byteLength(ext);
+  let base = '';
+  for (const { segment } of characters.segment(name.slice(0, name.length - ext.length))) {
+    room -= Buffer.byteLength(segment);
+    if (room < 0) break;
+    base += segment;
+  }
+  return `${base.trimEnd() || 'file'}${ext}`;
+}
+
+/**
+ * A safe file name for a ZIP entry: no folders, nothing hidden, short enough to unpack; `file`
+ * when nothing is left.
+ */
 export function cleanName(name: string): string {
-  return clean(name) || 'file';
+  return shorten(clean(name) || 'file');
 }
 
 /** The ZIP's own name: the album's title, or the day a selection was asked for (UTC). */
@@ -30,7 +58,7 @@ export function exportFileName(o: {
   title: string | null;
   createdAt: Date;
 }): string {
-  if (o.kind === 'album') return `${clean(o.title ?? '') || 'album'}.zip`;
+  if (o.kind === 'album') return shorten(`${clean(o.title ?? '') || 'album'}.zip`);
   return `photos-${o.createdAt.toISOString().slice(0, 10)}.zip`;
 }
 

@@ -9,6 +9,7 @@ const TEXTS = { en, ru };
 export function archiveReadyEmail(input: {
   to: string;
   locale: unknown;
+  familyName: string;
   parts: number;
   expiresAt: Date;
   url: string;
@@ -18,6 +19,7 @@ export function archiveReadyEmail(input: {
     input.expiresAt,
   );
   return composeEmail(input.to, input.url, locale, TEXTS[locale].archiveReady, {
+    family: input.familyName,
     parts: String(input.parts),
     date,
   });

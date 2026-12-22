@@ -53,6 +53,12 @@ describe('AnnounceExport', () => {
     const [mail] = await announce(me);
     expect(mail).toMatchObject({ to: me.name, subject: 'Ваш архив готов' });
     expect(mail!.text).toContain('http://localhost:4200/settings/downloads');
+    const { name } = await db
+      .selectFrom('organization')
+      .select('name')
+      .where('id', '=', me.ctx.familyId)
+      .executeTakeFirstOrThrow();
+    expect(mail!.text).toContain(`«${name}»`);
   });
 
   it('links someone who left to their private files', async () => {
