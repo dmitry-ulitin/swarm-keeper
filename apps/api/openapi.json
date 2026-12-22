@@ -478,6 +478,47 @@
         ],
         "type": "object"
       },
+      "DepartedFiles": {
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "eraseAt": {
+            "description": "When they are erased",
+            "format": "date-time",
+            "type": "string"
+          },
+          "export": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Export"
+              }
+            ],
+            "nullable": true
+          },
+          "familyName": {
+            "type": "string"
+          },
+          "items": {
+            "description": "Private files left in the family",
+            "type": "integer"
+          },
+          "parts": {
+            "description": "ZIPs they would be split into",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "familyName",
+          "items",
+          "bytes",
+          "parts",
+          "eraseAt",
+          "export"
+        ],
+        "type": "object"
+      },
       "Document": {
         "allOf": [
           {
@@ -3114,6 +3155,182 @@
         "summary": "Redirects to a presigned MP4 rendition of a video",
         "tags": [
           "assets"
+        ]
+      }
+    },
+    "/api/v1/departed/{familyId}": {
+      "get": {
+        "operationId": "getDepartedFiles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "familyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartedFiles"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The caller's private files left in a family they are no longer in",
+        "tags": [
+          "departed"
+        ]
+      }
+    },
+    "/api/v1/departed/{familyId}/export": {
+      "delete": {
+        "operationId": "deleteDepartedExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "familyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Cancel the download being prepared, or delete a finished one",
+        "tags": [
+          "departed"
+        ]
+      },
+      "post": {
+        "operationId": "createDepartedExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "familyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Ask for those files, in parts",
+        "tags": [
+          "departed"
+        ]
+      }
+    },
+    "/api/v1/departed/{familyId}/export/parts/{n}/file": {
+      "get": {
+        "operationId": "downloadDepartedPart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "familyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned URL served as an attachment"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Redirects to a presigned download of a ready part",
+        "tags": [
+          "departed"
         ]
       }
     },

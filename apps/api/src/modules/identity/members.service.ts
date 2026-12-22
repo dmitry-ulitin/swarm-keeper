@@ -15,6 +15,7 @@ import {
   type FamilyContext,
   FamilyDb,
 } from '../../database/index.js';
+import { publicUrl } from './auth-env.js';
 import { TRASH_DAYS } from './retention.js';
 import { recordAuditEvent } from '../audit/index.js';
 import {
@@ -243,6 +244,7 @@ export class MembersService {
         locale: user.locale,
         familyName: family.name,
         filesDeleteAt,
+        url: `${publicUrl()}/private-files/${familyId}`,
       };
       await (kind === 'remove' ? this.mailer.memberRemoved(mail) : this.mailer.memberLeft(mail));
     } catch (error) {

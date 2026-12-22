@@ -213,6 +213,19 @@ describe('remove a member', () => {
     await member.get('/timeline').expect(403);
     const mail = await latestMailTo(member.name);
     expect(mail.text).toContain('removed');
+    expect(mail.text).toContain(`http://localhost:4200/private-files/${member.ctx.familyId}`);
+  });
+
+  it('the email reads the same whether or not there were private files', async () => {
+    const fam = newFamily();
+    const owner = await fam.person('owner');
+    const [withFiles, without] = [await fam.person(), await fam.person()];
+    await seed(withFiles, { visibility: 'private' });
+    for (const who of [withFiles, without]) {
+      await owner.del(`/family/members/${await memberId(who)}`).expect(200);
+    }
+    const [a, b] = [await latestMailTo(withFiles.name), await latestMailTo(without.name)];
+    expect(a.text).toBe(b.text);
   });
 
   it("a removed member's sessions move to their other family", async () => {

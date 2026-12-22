@@ -28,6 +28,8 @@ export interface FamilyExitMail {
   familyName: string;
   /** When their private files in the family will be erased. */
   filesDeleteAt: Date;
+  /** Where they download those files until then. */
+  url: string;
 }
 
 /** Outgoing auth emails. `SmtpMailer` sends them; `LoggingMailer` only logs the links. */

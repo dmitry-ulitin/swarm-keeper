@@ -124,6 +124,18 @@ export const EXPORTS_SCHEMAS: Record<string, SchemaObject> = {
       parts: { type: 'integer', description: 'ZIPs they are split into' },
     },
   },
+  DepartedFiles: {
+    type: 'object',
+    required: ['familyName', 'items', 'bytes', 'parts', 'eraseAt', 'export'],
+    properties: {
+      familyName: { type: 'string' },
+      items: { type: 'integer', description: 'Private files left in the family' },
+      bytes: { type: 'integer', format: 'int64' },
+      parts: { type: 'integer', description: 'ZIPs they would be split into' },
+      eraseAt: { type: 'string', format: 'date-time', description: 'When they are erased' },
+      export: nullable({ allOf: [ref('Export')] }),
+    },
+  },
   ExportList: {
     type: 'object',
     required: ['items'],

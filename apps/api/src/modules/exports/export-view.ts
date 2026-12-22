@@ -103,6 +103,26 @@ export async function releaseParts(
     .execute();
 }
 
+/** Cancels an export still waiting or being built; deletes any other, with its ZIPs. `row` is locked. */
+export async function removeExport(
+  trx: Transaction<DB>,
+  familyId: string,
+  row: ExportRow,
+): Promise<void> {
+  if (row.status === 'queued' || row.status === 'building') {
+    // The parts already built go now; the one being built stops at its next check.
+    if (ARCHIVE_KINDS.includes(row.kind)) await releaseParts(trx, familyId, [row.id]);
+    await trx
+      .updateTable('export')
+      .set({ status: 'cancelled', updatedAt: new Date() })
+      .where('id', '=', row.id)
+      .execute();
+    return;
+  }
+  await orphanKeys(trx, familyId, await exportStorageKeys(trx, familyId, [row.id]));
+  await trx.deleteFrom('export').where('id', '=', row.id).execute();
+}
+
 /** The caller's own export, else EXPORT_NOT_FOUND (another member's included). */
 export async function ownExport(
   trx: Transaction<DB>,

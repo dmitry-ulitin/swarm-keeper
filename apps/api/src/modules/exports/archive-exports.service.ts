@@ -178,7 +178,13 @@ async function files(
   ctx: FamilyContext,
   kind: 'mine' | 'family',
 ): Promise<PlanFile[]> {
-  let q = visibleAssets(trx, ctx)
+  const seen = visibleAssets(trx, ctx).where('asset.familyId', '=', ctx.familyId);
+  return planFiles(kind === 'mine' ? seen.where('asset.ownerId', '=', ctx.userId) : seen);
+}
+
+/** The chosen assets as the plan takes them, oldest first. */
+export async function planFiles(assets: ReturnType<typeof visibleAssets>): Promise<PlanFile[]> {
+  const rows = await assets
     .innerJoin('blob', 'blob.id', 'asset.blobId')
     .select([
       'asset.id',
@@ -188,9 +194,9 @@ async function files(
       'asset.createdAt',
       'blob.size',
     ])
-    .where('asset.familyId', '=', ctx.familyId);
-  if (kind === 'mine') q = q.where('asset.ownerId', '=', ctx.userId);
-  const rows = await q.orderBy('asset.sortAt', 'asc').orderBy('asset.id', 'asc').execute();
+    .orderBy('asset.sortAt', 'asc')
+    .orderBy('asset.id', 'asc')
+    .execute();
   return rows.map(({ size, createdAt, ...row }) => ({
     ...row,
     createdAt: new Date(createdAt),
