@@ -1254,6 +1254,10 @@
                 "id": {
                   "type": "string"
                 },
+                "memberCount": {
+                  "description": "People in the family",
+                  "type": "integer"
+                },
                 "name": {
                   "type": "string"
                 },
@@ -1264,7 +1268,8 @@
               "required": [
                 "id",
                 "name",
-                "role"
+                "role",
+                "memberCount"
               ],
               "type": "object"
             },

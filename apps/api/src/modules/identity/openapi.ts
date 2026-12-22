@@ -47,11 +47,12 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
         type: 'array',
         items: {
           type: 'object',
-          required: ['id', 'name', 'role'],
+          required: ['id', 'name', 'role', 'memberCount'],
           properties: {
             id: { type: 'string' },
             name: { type: 'string' },
             role: { type: 'string' },
+            memberCount: { type: 'integer', description: 'People in the family' },
           },
         },
       },

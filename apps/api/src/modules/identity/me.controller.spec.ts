@@ -48,7 +48,7 @@ describe('GET /me', () => {
         hasPassword: false,
         birthday: null,
       },
-      families: [{ id: familyId, name: 'Family', role: 'viewer' }],
+      families: [{ id: familyId, name: 'Family', role: 'viewer', memberCount: 2 }],
       activeFamilyId: familyId,
       role: 'viewer',
       permissions: ['album:read', 'asset:read'],
@@ -75,16 +75,17 @@ describe('GET /me', () => {
     expect(res.body.twoFactorRequired).toBe(false);
   });
 
-  it('lists every family with its role', async () => {
+  it('lists every family with its role and member count', async () => {
     const first = await createFamily(db);
     const second = await createFamily(db);
     const user = await createMember(db, first.familyId, 'member');
     await addMember(db, second.familyId, user.id, 'admin');
+    await createMember(db, second.familyId, 'viewer');
     const res = await me(await sessionFor(auth, db, user.id, second.familyId)).expect(200);
     expect(res.body.families).toEqual(
       expect.arrayContaining([
-        { id: first.familyId, name: 'Family', role: 'member' },
-        { id: second.familyId, name: 'Family', role: 'admin' },
+        { id: first.familyId, name: 'Family', role: 'member', memberCount: 2 },
+        { id: second.familyId, name: 'Family', role: 'admin', memberCount: 3 },
       ]),
     );
     expect(res.body.role).toBe('admin');

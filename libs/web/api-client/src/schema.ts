@@ -1378,6 +1378,8 @@ export interface components {
       activeFamilyId: string | null;
       families: {
         id: string;
+        /** @description People in the family */
+        memberCount: number;
         name: string;
         role: string;
       }[];
