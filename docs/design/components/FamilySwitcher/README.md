@@ -6,7 +6,7 @@ A button with the active family's name at the right of the header, next to the u
 
 **Menu** (`mat-menu`): `surface-000`, `border`, `radius-md`, `shadow-md`. Each item has the sign, the name, a `caption` line (role and member count) and a `brand` check mark on the active family. Below a divider — "Members and invitations" (owners and admins only).
 
-**Switching families** calls `organization.setActive`, refetches `GET /me` and resets feature stores; the timeline reopens from the top, in the browser's other tabs too. While the switch is under way no page is shown. Families differ by the sign's background (`brand` or `accent-container`, by turns in the order of joining), not by name alone.
+**Switching families** calls `organization.setActive`, refetches `GET /me` and resets feature stores; the timeline reopens from the top, in the browser's other tabs too. While the switch is under way no page is shown. It stops the uploads that are not finished, so with any it asks first (Stay / Switch). Families differ by the sign's background (`brand` or `accent-container`, by turns in the order of joining), not by name alone.
 
 **Narrow screens:** the button takes the room the header's actions leave and cuts the name short with an ellipsis, or shows the sign alone when hardly anything of the name would fit; the menu shows it in full.
 

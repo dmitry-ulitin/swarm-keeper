@@ -159,6 +159,11 @@ export class UploadQueue {
     };
   });
 
+  /** Files not wholly on the server yet: a reset loses them. One being verified is safe. */
+  readonly unsent = computed(
+    () => this.state().filter((i) => ACTIVE.has(i.step) && i.step !== 'verifying').length,
+  );
+
   /** The result of the latest run once it has finished; null while it runs or before any. */
   readonly lastRun = computed<UploadRunResult | null>(() => {
     const batch = this.batch();

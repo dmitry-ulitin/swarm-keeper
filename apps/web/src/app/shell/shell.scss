@@ -80,6 +80,8 @@
   background: var(--brand-container);
   color: var(--on-brand-container);
   font-weight: var(--type-body-strong-weight);
+  // An icon button sizes its text as an icon; this one holds a letter.
+  --mat-icon-button-icon-size: var(--fa-fs-label);
 }
 
 .who {
@@ -120,7 +122,7 @@
   sk-family-switcher {
     flex: 1 1 0;
     justify-content: flex-end;
-    min-inline-size: calc(2 * var(--fa-control-h));
+    min-inline-size: var(--fa-control-h);
   }
 
   .spacer {

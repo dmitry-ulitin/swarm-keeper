@@ -110,3 +110,14 @@
     clip-path: inset(50%);
   }
 }
+
+// No room for the chevron either: the sign is the whole button.
+@container (max-width: 5em) {
+  .chevron {
+    display: none;
+  }
+
+  .family {
+    padding-inline: var(--space-0);
+  }
+}

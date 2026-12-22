@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { UNSENT_UPLOADS } from '@swarm-keeper/feature-upload';
 import { AuthError, AuthService, type MeResponse, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { describe, expect, it, vi } from 'vitest';
@@ -148,7 +149,7 @@ describe('Shell', () => {
       }
     }
 
-    async function show(me: MeResponse, url = '/') {
+    async function show(me: MeResponse, url = '/', unsent = 0) {
       opened = [];
       const auth = fakeAuth(me);
       TestBed.configureTestingModule({
@@ -156,6 +157,7 @@ describe('Shell', () => {
           provideWebCore(),
           provideRouter([{ path: '**', component: Page }]),
           { provide: TRANSLOCO_LOADER, useClass: FileLoader },
+          { provide: UNSENT_UPLOADS, useValue: signal(unsent) },
           provideIcons(),
           { provide: AuthService, useValue: auth },
         ],
@@ -257,6 +259,39 @@ describe('Shell', () => {
       expect(snack.mock.calls[0]?.[0]).toBe("Couldn't switch the family. Try again.");
       expect(router.url).toBe('/albums/x');
       await vi.waitFor(() => expect(opened).toEqual(['albums/x@f1', 'albums/x@f1']));
+    });
+
+    describe('while files are uploading', () => {
+      async function pick() {
+        const shown = await show(TWO, '/', 2);
+        await shown.open();
+        shown.items()[1]?.click();
+        const ask = await vi.waitFor(() => {
+          const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]');
+          expect(dialog).not.toBeNull();
+          return dialog!;
+        });
+        await shown.fixture.whenStable();
+        return { ...shown, ask };
+      }
+
+      it('asks first, and leaves everything as it was on Stay', async () => {
+        const { ask, auth, button, fixture } = await pick();
+        expect(ask.textContent).toContain('2 files');
+        expect(ask.textContent).toContain('Петровы');
+        ask.querySelector<HTMLElement>('[data-test="switch-stay"]')?.click();
+        await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+        await fixture.whenStable();
+        expect(auth.switchFamily).not.toHaveBeenCalled();
+        expect(button()?.textContent).toContain('Ивановы');
+      });
+
+      it('switches once confirmed', async () => {
+        const { ask, auth, button } = await pick();
+        ask.querySelector<HTMLElement>('[data-test="switch-confirm"]')?.click();
+        await vi.waitFor(() => expect(auth.switchFamily).toHaveBeenCalledWith('f2'));
+        await vi.waitFor(() => expect(button()?.textContent).toContain('Петровы'));
+      });
     });
 
     it('follows a switch made in another tab', async () => {

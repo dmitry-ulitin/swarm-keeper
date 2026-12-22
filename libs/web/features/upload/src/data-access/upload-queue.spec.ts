@@ -435,6 +435,17 @@ describe('UploadQueue', () => {
     expect(queue.items().map((item) => item.step)).toEqual(['verifying', 'verifying', 'verifying']);
   });
 
+  it('counts as unsent what a reset would lose, not files the server is verifying', async () => {
+    api.status.mockResolvedValue({ status: 'verifying' });
+    const { queue } = setup();
+    expect(queue.unsent()).toBe(0);
+    queue.add([file('a.jpg'), file('b.jpg'), file('c.jpg')]);
+    expect(queue.unsent()).toBe(3);
+    await settle();
+    expect(queue.items().map((i) => i.step)).toEqual(['verifying', 'verifying', 'verifying']);
+    expect(queue.unsent()).toBe(0);
+  });
+
   it('drops the queue and stops the uploads when the account changes', async () => {
     let releaseHash!: () => void;
     hash.hash.mockImplementationOnce(

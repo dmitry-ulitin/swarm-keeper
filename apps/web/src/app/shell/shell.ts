@@ -12,15 +12,17 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
-import { filter, map } from 'rxjs';
+import { filter, firstValueFrom, map } from 'rxjs';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { DownloadIndicator } from '@swarm-keeper/feature-downloads';
-import { UploadButton, UploadIndicator } from '@swarm-keeper/feature-upload';
+import { UNSENT_UPLOADS, UploadButton, UploadIndicator } from '@swarm-keeper/feature-upload';
 import { AuthService, CanDirective } from '@swarm-keeper/web-core';
+import { ConfirmSwitchDialog, type ConfirmSwitchData } from './confirm-switch.dialog';
 import { FamilySwitcher } from './family-switcher';
 
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
@@ -68,6 +70,8 @@ export class Shell {
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly dialog = inject(MatDialog);
+  private readonly unsent = inject(UNSENT_UPLOADS);
   private readonly transloco = inject(TranslocoService);
   private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');
 
@@ -110,11 +114,24 @@ export class Shell {
     (this.auth.user()?.name || this.auth.user()?.email || '').charAt(0).toUpperCase(),
   );
 
-  protected switchFamily(id: string): Promise<void> {
+  protected async switchFamily(id: string): Promise<void> {
+    if (!(await this.mayStopUploads(id))) return;
     return this.reopen(async () => {
       await this.auth.switchFamily(id);
       this.tabs.postMessage(id);
     });
+  }
+
+  /** A switch drops the files still uploading, so it asks first when there are any. */
+  private async mayStopUploads(id: string): Promise<boolean> {
+    const count = this.unsent();
+    if (count === 0) return true;
+    const family = this.auth.families().find((f) => f.id === id)?.name ?? '';
+    const asked = this.dialog.open<ConfirmSwitchDialog, ConfirmSwitchData, boolean>(
+      ConfirmSwitchDialog,
+      { data: { family, count } },
+    );
+    return (await firstValueFrom(asked.afterClosed())) === true;
   }
 
   /** Changes the family with no page open, then opens the photos from the top. */

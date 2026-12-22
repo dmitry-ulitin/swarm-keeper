@@ -1,1 +1,1 @@
-export { UPLOAD_ROUTES, UploadButton, UploadIndicator } from './feature';
+export { UNSENT_UPLOADS, UPLOAD_ROUTES, UploadButton, UploadIndicator } from './feature';
