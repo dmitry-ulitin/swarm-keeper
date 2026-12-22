@@ -1,0 +1,64 @@
+<h1 class="title">{{ 'downloads.privateFiles.title' | transloco }}</h1>
+@if (gone()) {
+  <p class="text" data-test="private-empty">{{ 'downloads.privateFiles.empty' | transloco }}</p>
+} @else if (files.error()) {
+  <div class="error" role="alert" data-test="private-error">
+    <p class="text">{{ 'downloads.privateFiles.failed' | transloco }}</p>
+    <button matButton="outlined" type="button" data-test="private-retry" (click)="files.reload()">
+      {{ 'downloads.privateFiles.retry' | transloco }}
+    </button>
+  </div>
+} @else if (files.hasValue()) {
+  @let f = files.value();
+  <section class="files" data-test="private-files">
+    <p class="text">{{ 'downloads.privateFiles.from' | transloco: { family: f.familyName } }}</p>
+    <p class="summary">
+      {{
+        'downloads.privateFiles.summary'
+          | transloco: { count: f.items, size: (f.bytes | fileSize: lang()), parts: f.parts }
+      }}
+    </p>
+    <p class="text">
+      {{ 'downloads.privateFiles.until' | transloco: { date: eraseDay(f.eraseAt) } }}
+    </p>
+    @if (f.export; as e) {
+      <p class="state" [class.danger]="e.status === 'failed'" data-test="private-state">
+        {{
+          'downloads.page.state.' + e.status
+            | transloco: { done: number(e.done), total: number(e.total), date: date(e.expiresAt) }
+        }}
+      </p>
+      @if (e.skipped > 0 && e.status === 'ready') {
+        <p class="text">{{ 'downloads.notes.skipped' | transloco: { count: e.skipped } }}</p>
+      }
+      <sk-export-parts [parts]="e.parts" [url]="partUrl" [lang]="lang()" />
+    }
+    @if (startFailed()) {
+      <p class="state danger" role="alert" data-test="private-start-error">
+        {{ 'downloads.archive.errors.unknown' | transloco }}
+      </p>
+    }
+    @if (working()) {
+      <p class="text">{{ 'downloads.privateFiles.email' | transloco }}</p>
+      <button
+        matButton="outlined"
+        type="button"
+        data-test="private-cancel"
+        [disabled]="busy()"
+        (click)="cancel()"
+      >
+        {{ 'downloads.page.cancel' | transloco }}
+      </button>
+    } @else if (canPrepare()) {
+      <button
+        matButton="filled"
+        type="button"
+        data-test="private-prepare"
+        [disabled]="busy()"
+        (click)="prepare()"
+      >
+        {{ 'downloads.privateFiles.prepare' | transloco }}
+      </button>
+    }
+  </section>
+}

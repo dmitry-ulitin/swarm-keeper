@@ -72,5 +72,16 @@
       "EXPORT_EMPTY": "There is nothing here to download.",
       "unknown": "Could not start. Try again."
     }
+  },
+  "privateFiles": {
+    "title": "Your private files",
+    "from": "From the family “{family}”",
+    "summary": "{count, plural, one {# file} other {# files}} · {size} · {parts, plural, one {# part} other {# parts}}",
+    "until": "Available until {date}, then they are erased.",
+    "prepare": "Prepare the archive",
+    "email": "We'll email you when it is ready.",
+    "empty": "There is nothing here to download. The files were erased, or you are in the family again.",
+    "failed": "Could not load your files.",
+    "retry": "Try again"
   }
 }
