@@ -1,7 +1,6 @@
 import { isDevMode } from '@angular/core';
 import { Routes } from '@angular/router';
 import { AUTH_ROUTES } from '@swarm-keeper/feature-auth';
-import { GALLERY_ROUTES } from '@swarm-keeper/feature-gallery';
 import { authGuard } from '@swarm-keeper/web-core';
 import { DEV_ROUTES } from './dev/dev-routes';
 
@@ -16,7 +15,6 @@ export function appRoutes(dev: boolean): Routes {
       loadComponent: () => import('./shell/shell').then((m) => m.Shell),
       canMatch: [authGuard],
       children: [
-        ...GALLERY_ROUTES,
         {
           path: 'settings',
           loadComponent: () => import('./settings/settings-layout').then((m) => m.SettingsLayout),
@@ -68,6 +66,11 @@ export function appRoutes(dev: boolean): Routes {
         },
         // The members page used to live here; links in old emails and bookmarks still work.
         { path: 'family/members', pathMatch: 'full', redirectTo: '/settings/family' },
+        // The timeline, the albums and the viewer. Last: the empty path matches everything above.
+        {
+          path: '',
+          loadChildren: () => import('@swarm-keeper/feature-gallery').then((m) => m.GALLERY_ROUTES),
+        },
       ],
     },
   ];

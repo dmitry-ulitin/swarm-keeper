@@ -32,6 +32,6 @@
     [disabled]="!canStart()"
     (click)="start()"
   >
-    {{ 'downloads.archive.start' | transloco }}
+    {{ (retry() ? 'downloads.archive.retry' : 'downloads.archive.start') | transloco }}
   </button>
 </mat-dialog-actions>

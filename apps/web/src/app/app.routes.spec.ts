@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DOWNLOADS_ROUTES, PRIVATE_FILES_ROUTES } from '@swarm-keeper/feature-downloads';
 import { FAMILY_ROUTES } from '@swarm-keeper/feature-family';
+import { GALLERY_ROUTES } from '@swarm-keeper/feature-gallery';
 import { SETTINGS_ROUTES } from '@swarm-keeper/feature-settings';
 import { appRoutes } from './app.routes';
 
@@ -8,12 +9,9 @@ const shell = () => appRoutes(false).find((route) => route.path === '' && route.
 const settings = () => shell()?.children?.find((route) => route.path === 'settings');
 
 describe('appRoutes', () => {
-  it('puts albums, an album, home, settings, upload, documents, people, tags, trash and the old members link under the signed-in shell', () => {
+  it('puts every signed-in page under the shell, the gallery last: its empty path matches anything', async () => {
     expect(shell()?.canMatch).toHaveLength(1);
     expect(shell()?.children?.map((route) => route.path)).toEqual([
-      'albums',
-      'albums/:albumId',
-      '',
       'settings',
       'upload',
       'documents',
@@ -22,7 +20,10 @@ describe('appRoutes', () => {
       'trash',
       'private-files/:familyId',
       'family/members',
+      '',
     ]);
+    const gallery = shell()?.children?.at(-1)?.loadChildren as () => Promise<unknown>;
+    expect(await gallery()).toBe(GALLERY_ROUTES);
   });
 
   it('/settings opens Profile', () => {

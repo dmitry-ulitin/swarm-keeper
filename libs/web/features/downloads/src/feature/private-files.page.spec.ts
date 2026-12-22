@@ -70,7 +70,7 @@ describe('PrivateFilesPage', () => {
     const { text, hook } = await render();
     expect(text()).toContain('From the family “Ивановы”');
     expect(text()).toContain('1,204 files · 25 GB · 3 parts');
-    expect(text()).toContain('Available until January 21, 2027, then they are erased.');
+    expect(text()).toContain('They will be erased on January 21, 2027.');
     expect(hook('private-prepare')).not.toBeNull();
   });
 
@@ -96,12 +96,13 @@ describe('PrivateFilesPage', () => {
       files({
         export: mine({
           status: 'ready',
-          expiresAt: '2026-12-29T10:00:00.000Z',
+          expiresAt: '2027-01-21T23:30:00.000Z',
           parts: [{ number: 1, size: 10, status: 'ready' }],
         }),
       }),
     );
-    expect(text()).toContain('Ready until');
+    // The same UTC day as the erase date, wherever the reader is.
+    expect(text()).toContain('Ready until Jan 21, 2027');
     expect(el.querySelector('[data-test="export-part"]')?.getAttribute('href')).toBe(
       `${URL_}/export/parts/1/file`,
     );

@@ -159,3 +159,8 @@ body {
     )
   );
 }
+
+// An inline image stands on the text's baseline, so an icon sat above the middle of its button.
+mat-icon > svg {
+  display: block;
+}

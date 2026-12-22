@@ -18,7 +18,8 @@ const KNOWN = new Set(['EXPORT_BUSY', 'EXPORT_EMPTY']);
  * Keys built in code, listed for transloco-keys-manager:
  * t(downloads.archive.mineTitle, downloads.archive.familyTitle, downloads.archive.mineText,
  *   downloads.archive.familyText, downloads.archive.errors.EXPORT_BUSY,
- *   downloads.archive.errors.EXPORT_EMPTY, downloads.archive.errors.unknown)
+ *   downloads.archive.errors.EXPORT_EMPTY, downloads.archive.errors.unknown,
+ *   downloads.archive.start, downloads.archive.retry)
  */
 
 /**
@@ -42,36 +43,51 @@ export class ArchiveDialog {
 
   protected readonly estimate = signal<ArchiveEstimate | null>(null);
   protected readonly starting = signal(false);
+  private readonly failure = signal<string | null>(null);
   /** The key of the error's text. */
-  protected readonly error = signal<string | null>(null);
+  protected readonly error = computed(() => {
+    const code = this.failure();
+    return code && `downloads.archive.errors.${code}`;
+  });
+  /** Whatever is not one of the server's refusals (the network, say) may pass: offer it again. */
+  protected readonly retry = computed(() => this.failure() === 'unknown');
   protected readonly size = computed(() =>
     formatFileSize(this.estimate()?.bytes ?? 0, this.lang()),
   );
   protected readonly canStart = computed(
-    () => this.estimate() !== null && this.error() === null && !this.starting(),
+    () =>
+      !this.starting() && (this.retry() || (this.estimate() !== null && this.failure() === null)),
   );
 
   constructor() {
-    this.api.estimateArchive(this.kind).then(
-      (e) => this.estimate.set(e),
-      (error: unknown) => this.error.set(keyOf(error)),
-    );
+    void this.count();
+  }
+
+  private async count(): Promise<void> {
+    try {
+      this.estimate.set(await this.api.estimateArchive(this.kind));
+    } catch (error) {
+      this.failure.set(codeOf(error));
+    }
   }
 
   protected async start(): Promise<void> {
     if (!this.canStart()) return;
+    this.failure.set(null);
+    // Without the estimate that is what failed: nothing starts before the person has seen it.
+    if (!this.estimate()) return this.count();
     this.starting.set(true);
     try {
       this.ref.close(await this.api.createArchive(this.kind));
     } catch (error) {
-      this.error.set(keyOf(error));
+      this.failure.set(codeOf(error));
     } finally {
       this.starting.set(false);
     }
   }
 }
 
-function keyOf(error: unknown): string {
+function codeOf(error: unknown): string {
   const code = error instanceof HttpErrorResponse ? error.error?.code : null;
-  return `downloads.archive.errors.${KNOWN.has(code) ? code : 'unknown'}`;
+  return KNOWN.has(code) ? code : 'unknown';
 }
