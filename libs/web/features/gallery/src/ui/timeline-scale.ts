@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
   untracked,
@@ -61,6 +62,9 @@ export class TimelineScale {
     this.currentMonth() ? monthName(this.currentMonth(), this.lang()) : '',
   );
 
+  /** Where the keys go on from: the last month asked for, until the page has followed. */
+  private readonly keyed = linkedSignal(() => this.current().index);
+
   protected readonly held = signal(false);
   protected readonly focused = signal(false);
   private readonly moving = signal(false);
@@ -98,7 +102,7 @@ export class TimelineScale {
 
   protected key(event: KeyboardEvent): void {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const at = this.current().index;
+    const at = this.keyed();
     const last = this.months().length - 1;
     const target = {
       ArrowDown: at + 1,
@@ -110,14 +114,17 @@ export class TimelineScale {
     }[event.key];
     if (target === undefined) return;
     event.preventDefault();
-    if (target >= 0 && target <= last) this.jump.emit({ index: target, part: 0 });
+    if (target < 0 || target > last) return;
+    this.keyed.set(target);
+    this.jump.emit({ index: target, part: 0 });
   }
 
   /** The first month listed of the next older (1) or newer (-1) year, or -1. */
   private yearFrom(at: number, step: 1 | -1): number {
     const years = this.geometry().years;
-    const next = years[years.findIndex((year) => year.year === this.currentYear()) + step];
-    if (!next || !this.months()[at]) return -1;
+    const from = this.months()[at]?.month.slice(0, 4);
+    const next = years[years.findIndex((year) => year.year === from) + step];
+    if (!next || !from) return -1;
     return this.months().findIndex((month) => month.month.startsWith(`${next.year}-`));
   }
 

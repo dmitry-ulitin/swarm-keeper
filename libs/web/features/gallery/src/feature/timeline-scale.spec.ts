@@ -106,6 +106,20 @@ describe('TimelineScale', () => {
     expect(jumps).toEqual([]);
   });
 
+  it('counts every key press, also those before the page has followed', async () => {
+    const { slider, jumps, fixture } = await render({ current: { index: 4, part: 0 } });
+    const press = (key: string) => slider().dispatchEvent(new KeyboardEvent('keydown', { key }));
+    press('ArrowUp');
+    press('ArrowUp');
+    press('PageUp');
+    expect(jumps.map((place) => place.index)).toEqual([3, 2, 0]);
+    // The page went elsewhere meanwhile: the next key goes on from there.
+    fixture.componentRef.setInput('current', { index: 3, part: 0 });
+    await fixture.whenStable();
+    press('ArrowDown');
+    expect(jumps.at(-1)!.index).toBe(4);
+  });
+
   it('jumps where it is pressed and follows the drag', async () => {
     const { pointer, jumps, drags } = await render();
     await pointer('pointermove', 300);

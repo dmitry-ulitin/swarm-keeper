@@ -7,6 +7,7 @@ import {
   inject,
   linkedSignal,
   signal,
+  untracked,
 } from '@angular/core';
 import { type TimelineLayout, heldTop } from './timeline-layout';
 
@@ -70,7 +71,13 @@ export class TimelineView {
     window.addEventListener('resize', measure);
     effect((onCleanup) => {
       const head = parts.head()?.nativeElement;
+      const before = untracked(this.under);
       measure();
+      // The selection bar is not as tall as the heading it replaces: the tiles stay in place.
+      const top = untracked(this.position);
+      if (head && before > 0 && top > 0) {
+        this.position.set(Math.max(top + untracked(this.under) - before, 0));
+      }
       if (!head || typeof ResizeObserver === 'undefined') return;
       const resize = new ResizeObserver(measure);
       resize.observe(head);

@@ -24,13 +24,20 @@ const month = (name: string, count: number, loaded = true): MonthView => ({
 /** The canvas begins 300px down the page; the sticky heading covers the first 100px of the window. */
 const CANVAS = 300;
 const HEAD = 100;
+/** What takes the heading's place while selecting is lower. */
+const BAR = 80;
 
 @Component({
-  template: `<header #head></header>
+  template: `@if (selecting()) {
+      <aside #head></aside>
+    } @else {
+      <header #head></header>
+    }
     <div #canvas data-canvas [style.block-size.px]="layout().height"></div>`,
 })
 class Page {
   readonly months = signal([month('2024-03', 50, false), month('2024-02', 50)]);
+  readonly selecting = signal(false);
   readonly layout = computed(() =>
     layoutTimeline(this.months(), { width: 600, rowHeight: 200, gap: 2, heading: 50 }),
   );
@@ -59,12 +66,14 @@ describe('TimelineView', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
       this: HTMLElement,
     ) {
-      return this.tagName === 'HEADER' ? HEAD : 0;
+      return this.tagName === 'HEADER' ? HEAD : this.tagName === 'ASIDE' ? BAR : 0;
     });
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
     ) {
-      return { top: this.hasAttribute('data-canvas') ? CANVAS - scrollY : 0 } as DOMRect;
+      if (!this.hasAttribute('data-canvas')) return { top: 0 } as DOMRect;
+      const above = document.querySelector('aside') ? CANVAS - HEAD + BAR : CANVAS;
+      return { top: above - scrollY } as DOMRect;
     });
   });
   afterEach(() => vi.restoreAllMocks());
@@ -107,6 +116,22 @@ describe('TimelineView', () => {
     expect(moves).toHaveLength(1);
     expect(moves[0]).toBeCloseTo(grown);
     expect(view.top()).toBeCloseTo(february.rows[3]!.top + grown);
+  });
+
+  it('keeps the tiles where they are when a bar of another height replaces the heading', async () => {
+    const { page, view, fixture, scroll } = await setup();
+    document.body.append(fixture.nativeElement);
+    await scroll(1200);
+    const canvas = () => document.querySelector('[data-canvas]')!.getBoundingClientRect().top;
+    const before = canvas();
+    page.selecting.set(true);
+    await fixture.whenStable();
+    expect(canvas()).toBe(before);
+    expect(view.top()).toBe(1000 - HEAD + BAR);
+    page.selecting.set(false);
+    await fixture.whenStable();
+    expect(canvas()).toBe(before);
+    expect(view.top()).toBe(1000);
   });
 
   it('stays at the very top when something is added above', async () => {
