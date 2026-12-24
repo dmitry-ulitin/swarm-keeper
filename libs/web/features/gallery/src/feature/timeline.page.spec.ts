@@ -265,7 +265,7 @@ describe('TimelinePage', () => {
     expect(member.el.querySelector('[data-test="empty-upload"]')).not.toBeNull();
     // PDFs can be picked too: they go up as documents.
     expect(member.el.querySelector<HTMLInputElement>('[data-test="empty-files"]')?.accept).toBe(
-      'image/*,video/*,application/pdf',
+      'image/*,video/*,application/pdf,.zip',
     );
     TestBed.resetTestingModule();
     const viewer = await render({ items: [], months: [], permissions: ['asset:read'] });
@@ -312,6 +312,19 @@ describe('TimelinePage', () => {
     snack.mockClear();
     await dropFiles([docx]);
     expect(snack).not.toHaveBeenCalled();
+  });
+
+  it('says how many files of a ZIP are uploading', async () => {
+    const { el, snack, fixture } = await render();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    TestBed.inject(UploadHub).requests.subscribe((r) => r.taken?.(Promise.resolve(3)));
+    const drop = Object.assign(new Event('drop', { cancelable: true }), {
+      dataTransfer: { items: [], files: [new File(['x'], 'photos.zip')] },
+    });
+    el.querySelector('[data-test="timeline"]')!.dispatchEvent(drop);
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(snack).toHaveBeenCalledWith('Uploading 3 files', 'Show', expect.anything());
   });
 
   it('says a dropped archive must be unpacked, and still uploads the rest', async () => {

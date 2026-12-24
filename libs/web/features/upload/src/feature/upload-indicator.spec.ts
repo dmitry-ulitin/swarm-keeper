@@ -251,6 +251,34 @@ describe('UploadIndicator', () => {
     );
   });
 
+  it('says which ZIP could not be opened', async () => {
+    const queue = fakeQueue([item({ id: 'a', step: 'uploading' })]);
+    const { el, fixture, snack, action } = await render(queue);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    queue.unopened.set(['photos.zip']);
+    queue.items.update((items) => items.map((i) => ({ ...i, step: 'done' as const })));
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenLastCalledWith(
+      "1 file uploaded · Couldn't open photos.zip",
+      'Details',
+      {},
+    );
+    expect(el.querySelector('[data-test="upload-failed"]')).not.toBeNull();
+    action.next();
+    expect(navigate).toHaveBeenCalledWith('/upload');
+    // Drops where nothing could go: said at once.
+    queue.skippedAlone.next({ count: 0, place: 'media', unopened: ['photos.zip'] });
+    expect(snack.open).toHaveBeenLastCalledWith("Couldn't open photos.zip", undefined, {
+      duration: 6000,
+    });
+    queue.skippedAlone.next({ count: 2, place: 'media', unopened: ['a.zip', 'b.zip'] });
+    expect(snack.open).toHaveBeenLastCalledWith(
+      "Couldn't open 2 ZIP files · 2 files skipped: not photos, videos or PDFs",
+      undefined,
+      { duration: 6000 },
+    );
+  });
+
   it('offers Show to family and Details together', async () => {
     const queue = fakeQueue([
       item({ id: 'a', step: 'verifying' }),

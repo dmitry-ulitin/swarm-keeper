@@ -26,7 +26,8 @@ const MESSAGE_MS = 6000;
 /**
  * Keys built in code, listed for transloco-keys-manager:
  * t(shell.uploadDone, shell.uploadNothingNew, shell.uploadDuplicates, shell.uploadFailed, shell.uploadArePhotos,
- *   shell.uploadShow, shell.uploadDetails, shell.uploadShare, shell.uploadSkipped, shell.uploadSkippedDocuments)
+ *   shell.uploadShow, shell.uploadDetails, shell.uploadShare, shell.uploadSkipped, shell.uploadSkippedDocuments,
+ *   shell.uploadUnopened)
  */
 
 /**
@@ -151,11 +152,12 @@ export class UploadIndicator {
       first = false;
     });
     // A drop where nothing could go starts no run: say so where it happened.
-    this.queue.skippedAlone.pipe(takeUntilDestroyed()).subscribe((skip) =>
-      this.snackBar.open(this.skippedText(skip.count, skip.place), undefined, {
-        duration: MESSAGE_MS,
-      }),
-    );
+    this.queue.skippedAlone.pipe(takeUntilDestroyed()).subscribe((skip) => {
+      const parts: string[] = [];
+      if (skip.unopened.length > 0) parts.push(this.unopenedText(skip.unopened));
+      if (skip.count > 0) parts.push(this.skippedText(skip.count, skip.place));
+      this.snackBar.open(parts.join(' · '), undefined, { duration: MESSAGE_MS });
+    });
     // Opening the upload page shows the failures: the header need not keep pointing at them.
     this.router.events
       .pipe(
@@ -172,8 +174,8 @@ export class UploadIndicator {
   }
 
   private announce(run: UploadRunResult): void {
-    const failed = run.failed > 0;
-    // Something on /upload waits for the caller: failures to retry, photos to make documents.
+    const failed = run.failed > 0 || run.unopened.length > 0;
+    // Something on /upload waits for the caller: failures to see to, photos to make documents.
     const details = failed || run.convertible > 0;
     const parts: string[] = [];
     if (run.done > 0) parts.push(this.text('shell.uploadDone', run.done));
@@ -182,7 +184,8 @@ export class UploadIndicator {
     const duplicates = run.duplicates - run.convertible;
     if (duplicates > 0) parts.push(this.text('shell.uploadDuplicates', duplicates));
     if (run.convertible > 0) parts.push(this.text('shell.uploadArePhotos', run.convertible));
-    if (failed) parts.push(this.text('shell.uploadFailed', run.failed));
+    if (run.failed > 0) parts.push(this.text('shell.uploadFailed', run.failed));
+    if (run.unopened.length > 0) parts.push(this.unopenedText(run.unopened));
     if (run.skipped > 0) parts.push(this.skippedText(run.skipped, run.skippedPlace));
     // New files are private: showing them to the family is offered whatever else waits.
     const share = run.assetIds.length > 0 && !run.shared;
@@ -228,6 +231,14 @@ export class UploadIndicator {
       place === 'documents' ? 'shell.uploadSkippedDocuments' : 'shell.uploadSkipped',
       count,
     );
+  }
+
+  /** ZIPs that could not be opened: one by its name, several counted. */
+  private unopenedText(names: readonly string[]): string {
+    return this.transloco.translate('shell.uploadUnopened', {
+      count: names.length,
+      name: names[0],
+    });
   }
 
   private text(key: string, count: number): string {

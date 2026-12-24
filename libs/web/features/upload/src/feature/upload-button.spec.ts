@@ -33,7 +33,7 @@ async function render() {
 describe('UploadButton', () => {
   it('picks photos, videos and PDFs into the queue', async () => {
     const { input, pick, add } = await render();
-    expect(input().getAttribute('accept')).toBe('image/*,video/*,application/pdf');
+    expect(input().getAttribute('accept')).toBe('image/*,video/*,application/pdf,.zip');
     const file = new File(['x'], 'a.jpg', { type: 'image/jpeg' });
     pick(file);
     expect(add).toHaveBeenCalledWith([file], undefined);
@@ -43,7 +43,7 @@ describe('UploadButton', () => {
     const { fixture, input, pick, add, hub } = await render();
     hub.uploadDocumentsHere(TestBed.inject(DestroyRef));
     await fixture.whenStable();
-    expect(input().getAttribute('accept')).toBe('application/pdf,image/*');
+    expect(input().getAttribute('accept')).toBe('application/pdf,image/*,.zip');
     const file = new File(['x'], 'passport.jpg', { type: 'image/jpeg' });
     pick(file);
     expect(add).toHaveBeenCalledWith([file], 'document');

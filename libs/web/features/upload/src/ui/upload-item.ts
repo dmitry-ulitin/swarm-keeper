@@ -7,7 +7,7 @@ import { FileSizePipe } from '@swarm-keeper/web-ui';
 /**
  * Keys built from the step and error, listed for transloco-keys-manager:
  * t(upload.step.waiting, upload.step.hashing, upload.step.uploading, upload.step.verifying, upload.step.duplicate, upload.step.done)
- * t(upload.error.network, upload.error.unsupported, upload.error.tooLarge, upload.error.damaged, upload.error.unknown)
+ * t(upload.error.network, upload.error.unsupported, upload.error.tooLarge, upload.error.damaged, upload.error.unpack, upload.error.unknown)
  */
 
 /** What one queue row shows; the upload queue's item state fits it. */

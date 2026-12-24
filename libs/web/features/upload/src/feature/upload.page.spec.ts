@@ -72,16 +72,38 @@ describe('UploadPage', () => {
       Array.from(el.querySelectorAll('[data-test="upload-summary"] .part')).map((p) =>
         p.textContent?.trim(),
       );
-    const one = await render(fakeQueue([], 0, ['photos.zip']));
-    expect(parts(one.el)).toContain('photos.zip is an archive: unpack it and drop the folder');
+    const one = await render(fakeQueue([], 0, ['photos.rar']));
+    expect(parts(one.el)).toContain('photos.rar is an archive: unpack it and drop the folder');
     TestBed.resetTestingModule();
-    const ru = await render(fakeQueue([], 1, ['a.zip', 'b.rar']), 'ru');
+    const ru = await render(fakeQueue([], 1, ['a.7z', 'b.rar']), 'ru');
     expect(parts(ru.el)).toEqual(
       expect.arrayContaining([
         'пропущен 1 файл: не фото, видео или PDF',
         'пропущено 2 архива: распакуйте их и перетащите папки',
       ]),
     );
+  });
+
+  it('names a ZIP that could not be opened', async () => {
+    const parts = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('[data-test="upload-summary"] .part')).map((p) =>
+        p.textContent?.trim(),
+      );
+    const icon = (el: HTMLElement) =>
+      el.querySelector('[data-test="upload-summary"] mat-icon')?.getAttribute('data-mat-icon-name');
+    const alone = fakeQueue();
+    alone.unopened.set(['photos.zip']);
+    const en = await render(alone);
+    expect(parts(en.el)).toEqual(['Done', "couldn't open photos.zip"]);
+    expect(icon(en.el)).toBe('error');
+    // No files, no empty list with a border of its own.
+    expect(en.el.querySelector('.list')).toBeNull();
+    TestBed.resetTestingModule();
+    const beside = fakeQueue([item({ step: 'done' })]);
+    beside.unopened.set(['a.zip', 'b.zip']);
+    const ru = await render(beside, 'ru');
+    expect(parts(ru.el)).toEqual(['Готово', 'загружено 1', 'не удалось открыть 2 архива']);
+    expect(icon(ru.el)).toBe('error');
   });
 
   it('a finished run with new files offers Show to family until it is shared', async () => {
@@ -172,7 +194,7 @@ describe('UploadPage', () => {
     const files = el.querySelector('[data-test="files-input"]') as HTMLInputElement;
     const folder = el.querySelector('[data-test="folder-input"]') as HTMLInputElement;
     expect(files.multiple).toBe(true);
-    expect(files.accept).toBe('image/*,video/*,application/pdf');
+    expect(files.accept).toBe('image/*,video/*,application/pdf,.zip');
     expect(folder.hasAttribute('webkitdirectory')).toBe(true);
     const picked = [new File(['x'], 'a.jpg', { type: 'image/jpeg' })];
     Object.defineProperty(files, 'files', { value: picked });
