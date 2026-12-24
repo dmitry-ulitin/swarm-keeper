@@ -4,7 +4,7 @@ import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import type { TimelineItem, TimelineMonth } from '../data-access';
+import type { MonthView, TimelineItem } from '../data-access';
 import {
   AppearanceService,
   AuthService,
@@ -21,8 +21,35 @@ import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
 import { TimelinePage } from './timeline.page';
 import { AddToAlbum } from './add-to-album';
 
-function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
+/** The months of `items`, all loaded, with other counts or states where `months` gives them. */
+function monthsOf(items: TimelineItem[], months: Partial<MonthView>[]): MonthView[] {
+  const names = new Set([
+    ...items.map((i) => i.sortAt.slice(0, 7)),
+    ...months.map((m) => m.month!),
+  ]);
+  return [...names]
+    .sort()
+    .reverse()
+    .map((month) => {
+      const own = items.filter((item) => item.sortAt.startsWith(month));
+      const videos = own.filter((item) => item.kind === 'video').length;
+      return {
+        month,
+        photos: own.length - videos,
+        videos,
+        ratio: own.length * 1.5,
+        items: own,
+        status: 'ready',
+        cursor: null,
+        stale: false,
+        ...months.find((m) => m.month === month),
+      };
+    });
+}
+
+function fakeStore(items: TimelineItem[], given: Partial<MonthView>[]) {
   const list = signal(items);
+  const states = signal(given);
   const selected = signal<ReadonlySet<string>>(new Set());
   return {
     selected,
@@ -73,22 +100,15 @@ function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
       return ids;
     }),
     undoDocuments: vi.fn<(ids: readonly string[]) => Promise<void>>(async () => undefined),
+    selectedItems: computed(() => list().filter((item) => selected().has(item.id))),
     items: list,
-    months: signal(months),
-    loading: signal(false),
+    states,
+    months: computed(() => monthsOf(list(), states())),
+    loaded: signal(true),
     error: signal(false),
-    nextCursor: signal<string | null>(null),
-    groups: () => {
-      const out: { month: string; items: TimelineItem[] }[] = [];
-      for (const item of list()) {
-        const month = item.sortAt.slice(0, 7);
-        if (out.at(-1)?.month !== month) out.push({ month, items: [] });
-        out.at(-1)!.items.push(item);
-      }
-      return out;
-    },
+    want: vi.fn<(months: readonly string[]) => void>(),
+    retry: vi.fn<(month: string) => void>(),
     load: vi.fn(async () => undefined),
-    loadMore: vi.fn(async () => undefined),
   };
 }
 
@@ -105,14 +125,14 @@ const ITEMS = [
   tile('c', '2023-12-24T10:00:00.000'),
 ];
 const MONTHS = [
-  { month: '2024-03', photos: 214, videos: 3, ratio: 217 },
-  { month: '2023-12', photos: 1, videos: 0, ratio: 1 },
+  { month: '2024-03', photos: 214, videos: 3 },
+  { month: '2023-12', photos: 1, videos: 0 },
 ];
 
 async function render(
   o: {
     items?: TimelineItem[];
-    months?: TimelineMonth[];
+    months?: Partial<MonthView>[];
     permissions?: string[];
     lang?: 'en' | 'ru';
     family?: string | null;
@@ -121,12 +141,12 @@ async function render(
     add?: { run: ReturnType<typeof vi.fn> };
     /** Which action of a two-action snack is taken (its index), if any. */
     choose?: number;
-    /** There is another page (none by default). */
-    nextCursor?: string;
+    /** The summary is still on its way. */
+    loading?: boolean;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
-  store.nextCursor.set(o.nextCursor ?? null);
+  store.loaded.set(!o.loading);
   const snack = vi.fn(() => ({ onAction: () => of(undefined) }));
   const actions = vi.fn(() => (o.choose === undefined ? EMPTY : of(o.choose)));
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
@@ -219,33 +239,141 @@ describe('TimelinePage', () => {
     expect(empty.el.querySelector('[data-test="tile-size"]')).toBeNull();
   });
 
-  it('is not empty while there is more to load', async () => {
-    const { el } = await render({ items: [], nextCursor: 'next' });
+  it('is empty only once the summary says there is nothing', async () => {
+    const { el, store, fixture } = await render({ items: [], months: [], loading: true });
     expect(el.querySelector('[data-test="timeline-empty"]')).toBeNull();
-    expect(el.querySelector('[data-test="load-more"]')).not.toBeNull();
+    store.loaded.set(true);
+    await fixture.whenStable();
+    expect(el.querySelector('[data-test="timeline-empty"]')).not.toBeNull();
+    store.states.set([{ month: '2024-03', status: 'idle', photos: 5, ratio: 5 }]);
+    await fixture.whenStable();
+    expect(el.querySelector('[data-test="timeline-empty"]')).toBeNull();
   });
 
-  it('loads the next page when the end comes near', async () => {
-    // The browser reports the button as soon as it is watched: it is in view.
-    const watched: unknown[] = [];
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
-        observe(el: unknown) {
-          watched.push(el);
-          queueMicrotask(() => this.report([{ isIntersecting: true }]));
-        }
-        disconnect() {}
-      },
-    );
-    try {
-      const { el, store } = await render({ nextCursor: 'next' });
-      expect(watched).toEqual([el.querySelector('[data-test="load-more"]')]);
-      expect(store.loadMore).toHaveBeenCalled();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+  describe('a long archive', () => {
+    const many = (month: string, count: number) =>
+      Array.from({ length: count }, (_, i) => tile(`${month}-${i}`, `${month}-02T10:00:00.000`));
+    const idle = (month: string, photos: number): Partial<MonthView> => ({
+      month,
+      photos,
+      ratio: photos * 1.5,
+      status: 'idle',
+    });
+
+    it('renders only the rows near the screen', async () => {
+      const { el } = await render({ items: many('2024-03', 2000), months: [] });
+      const tiles = el.querySelectorAll('[data-test="photo-tile"]').length;
+      expect(tiles).toBeGreaterThan(10);
+      expect(tiles).toBeLessThan(200);
+      const canvas = el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+      expect(parseFloat(canvas.style.blockSize)).toBeGreaterThan(50_000);
+    });
+
+    it('shows a month that is not loaded with its counts and placeholders', async () => {
+      const { el } = await render({ items: [], months: [idle('2024-03', 40)] });
+      const month = el.querySelector('[data-test="month"]')!;
+      expect(month.querySelector('.name')?.textContent?.trim()).toBe('March 2024');
+      expect(month.querySelector('.count')?.textContent?.trim()).toBe('40 photos');
+      const rest = month.querySelector<HTMLElement>('[data-test="month-rest"]')!;
+      expect(parseFloat(rest.style.blockSize)).toBeGreaterThan(400);
+      expect(month.querySelector('[data-test="month-failed"]')).toBeNull();
+    });
+
+    it('asks for the months near the screen, those on it first, and again when one is stale', async () => {
+      const months = [
+        idle('2024-03', 5),
+        idle('2024-02', 5),
+        idle('2024-01', 5),
+        idle('2001-01', 900),
+      ];
+      const { store, fixture } = await render({
+        items: [],
+        months: [...months, idle('1999-01', 9)],
+      });
+      expect(store.want).toHaveBeenCalledExactlyOnceWith([
+        '2024-03',
+        '2024-02',
+        '2024-01',
+        '2001-01',
+      ]);
+      store.states.update((all) =>
+        all.map((m) => (m.month === '2024-03' ? { ...m, status: 'ready', stale: true } : m)),
+      );
+      await fixture.whenStable();
+      store.states.update((all) =>
+        all.map((m) => (m.month === '2024-03' ? { ...m, stale: false } : m)),
+      );
+      await fixture.whenStable();
+      expect(store.want).toHaveBeenLastCalledWith(['2024-02', '2024-01', '2001-01']);
+    });
+
+    it('after a scroll it asks for the months on the screen before their neighbours', async () => {
+      const names = ['2024-03', '2024-02', '2024-01', '2001-01'];
+      const { el, store, fixture } = await render({
+        items: [],
+        months: [...names.slice(0, 3).map((name) => idle(name, 5)), idle('2001-01', 900)],
+      });
+      const rect = vi
+        .spyOn(el.querySelector('[data-test="canvas"]')!, 'getBoundingClientRect')
+        .mockReturnValue({ top: -1000 } as DOMRect);
+      window.dispatchEvent(new Event('scroll'));
+      await fixture.whenStable();
+      expect(store.want).toHaveBeenLastCalledWith(['2024-01', '2001-01', '2024-03', '2024-02']);
+      rect.mockRestore();
+    });
+
+    it('a failed month says so in its place, and Try again asks for it', async () => {
+      const { el, store } = await render({
+        items: many('2024-02', 3),
+        months: [{ ...idle('2024-03', 5), status: 'failed' }],
+      });
+      const [failed, other] = Array.from(el.querySelectorAll('[data-test="month"]'));
+      const message = failed!.querySelector('[data-test="month-failed"]')!;
+      expect(message.textContent).toContain('Could not load this month.');
+      expect(other!.querySelector('[data-test="month-failed"]')).toBeNull();
+      expect(other!.querySelectorAll('[data-test="photo-tile"]')).toHaveLength(3);
+      expect(store.want).not.toHaveBeenCalledWith(expect.arrayContaining(['2024-03']));
+      message.querySelector<HTMLElement>('[data-test="month-retry"]')!.click();
+      expect(store.retry).toHaveBeenCalledWith('2024-03');
+    });
+
+    it('a new photo at the very top is on the screen, and nothing scrolls', async () => {
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+      try {
+        const { el, store, fixture } = await render({ items: many('2024-03', 300), months: [] });
+        store.items.update((items) => [tile('new', '2024-04-02T10:00:00.000'), ...items]);
+        await fixture.whenStable();
+        expect(el.querySelector('a[data-test="photo-link"]')?.getAttribute('data-id')).toBe('new');
+        expect(scrollBy).not.toHaveBeenCalled();
+      } finally {
+        scrollBy.mockRestore();
+      }
+    });
+
+    it('the tile that holds the focus stays, however far the page scrolls', async () => {
+      const { el, fixture } = await render({ items: many('2024-03', 2000), months: [] });
+      const first = el.querySelector<HTMLElement>('a[data-test="photo-link"]')!;
+      document.body.append(el);
+      first.focus();
+      await fixture.whenStable();
+      const canvas = el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+      const rect = vi
+        .spyOn(canvas, 'getBoundingClientRect')
+        .mockReturnValue({ top: -30_000 } as DOMRect);
+      window.dispatchEvent(new Event('scroll'));
+      await fixture.whenStable();
+      const shown = () =>
+        Array.from(el.querySelectorAll('a[data-test="photo-link"]')).map((a) =>
+          a.getAttribute('data-id'),
+        );
+      expect(shown()[0]).toBe('2024-03-0');
+      expect(document.activeElement).toBe(first);
+      expect(shown().length).toBeGreaterThan(20);
+      first.blur();
+      await fixture.whenStable();
+      expect(shown()).not.toContain('2024-03-0');
+      rect.mockRestore();
+    });
   });
 
   it('tiles link to /photos/<id>', async () => {
@@ -752,11 +880,13 @@ describe('TimelinePage', () => {
     vi.useFakeTimers();
     try {
       const api = {
-        page: vi.fn(async () => ({
+        monthPage: vi.fn(async () => ({
           items: [tile('p', '2024-03-02T10:00:00.000', { status: 'processing' })],
           nextCursor: null,
         })),
-        summary: vi.fn(async () => ({ months: [] })),
+        summary: vi.fn(async () => ({
+          months: [{ month: '2024-03', photos: 1, videos: 0, ratio: 1 }],
+        })),
         asset: vi.fn(async (id: string) =>
           tile(id, '2024-03-02T10:00:00.000', { status: 'processing' }),
         ),
@@ -773,7 +903,7 @@ describe('TimelinePage', () => {
         ],
       });
       const first = TestBed.createComponent(TimelinePage);
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(100);
       const store = first.componentRef.injector.get(TimelineStore);
       expect(store.items()).toHaveLength(1);
       first.destroy();

@@ -5,8 +5,10 @@ import {
   ElementRef,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -16,7 +18,6 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import type { TimelineItem } from '../data-access';
 import {
   AppearanceService,
   AuthService,
@@ -31,14 +32,13 @@ import {
   PhotoTile,
   TileSizeService,
   TileSizeSwitch,
-  justify,
-  holdPlace,
-  loadNearEnd,
   tokenPx,
 } from '@swarm-keeper/web-ui';
 import { ConfirmTrashDialog, type ConfirmTrashData, MonthHeading, SelectionBar } from '../ui';
 import { AddToAlbum } from './add-to-album';
 import { TilePress } from './tile-press';
+import { layoutTimeline, visibleBlocks } from './timeline-layout';
+import { TimelineView } from './timeline-view';
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
@@ -54,10 +54,13 @@ const UNDO_MS = 8000;
 
 /** Until the container is measured (and in tests), rows are laid out for this width. */
 const FALLBACK_WIDTH = 960;
+/** The same for a month's heading. */
+const FALLBACK_HEADING = 84;
 
 /**
- * `/`: the family's photos and videos by month, in justified rows; drop files to upload. A tile
- * opens the viewer (`/photos/:id`) in the outlet, over the timeline.
+ * `/`: the family's photos and videos by month, in justified rows; drop files to upload. The whole
+ * archive has its place on one tall canvas; only what is near the screen is loaded and rendered.
+ * A tile opens the viewer (`/photos/:id`) in the outlet, over the timeline.
  */
 @Component({
   selector: 'sk-timeline-page',
@@ -110,75 +113,95 @@ export class TimelinePage {
   });
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
+  private readonly canvas = viewChild<ElementRef<HTMLElement>>('canvas');
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
-  /** Read as an element: the button is a Material component, and that is what a bare ref gives. */
-  private readonly sentinel = viewChild('sentinel', { read: ElementRef<HTMLElement> });
+  private readonly bar = viewChild(SelectionBar, { read: ElementRef<HTMLElement> });
+  /** As tall as a month's heading, which follows the size mode. */
+  private readonly probe = viewChild<ElementRef<HTMLElement>>('probe');
   private readonly width = signal(0);
+  private readonly headingHeight = signal(0);
   private readonly rowHeight = inject(TileSizeService).rowHeight;
   private readonly gap = tokenPx('--space-0', 2);
   protected readonly gapPx = this.gap;
 
-  /** Month groups with their counts and justified rows. */
-  protected readonly sections = computed(() => {
-    const months = new Map(this.store.months().map((m) => [m.month, m]));
-    const width = this.width() || FALLBACK_WIDTH;
-    return this.store.groups().map((group) => ({
-      month: group.month,
-      photos: months.get(group.month)?.photos ?? 0,
-      videos: months.get(group.month)?.videos ?? 0,
-      rows: justify(group.items, width, this.rowHeight(), this.gap).map((row) => ({
-        height: row.height,
-        tiles: row.tiles.map((tile) => ({
-          item: group.items[tile.index] as TimelineItem,
-          width: tile.width,
-        })),
-      })),
-    }));
+  protected readonly layout = computed(() =>
+    layoutTimeline(this.store.months(), {
+      width: this.width() || FALLBACK_WIDTH,
+      rowHeight: this.rowHeight(),
+      gap: this.gap,
+      heading: this.headingHeight() || FALLBACK_HEADING,
+    }),
+  );
+  protected readonly view = new TimelineView({
+    canvas: this.canvas,
+    head: computed(() => this.bar() ?? this.heading()),
+    layout: this.layout,
   });
 
+  /** The photo whose tile holds the focus: its row stays, or the keyboard would lose its place. */
+  protected readonly focused = signal<string | null>(null);
+  /** What is rendered: a screen above and a screen below what is seen. */
+  protected readonly blocks = computed(() => {
+    const [top, height] = [this.view.top(), this.view.height()];
+    return visibleBlocks(this.layout(), top - height, top + 2 * height, this.focused());
+  });
+  /** Rendered months with something to read, those on the screen first. */
+  private readonly wanted = computed(
+    () => {
+      const [top, bottom] = [this.view.top(), this.view.top() + this.view.height()];
+      const missing = new Set(
+        this.store
+          .months()
+          .filter((month) => month.status === 'idle' || (month.status === 'ready' && month.stale))
+          .map((month) => month.month),
+      );
+      const near = this.blocks().filter((block) => missing.has(block.month));
+      const seen = near.filter((block) => block.top < bottom && block.top + block.height > top);
+      return [...new Set([...seen, ...near])].map((block) => block.month);
+    },
+    { equal: (a, b) => a.length === b.length && a.every((month, i) => month === b[i]) },
+  );
+  /** Placeholders are 3:2 tiles of the chosen size. */
+  protected readonly placeholder = computed(
+    () => `${this.rowHeight() * 1.5 + this.gap}px ${this.rowHeight() + this.gap}px`,
+  );
+
   protected readonly empty = computed(
-    () =>
-      !this.store.loading() &&
-      !this.store.error() &&
-      this.store.items().length === 0 &&
-      !this.store.nextCursor(),
+    () => this.store.loaded() && !this.store.error() && this.store.months().length === 0,
   );
 
   constructor() {
     if (this.family()) void this.store.load();
-    holdPlace({
-      container: this.container,
-      heading: this.heading,
-      rowHeight: this.rowHeight,
-    });
-    loadNearEnd({
-      sentinel: this.sentinel,
-      items: this.store.items,
-      loadMore: () => this.store.loadMore(),
+    effect(() => {
+      const months = this.wanted();
+      untracked(() => this.store.want(months));
     });
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
       const container = this.container()?.nativeElement;
-      if (container && typeof ResizeObserver !== 'undefined') {
-        const resize = new ResizeObserver(([entry]) =>
-          this.width.set(entry?.contentRect.width ?? 0),
-        );
-        resize.observe(container);
-        destroyRef.onDestroy(() => resize.disconnect());
-      }
+      const probe = this.probe()?.nativeElement;
+      if (!container || typeof ResizeObserver === 'undefined') return;
+      const resize = new ResizeObserver(() => {
+        this.width.set(container.clientWidth);
+        this.headingHeight.set(probe?.offsetHeight ?? 0);
+      });
+      resize.observe(container);
+      if (probe) resize.observe(probe);
+      destroyRef.onDestroy(() => resize.disconnect());
     });
+  }
+
+  protected focusTile(event: FocusEvent): void {
+    const link = (event.target as HTMLElement).closest<HTMLElement>('[data-id]');
+    this.focused.set(link?.dataset['id'] ?? null);
   }
 
   /** Adds the selection to an album; photos shown to the family on the way flip here too. */
   protected async addSelection(): Promise<void> {
-    const selected = this.store.selected();
-    const items = this.store
-      .items()
-      .filter((item) => selected.has(item.id))
-      .map((item) => ({
-        id: item.id,
-        ownPrivate: item.canChangeVisibility && item.visibility === 'private',
-      }));
+    const items = this.store.selectedItems().map((item) => ({
+      id: item.id,
+      ownPrivate: item.canChangeVisibility && item.visibility === 'private',
+    }));
     const outcome = await this.addToAlbum.run(items);
     if (!outcome) return;
     if (outcome.shared.length > 0) this.store.patchVisibility(outcome.shared, 'family');

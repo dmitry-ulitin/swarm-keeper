@@ -21,6 +21,13 @@ import { monthName } from './month-name';
     :host {
       display: block;
       margin-block: var(--space-4) var(--space-2);
+      // The timeline lays months out by this height: one line each.
+      white-space: nowrap;
+    }
+    .name,
+    .counts {
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .name {
       margin: 0;

@@ -11,6 +11,7 @@
     "upload": "Загрузить фото"
   },
   "month": {
+    "failed": "Не удалось загрузить этот месяц.",
     "photos": "{count, plural, one {# фото} few {# фото} many {# фото} other {# фото}}",
     "videos": "{count, plural, one {# видео} few {# видео} many {# видео} other {# видео}}"
   },

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { TimelineItem, TimelinePage, TimelineSummary } from '@swarm-keeper/api-client';
+import type { TimelineItem, TimelineMonth, TimelinePage } from '@swarm-keeper/api-client';
 import { UploadHub } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TimelineApi } from './timeline-api';
@@ -21,32 +21,74 @@ const tile = (id: string, sortAt: string, change: Partial<TimelineItem> = {}): T
   ...change,
 });
 
+/** What the server holds: the pages of each month, newest month first. */
 class FakeApi {
-  pages: Record<string, TimelinePage> = {
-    first: {
-      items: [tile('a', '2024-03-02T10:00:00.000'), tile('b', '2024-03-01T10:00:00.000')],
-      nextCursor: 'c1',
-    },
-    c1: { items: [tile('c', '2023-12-24T10:00:00.000')], nextCursor: null },
+  data: Record<string, TimelineItem[][]> = {
+    '2024-03': [[tile('a', '2024-03-02T10:00:00.000'), tile('b', '2024-03-01T10:00:00.000')]],
+    '2023-12': [[tile('c', '2023-12-24T10:00:00.000')]],
   };
-  summaryValue: TimelineSummary = {
-    months: [
-      { month: '2024-03', photos: 2, videos: 0, ratio: 2 },
-      { month: '2023-12', photos: 1, videos: 0, ratio: 1 },
-    ],
-  };
-  page = vi.fn(async (cursor?: string | null) => this.pages[cursor ?? 'first']!);
-  summary = vi.fn(async () => this.summaryValue);
+  summary = vi.fn(async () => ({ months: this.counts() }));
+  monthPage = vi.fn((month: string, cursor: string | null) =>
+    Promise.resolve(this.answer(month, cursor)),
+  );
   asset = vi.fn(async (id: string) => tile(id, '2024-03-02T10:00:00.000', { status: 'ready' }));
-  deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
+  deleteAssets = vi.fn(async (ids: string[]) => {
+    this.remove(ids);
+    return { deleted: ids };
+  });
   restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
   setKind = vi.fn<(ids: string[], kind: 'photo' | 'document') => Promise<{ changed: string[] }>>(
-    async (ids) => ({ changed: ids }),
+    async (ids, kind) => {
+      if (kind === 'document') this.remove(ids);
+      return { changed: ids };
+    },
   );
   /** The server leaves alone what is already at the asked visibility. */
   setVisibility = vi.fn<
     (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
   >(async (ids) => ({ changed: ids.filter((id) => id !== 'already') }));
+
+  counts(): TimelineMonth[] {
+    return Object.keys(this.data)
+      .sort()
+      .reverse()
+      .map((month) => {
+        const items = this.data[month]!.flat();
+        const videos = items.filter((item) => item.kind === 'video').length;
+        return { month, photos: items.length - videos, videos, ratio: items.length * 1.5 };
+      })
+      .filter((month) => month.photos + month.videos > 0);
+  }
+
+  answer(month: string, cursor: string | null): TimelinePage {
+    const pages = this.data[month] ?? [[]];
+    const at = Number(cursor ?? 0);
+    return {
+      items: pages[at] ?? [],
+      nextCursor: at + 1 < pages.length ? String(at + 1) : null,
+    };
+  }
+
+  remove(ids: string[]): void {
+    for (const month of Object.keys(this.data)) {
+      this.data[month] = this.data[month]!.map((page) =>
+        page.filter((item) => !ids.includes(item.id)),
+      );
+    }
+  }
+
+  /** The next answer for a month waits until it is released. */
+  hold(): (fail?: boolean) => void {
+    let release!: (fail?: boolean) => void;
+    this.monthPage.mockImplementationOnce(
+      (month, cursor) =>
+        new Promise((resolve, reject) => {
+          const page = this.answer(month, cursor);
+          release = (fail) => (fail ? reject(new Error('offline')) : resolve(page));
+        }),
+    );
+    return (fail) => release(fail);
+  }
 }
 
 async function settle() {
@@ -63,6 +105,17 @@ describe('TimelineStore', () => {
     return { store: TestBed.inject(TimelineStore), hub: TestBed.inject(UploadHub) };
   }
 
+  /** A store with the summary read and these months loaded. */
+  async function opened(...months: string[]) {
+    const { store, hub } = setup();
+    await store.load();
+    store.want(months);
+    await settle();
+    return { store, hub };
+  }
+  const ids = (store: { items(): TimelineItem[] }) => store.items().map((item) => item.id);
+  const asked = () => api.monthPage.mock.calls.map(([month]) => month);
+
   beforeEach(() => {
     vi.useFakeTimers();
     TestBed.resetTestingModule();
@@ -70,238 +123,279 @@ describe('TimelineStore', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('loads the summary and first page, then appends the next page with the cursor', async () => {
-    const { store } = setup();
-    await store.load();
-    expect(store.items().map((i) => i.id)).toEqual(['a', 'b']);
-    expect(store.months()).toHaveLength(2);
-    expect(store.done()).toBe(false);
-    await store.loadMore();
-    expect(api.page).toHaveBeenLastCalledWith('c1');
-    expect(store.items().map((i) => i.id)).toEqual(['a', 'b', 'c']);
-    expect(store.done()).toBe(true);
-    await store.loadMore();
-    expect(api.page).toHaveBeenCalledTimes(2);
-  });
+  describe('loading', () => {
+    it('load reads the summary only; months start without items', async () => {
+      const { store } = setup();
+      expect(store.loaded()).toBe(false);
+      await store.load();
+      expect(store.loaded()).toBe(true);
+      expect(store.months().map((m) => [m.month, m.status, m.photos])).toEqual([
+        ['2024-03', 'idle', 2],
+        ['2023-12', 'idle', 1],
+      ]);
+      expect(api.monthPage).not.toHaveBeenCalled();
+      expect(store.items()).toEqual([]);
+    });
 
-  it('groups items by the year-month of sortAt', async () => {
-    const { store } = setup();
-    await store.load();
-    await store.loadMore();
-    expect(store.groups().map((g) => [g.month, g.items.map((i) => i.id)])).toEqual([
-      ['2024-03', ['a', 'b']],
-      ['2023-12', ['c']],
-    ]);
-  });
+    it('a failed summary is an error until it is read', async () => {
+      api.summary.mockRejectedValueOnce(new Error('offline'));
+      const { store } = setup();
+      await store.load();
+      expect(store.error()).toBe(true);
+      expect(store.loaded()).toBe(false);
+      await store.load();
+      expect(store.error()).toBe(false);
+      expect(store.months()).toHaveLength(2);
+    });
 
-  it('reports a failed load', async () => {
-    api.page.mockRejectedValueOnce(new Error('offline'));
-    const { store } = setup();
-    await store.load();
-    expect(store.error()).toBe(true);
-    expect(store.loading()).toBe(false);
-  });
+    it('want loads the months asked for, three at a time, in the given order', async () => {
+      const names = ['2024-05', '2024-04', '2024-03', '2024-02', '2024-01'];
+      api.data = Object.fromEntries(names.map((m) => [m, [[tile(m, `${m}-02T10:00:00.000`)]]]));
+      const { store } = setup();
+      await store.load();
+      const release = [api.hold(), api.hold(), api.hold()];
+      store.want(['2024-03', '2024-02', '2024-04', '2024-01', '2024-05']);
+      await settle();
+      expect(asked()).toEqual(['2024-03', '2024-02', '2024-04']);
+      release[1]!();
+      await settle();
+      expect(asked()).toEqual(['2024-03', '2024-02', '2024-04', '2024-01', '2024-05']);
+      release[0]!();
+      release[2]!();
+      await settle();
+      expect(ids(store)).toEqual(names);
+      store.want(names);
+      await settle();
+      expect(api.monthPage).toHaveBeenCalledTimes(5);
+    });
 
-  it('a failed page keeps the tiles, and the next one that loads clears the error', async () => {
-    const { store } = setup();
-    await store.load();
-    const shown = store.items();
-    api.page.mockRejectedValueOnce(new Error('offline'));
-    await store.loadMore();
-    expect(store.error()).toBe(true);
-    // The very same array: a new one would ask for the page again at once.
-    expect(store.items()).toBe(shown);
-    await store.loadMore();
-    expect(store.error()).toBe(false);
-    expect(store.items().map((item) => item.id)).toEqual(['a', 'b', 'c']);
-  });
+    it('a month no longer wanted is not requested; one already on its way still lands', async () => {
+      const names = ['2024-05', '2024-04', '2024-03', '2024-02', '2024-01'];
+      api.data = Object.fromEntries(names.map((m) => [m, [[tile(m, `${m}-02T10:00:00.000`)]]]));
+      const { store } = setup();
+      await store.load();
+      const release = [api.hold(), api.hold(), api.hold()];
+      store.want(names);
+      store.want(['2024-01']);
+      release.forEach((go) => go());
+      await settle();
+      expect(asked()).toEqual(['2024-05', '2024-04', '2024-03', '2024-01']);
+      expect(ids(store)).toEqual(['2024-05', '2024-04', '2024-03', '2024-01']);
+    });
 
-  it('a reload reads as far down as was shown', async () => {
-    const { store } = setup();
-    await store.load();
-    await store.loadMore();
-    api.pages['first'] = {
-      items: [tile('new', '2024-03-03T10:00:00.000'), ...api.pages['first']!.items],
-      nextCursor: 'c1',
-    };
-    api.pages['c1'] = { ...api.pages['c1']!, nextCursor: 'c2' };
-    api.pages['c2'] = { items: [tile('old', '2020-01-01T10:00:00.000')], nextCursor: null };
-    await store.load();
-    expect(store.items().map((item) => item.id)).toEqual(['new', 'a', 'b']);
-    await store.loadMore();
-    await store.load();
-    expect(store.items().map((item) => item.id)).toEqual(['new', 'a', 'b', 'c']);
-    expect(store.nextCursor()).toBe('c2');
-    expect(store.done()).toBe(false);
-  });
+    it('a month over one page is read to its end', async () => {
+      api.data['2024-03']!.push([tile('b2', '2024-03-01T09:00:00.000')]);
+      const { store } = await opened('2024-03');
+      expect(api.monthPage.mock.calls).toEqual([
+        ['2024-03', null],
+        ['2024-03', '1'],
+      ]);
+      expect(ids(store)).toEqual(['a', 'b', 'b2']);
+      expect(store.months()[0]!.status).toBe('ready');
+    });
 
-  it('a poll that finds nothing new leaves the tiles alone', async () => {
-    const busy = tile('p', '2024-03-02T10:00:00.000', { status: 'processing' });
-    api.pages['first'] = { items: [busy], nextCursor: 'c1' };
-    api.asset.mockImplementation(async () => ({ ...busy }));
-    const { store } = setup();
-    await store.load();
-    const shown = store.items();
-    await store.pollProcessing();
-    expect(store.items()).toBe(shown);
-    api.asset.mockRejectedValue(new Error('offline'));
-    await store.pollProcessing();
-    expect(store.items()).toBe(shown);
-  });
+    it('it stops between pages when no longer wanted, and goes on from there later', async () => {
+      api.data['2024-03']!.push([tile('b2', '2024-03-01T09:00:00.000')]);
+      const { store } = setup();
+      await store.load();
+      const release = api.hold();
+      store.want(['2024-03']);
+      store.want([]);
+      release();
+      await settle();
+      expect(ids(store)).toEqual(['a', 'b']);
+      expect(store.months()[0]!.status).toBe('idle');
+      store.want(['2024-03']);
+      await settle();
+      expect(api.monthPage).toHaveBeenLastCalledWith('2024-03', '1');
+      expect(ids(store)).toEqual(['a', 'b', 'b2']);
+    });
 
-  it('polls at most 20 processing items every 5 s and replaces them when ready', async () => {
-    api.pages['first'] = {
-      items: Array.from({ length: 25 }, (_, i) =>
-        tile(`p${i}`, '2024-03-02T10:00:00.000', {
-          status: 'processing',
-          width: null,
-          height: null,
-        }),
-      ),
-      nextCursor: null,
-    };
-    const { store } = setup();
-    await store.load();
-    TestBed.tick();
-    expect(store.processingIds()).toHaveLength(20);
-    await vi.advanceTimersByTimeAsync(4999);
-    expect(api.asset).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    await settle();
-    expect(api.asset).toHaveBeenCalledTimes(20);
-    expect(store.items().filter((i) => i.status === 'ready')).toHaveLength(20);
-    expect(store.items()[0]!.width).toBe(300);
-    await vi.advanceTimersByTimeAsync(5000);
-    await settle();
-    expect(api.asset).toHaveBeenCalledTimes(25);
-  });
+    it('a failed month is failed alone, is not asked again by itself, and loads on retry', async () => {
+      const { store } = setup();
+      await store.load();
+      api.monthPage.mockRejectedValueOnce(new Error('offline'));
+      store.want(['2024-03', '2023-12']);
+      await settle();
+      expect(store.months().map((m) => m.status)).toEqual(['failed', 'ready']);
+      expect(store.error()).toBe(false);
+      store.want(['2023-12', '2024-03']);
+      await settle();
+      expect(api.monthPage).toHaveBeenCalledTimes(2);
+      store.retry('2024-03');
+      await settle();
+      expect(ids(store)).toEqual(['a', 'b', 'c']);
+    });
 
-  it('moves a processed item to where its new date puts it, and re-reads the month counts', async () => {
-    // Uploaded today: until its EXIF is read it sorts by the upload, at the top.
-    api.pages['first'] = {
-      items: [
-        tile('new', '2026-12-16T08:49:00.000', { status: 'processing' }),
-        tile('a', '2024-03-02T10:00:00.000'),
-        tile('b', '2024-03-01T10:00:00.000'),
-      ],
-      nextCursor: 'c1',
-    };
-    api.asset.mockImplementation(async (id: string) => tile(id, '2024-03-01T12:00:00.000'));
-    const { store } = setup();
-    await store.load();
-    api.summary.mockClear();
-    await store.pollProcessing();
-    expect(store.items().map((i) => i.id)).toEqual(['a', 'new', 'b']);
-    expect(store.groups().map((g) => g.month)).toEqual(['2024-03']);
-    expect(api.summary).toHaveBeenCalledTimes(1);
-  });
+    it('a reload keeps what is shown until the new reading replaces it whole', async () => {
+      const { store } = await opened('2024-03');
+      api.data['2024-03'] = [
+        [tile('new', '2024-03-03T10:00:00.000')],
+        [tile('a', '2024-03-02T10:00:00.000')],
+      ];
+      // Still near the screen: it is read again at once.
+      const release = api.hold();
+      await store.load();
+      await settle();
+      expect(store.months()[0]!.stale).toBe(true);
+      expect(ids(store)).toEqual(['a', 'b']);
+      release();
+      await settle();
+      expect(ids(store)).toEqual(['new', 'a']);
+      expect(store.months()[0]!.stale).toBe(false);
+    });
 
-  it('leaves a processed item that moved past the loaded pages to the page that holds it', async () => {
-    api.pages['first'] = {
-      items: [
-        tile('new', '2026-12-16T08:49:00.000', { status: 'processing' }),
-        tile('a', '2024-03-02T10:00:00.000'),
-      ],
-      nextCursor: 'c1',
-    };
-    api.pages['c1'] = {
-      items: [tile('new', '2023-12-25T10:00:00.000'), tile('c', '2023-12-24T10:00:00.000')],
-      nextCursor: null,
-    };
-    api.asset.mockImplementation(async (id: string) => tile(id, '2023-12-25T10:00:00.000'));
-    const { store } = setup();
-    await store.load();
-    await store.pollProcessing();
-    expect(store.items().map((i) => i.id)).toEqual(['a']);
-    await store.loadMore();
-    expect(store.items().map((i) => i.id)).toEqual(['a', 'new', 'c']);
-  });
+    it('a failed re-reading keeps what is shown and does not repeat by itself', async () => {
+      const { store } = await opened('2024-03');
+      api.monthPage.mockRejectedValueOnce(new Error('offline'));
+      await store.load();
+      await settle();
+      expect(ids(store)).toEqual(['a', 'b']);
+      expect(store.months()[0]!.status).toBe('ready');
+      expect(api.monthPage).toHaveBeenCalledTimes(2);
+    });
 
-  it('a page never repeats an item already shown higher up', async () => {
-    // Processed on the server before the poll saw it: the next page holds it at its new place.
-    api.pages['first'] = {
-      items: [
-        tile('new', '2026-12-16T08:49:00.000', { status: 'processing' }),
-        tile('a', '2024-03-02T10:00:00.000'),
-      ],
-      nextCursor: 'c1',
-    };
-    api.pages['c1'] = {
-      items: [tile('new', '2023-12-25T10:00:00.000'), tile('c', '2023-12-24T10:00:00.000')],
-      nextCursor: null,
-    };
-    const { store } = setup();
-    await store.load();
-    await store.loadMore();
-    expect(store.items().map((i) => i.id)).toEqual(['a', 'new', 'c']);
-    expect(store.items()[1]!.status).toBe('ready');
-  });
+    it('a failed re-reading is tried again when the timeline is read again', async () => {
+      const { store } = await opened('2024-03');
+      api.monthPage.mockRejectedValueOnce(new Error('offline'));
+      await store.load();
+      await settle();
+      expect(store.months()[0]!.stale).toBe(true);
+      await store.load();
+      await settle();
+      expect(store.months()[0]!.stale).toBe(false);
+    });
 
-  it('refreshes at most once per 2 s when UploadHub.changed bumps repeatedly', async () => {
-    const { store, hub } = setup();
-    await store.load();
-    TestBed.tick();
-    expect(api.page).toHaveBeenCalledTimes(1);
-    for (let i = 0; i < 5; i++) {
-      hub.notifyChanged();
+    it('an answer asked for before a reload lands, and is read again', async () => {
+      const { store } = setup();
+      await store.load();
+      const release = api.hold();
+      store.want(['2024-03']);
+      await settle();
+      const again = api.hold();
+      await store.load();
+      release();
+      await settle();
+      expect(ids(store)).toEqual(['a', 'b']);
+      expect(store.months()[0]!.stale).toBe(true);
+      again();
+      await settle();
+      expect(store.months()[0]!.stale).toBe(false);
+      expect(api.monthPage).toHaveBeenCalledTimes(2);
+    });
+
+    it('a photo deleted while its month is being read does not come back', async () => {
+      const { store } = await opened('2024-03');
+      const release = api.hold();
+      await store.load();
+      await settle();
+      store.toggle('a');
+      await store.deleteSelected();
+      // The answer was made before the photo went.
+      release();
+      await settle();
+      expect(ids(store)).toEqual(['b']);
+    });
+
+    it('a finished upload reads the summary at most once per 2 s', async () => {
+      const { hub } = await opened();
       TestBed.tick();
-      await vi.advanceTimersByTimeAsync(100);
-    }
-    await settle();
-    expect(api.page).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(2000);
-    await settle();
-    expect(api.page).toHaveBeenCalledTimes(3);
-    await vi.advanceTimersByTimeAsync(10_000);
-    await settle();
-    expect(api.page).toHaveBeenCalledTimes(3);
-  });
-  it('drops a page that was loading when the timeline reloaded from the top', async () => {
-    let releaseMore!: () => void;
-    const { store } = setup();
-    await store.load();
-    api.page.mockImplementationOnce(
-      (cursor) =>
-        new Promise((resolve) => (releaseMore = () => resolve(api.pages[cursor ?? 'first']!))),
-    );
-    const more = store.loadMore();
-    const reload = store.load();
-    await reload;
-    expect(store.loading()).toBe(false);
-    releaseMore();
-    await more;
-    expect(store.items().map((i) => i.id)).toEqual(['a', 'b']);
-    expect(store.done()).toBe(false);
-    await store.loadMore();
-    expect(store.items().map((i) => i.id)).toEqual(['a', 'b', 'c']);
+      expect(api.summary).toHaveBeenCalledTimes(1);
+      for (let i = 0; i < 5; i++) {
+        hub.notifyChanged();
+        TestBed.tick();
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      await settle();
+      expect(api.summary).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(2000);
+      await settle();
+      expect(api.summary).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await settle();
+      expect(api.summary).toHaveBeenCalledTimes(3);
+    });
   });
 
-  it('keeps loading set while a reload is in flight, so no page loads with a stale cursor', async () => {
-    let releaseFirst!: () => void;
-    const { store } = setup();
-    await store.load();
-    api.page.mockImplementationOnce(
-      () => new Promise((resolve) => (releaseFirst = () => resolve(api.pages['first']!))),
-    );
-    const reload = store.load();
-    expect(store.loading()).toBe(true);
-    await store.loadMore();
-    expect(api.page).toHaveBeenCalledTimes(2);
-    releaseFirst();
-    await reload;
+  describe('processing', () => {
+    it('a poll that finds nothing new leaves the tiles alone', async () => {
+      const busy = tile('p', '2024-03-02T10:00:00.000', { status: 'processing' });
+      api.data['2024-03'] = [[busy]];
+      api.asset.mockImplementation(async () => ({ ...busy }));
+      const { store } = await opened('2024-03');
+      const shown = store.months();
+      await store.pollProcessing();
+      expect(store.months()).toBe(shown);
+      api.asset.mockRejectedValue(new Error('offline'));
+      await store.pollProcessing();
+      expect(store.months()).toBe(shown);
+    });
+
+    it('polls at most 20 processing items every 5 s and replaces them when ready', async () => {
+      api.data['2024-03'] = [
+        Array.from({ length: 25 }, (_, i) =>
+          tile(`p${i}`, '2024-03-02T10:00:00.000', {
+            status: 'processing',
+            width: null,
+            height: null,
+          }),
+        ),
+      ];
+      const { store } = await opened('2024-03');
+      TestBed.tick();
+      expect(store.processingIds()).toHaveLength(20);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(api.asset).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await settle();
+      expect(api.asset).toHaveBeenCalledTimes(20);
+      expect(store.items().filter((i) => i.status === 'ready')).toHaveLength(20);
+      expect(store.items()[0]!.width).toBe(300);
+      await vi.advanceTimersByTimeAsync(5000);
+      await settle();
+      expect(api.asset).toHaveBeenCalledTimes(25);
+    });
+
+    it('moves an item to the month of its new date and re-reads the counts', async () => {
+      // Uploaded today: until its EXIF is read it sorts by the upload, at the top.
+      api.data['2026-12'] = [[tile('new', '2026-12-16T08:49:00.000', { status: 'processing' })]];
+      const { store } = await opened('2026-12', '2024-03');
+      store.toggle('new');
+      const placed = tile('new', '2024-03-01T12:00:00.000');
+      api.asset.mockImplementation(async () => placed);
+      api.data = { '2024-03': [[...api.data['2024-03']![0]!, placed]] };
+      await store.pollProcessing();
+      expect(ids(store)).toEqual(['a', 'new', 'b']);
+      expect(store.months()).toHaveLength(1);
+      expect(store.months()[0]).toMatchObject({ month: '2024-03', photos: 3, stale: false });
+      expect(api.summary).toHaveBeenCalledTimes(2);
+      expect(store.selectedItems()).toEqual([placed]);
+    });
+
+    it('an item that moved to a month not loaded waits for that month', async () => {
+      api.data['2026-12'] = [[tile('new', '2026-12-16T08:49:00.000', { status: 'processing' })]];
+      const { store } = await opened('2026-12');
+      const placed = tile('new', '2023-12-25T10:00:00.000');
+      api.asset.mockImplementation(async () => placed);
+      delete api.data['2026-12'];
+      api.data['2023-12']![0]!.unshift(placed);
+      await store.pollProcessing();
+      expect(ids(store)).toEqual([]);
+      store.want(['2023-12']);
+      await settle();
+      expect(ids(store)).toEqual(['new', 'c']);
+    });
   });
 
   describe('visibility', () => {
     it('setVisibility sends the ids, patches the changed items and returns them', async () => {
-      api.pages['first'] = {
-        items: [
+      api.data['2024-03'] = [
+        [
           tile('a', '2024-03-02T10:00:00.000', { visibility: 'private' }),
           tile('already', '2024-03-01T10:00:00.000', { visibility: 'family' }),
         ],
-        nextCursor: null,
-      };
-      const { store } = setup();
-      await store.load();
+      ];
+      const { store } = await opened('2024-03');
       const changed = await store.setVisibility(['a', 'already', 'not-loaded'], 'family');
       expect(api.setVisibility).toHaveBeenCalledWith(['a', 'already', 'not-loaded'], 'family');
       expect(changed).toEqual(['a', 'not-loaded']);
@@ -309,8 +403,7 @@ describe('TimelineStore', () => {
     });
 
     it('setVisibility sends over 500 ids in chunks', async () => {
-      const { store } = setup();
-      await store.load();
+      const { store } = await opened('2024-03');
       const ids = Array.from({ length: 501 }, (_, i) => `id${i}`);
       expect(await store.setVisibility(ids, 'private')).toHaveLength(501);
       expect(api.setVisibility).toHaveBeenCalledTimes(2);
@@ -318,16 +411,14 @@ describe('TimelineStore', () => {
     });
 
     it('selectionVisibility tells what the selection allows', async () => {
-      api.pages['first'] = {
-        items: [
+      api.data['2024-03'] = [
+        [
           tile('mine-private', '2024-03-03T10:00:00.000', { visibility: 'private' }),
           tile('mine-family', '2024-03-02T10:00:00.000', { visibility: 'family' }),
           tile('theirs', '2024-03-01T10:00:00.000', { canChangeVisibility: false }),
         ],
-        nextCursor: null,
-      };
-      const { store } = setup();
-      await store.load();
+      ];
+      const { store } = await opened('2024-03');
       expect(store.selectionVisibility().canChange).toBe(false);
       store.toggle('mine-private');
       expect(store.selectionVisibility()).toEqual({
@@ -348,8 +439,7 @@ describe('TimelineStore', () => {
 
   describe('selection', () => {
     it('toggle and clear selection', async () => {
-      const { store } = setup();
-      await store.load();
+      const { store } = await opened('2024-03');
       store.toggle('a');
       store.toggle('b');
       expect([...store.selected()]).toEqual(['a', 'b']);
@@ -360,20 +450,46 @@ describe('TimelineStore', () => {
       expect(store.selectedCount()).toBe(0);
     });
 
-    it('the selection survives loading more pages', async () => {
-      const { store } = setup();
-      await store.load();
+    it('the selection and what it allows survive its month becoming stale', async () => {
+      const { store } = await opened('2024-03');
       store.toggle('a');
-      await store.loadMore();
+      await store.load();
+      store.want(['2023-12']);
+      await settle();
       expect([...store.selected()]).toEqual(['a']);
+      expect(store.canDeleteSelection()).toBe(true);
       store.toggle('c');
       expect(store.selectedCount()).toBe(2);
     });
 
-    it('canDeleteSelection is false when any selected item cannot be deleted', async () => {
-      api.pages['first']!.items[1] = tile('b', '2024-03-01T10:00:00.000', { canDelete: false });
-      const { store } = setup();
+    it('a selected photo deleted by someone else leaves the selection when its month is read', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      for (const id of ['a', 'b', 'c']) store.toggle(id);
+      api.remove(['a']);
       await store.load();
+      store.want(['2024-03']);
+      await settle();
+      expect([...store.selected()]).toEqual(['b', 'c']);
+    });
+
+    it('a whole month deleted by someone else leaves the selection too', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      store.toggle('a');
+      store.toggle('c');
+      delete api.data['2023-12'];
+      await store.load();
+      expect([...store.selected()]).toEqual(['a']);
+    });
+
+    it('selects nothing that is not in the timeline', async () => {
+      const { store } = await opened('2024-03');
+      store.toggle('nobody');
+      expect(store.selectedCount()).toBe(0);
+    });
+
+    it('canDeleteSelection is false when any selected item cannot be deleted', async () => {
+      api.data['2024-03']![0]![1] = tile('b', '2024-03-01T10:00:00.000', { canDelete: false });
+      const { store } = await opened('2024-03');
       expect(store.canDeleteSelection()).toBe(false);
       store.toggle('a');
       expect(store.canDeleteSelection()).toBe(true);
@@ -382,56 +498,55 @@ describe('TimelineStore', () => {
     });
 
     it('deleteSelected removes the tiles and drops an emptied month', async () => {
-      const { store } = setup();
-      await store.load();
-      await store.loadMore();
+      const { store } = await opened('2024-03');
+      store.want(['2023-12']);
+      await settle();
       store.toggle('c');
       store.toggle('b');
-      api.summaryValue = { months: [{ month: '2024-03', photos: 1, videos: 0, ratio: 1 }] };
       const ids = await store.deleteSelected();
       expect(ids.sort()).toEqual(['b', 'c']);
       expect(api.deleteAssets).toHaveBeenCalledWith(['c', 'b']);
       expect(store.items().map((i) => i.id)).toEqual(['a']);
-      expect(store.groups().map((g) => g.month)).toEqual(['2024-03']);
-      expect(store.months()).toEqual([{ month: '2024-03', photos: 1, videos: 0, ratio: 1 }]);
+      expect(store.months()).toMatchObject([
+        { month: '2024-03', photos: 1, videos: 0, stale: false },
+      ]);
       expect(store.selectedCount()).toBe(0);
     });
 
     it('a selection over 500 is sent in chunks', async () => {
       const many = Array.from({ length: 501 }, (_, n) => tile(`id${n}`, '2024-03-02T10:00:00.000'));
-      api.pages = { first: { items: many, nextCursor: null } };
-      const { store } = setup();
-      await store.load();
+      api.data = { '2024-03': [many.slice(0, 500), many.slice(500)] };
+      const { store } = await opened('2024-03');
       for (const item of many) store.toggle(item.id);
       await store.deleteSelected();
       expect(api.deleteAssets.mock.calls.map(([ids]) => ids.length)).toEqual([500, 1]);
       expect(store.items()).toEqual([]);
     });
 
-    it('restore calls restore in chunks and reloads from the top', async () => {
-      const { store } = setup();
-      await store.load();
-      api.page.mockClear();
+    it('restore calls restore in chunks and reads the timeline again', async () => {
+      const { store } = await opened('2024-03');
+      api.summary.mockClear();
+      api.monthPage.mockClear();
       await store.restore(['a', 'b']);
       expect(api.restoreAssets).toHaveBeenCalledWith(['a', 'b']);
-      expect(api.page).toHaveBeenCalledWith(null);
+      expect(api.summary).toHaveBeenCalledTimes(1);
+      await settle();
+      expect(asked()).toEqual(['2024-03']);
     });
   });
 
   describe('make a document', () => {
     it('is offered only when every selected item is the caller’s own photo', async () => {
-      api.pages = {
-        first: {
-          items: [
+      api.data = {
+        '2024-03': [
+          [
             tile('a', '2024-03-02T10:00:00.000'),
             tile('v', '2024-03-02T09:00:00.000', { kind: 'video' }),
             tile('o', '2024-03-02T08:00:00.000', { canChangeVisibility: false }),
           ],
-          nextCursor: null,
-        },
+        ],
       };
-      const { store } = setup();
-      await store.load();
+      const { store } = await opened('2024-03');
       expect(store.canMakeDocumentSelection()).toBe(false);
       store.toggle('a');
       expect(store.canMakeDocumentSelection()).toBe(true);
@@ -443,25 +558,25 @@ describe('TimelineStore', () => {
     });
 
     it('makeDocuments takes the tiles away and re-reads the months; undoDocuments brings them back', async () => {
-      const { store } = setup();
-      await store.load();
+      const { store } = await opened('2024-03');
       store.toggle('a');
-      api.summaryValue = { months: [{ month: '2024-03', photos: 1, videos: 0, ratio: 1 }] };
       const ids = await store.makeDocuments();
       expect(ids).toEqual(['a']);
       expect(api.setKind).toHaveBeenCalledWith(['a'], 'document');
       expect(store.items().map((i) => i.id)).toEqual(['b']);
       expect(store.selectedCount()).toBe(0);
-      expect(store.months()).toEqual([{ month: '2024-03', photos: 1, videos: 0, ratio: 1 }]);
-      api.page.mockClear();
+      expect(store.months()[0]).toMatchObject({ month: '2024-03', photos: 1, stale: false });
+      api.summary.mockClear();
+      api.monthPage.mockClear();
       await store.undoDocuments(ids);
       expect(api.setKind).toHaveBeenLastCalledWith(['a'], 'photo');
-      expect(api.page).toHaveBeenCalledWith(null);
+      expect(api.summary).toHaveBeenCalledTimes(1);
+      await settle();
+      expect(asked()).toEqual(['2024-03']);
     });
 
     it('keeps the selection and the tiles when the server refuses', async () => {
-      const { store } = setup();
-      await store.load();
+      const { store } = await opened('2024-03');
       store.toggle('a');
       api.setKind.mockRejectedValueOnce({ status: 409 });
       await expect(store.makeDocuments()).rejects.toEqual({ status: 409 });

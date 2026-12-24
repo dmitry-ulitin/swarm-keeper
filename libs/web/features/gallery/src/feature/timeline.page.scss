@@ -25,10 +25,44 @@
   overflow-wrap: anywhere;
 }
 
+// The whole archive: months, rows and placeholders take their places from the layout.
+.canvas {
+  position: relative;
+}
+
+.month,
+.row,
+.rest {
+  position: absolute;
+  inset-inline: 0;
+}
+
 .row {
   display: flex;
-  margin-block-end: var(--space-0);
   overflow: hidden;
+}
+
+// The same sum as the month heading with its margins.
+.probe {
+  position: absolute;
+  visibility: hidden;
+  block-size: calc(var(--space-4) + var(--fa-lh-title) + var(--fa-lh-caption) + var(--space-2));
+}
+
+// Tiles to come: one repeated background, whose first gap is hidden past the edge.
+.rest {
+  background-image: conic-gradient(
+    from 90deg at var(--space-0) var(--space-0),
+    var(--media-placeholder) 90deg,
+    transparent 0
+  );
+  background-position: calc(-1 * var(--space-0)) calc(-1 * var(--space-0));
+}
+
+// In sight while any of its month is.
+.failed {
+  position: sticky;
+  inset-block-start: var(--head-end);
 }
 
 .row > .tile-link {
@@ -74,9 +108,4 @@
 .note.danger {
   background: var(--danger-container);
   color: var(--on-danger-container);
-}
-
-.more {
-  display: block;
-  margin: var(--space-4) auto;
 }

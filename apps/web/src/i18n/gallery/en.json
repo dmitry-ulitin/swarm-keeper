@@ -11,6 +11,7 @@
     "upload": "Upload photos"
   },
   "month": {
+    "failed": "Could not load this month.",
     "photos": "{count, plural, one {# photo} other {# photos}}",
     "videos": "{count, plural, one {# video} other {# videos}}"
   },

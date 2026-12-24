@@ -11,13 +11,17 @@ import type {
 } from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
 
+/** The longest page the server gives. */
+const PAGE_LIMIT = 500;
+
 /** The timeline routes (`/api/v1/timeline`, `/api/v1/assets/...`). */
 @Injectable({ providedIn: 'root' })
 export class TimelineApi {
   private readonly http = inject(HttpClient);
 
-  page(cursor?: string | null): Promise<TimelinePage> {
-    const params: Record<string, string> = cursor ? { cursor } : {};
+  /** One page of a month (`YYYY-MM`), as long as the server allows. */
+  monthPage(month: string, cursor: string | null): Promise<TimelinePage> {
+    const params = { month, limit: PAGE_LIMIT, ...(cursor && { cursor }) };
     return firstValueFrom(this.http.get<TimelinePage>('/api/v1/timeline', { params }));
   }
 
