@@ -4,6 +4,8 @@ import { InjectionToken } from '@angular/core';
 export interface UploadSource {
   /** Without folders. */
   name: string;
+  /** As the browser says; nobody says it for a file in a ZIP. */
+  type?: string;
   size: number;
   modifiedAt: Date | null;
   open(): Promise<File>;

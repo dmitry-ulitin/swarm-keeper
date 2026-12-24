@@ -39,7 +39,7 @@ export class UploadButton {
   );
 
   protected pick(input: HTMLInputElement): void {
-    this.queue.add(Array.from(input.files ?? []), this.hub.pageKind());
+    void this.queue.add(Array.from(input.files ?? []), this.hub.pageKind());
     input.value = '';
   }
 }

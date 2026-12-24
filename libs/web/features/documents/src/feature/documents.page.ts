@@ -95,7 +95,7 @@ export class DocumentsPage implements OnInit {
   }
 
   protected pick(input: HTMLInputElement): void {
-    this.hub.enqueue(Array.from(input.files ?? []), { kind: 'document' });
+    void this.hub.enqueue(Array.from(input.files ?? []), { kind: 'document' });
     input.value = '';
   }
 

@@ -49,7 +49,7 @@ export class UploadPage {
   }
 
   protected pick(input: HTMLInputElement): void {
-    this.queue.add(Array.from(input.files ?? []));
+    void this.queue.add(Array.from(input.files ?? []));
     input.value = '';
   }
 
@@ -61,6 +61,6 @@ export class UploadPage {
   protected async drop(event: DragEvent): Promise<void> {
     event.preventDefault();
     this.dragging = false;
-    if (event.dataTransfer) this.queue.add(await filesFromDrop(event.dataTransfer));
+    if (event.dataTransfer) void this.queue.add(await filesFromDrop(event.dataTransfer));
   }
 }

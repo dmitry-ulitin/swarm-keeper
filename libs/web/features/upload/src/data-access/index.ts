@@ -6,6 +6,7 @@ export {
   FILE_CONCURRENCY,
   PART_CONCURRENCY,
   type SkipPlace,
+  type SkippedAlone,
   UploadQueue,
   type UploadRunResult,
   type UploadItemState,

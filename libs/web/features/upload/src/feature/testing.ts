@@ -4,7 +4,7 @@ import { computed, signal } from '@angular/core';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
 import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
-import type { SkipPlace, UploadItemState, UploadSummary } from '../data-access';
+import type { SkipPlace, SkippedAlone, UploadItemState, UploadSummary } from '../data-access';
 
 // ng test runs from apps/web.
 const json = (path: string): Translation => JSON.parse(readFileSync(path, 'utf8'));
@@ -46,6 +46,10 @@ export function fakeQueue(
 ) {
   const items = signal<readonly UploadItemState[]>(initial);
   const progress = signal<number | null>(null);
+  /** ZIPs that could not be opened, in the summary and in the run. */
+  const unopened = signal<readonly string[]>([]);
+  /** A ZIP is being read: no run is over. */
+  const reading = signal(false);
   const summary = computed<UploadSummary>(() => {
     const list = items();
     const count = (step: string) => list.filter((i) => i.step === step).length;
@@ -56,6 +60,7 @@ export function fakeQueue(
       failed: count('failed'),
       skipped,
       archives,
+      unopened: unopened(),
       active: list.filter((i) => ['waiting', 'hashing', 'uploading', 'verifying'].includes(i.step))
         .length,
     };
@@ -63,12 +68,19 @@ export function fakeQueue(
   const shared = signal(false);
   /** The run's skipped files, as the real queue counts them per run. */
   const runSkipped = signal<{ count: number; place: SkipPlace }>({ count: 0, place: 'media' });
-  const skippedAlone = new Subject<{ count: number; place: SkipPlace }>();
+  const skippedAlone = new Subject<SkippedAlone>();
+  let id = 0;
+  let running = false;
   const lastRun = computed(() => {
     const now = summary();
-    if (now.active > 0 || now.total === 0) return null;
+    if (now.active > 0) running = true;
+    if (now.active > 0 || now.total === 0 || reading()) return null;
+    // Each time the work ends, another run has.
+    if (running) id++;
+    running = false;
     const assetIds = items().flatMap((i) => (i.step === 'done' && i.assetId ? [i.assetId] : []));
     return {
+      id,
       total: now.total,
       done: now.done,
       duplicates: now.duplicates,
@@ -79,6 +91,7 @@ export function fakeQueue(
       convertible: items().filter((i) => i.convertible).length,
       skipped: runSkipped().count,
       skippedPlace: runSkipped().place,
+      unopened: unopened(),
     };
   });
   return {
@@ -88,7 +101,9 @@ export function fakeQueue(
     lastRun,
     runSkipped,
     skippedAlone,
-    add: vi.fn(),
+    unopened,
+    reading,
+    add: vi.fn(async () => 0),
     retry: vi.fn(),
     retryFailed: vi.fn(),
     shared,

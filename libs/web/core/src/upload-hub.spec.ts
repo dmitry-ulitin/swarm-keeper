@@ -11,21 +11,21 @@ describe('UploadHub', () => {
     const hub = TestBed.inject(UploadHub);
     const got: { names: string[]; kind?: string }[] = [];
     hub.requests.subscribe((r) => got.push({ names: r.files.map((f) => f.name), kind: r.kind }));
-    hub.enqueue([file('a.jpg'), file('b.jpg')]);
-    hub.enqueue([]);
-    hub.enqueue([file('c.pdf')], { kind: 'document' });
+    void hub.enqueue([file('a.jpg'), file('b.jpg')]);
+    void hub.enqueue([]);
+    void hub.enqueue([file('c.pdf')], { kind: 'document' });
     expect(got).toEqual([
       { names: ['a.jpg', 'b.jpg'], kind: undefined },
       { names: ['c.pdf'], kind: 'document' },
     ]);
   });
 
-  it('answers how many files the queue took, all of them when nobody says', () => {
+  it('answers how many files the queue took, all of them when nobody says', async () => {
     const hub = TestBed.inject(UploadHub);
-    expect(hub.enqueue([file('a.jpg'), file('b.txt')])).toBe(2);
-    const sub = hub.requests.subscribe((r) => r.taken?.(1));
-    expect(hub.enqueue([file('a.jpg'), file('b.txt')])).toBe(1);
-    expect(hub.enqueue([])).toBe(0);
+    expect(await hub.enqueue([file('a.jpg'), file('b.txt')])).toBe(2);
+    const sub = hub.requests.subscribe((r) => r.taken?.(Promise.resolve(1)));
+    expect(await hub.enqueue([file('a.jpg'), file('b.txt')])).toBe(1);
+    expect(await hub.enqueue([])).toBe(0);
     sub.unsubscribe();
   });
 

@@ -90,6 +90,19 @@ describe('UploadIndicator', () => {
     expect(el.querySelector('[data-test="upload-finished"]')).toBeNull();
   }, 10_000);
 
+  it('does not announce a run again after a broken ZIP', async () => {
+    const queue = running();
+    const { snack, fixture } = await render(queue);
+    queue.items.update((items) => items.map((i) => ({ ...i, step: 'done' as const })));
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenCalledTimes(1);
+    queue.reading.set(true);
+    await fixture.whenStable();
+    queue.reading.set(false);
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a run of documents in Documents', async () => {
     const queue = fakeQueue([item({ id: 'a', kind: 'document', step: 'uploading' })]);
     const { snack, action, fixture } = await render(queue);
@@ -230,7 +243,7 @@ describe('UploadIndicator', () => {
     const { snack } = await render(queue);
     // The header's own labels load the language in the app; nothing on an idle indicator does.
     await firstValueFrom(TestBed.inject(TranslocoService).load('en'));
-    queue.skippedAlone.next({ count: 2, place: 'media' });
+    queue.skippedAlone.next({ count: 2, place: 'media', unopened: [] });
     expect(snack.open).toHaveBeenCalledWith(
       '2 files skipped: not photos, videos or PDFs',
       undefined,

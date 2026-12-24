@@ -296,7 +296,7 @@ describe('TimelinePage', () => {
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const hub = TestBed.inject(UploadHub);
     hub.requests.subscribe((request) =>
-      request.taken?.(request.files.filter((f) => f.type === 'image/jpeg').length),
+      request.taken?.(Promise.resolve(request.files.filter((f) => f.type === 'image/jpeg').length)),
     );
     const dropFiles = async (files: File[]) => {
       const drop = Object.assign(new Event('drop', { cancelable: true }), {

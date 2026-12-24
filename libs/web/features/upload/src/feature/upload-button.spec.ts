@@ -8,7 +8,7 @@ import { fileLoader } from './testing';
 import { UploadButton } from './upload-button';
 
 async function render() {
-  const add = vi.fn(() => 1);
+  const add = vi.fn(async () => 1);
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),

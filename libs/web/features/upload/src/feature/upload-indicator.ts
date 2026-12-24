@@ -138,12 +138,17 @@ export class UploadIndicator {
   private clearTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    // Announce runs that end while the header is on screen, not one that ended before.
-    let previous: UploadRunResult | null | undefined;
+    // Announce runs that end while the header is on screen, not one that ended before; and each
+    // once: a ZIP nothing came of makes the last run the latest again.
+    let seen: number | undefined;
+    let first = true;
     effect(() => {
       const run = this.queue.lastRun();
-      if (previous === null && run) untracked(() => this.announce(run));
-      previous = run;
+      if (run && run.id !== seen) {
+        seen = run.id;
+        if (!first) untracked(() => this.announce(run));
+      }
+      first = false;
     });
     // A drop where nothing could go starts no run: say so where it happened.
     this.queue.skippedAlone.pipe(takeUntilDestroyed()).subscribe((skip) =>

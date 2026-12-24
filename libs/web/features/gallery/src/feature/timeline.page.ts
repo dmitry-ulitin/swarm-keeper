@@ -295,11 +295,11 @@ export class TimelinePage {
   protected async drop(event: DragEvent): Promise<void> {
     if (!this.canUpload() || !event.dataTransfer) return;
     event.preventDefault();
-    this.handOver(await filesFromDrop(event.dataTransfer));
+    await this.handOver(await filesFromDrop(event.dataTransfer));
   }
 
   protected pick(input: HTMLInputElement): void {
-    this.handOver(Array.from(input.files ?? []));
+    void this.handOver(Array.from(input.files ?? []));
     input.value = '';
   }
 
@@ -308,10 +308,10 @@ export class TimelinePage {
     return this.transloco.translate(key, params);
   }
 
-  private handOver(files: File[]): void {
+  private async handOver(files: File[]): Promise<void> {
     if (files.length === 0) return;
-    const taken = this.hub.enqueue(files);
-    // An archive is not unpacked: say so, or it looks as if it were uploading.
+    const taken = await this.hub.enqueue(files);
+    // Such an archive is not unpacked: say so, or it looks as if it were uploading.
     const archives = files.filter((file) => isArchive(file));
     // Nothing else could go: the upload indicator says why, and nothing is uploading.
     if (archives.length === 0 && taken === 0) return;
