@@ -27,6 +27,12 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A9 | Native sync | A6a | `/sync` with cursor and tombstones, batch hash check |
 | A10a | ZIP downloads | A8b | Chosen photos or a whole album download as a ZIP, originals or JPEG for printing, built by the worker; Settings → Downloads lists them |
 | A10b | Archive export | A10a | A member's whole archive ("all mine") with metadata sidecars, split into parts, announced by email; a removed or leaving member downloads their private files from the email |
+| A11a | Timeline: the whole archive | A3 | A year and month scale jumps anywhere in the archive; only the tiles near the screen are rendered, so tens of thousands of photos scroll smoothly |
+| A11b | Timeline: selection and keyboard | A11a | Shift+click ranges, a whole month at once and arrow keys between tiles; the same in albums and the trash |
+| A11c | Timeline: filters | A11a | Mine, private, recently uploaded, photos or videos; the scale, the month counts and the viewer's paging follow the filter |
+| A11d | Favorites | A11c | A personal star on tiles and in the viewer, and a view of one's favorites |
+| A11e | Photo search | A11c | To be settled in its design: photos have no people or tags to search by yet |
+| A11f | Timeline: overview by year and month | A11a | One tile per year or month, as in iOS Photos; opening it goes to that part of the timeline |
 
 A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise. A5 waits for the home NAS (its design is written, not yet approved), so A6a went ahead of it on 2026-12-15; A6 was split into A6a, A6b and A6c.
 
@@ -156,6 +162,12 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 ### A9. Native sync
 
 - `GET /api/v1/sync?cursor=…` over the synced tables, tombstones, and "which of these hashes don't you have?" for auto-upload.
+
+### A11. The photos page
+
+- Order agreed with the owner on 2026-12-24. Six steps, each with its own design, plan and branch. A11a goes first because it changes how the timeline loads and renders photos, which the others build on. A11b and A11c can swap; favorites reuse the filters; search goes after them. A11f was added by the owner the same day, for later; its place in the order is open.
+- Picks up what earlier steps deferred: virtual scrolling and the year scrubber (A3), Shift+click ranges (A6a, A7), filters (A6b), and possibly tags and people on photos (A8a).
+- A11a design: `docs/superpowers/specs/2026-12-24-timeline-whole-archive-design.md`.
 
 ## Carried items
 
