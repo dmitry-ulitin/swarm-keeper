@@ -1,5 +1,5 @@
 import { type JustifiedRow, justify } from '@swarm-keeper/web-ui';
-import type { MonthView, TimelineItem } from '../data-access';
+import { type MonthView, type TimelineItem, ratioOf } from '../data-access';
 
 /**
  * The whole archive on one tall canvas: a heading and rows for each month, and an estimated
@@ -51,11 +51,6 @@ export interface Place {
   index: number;
   part: number;
 }
-
-/** The rule of `justify`, and of `ratio` in the summary. */
-const MAX_RATIO = 4;
-const ratioOf = (item: TimelineItem) =>
-  item.width && item.height ? Math.min(item.width / item.height, MAX_RATIO) : 1;
 
 /** How tall the rows of `count` items are, going by the sum of their proportions. */
 export function estimateHeight(ratio: number, count: number, o: LayoutOptions): number {
