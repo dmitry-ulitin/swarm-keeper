@@ -147,7 +147,7 @@ describe('UploadQueue', () => {
     const seen: unknown[] = [];
     queue.skippedAlone.subscribe((skip) => seen.push(skip));
     queue.add([file('notes.docx', 3, ''), file('a.txt', 3, 'text/plain')]);
-    expect(seen).toEqual([{ count: 2, place: 'media', unopened: [] }]);
+    expect(seen).toEqual([{ count: 2, place: 'media', unopened: [], archives: [] }]);
     expect(queue.lastRun()).toBeNull();
     queue.add([file('photos.rar', 3, '')]);
     expect(seen).toHaveLength(1);
@@ -438,6 +438,28 @@ describe('UploadQueue', () => {
       await finish();
       expect(queue.summary()).toMatchObject({ archives: ['inner.zip'], skipped: 0, total: 1 });
       expect(readZip).toHaveBeenCalledTimes(1);
+      expect(queue.lastRun()).toMatchObject({ done: 1, archives: ['inner.zip'] });
+      // Alone, it is said at once; the next run starts clean.
+      const seen: unknown[] = [];
+      queue.skippedAlone.subscribe((skip) => seen.push(skip));
+      readZip.mockResolvedValue([source('inner.zip')]);
+      await queue.add([zip()]);
+      expect(seen).toEqual([{ count: 0, place: 'media', unopened: [], archives: ['inner.zip'] }]);
+      queue.add([file('b.jpg')]);
+      await finish();
+      expect(queue.lastRun()!.archives).toEqual([]);
+    });
+
+    it('does not mark the run before it as shown while it is read', async () => {
+      const { queue } = setup();
+      queue.add([file('a.jpg')]);
+      await finish();
+      const read = heldRead();
+      const added = queue.add([zip()]);
+      expect(await queue.shareLastRun()).toEqual([]);
+      read([]);
+      await added;
+      expect(queue.lastRun()).toMatchObject({ shared: false, assetIds: ['x'] });
     });
 
     it('counts as active while it is read', async () => {
@@ -489,7 +511,7 @@ describe('UploadQueue', () => {
       read([]);
       expect(await second).toBe(0);
       expect(queue.lastRun()).toEqual(before);
-      expect(seen).toEqual([{ count: 1, place: 'media', unopened: ['photos.zip'] }]);
+      expect(seen).toEqual([{ count: 1, place: 'media', unopened: ['photos.zip'], archives: [] }]);
     });
 
     it('with nothing to upload says so', async () => {
@@ -497,7 +519,7 @@ describe('UploadQueue', () => {
       const seen: unknown[] = [];
       queue.skippedAlone.subscribe((skip) => seen.push(skip));
       expect(await queue.add([zip()])).toBe(0);
-      expect(seen).toEqual([{ count: 1, place: 'media', unopened: [] }]);
+      expect(seen).toEqual([{ count: 1, place: 'media', unopened: [], archives: [] }]);
       expect(queue.summary()).toMatchObject({ total: 0, active: 0, skipped: 1 });
     });
 
@@ -715,6 +737,7 @@ describe('UploadQueue', () => {
       skipped: 0,
       skippedPlace: 'media',
       unopened: [],
+      archives: [],
     });
     api.init.mockImplementation(async (body: UploadInitRequest) => ({
       status: 'upload',
@@ -738,6 +761,7 @@ describe('UploadQueue', () => {
       skipped: 0,
       skippedPlace: 'media',
       unopened: [],
+      archives: [],
     });
   });
 

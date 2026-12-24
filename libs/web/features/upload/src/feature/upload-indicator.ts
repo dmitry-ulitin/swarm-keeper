@@ -27,7 +27,7 @@ const MESSAGE_MS = 6000;
  * Keys built in code, listed for transloco-keys-manager:
  * t(shell.uploadDone, shell.uploadNothingNew, shell.uploadDuplicates, shell.uploadFailed, shell.uploadArePhotos,
  *   shell.uploadShow, shell.uploadDetails, shell.uploadShare, shell.uploadSkipped, shell.uploadSkippedDocuments,
- *   shell.uploadUnopened)
+ *   shell.uploadUnopened, shell.uploadArchives)
  */
 
 /**
@@ -154,7 +154,11 @@ export class UploadIndicator {
     // A drop where nothing could go starts no run: say so where it happened.
     this.queue.skippedAlone.pipe(takeUntilDestroyed()).subscribe((skip) => {
       const parts: string[] = [];
-      if (skip.unopened.length > 0) parts.push(this.unopenedText(skip.unopened));
+      if (skip.unopened.length > 0)
+        parts.push(this.namesText('shell.uploadUnopened', skip.unopened));
+      if (skip.archives.length > 0) {
+        parts.push(this.namesText('shell.uploadArchives', skip.archives));
+      }
       if (skip.count > 0) parts.push(this.skippedText(skip.count, skip.place));
       this.snackBar.open(parts.join(' · '), undefined, { duration: MESSAGE_MS });
     });
@@ -185,7 +189,10 @@ export class UploadIndicator {
     if (duplicates > 0) parts.push(this.text('shell.uploadDuplicates', duplicates));
     if (run.convertible > 0) parts.push(this.text('shell.uploadArePhotos', run.convertible));
     if (run.failed > 0) parts.push(this.text('shell.uploadFailed', run.failed));
-    if (run.unopened.length > 0) parts.push(this.unopenedText(run.unopened));
+    if (run.unopened.length > 0) parts.push(this.namesText('shell.uploadUnopened', run.unopened));
+    if (run.archives.length > 0) {
+      parts.push(this.namesText('shell.uploadArchives', run.archives));
+    }
     if (run.skipped > 0) parts.push(this.skippedText(run.skipped, run.skippedPlace));
     // New files are private: showing them to the family is offered whatever else waits.
     const share = run.assetIds.length > 0 && !run.shared;
@@ -233,12 +240,9 @@ export class UploadIndicator {
     );
   }
 
-  /** ZIPs that could not be opened: one by its name, several counted. */
-  private unopenedText(names: readonly string[]): string {
-    return this.transloco.translate('shell.uploadUnopened', {
-      count: names.length,
-      name: names[0],
-    });
+  /** Archives nothing came of: one by its name, several counted. */
+  private namesText(key: string, names: readonly string[]): string {
+    return this.transloco.translate(key, { count: names.length, name: names[0] });
   }
 
   private text(key: string, count: number): string {

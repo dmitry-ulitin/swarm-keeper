@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { errorKey } from './upload-errors';
 import { readZip } from './zip';
 import { ZipEntryError } from './zip-reader';
@@ -38,6 +38,8 @@ async function rename(zip: File, from: string, to: Uint8Array): Promise<File> {
 }
 
 describe('readZip', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('lists stored and compressed files and gives back their bytes', async () => {
     const long = 'photo '.repeat(500);
     const sources = await readZip(
@@ -58,6 +60,25 @@ describe('readZip', () => {
 
   it('takes a name after a backslash too', async () => {
     expect(await names(await makeZip([{ name: 'Album\\a.jpg' }]))).toEqual(['a.jpg']);
+  });
+
+  it.each(['/bcdefgh', '../defgh', 'C:\\defgh', 'C:/defgh', '\\bcdefgh'])(
+    'takes the photo at an odd path, %s, and the ones beside it',
+    async (path) => {
+      const zip = await makeZip([{ name: 'AAAAAAAA.jpg', data: 'x' }, { name: 'ok.jpg' }]);
+      const odd = await rename(zip, 'AAAAAAAA', new TextEncoder().encode(path));
+      expect(await names(odd)).toEqual([`${path.split(/[\\/]/).at(-1)}.jpg`, 'ok.jpg']);
+    },
+  );
+
+  it('lets the page work while it checks a big stored file', async () => {
+    const [big] = await readZip(await makeZip([{ name: 'a.mp4', data: 'x'.repeat(4_000_000) }]));
+    // Every look at the clock finds 20 ms gone: longer than a frame.
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 20));
+    const pause = vi.spyOn(globalThis, 'setTimeout');
+    expect((await big!.open()).size).toBe(4_000_000);
+    expect(pause.mock.calls.length).toBeGreaterThan(1);
   });
 
   it('leaves out folders and system files', async () => {

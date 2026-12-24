@@ -93,14 +93,18 @@ export interface UploadRunResult {
   skippedPlace: SkipPlace;
   /** Names of ZIPs of the run's drops that could not be opened. */
   unopened: readonly string[];
+  /** Names of archives inside those ZIPs: nobody but the queue saw them, and they stay packed. */
+  archives: readonly string[];
 }
 
-/** A drop where nothing could go up (archives aside). */
+/** A drop where nothing could go up (archives aside, unless found in a ZIP). */
 export interface SkippedAlone {
   count: number;
   place: SkipPlace;
   /** Names of its ZIPs that could not be opened. */
   unopened: readonly string[];
+  /** Names of archives inside its ZIPs. */
+  archives: readonly string[];
 }
 
 /** Where skipped files were dropped: anywhere photos go, or Documents. */
@@ -133,6 +137,8 @@ interface Drop {
   queued: number;
   skipped: number;
   unopened: string[];
+  /** Archives inside its ZIPs. */
+  archives: string[];
 }
 
 const asSource = (file: File): UploadSource => ({
@@ -169,6 +175,8 @@ export class UploadQueue {
   });
   /** ZIPs of the current run that could not be opened. */
   private readonly runUnopened = signal<readonly string[]>([]);
+  /** Archives inside the current run's ZIPs. */
+  private readonly runArchives = signal<readonly string[]>([]);
   private readonly skippedAlone$ = new Subject<SkippedAlone>();
   /** The last run was shown to the family. */
   private readonly shared = signal(false);
@@ -233,12 +241,16 @@ export class UploadQueue {
       skipped: this.runSkipped().count,
       skippedPlace: this.runSkipped().place,
       unopened: this.runUnopened(),
+      archives: this.runArchives(),
     };
   });
 
   /** Shows the last run's new assets to the family; returns the ids that changed. */
   async shareLastRun(): Promise<string[]> {
-    const changed = await this.setVisibility(this.lastRun()?.assetIds ?? [], 'family');
+    const ids = this.lastRun()?.assetIds ?? [];
+    // No run is over (a ZIP is being read): nothing is shown, so nothing is marked as shown.
+    if (ids.length === 0) return [];
+    const changed = await this.setVisibility(ids, 'family');
     this.shared.set(true);
     // The timeline reloads and drops the locks.
     this.hub.notifyChanged();
@@ -305,7 +317,7 @@ export class UploadQueue {
    */
   add(files: readonly File[], kind?: 'document'): Promise<number> {
     this.expectRun();
-    const drop: Drop = { kind, queued: 0, skipped: 0, unopened: [] };
+    const drop: Drop = { kind, queued: 0, skipped: 0, unopened: [], archives: [] };
     const zips = files.filter(isZip);
     this.take(drop, files.filter((file) => !isZip(file)).map(asSource));
     if (zips.length === 0) {
@@ -335,13 +347,14 @@ export class UploadQueue {
     }
     if (session !== this.session) return;
     const before = drop.queued + drop.skipped;
-    this.take(drop, sources);
-    // Nothing came of it (empty, or only archives inside): the ZIP itself is what was skipped.
-    if (drop.queued + drop.skipped === before) this.skip(drop, 1);
+    const archives = this.take(drop, sources);
+    drop.archives.push(...archives);
+    // Nothing in it at all: the ZIP itself is what was skipped.
+    if (drop.queued + drop.skipped + archives.length === before) this.skip(drop, 1);
   }
 
-  /** Queues what can go up among `sources`, counting the rest. */
-  private take(drop: Drop, sources: readonly UploadSource[]): void {
+  /** Queues what can go up among `sources`, counting the rest; answers the archives' names. */
+  private take(drop: Drop, sources: readonly UploadSource[]): string[] {
     const added: UploadItemState[] = [];
     let skipped = 0;
     const archives: string[] = [];
@@ -370,11 +383,12 @@ export class UploadQueue {
     }
     this.skip(drop, skipped);
     if (archives.length > 0) this.archives.update((names) => [...names, ...archives]);
-    if (added.length === 0) return;
+    if (added.length === 0) return archives;
     drop.queued += added.length;
     this.joinBatch(added.map((item) => item.id));
     this.state.update((items) => [...items, ...added]);
     for (const item of added) this.jobs.next(item.id);
+    return archives;
   }
 
   private skip(drop: Drop, count: number): void {
@@ -383,16 +397,17 @@ export class UploadQueue {
   }
 
   /** A drop is through: its run learns what was left out, or, with no run, the person at once. */
-  private settle({ kind, queued, skipped, unopened }: Drop): void {
+  private settle({ kind, queued, skipped, unopened, archives }: Drop): void {
     const place: SkipPlace = kind === 'document' ? 'documents' : 'media';
     if (queued === 0) {
-      if (skipped > 0 || unopened.length > 0) {
-        this.skippedAlone$.next({ count: skipped, place, unopened });
+      if (skipped + unopened.length + archives.length > 0) {
+        this.skippedAlone$.next({ count: skipped, place, unopened, archives });
       }
       return;
     }
     if (skipped > 0) this.runSkipped.update((run) => ({ count: run.count + skipped, place }));
     if (unopened.length > 0) this.runUnopened.update((names) => [...names, ...unopened]);
+    if (archives.length > 0) this.runArchives.update((names) => [...names, ...archives]);
   }
 
   /** Makes the photo a document upload found into a document. */
@@ -425,6 +440,7 @@ export class UploadQueue {
     this.reading.set(0);
     this.unopened.set([]);
     this.runUnopened.set([]);
+    this.runArchives.set([]);
     this.entries.clear();
     this.state.set([]);
     this.skipped.set(0);
@@ -452,6 +468,7 @@ export class UploadQueue {
       this.shared.set(false);
       this.runSkipped.set({ count: 0, place: 'media' });
       this.runUnopened.set([]);
+      this.runArchives.set([]);
     }
     this.batch.update((batch) => new Set([...(fresh ? [] : batch), ...ids]));
   }

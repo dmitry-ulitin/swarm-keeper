@@ -48,6 +48,8 @@ export function fakeQueue(
   const progress = signal<number | null>(null);
   /** ZIPs that could not be opened, in the summary and in the run. */
   const unopened = signal<readonly string[]>([]);
+  /** Archives found inside the run's ZIPs. */
+  const runArchives = signal<readonly string[]>([]);
   /** A ZIP is being read: no run is over. */
   const reading = signal(false);
   const summary = computed<UploadSummary>(() => {
@@ -92,6 +94,7 @@ export function fakeQueue(
       skipped: runSkipped().count,
       skippedPlace: runSkipped().place,
       unopened: unopened(),
+      archives: runArchives(),
     };
   });
   return {
@@ -102,6 +105,7 @@ export function fakeQueue(
     runSkipped,
     skippedAlone,
     unopened,
+    runArchives,
     reading,
     add: vi.fn(async () => 0),
     retry: vi.fn(),

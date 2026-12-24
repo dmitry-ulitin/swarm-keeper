@@ -8,7 +8,7 @@ import {
 } from '@zip.js/zip.js';
 import { type ReadZip, type UploadSource, ZipEntryError } from './zip-reader';
 
-// The browser's own DecompressionStream does the work, off the main thread already.
+// Decompression is the browser's own, off the main thread; checksums are not: see checkOnly().
 configure({ useWebWorkers: false });
 
 /** The library does not compare checksums unless asked. */
@@ -23,7 +23,9 @@ const SYSTEM = /(^|\/)(__MACOSX\/|\._[^/]*$|\.DS_Store$|Thumbs\.db$)/i;
  * `open()`. Folders and system leftovers are left out.
  */
 export const readZip: ReadZip = async (file) => {
-  const entries = await new ZipReader(new BlobReader(file), { decodeText }).getEntries();
+  // Only the last part of a path is used, and never to write anything: `../a.jpg` is just a.jpg.
+  const options = { decodeText, filenameValidation: 'tolerant' as const };
+  const entries = await new ZipReader(new BlobReader(file), options).getEntries();
   if (entries.some((entry) => entry.encrypted)) throw new Error('The ZIP has a password');
   return entries.filter(isFile).flatMap((entry): UploadSource[] => {
     const path = entry.filename.replaceAll('\\', '/');
@@ -68,13 +70,31 @@ function dateOf(entry: FileEntry): Date | null {
   return known ? entry.lastModDate : null;
 }
 
+/** The longest the checksum may hold the main thread: about a frame. */
+const SLICE_MS = 16;
+
+/**
+ * Drops the bytes it is given, for reading a file only to check it. The checksum is computed
+ * between the writes, on the main thread: every so often a write lets the page work.
+ */
+function checkOnly(): WritableStream<Uint8Array> {
+  let since = performance.now();
+  return new WritableStream({
+    async write() {
+      if (performance.now() - since < SLICE_MS) return;
+      await new Promise((resolve) => setTimeout(resolve));
+      since = performance.now();
+    },
+  });
+}
+
 async function open(zip: File, entry: FileEntry, name: string): Promise<File> {
   try {
     if (entry.compressionMethod !== STORED) {
       return new File([await entry.getData(new BlobWriter(), CHECKED)], name);
     }
     // Stored bytes are a slice of the ZIP: check them without keeping them.
-    await entry.getData(new WritableStream(), CHECKED);
+    await entry.getData(checkOnly(), CHECKED);
     const start = entry.localDirectory?.dataOffset;
     if (start === undefined) throw new Error('No local header');
     return new File([zip.slice(start, start + entry.compressedSize)], name);

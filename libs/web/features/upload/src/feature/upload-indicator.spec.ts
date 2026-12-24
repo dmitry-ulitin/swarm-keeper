@@ -243,7 +243,7 @@ describe('UploadIndicator', () => {
     const { snack } = await render(queue);
     // The header's own labels load the language in the app; nothing on an idle indicator does.
     await firstValueFrom(TestBed.inject(TranslocoService).load('en'));
-    queue.skippedAlone.next({ count: 2, place: 'media', unopened: [] });
+    queue.skippedAlone.next({ count: 2, place: 'media', unopened: [], archives: [] });
     expect(snack.open).toHaveBeenCalledWith(
       '2 files skipped: not photos, videos or PDFs',
       undefined,
@@ -267,13 +267,42 @@ describe('UploadIndicator', () => {
     action.next();
     expect(navigate).toHaveBeenCalledWith('/upload');
     // Drops where nothing could go: said at once.
-    queue.skippedAlone.next({ count: 0, place: 'media', unopened: ['photos.zip'] });
+    queue.skippedAlone.next({ count: 0, place: 'media', unopened: ['photos.zip'], archives: [] });
     expect(snack.open).toHaveBeenLastCalledWith("Couldn't open photos.zip", undefined, {
       duration: 6000,
     });
-    queue.skippedAlone.next({ count: 2, place: 'media', unopened: ['a.zip', 'b.zip'] });
+    queue.skippedAlone.next({
+      count: 2,
+      place: 'media',
+      unopened: ['a.zip', 'b.zip'],
+      archives: [],
+    });
     expect(snack.open).toHaveBeenLastCalledWith(
       "Couldn't open 2 ZIP files · 2 files skipped: not photos, videos or PDFs",
+      undefined,
+      { duration: 6000 },
+    );
+  });
+
+  it('names an archive found inside a ZIP, which nobody unpacked', async () => {
+    const queue = fakeQueue([item({ id: 'a', step: 'uploading' })]);
+    const { fixture, snack } = await render(queue, 'ru');
+    queue.runArchives.set(['inner.zip']);
+    queue.items.update((items) => items.map((i) => ({ ...i, step: 'done' as const })));
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenLastCalledWith(
+      'Загружен 1 файл · inner.zip — это архив: распакуйте его и перетащите папку',
+      'Показать',
+      { duration: 6000 },
+    );
+    queue.skippedAlone.next({
+      count: 0,
+      place: 'media',
+      unopened: [],
+      archives: ['a.zip', 'b.7z'],
+    });
+    expect(snack.open).toHaveBeenLastCalledWith(
+      'Пропущено 2 архива: распакуйте их и перетащите папки',
       undefined,
       { duration: 6000 },
     );

@@ -55,6 +55,7 @@
     "uploadDuplicates": "{count, plural, one {# was already in the archive} other {# were already in the archive}}",
     "uploadFailed": "{count} failed",
     "uploadUnopened": "{count, plural, =1 {Couldn't open {name}} other {Couldn't open # ZIP files}}",
+    "uploadArchives": "{count, plural, =1 {{name} is an archive: unpack it and drop the folder} other {# archives skipped: unpack them and drop the folders}}",
     "uploadSkipped": "{count, plural, one {# file skipped} other {# files skipped}}: not photos, videos or PDFs",
     "uploadSkippedDocuments": "{count, plural, one {# file skipped} other {# files skipped}}: not PDFs or images",
     "uploadShow": "Show",
