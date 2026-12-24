@@ -2,6 +2,7 @@ export { AlbumsApi } from './albums-api';
 export { AlbumsStore } from './albums.store';
 export { type AlbumStatus, AlbumStore } from './album.store';
 export { TimelineApi } from './timeline-api';
+export type { MonthView } from './timeline-months';
 export {
   MAX_IDS,
   POLL_MAX,
