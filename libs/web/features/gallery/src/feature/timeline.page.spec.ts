@@ -14,7 +14,7 @@ import {
 } from '@swarm-keeper/web-core';
 import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { EMPTY, of } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
@@ -373,6 +373,186 @@ describe('TimelinePage', () => {
       await fixture.whenStable();
       expect(shown()).not.toContain('2024-03-0');
       rect.mockRestore();
+    });
+  });
+
+  describe('the scale', () => {
+    const idle = (month: string, photos: number): Partial<MonthView> => ({
+      month,
+      photos,
+      ratio: photos * 1.5,
+      status: 'idle',
+    });
+    /** Three long months, and a last one far shorter than the screen. */
+    const LONG = [
+      idle('2024-03', 300),
+      idle('2023-07', 300),
+      idle('2020-01', 300),
+      idle('2004-05', 2),
+    ];
+    let scrollY = 0;
+    let limit = Infinity;
+
+    beforeEach(() => {
+      scrollY = 0;
+      limit = Infinity;
+      vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
+      vi.spyOn(window, 'scrollBy').mockImplementation(((options: ScrollToOptions) => {
+        scrollY = Math.min(Math.max(scrollY + options.top!, 0), limit);
+        window.dispatchEvent(new Event('scroll'));
+      }) as typeof window.scrollBy);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    async function long(o: Parameters<typeof render>[0] = {}) {
+      const page = await render({ items: [], months: LONG, ...o });
+      const canvas = page.el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+      vi.spyOn(canvas, 'getBoundingClientRect').mockImplementation(
+        () => ({ top: -scrollY }) as DOMRect,
+      );
+      limit = parseFloat(canvas.style.blockSize) - window.innerHeight;
+      const scale = () => page.el.querySelector<HTMLElement>('[data-test="timeline-scale"]')!;
+      const named = () => scale().getAttribute('aria-valuetext');
+      const key = async (name: string) => {
+        scale().dispatchEvent(new KeyboardEvent('keydown', { key: name, cancelable: true }));
+        await page.fixture.whenStable();
+      };
+      const pointer = (type: string, y: number) =>
+        scale().dispatchEvent(
+          Object.assign(new Event(type, { cancelable: true }), { button: 0, clientY: y }),
+        );
+      const topOf = (month: string) =>
+        Array.from(page.el.querySelectorAll<HTMLElement>('[data-test="month"]'))
+          .filter((section) => section.textContent!.includes(month))
+          .map((section) => parseFloat(section.style.insetBlockStart))[0];
+      return { ...page, scale, named, key, pointer, topOf };
+    }
+
+    it('shows from two months and two screens up, also while selecting', async () => {
+      const { scale, store, fixture } = await long();
+      expect(scale()).not.toBeNull();
+      store.selected.set(new Set(['x']));
+      await fixture.whenStable();
+      expect(scale()).not.toBeNull();
+      store.selected.set(new Set());
+      store.states.set([idle('2024-03', 900)]);
+      await fixture.whenStable();
+      expect(scale()).toBeNull();
+      store.states.set([idle('2024-03', 3), idle('2024-02', 3)]);
+      await fixture.whenStable();
+      expect(scale()).toBeNull();
+    });
+
+    it('a jump goes to the month, and the scale names it', async () => {
+      const { named, key, topOf, store } = await long();
+      expect(named()).toBe('March 2024');
+      await key('ArrowDown');
+      expect(named()).toBe('July 2023');
+      expect(scrollY).toBeCloseTo(topOf('July 2023')!, 0);
+      expect(scrollY).toBeGreaterThan(1000);
+      expect(store.want).toHaveBeenLastCalledWith(['2023-07', '2024-03']);
+    });
+
+    it('follows the page as the person scrolls', async () => {
+      const { named, key, fixture } = await long();
+      await key('ArrowDown');
+      scrollY -= 200;
+      window.dispatchEvent(new Event('scroll'));
+      await fixture.whenStable();
+      expect(named()).toBe('March 2024');
+    });
+
+    it('End names the oldest month though it cannot reach the top, and Up goes on from it', async () => {
+      const { named, key } = await long();
+      await key('End');
+      expect(scrollY).toBe(limit);
+      expect(named()).toBe('May 2004');
+      await key('ArrowUp');
+      expect(named()).toBe('January 2020');
+    });
+
+    it('stays at the end while the months above it load and grow', async () => {
+      const { el, named, key, store, fixture } = await long();
+      await key('End');
+      store.states.update((all) =>
+        all.map((m) => (m.month === '2020-01' ? { ...m, ratio: m.ratio! * 2 } : m)),
+      );
+      const canvas = el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+      limit = Infinity;
+      await fixture.whenStable();
+      // Now it can get there, and does.
+      const last = Array.from(el.querySelectorAll<HTMLElement>('[data-test="month"]')).at(-1)!;
+      expect(last.textContent).toContain('May 2004');
+      expect(scrollY).toBeCloseTo(parseFloat(last.style.insetBlockStart), 0);
+      expect(scrollY).toBeGreaterThan(parseFloat(canvas.style.blockSize) - window.innerHeight);
+      expect(named()).toBe('May 2004');
+    });
+
+    it('scrolled to the very bottom, it names the oldest month', async () => {
+      const { named, fixture } = await long();
+      scrollY = limit;
+      window.dispatchEvent(new Event('scroll'));
+      await fixture.whenStable();
+      expect(named()).toBe('May 2004');
+    });
+
+    it('loads nothing while it is dragged, and what is under it 150 ms after it rests', async () => {
+      const { pointer, store } = await long();
+      const loaded = () => store.want.mock.calls.map(([m]) => m).filter((m) => m.length > 0);
+      vi.useFakeTimers();
+      try {
+        store.want.mockClear();
+        pointer('pointerdown', 100);
+        await vi.advanceTimersByTimeAsync(100);
+        pointer('pointermove', 600);
+        await vi.advanceTimersByTimeAsync(140);
+        expect(loaded()).toEqual([]);
+        await vi.advanceTimersByTimeAsync(60);
+        expect(loaded()).toHaveLength(1);
+        expect(loaded()[0]).not.toContain('2024-03');
+        store.want.mockClear();
+        pointer('pointermove', 10);
+        await vi.advanceTimersByTimeAsync(20);
+        expect(loaded()).toEqual([]);
+        // Let go: no waiting.
+        pointer('pointerup', 10);
+        await vi.advanceTimersByTimeAsync(20);
+        expect(loaded()).toEqual([['2024-03']]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('takes the place of the browser’s scrollbar, only while it shows', async () => {
+      const root = document.documentElement.classList;
+      const { store, fixture } = await long();
+      expect(root).toContain('sk-own-scroll');
+      store.states.set([idle('2024-03', 3)]);
+      await fixture.whenStable();
+      expect(root).not.toContain('sk-own-scroll');
+      store.states.set(LONG);
+      await fixture.whenStable();
+      expect(root).toContain('sk-own-scroll');
+      fixture.destroy();
+      expect(root).not.toContain('sk-own-scroll');
+    });
+
+    it('is a handle on a phone', async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(max-width: 37.5em)',
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        // Angular Material still uses the old names.
+        addListener: () => undefined,
+        removeListener: () => undefined,
+      }));
+      try {
+        const { el, scale } = await long();
+        expect(scale()).toBeNull();
+        expect(el.querySelector('[data-test="scale-handle"]')).not.toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 

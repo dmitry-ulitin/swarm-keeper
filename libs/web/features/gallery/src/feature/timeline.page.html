@@ -70,6 +70,7 @@
       class="canvas"
       data-test="canvas"
       [style.block-size.px]="layout().height"
+      [style.margin-inline-end.px]="inset()"
       [style.--head-end.px]="view.start()"
       (focusin)="focusTile($event)"
       (focusout)="focused.set(null)"
@@ -148,6 +149,20 @@
         </section>
       }
     </div>
+    @if (scaled()) {
+      <sk-timeline-scale
+        class="scale"
+        [months]="store.months()"
+        [current]="current()"
+        [height]="view.height() - 2 * scaleGap()"
+        [minYear]="yearHeight()"
+        [handle]="phone()"
+        [lang]="lang()"
+        [style.inset-block-start.px]="view.start() + scaleGap()"
+        (jump)="jump($event)"
+        (dragging)="drag($event)"
+      />
+    }
   } @else {
     <p data-test="no-family">{{ 'gallery.noFamily' | transloco }}</p>
   }

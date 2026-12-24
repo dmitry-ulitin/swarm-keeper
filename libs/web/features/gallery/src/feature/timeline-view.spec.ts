@@ -133,13 +133,14 @@ describe('TimelineView', () => {
   });
 
   it('settles for the end of the page', async () => {
-    const { view, fixture } = await setup();
+    const { view, fixture, user } = await setup();
     limit = 900;
     view.scrollTo(1e9);
     await fixture.whenStable();
     expect(scrollY).toBe(900);
     expect(view.top()).toBe(700);
     expect(moves).toHaveLength(1);
+    expect(user).not.toHaveBeenCalled();
   });
 
   it('turns the browser’s own scroll anchoring off while it lives', async () => {

@@ -3,7 +3,9 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  type Signal,
   afterNextRender,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -34,10 +36,25 @@ import {
   TileSizeSwitch,
   tokenPx,
 } from '@swarm-keeper/web-ui';
-import { ConfirmTrashDialog, type ConfirmTrashData, MonthHeading, SelectionBar } from '../ui';
+import {
+  ConfirmTrashDialog,
+  type ConfirmTrashData,
+  MonthHeading,
+  SelectionBar,
+  TimelineScale,
+} from '../ui';
 import { AddToAlbum } from './add-to-album';
 import { TilePress } from './tile-press';
-import { layoutTimeline, visibleBlocks } from './timeline-layout';
+import {
+  type LayoutOptions,
+  type Place,
+  type TimelineLayout,
+  estimateHeight,
+  layoutTimeline,
+  placeAt,
+  topOf,
+  visibleBlocks,
+} from './timeline-layout';
 import { TimelineView } from './timeline-view';
 
 /**
@@ -56,6 +73,12 @@ const UNDO_MS = 8000;
 const FALLBACK_WIDTH = 960;
 /** The same for a month's heading. */
 const FALLBACK_HEADING = 84;
+/** A drag of the scale loads what is under it once it rests this long. */
+const REST_MS = 150;
+/** The scale is a handle in windows up to this width. */
+const PHONE = '(max-width: 37.5em)';
+/** On the root element while the scale stands in for the browser's scrollbar (styles.scss). */
+const OWN_SCROLL = 'sk-own-scroll';
 
 /**
  * `/`: the family's photos and videos by month, in justified rows; drop files to upload. The whole
@@ -73,6 +96,7 @@ const FALLBACK_HEADING = 84;
     RouterOutlet,
     SelectionBar,
     TileSizeSwitch,
+    TimelineScale,
     TranslocoPipe,
   ],
   templateUrl: './timeline.page.html',
@@ -118,25 +142,85 @@ export class TimelinePage {
   private readonly bar = viewChild(SelectionBar, { read: ElementRef<HTMLElement> });
   /** As tall as a month's heading, which follows the size mode. */
   private readonly probe = viewChild<ElementRef<HTMLElement>>('probe');
+  /** The full width for tiles, and how far from the window's right edge it ends. */
   private readonly width = signal(0);
+  private readonly edge = signal(0);
   private readonly headingHeight = signal(0);
   private readonly rowHeight = inject(TileSizeService).rowHeight;
   private readonly gap = tokenPx('--space-0', 2);
   protected readonly gapPx = this.gap;
+  protected readonly phone = signal(false);
+  /** The width of the scale with its distance to the tiles, and the height of a year on it. */
+  private readonly scaleSpace = signal(0);
+  protected readonly yearHeight = signal(16);
+  /**
+   * Free above and below the scale: unscrolled, the page's heading reaches a little lower, and
+   * the phone's handle stands out by half its height.
+   */
+  protected readonly scaleGap = computed(
+    () => tokenPx('--space-4', 16) + (this.phone() ? tokenPx('--space-12', 48) / 2 : 0),
+  );
 
-  protected readonly layout = computed(() =>
+  /** Sizes at the full width: the scale's own place must not decide whether it shows. */
+  private readonly full = computed<LayoutOptions>(() => ({
+    width: this.width() || FALLBACK_WIDTH,
+    rowHeight: this.rowHeight(),
+    gap: this.gap,
+    heading: this.headingHeight() || FALLBACK_HEADING,
+  }));
+
+  protected readonly layout: Signal<TimelineLayout> = computed(() =>
     layoutTimeline(this.store.months(), {
-      width: this.width() || FALLBACK_WIDTH,
-      rowHeight: this.rowHeight(),
-      gap: this.gap,
-      heading: this.headingHeight() || FALLBACK_HEADING,
+      ...this.full(),
+      width: this.full().width - this.inset(),
     }),
   );
-  protected readonly view = new TimelineView({
+  protected readonly view: TimelineView = new TimelineView({
     canvas: this.canvas,
     head: computed(() => this.bar() ?? this.heading()),
     layout: this.layout,
   });
+
+  /** The archive has several months and is over two screens long: worth a scale. */
+  protected readonly scaled = computed(() => {
+    const months = this.store.months();
+    if (months.length < 2) return false;
+    const full = this.full();
+    const height = months.reduce(
+      (sum, month) =>
+        sum + full.heading + estimateHeight(month.ratio, month.photos + month.videos, full),
+      0,
+    );
+    return height > 2 * (this.view.start() + this.view.height());
+  });
+  /** What the scale takes from the tiles; the phone's handle floats over them. */
+  protected readonly inset = computed(() =>
+    this.scaled() && !this.phone() ? Math.max(this.scaleSpace() - this.edge(), 0) : 0,
+  );
+  /**
+   * Where the scale was asked to go, until the person scrolls: the last months may be too short
+   * to reach the top of the screen, and what is above them may still grow.
+   */
+  private readonly asked = signal<{ month: string; part: number } | null>(null);
+  private readonly askedPlace = computed<Place | null>(() => {
+    const asked = this.asked();
+    const index = this.layout().blocks.findIndex((block) => block.month === asked?.month);
+    return asked && index !== -1 ? { index, part: asked.part } : null;
+  });
+  protected readonly current = computed<Place>(() => {
+    const asked = this.askedPlace();
+    if (asked) return asked;
+    const [layout, top] = [this.layout(), this.view.top()];
+    // At the very bottom it is the oldest month, wherever that is on the screen.
+    if (top > 0 && top + this.view.height() >= layout.height - 1) {
+      return { index: layout.blocks.length - 1, part: 1 };
+    }
+    return placeAt(layout, top);
+  });
+  /** The scale is moving under the finger: nothing loads until it rests. */
+  private readonly passing = signal(false);
+  private dragged = false;
+  private rest: ReturnType<typeof setTimeout> | undefined;
 
   /** The photo whose tile holds the focus: its row stays, or the keyboard would lose its place. */
   protected readonly focused = signal<string | null>(null);
@@ -148,6 +232,7 @@ export class TimelinePage {
   /** Rendered months with something to read, those on the screen first. */
   private readonly wanted = computed(
     () => {
+      if (this.passing()) return [];
       const [top, bottom] = [this.view.top(), this.view.top() + this.view.height()];
       const missing = new Set(
         this.store
@@ -176,19 +261,70 @@ export class TimelinePage {
       const months = this.wanted();
       untracked(() => this.store.want(months));
     });
+    this.view.onUserScroll(() => this.asked.set(null));
+    // The page ended before the asked place: try again whenever the layout changes.
+    let short = false;
+    effect(() => {
+      const layout = this.layout();
+      const place = untracked(this.askedPlace);
+      if (short && place) untracked(() => this.view.scrollTo(topOf(layout, place)));
+    });
+    afterRenderEffect(() => {
+      const place = this.askedPlace();
+      short = place !== null && topOf(this.layout(), place) - this.view.top() > 1;
+    });
     const destroyRef = inject(DestroyRef);
+    const root = document.documentElement.classList;
+    effect(() => root.toggle(OWN_SCROLL, this.scaled()));
+    destroyRef.onDestroy(() => {
+      root.remove(OWN_SCROLL);
+      clearTimeout(this.rest);
+    });
+    const phone = typeof matchMedia === 'function' ? matchMedia(PHONE) : null;
+    if (phone) {
+      const follow = () => this.phone.set(phone.matches);
+      follow();
+      phone.addEventListener('change', follow);
+      destroyRef.onDestroy(() => phone.removeEventListener('change', follow));
+    }
     afterNextRender(() => {
       const container = this.container()?.nativeElement;
       const probe = this.probe()?.nativeElement;
       if (!container || typeof ResizeObserver === 'undefined') return;
       const resize = new ResizeObserver(() => {
         this.width.set(container.clientWidth);
+        this.edge.set(window.innerWidth - container.getBoundingClientRect().right);
+        this.scaleSpace.set(tokenPx('--fa-timeline-scale', 56) + tokenPx('--space-2', 8));
+        this.yearHeight.set(tokenPx('--fa-lh-caption', 16));
         this.headingHeight.set(probe?.offsetHeight ?? 0);
       });
       resize.observe(container);
       if (probe) resize.observe(probe);
       destroyRef.onDestroy(() => resize.disconnect());
     });
+  }
+
+  /** Goes to a place on the scale. */
+  protected jump(place: Place): void {
+    const layout = this.layout();
+    const block = layout.blocks[place.index];
+    if (!block) return;
+    this.asked.set({ month: block.month, part: place.part });
+    this.view.scrollTo(topOf(layout, place));
+    if (this.dragged) this.pass();
+  }
+
+  protected drag(dragging: boolean): void {
+    this.dragged = dragging;
+    clearTimeout(this.rest);
+    if (dragging) this.pass();
+    else this.passing.set(false);
+  }
+
+  private pass(): void {
+    clearTimeout(this.rest);
+    this.passing.set(true);
+    this.rest = setTimeout(() => this.passing.set(false), REST_MS);
   }
 
   protected focusTile(event: FocusEvent): void {

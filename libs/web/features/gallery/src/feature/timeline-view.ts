@@ -26,6 +26,7 @@ export class TimelineView {
   private readonly listeners: (() => void)[] = [];
   /** Where we scrolled the window ourselves: the event that follows is not the person's. */
   private moved: number | null = null;
+  private moving = false;
 
   /** The canvas position under the lower edge of the sticky heading, in px. */
   readonly top: Signal<number>;
@@ -55,7 +56,7 @@ export class TimelineView {
 
     const onScroll = () => {
       const ours = this.moved !== null && Math.abs(window.scrollY - this.moved) < 1;
-      if (ours) return;
+      if (ours || this.moving) return;
       this.moved = null;
       this.position.set(this.actual());
       for (const listener of this.listeners) listener();
@@ -102,9 +103,10 @@ export class TimelineView {
     if (Math.abs(top - Math.max(now, 0)) <= 0.5) return;
     // The very top is the top of the page, with everything above the canvas.
     const delta = top <= 0 ? -window.scrollY : top - now;
-    // Set first: some browsers report the scroll at once.
-    this.moved = window.scrollY + delta;
+    // The event may come at once or in the next frame.
+    this.moving = true;
     window.scrollBy({ top: delta, behavior: 'instant' });
+    this.moving = false;
     this.moved = window.scrollY;
     this.position.set(this.actual());
   }
