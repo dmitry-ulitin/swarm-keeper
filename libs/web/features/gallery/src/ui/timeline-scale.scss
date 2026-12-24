@@ -1,0 +1,120 @@
+// Tokens only. The page places the host at the window's edge and gives it its height; presses go
+// through everything here but the scale itself or the phone's handle.
+:host {
+  display: block;
+  position: relative;
+  pointer-events: none;
+}
+
+.slider {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+
+.slider:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--space-0));
+  border-radius: var(--radius-sm);
+}
+
+.year {
+  position: absolute;
+  inset-inline-end: var(--space-3);
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.year.current {
+  color: var(--brand);
+  font-weight: var(--type-body-strong-weight);
+}
+
+.tick {
+  position: absolute;
+  inset-inline-end: var(--space-5);
+  inline-size: var(--space-1);
+  block-size: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+}
+
+// Beside the years, never across one.
+.mark {
+  position: absolute;
+  inset-inline-end: 0;
+  inline-size: var(--space-2);
+  block-size: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--brand);
+}
+
+.handle {
+  inset: auto;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--hit-target-touch);
+  block-size: var(--space-12);
+  // Its middle is at the place; at the ends it stays whole.
+  transform: translateY(-50%);
+  border: thin solid var(--border);
+  border-inline-end: 0;
+  border-start-start-radius: var(--radius-full);
+  border-end-start-radius: var(--radius-full);
+  background: var(--surface-000);
+  box-shadow: var(--shadow-md);
+  color: var(--brand);
+  cursor: grab;
+  // Asleep: not seen, and not in the way of the tiles beneath.
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.handle.awake {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.handle.held {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .handle {
+    transition: none;
+  }
+}
+
+.handle mat-icon {
+  inline-size: var(--fa-icon);
+  block-size: var(--fa-icon);
+}
+
+.bubble {
+  position: absolute;
+  inset-inline-end: calc(100% + var(--space-1));
+  inset-block-start: clamp(var(--space-4), var(--bubble-at), calc(100% - var(--space-4)));
+  transform: translateY(-50%);
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--surface-000);
+  font-size: var(--fa-fs-label);
+  line-height: var(--fa-lh-label);
+  white-space: nowrap;
+  box-shadow: var(--shadow-md);
+}
+
+.bubble .name {
+  font-weight: var(--type-body-strong-weight);
+}
