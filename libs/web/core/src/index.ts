@@ -13,7 +13,7 @@ export { CanDirective } from './auth/can.directive';
 export { authGuard, familyGuard, guestGuard, permissionGuard } from './auth/guards';
 export { onAccountChange } from './auth/on-account-change';
 export { safeReturnUrl } from './auth/return-url';
-export { filesFromDrop, isArchive } from './files-from-drop';
+export { filesFromDrop, isArchive, isZip } from './files-from-drop';
 export { HttpTranslocoLoader, provideI18n } from './i18n';
 export { provideWebCore } from './provide-web-core';
 export { DownloadHub, type DownloadTarget } from './download-hub';

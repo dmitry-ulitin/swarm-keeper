@@ -321,7 +321,7 @@ describe('TimelinePage', () => {
     hub.requests.subscribe((request) => got.push([...request.files]));
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const dropped = [
-      new File(['x'], 'photos.zip', { type: 'application/zip' }),
+      new File(['x'], 'photos.rar'),
       new File(['x'], 'a.jpg', { type: 'image/jpeg' }),
     ];
     const drop = Object.assign(new Event('drop', { cancelable: true }), {
@@ -332,7 +332,7 @@ describe('TimelinePage', () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(got).toEqual([dropped]);
     expect(snack).toHaveBeenCalledWith(
-      'photos.zip — это архив: распакуйте его и перетащите папку',
+      'photos.rar — это архив: распакуйте его и перетащите папку',
       'Показать',
       expect.anything(),
     );

@@ -136,7 +136,7 @@ describe('UploadQueue', () => {
     queue.add([file('notes.docx', 3, ''), file('a.txt', 3, 'text/plain')]);
     expect(seen).toEqual([{ count: 2, place: 'media' }]);
     expect(queue.lastRun()).toBeNull();
-    queue.add([file('photos.zip', 3, 'application/zip')]);
+    queue.add([file('photos.rar', 3, '')]);
     expect(seen).toHaveLength(1);
   });
 
@@ -331,14 +331,10 @@ describe('UploadQueue', () => {
 
   it('names skipped archives apart from other skipped files', async () => {
     const { queue } = setup();
-    queue.add([
-      file('photos.zip', 3, 'application/zip'),
-      file('notes.txt', 3, 'text/plain'),
-      file('a.jpg', 3),
-    ]);
+    queue.add([file('photos.rar', 3, ''), file('notes.txt', 3, 'text/plain'), file('a.jpg', 3)]);
     await settle();
     expect(queue.summary().skipped).toBe(1);
-    expect(queue.summary().archives).toEqual(['photos.zip']);
+    expect(queue.summary().archives).toEqual(['photos.rar']);
     expect(queue.items().map((i) => i.name)).toEqual(['a.jpg']);
   });
 

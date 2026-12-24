@@ -543,6 +543,9 @@ importers:
       '@swarm-keeper/web-core':
         specifier: workspace:*
         version: link:../../libs/web/core
+      '@zip.js/zip.js':
+        specifier: 2.27.0
+        version: 2.27.0
       better-auth:
         specifier: 'catalog:'
         version: 1.7.27(@opentelemetry/api@1.10.0)(pg@8.23.1)(vitest@5.1.1(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(jsdom@31.0.1(@napi-rs/canvas@1.2.1)(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)))
@@ -1182,6 +1185,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
+      '@zip.js/zip.js':
+        specifier: 2.27.0
+        version: 2.27.0
       hash-wasm:
         specifier: 4.13.0
         version: 4.13.0
@@ -3948,6 +3954,10 @@ packages:
 
   '@zip.js/zip.js@2.25.0':
     resolution: {integrity: sha512-oNRqUuU1XFu6G5d7Z0jufJ9dS9WteO0xiU/PNxsUrb4itZCsSbn191jpJzU00Gmc6S680X3DPZeF5EV4zAEMAg==}
+    engines: {bun: '>=0.7.0', deno: '>=1.0.0', node: '>=18.0.0'}
+
+  '@zip.js/zip.js@2.27.0':
+    resolution: {integrity: sha512-l+MBRJNN6a4wt2sVc/8Hl9kh/RqI2N9XZ1YxjB9o9OoJR8dTQpLITZrxYWfBe3cTYAIPhhe7rGLtcv/0A02LPg==}
     engines: {bun: '>=0.7.0', deno: '>=1.0.0', node: '>=18.0.0'}
 
   abort-controller@3.0.0:
@@ -9517,6 +9527,8 @@ snapshots:
     optional: true
 
   '@zip.js/zip.js@2.25.0': {}
+
+  '@zip.js/zip.js@2.27.0': {}
 
   abort-controller@3.0.0:
     dependencies:
