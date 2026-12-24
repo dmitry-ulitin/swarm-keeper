@@ -37,6 +37,16 @@
   "shell": {
     "appName": "Swarm Keeper",
     "userMenu": "Меню аккаунта",
+    "families": "Ваши семьи",
+    "familyInfo": "{role, select, owner {Владелец} admin {Админ} member {Участник} other {Просмотр}} · {count, plural, one {# участник} few {# участника} many {# участников} other {# участника}}",
+    "familyMembers": "Участники и приглашения",
+    "familySwitchFailed": "Не удалось переключить семью. Попробуйте ещё раз.",
+    "switchUploading": {
+      "title": "Загрузка ещё не закончена",
+      "text": "{count, plural, one {# файл ещё не загружен} few {# файла ещё не загружены} many {# файлов ещё не загружены} other {# файла ещё не загружены}}. Если перейти в семью «{family}», загрузка остановится и {count, plural, one {его} other {их}} придётся выбрать заново.",
+      "stay": "Остаться",
+      "confirm": "Перейти"
+    },
     "signOut": "Выйти",
     "upload": "Загрузить",
     "uploading": "{count, plural, one {Загружается # файл} few {Загружаются # файла} many {Загружаются # файлов} other {Загружаются # файла}}, {percent}%",

@@ -42,7 +42,7 @@ export const ME: MeResponse = {
     hasPassword: true,
     birthday: null,
   },
-  families: [{ id: 'f1', name: 'Ивановы', role: 'owner' }],
+  families: [{ id: 'f1', name: 'Ивановы', role: 'owner', memberCount: 4 }],
   activeFamilyId: 'f1',
   role: 'owner',
   permissions: [
@@ -127,7 +127,7 @@ export const INVITATIONS: InvitationRow[] = [
 export const VIEWER: MeResponse = {
   ...ME,
   role: 'viewer',
-  families: [{ id: 'f1', name: 'Ивановы', role: 'viewer' }],
+  families: [{ id: 'f1', name: 'Ивановы', role: 'viewer', memberCount: 4 }],
   permissions: ['asset:read'],
 };
 

@@ -1,0 +1,53 @@
+@if (auth.activeFamily(); as active) {
+  @if (auth.families().length > 1) {
+    <button class="family" type="button" data-test="family" [matMenuTriggerFor]="menu">
+      <!-- The sign's color goes by the family's place in the list, so it never changes. -->
+      <span
+        class="sign"
+        [class.warm]="auth.families().indexOf(active) % 2 === 1"
+        aria-hidden="true"
+      >
+        {{ letter(active.name) }}
+      </span>
+      <span class="name">{{ active.name }}</span>
+      <mat-icon class="chevron" svgIcon="keyboard_arrow_down" />
+    </button>
+  } @else {
+    <a class="family" routerLink="/settings/family" data-test="family">
+      <span class="sign" aria-hidden="true">{{ letter(active.name) }}</span>
+      <span class="name">{{ active.name }}</span>
+    </a>
+  }
+
+  <mat-menu #menu="matMenu" xPosition="before" [aria-label]="'shell.families' | transloco">
+    @for (family of auth.families(); track family.id; let odd = $odd) {
+      <button
+        mat-menu-item
+        type="button"
+        role="menuitemradio"
+        data-test="family-option"
+        [attr.aria-checked]="family.id === active.id"
+        (click)="pick(family.id)"
+      >
+        <span class="option">
+          <span class="sign" [class.warm]="odd" aria-hidden="true">{{ letter(family.name) }}</span>
+          <span class="about">
+            <span class="title">{{ family.name }}</span>
+            <span class="caption">{{
+              'shell.familyInfo' | transloco: { role: family.role, count: family.memberCount }
+            }}</span>
+          </span>
+          @if (family.id === active.id) {
+            <span class="check"><mat-icon svgIcon="check" /></span>
+          }
+        </span>
+      </button>
+    }
+    <ng-container *skCan="['invitation', 'create']">
+      <div class="divider" role="separator"></div>
+      <a mat-menu-item routerLink="/settings/family" data-test="family-members">
+        <mat-icon svgIcon="group" />{{ 'shell.familyMembers' | transloco }}
+      </a>
+    </ng-container>
+  </mat-menu>
+}

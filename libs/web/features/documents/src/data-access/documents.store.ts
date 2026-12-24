@@ -8,7 +8,7 @@ import {
   withState,
 } from '@ngrx/signals';
 import type { DocumentSummary } from '@swarm-keeper/api-client';
-import { UploadHub } from '@swarm-keeper/web-core';
+import { UploadHub, onAccountChange } from '@swarm-keeper/web-core';
 import { DocumentsApi } from './documents-api';
 
 interface DocumentsState {
@@ -25,17 +25,19 @@ interface DocumentsState {
   tags: { name: string; count: number }[];
 }
 
+const initial: DocumentsState = {
+  items: [],
+  nextCursor: null,
+  status: 'idle',
+  tag: null,
+  person: null,
+  q: '',
+  tags: [],
+};
+
 /** The documents list: pages, the filters, and the tags to filter by. */
 export const DocumentsStore = signalStore(
-  withState<DocumentsState>({
-    items: [],
-    nextCursor: null,
-    status: 'idle',
-    tag: null,
-    person: null,
-    q: '',
-    tags: [],
-  }),
+  withState(initial),
   withComputed(({ tag, person, q }) => ({
     /** A filter narrows the list: an empty result means "nothing matches", not "no documents". */
     filtered: computed(() => tag() !== null || person() !== null || q() !== ''),
@@ -69,6 +71,12 @@ export const DocumentsStore = signalStore(
 
     return {
       load,
+
+      /** Forgets the list and the filters; answers still on their way are dropped. */
+      reset(): void {
+        generation++;
+        patchState(store, initial);
+      },
 
       async loadMore(): Promise<void> {
         const cursor = store.nextCursor();
@@ -112,6 +120,8 @@ export const DocumentsStore = signalStore(
   }),
   withHooks({
     onInit(store, hub = inject(UploadHub)) {
+      // The store outlives the page: another family starts with an empty list and no filters.
+      onAccountChange(() => store.reset());
       // A finished upload (from this page or another) may have brought new documents.
       let seen = untracked(hub.changed);
       effect(() => {

@@ -13,7 +13,7 @@ export const ME: MeResponse = {
     hasPassword: true,
     birthday: null,
   },
-  families: [{ id: 'f1', name: 'Ивановы', role: 'admin' }],
+  families: [{ id: 'f1', name: 'Ивановы', role: 'admin', memberCount: 4 }],
   activeFamilyId: 'f1',
   role: 'admin',
   permissions: ['asset:read', 'asset:create'],

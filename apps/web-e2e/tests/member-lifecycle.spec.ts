@@ -45,7 +45,7 @@ test('a member leaves with a private file and gets it back on return', async ({
   await expect(page.locator(hook('leave-files'))).toContainText('1');
   await page.locator(hook('confirm-leave')).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator(hook('family'))).toHaveText(t(text(lang, 'gallery'), 'noFamily'));
+  await expect(page.locator(hook('no-family'))).toHaveText(t(text(lang, 'gallery'), 'noFamily'));
 
   // Invited again and accepted: the private file is back.
   const id = await invite({ email, locale: lang });

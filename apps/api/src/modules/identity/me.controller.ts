@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Get, Inject, Patch } from '@nest
 import { type FamilyRole, isFamilyRole } from '@swarm-keeper/permissions';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { sql } from 'kysely';
 import { DATABASE, type Database } from '../../database/index.js';
 import { ApiErrors, ref } from './openapi.js';
 import { hasPassword } from './require-permission.js';
@@ -19,12 +20,15 @@ export interface MeResponse {
     /** Has a password (`credential` account): only then can 2FA be turned on. */
     hasPassword: boolean;
   };
-  families: { id: string; name: string; role: string }[];
+  families: { id: string; name: string; role: string; memberCount: number }[];
   activeFamilyId: string | null;
   role: FamilyRole | null;
   permissions: string[];
   twoFactorRequired: boolean;
 }
+
+/** How many people the joined `organization` row has. */
+const MEMBER_COUNT = sql<number>`(select count(*)::int from member everyone where everyone.organization_id = organization.id)`;
 
 const LOCALES = ['en', 'ru'];
 const UI_SIZES = ['compact', 'large'];
@@ -118,7 +122,12 @@ export class MeController {
     const families = await this.db
       .selectFrom('member')
       .innerJoin('organization', 'organization.id', 'member.organizationId')
-      .select(['organization.id', 'organization.name', 'member.role'])
+      .select([
+        'organization.id',
+        'organization.name',
+        'member.role',
+        MEMBER_COUNT.as('memberCount'),
+      ])
       .where('member.userId', '=', userId)
       .orderBy('member.createdAt')
       .execute();

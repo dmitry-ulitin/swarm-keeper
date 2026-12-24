@@ -22,6 +22,7 @@
 
 .sections {
   display: flex;
+  flex: none;
   gap: var(--space-1);
   margin-inline-start: var(--space-3);
 }
@@ -64,9 +65,11 @@
   font-size: var(--fa-fs-label);
   font-weight: var(--type-body-strong-weight);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .mark {
+  flex: none;
   inline-size: var(--fa-icon);
   block-size: var(--fa-icon);
   border-radius: var(--radius-full);
@@ -77,6 +80,8 @@
   background: var(--brand-container);
   color: var(--on-brand-container);
   font-weight: var(--type-body-strong-weight);
+  // An icon button sizes its text as an icon; this one holds a letter.
+  --mat-icon-button-icon-size: var(--fa-fs-label);
 }
 
 .who {
@@ -112,13 +117,27 @@
     row-gap: var(--space-1);
   }
 
+  // The family takes what the actions leave and cuts its name short, so the user menu stays on
+  // the first row; the spacer would take half of that.
+  sk-family-switcher {
+    flex: 1 1 0;
+    justify-content: flex-end;
+    min-inline-size: var(--fa-control-h);
+  }
+
+  .spacer {
+    display: none;
+  }
+
   .sections {
     order: 1;
     flex-basis: 100%;
     margin-inline-start: 0;
   }
+}
 
-  // The mark alone keeps the user menu on the first row; the name stays for screen readers.
+// The mark alone leaves room for the family's name; the app's name stays for screen readers.
+@media (max-width: 50em) {
   .name {
     position: absolute;
     inline-size: 1px;

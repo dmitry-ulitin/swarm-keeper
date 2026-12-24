@@ -1,0 +1,14 @@
+<h2 mat-dialog-title>{{ 'shell.switchUploading.title' | transloco }}</h2>
+<mat-dialog-content>
+  <p>
+    {{ 'shell.switchUploading.text' | transloco: { count: data.count, family: data.family } }}
+  </p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" data-test="switch-stay" [mat-dialog-close]="false">
+    {{ 'shell.switchUploading.stay' | transloco }}
+  </button>
+  <button matButton="filled" type="button" data-test="switch-confirm" [mat-dialog-close]="true">
+    {{ 'shell.switchUploading.confirm' | transloco }}
+  </button>
+</mat-dialog-actions>

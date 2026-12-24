@@ -37,6 +37,16 @@
   "shell": {
     "appName": "Swarm Keeper",
     "userMenu": "Account menu",
+    "families": "Your families",
+    "familyInfo": "{role, select, owner {Owner} admin {Admin} member {Member} other {Viewer}} · {count, plural, one {# member} other {# members}}",
+    "familyMembers": "Members and invitations",
+    "familySwitchFailed": "Couldn't switch the family. Try again.",
+    "switchUploading": {
+      "title": "The upload isn't finished",
+      "text": "{count, plural, one {# file hasn't} other {# files haven't}} been uploaded yet. If you switch to the family “{family}”, the upload stops and you'll need to choose {count, plural, one {it} other {them}} again.",
+      "stay": "Stay",
+      "confirm": "Switch"
+    },
     "signOut": "Sign out",
     "upload": "Upload",
     "uploading": "{count, plural, one {Uploading # file} other {Uploading # files}}, {percent}%",

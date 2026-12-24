@@ -44,6 +44,7 @@ async function render(
       {
         provide: AuthService,
         useValue: {
+          user: () => ({ id: 'u1' }),
           activeFamily: () => ({ id: 'f1', name: 'Ивановы', role: 'member' }),
           permissions: () => o.permissions ?? MEMBER,
         },

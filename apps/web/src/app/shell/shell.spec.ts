@@ -1,11 +1,22 @@
 import { readFileSync } from 'node:fs';
-import { signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
-import { AuthService, type MeResponse, provideWebCore } from '@swarm-keeper/web-core';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { UNSENT_UPLOADS } from '@swarm-keeper/feature-upload';
+import { AuthError, AuthService, type MeResponse, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { describe, expect, it, vi } from 'vitest';
 import { Shell, isWide, navSection } from './shell';
+
+class FileLoader implements TranslocoLoader {
+  getTranslation(path: string) {
+    return Promise.resolve(
+      JSON.parse(readFileSync(`src/i18n/${path}.json`, 'utf8')) as Translation,
+    );
+  }
+}
 
 const ME: MeResponse = {
   user: {
@@ -18,18 +29,27 @@ const ME: MeResponse = {
     hasPassword: true,
     birthday: null,
   },
-  families: [{ id: 'f1', name: 'Ивановы', role: 'owner' }],
+  families: [{ id: 'f1', name: 'Ивановы', role: 'owner', memberCount: 4 }],
   activeFamilyId: 'f1',
   role: 'owner',
   permissions: ['member:create'],
   twoFactorRequired: false,
 };
 
+/** As long as a request takes: the page has time to render in between. */
+const answer = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+
 function fakeAuth(me: MeResponse) {
   const state = signal<MeResponse | null>(me);
   return {
     user: () => state()?.user ?? null,
     permissions: () => state()?.permissions ?? [],
+    families: () => state()?.families ?? [],
+    refresh: vi.fn(answer),
+    switchFamily: vi.fn(async (id: string) => {
+      await answer();
+      state.update((now) => now && { ...now, activeFamilyId: id });
+    }),
     activeFamily: () => state()?.families.find((f) => f.id === state()?.activeFamilyId) ?? null,
     signOut: vi.fn(async () => undefined),
   };
@@ -107,6 +127,181 @@ describe('Shell', () => {
       .replace(/[{}]/g, '')
       .trim();
     expect(text).toBe('');
+  });
+
+  describe('family switcher', () => {
+    const TWO: MeResponse = {
+      ...ME,
+      families: [...ME.families, { id: 'f2', name: 'Петровы', role: 'viewer', memberCount: 21 }],
+    };
+    let opened: string[] = [];
+
+    /** Notes the family each time it is created, as a page loading its data would. */
+    @Component({
+      template: `<p data-test="page">{{ url }}</p>`,
+      changeDetection: ChangeDetectionStrategy.OnPush,
+    })
+    class Page {
+      private readonly auth = inject(AuthService);
+      protected readonly url = inject(ActivatedRoute).snapshot.url.join('/');
+      constructor() {
+        opened.push(`${this.url}@${this.auth.activeFamily()?.id}`);
+      }
+    }
+
+    async function show(me: MeResponse, url = '/', unsent = 0) {
+      opened = [];
+      const auth = fakeAuth(me);
+      TestBed.configureTestingModule({
+        providers: [
+          provideWebCore(),
+          provideRouter([{ path: '**', component: Page }]),
+          { provide: TRANSLOCO_LOADER, useClass: FileLoader },
+          { provide: UNSENT_UPLOADS, useValue: signal(unsent) },
+          provideIcons(),
+          { provide: AuthService, useValue: auth },
+        ],
+      });
+      const router = TestBed.inject(Router);
+      const fixture = TestBed.createComponent(Shell);
+      await router.navigateByUrl(url);
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      const button = () => el.querySelector<HTMLElement>('[data-test="family"]');
+      const items = () => [
+        ...document.querySelectorAll<HTMLElement>('[data-test="family-option"]'),
+      ];
+      const open = async () => {
+        button()?.click();
+        await fixture.whenStable();
+      };
+      return { auth, router, fixture, el, button, items, open };
+    }
+
+    it('with one family is a link to the family page', async () => {
+      const { button } = await show(ME);
+      expect(button()?.textContent).toContain('Ивановы');
+      expect(button()?.getAttribute('href')).toBe('/settings/family');
+      expect(button()?.querySelector('mat-icon')).toBeNull();
+    });
+
+    it('stands next to the user menu, the app name staying at the left', async () => {
+      const { el } = await show(ME);
+      const bar = el.querySelector('header')!;
+      expect(bar.firstElementChild?.textContent).toContain('Swarm Keeper');
+      expect(bar.lastElementChild?.getAttribute('data-test')).toBe('user-menu');
+      expect(bar.lastElementChild?.previousElementSibling?.localName).toBe('sk-family-switcher');
+    });
+
+    it('is absent without a family', async () => {
+      const { button } = await show({ ...ME, families: [], activeFamilyId: null, role: null });
+      expect(button()).toBeNull();
+    });
+
+    it('lists the families with role and member count, the active one checked', async () => {
+      const { items, open } = await show(TWO);
+      await open();
+      expect(items().map((i) => i.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+      expect(items()[0]?.textContent).toContain('Owner · 4 members');
+      expect(items()[1]?.textContent).toContain('Петровы');
+      expect(items()[1]?.textContent).toContain('Viewer · 21 members');
+    });
+
+    it('links to the members for whoever may invite only', async () => {
+      const link = () => document.querySelector('[data-test="family-members"]');
+      const owner = await show({ ...TWO, permissions: ['invitation:create'] });
+      await owner.open();
+      expect(link()?.getAttribute('href')).toBe('/settings/family');
+      TestBed.resetTestingModule();
+      const viewer = await show({ ...TWO, permissions: ['asset:read'] });
+      await viewer.open();
+      expect(viewer.items()).toHaveLength(2);
+      expect(link()).toBeNull();
+    });
+
+    it('switches and opens the photos anew, never the old page in the new family', async () => {
+      const { auth, router, items, open, fixture, button } = await show(TWO, '/albums/x');
+      await open();
+      items()[1]?.click();
+      await vi.waitFor(() => expect(opened).toHaveLength(2));
+      await fixture.whenStable();
+      expect(auth.switchFamily).toHaveBeenCalledWith('f2');
+      expect(router.url).toBe('/');
+      expect(opened).toEqual(['albums/x@f1', '@f2']);
+      expect(button()?.textContent).toContain('Петровы');
+    });
+
+    it('reopens the photos when they are already shown', async () => {
+      const { items, open } = await show(TWO);
+      await open();
+      items()[1]?.click();
+      await vi.waitFor(() => expect(opened).toEqual(['@f1', '@f2']));
+    });
+
+    it('the active family is not switched to again', async () => {
+      const { auth, items, open, fixture } = await show(TWO);
+      await open();
+      items()[0]?.click();
+      await fixture.whenStable();
+      expect(auth.switchFamily).not.toHaveBeenCalled();
+    });
+
+    it('a failed switch says so and stays on the page', async () => {
+      const { auth, router, items, open } = await show(TWO, '/albums/x');
+      const snack = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+      auth.switchFamily.mockImplementationOnce(async () => {
+        await answer();
+        throw new AuthError('UNKNOWN');
+      });
+      await open();
+      items()[1]?.click();
+      await vi.waitFor(() => expect(snack).toHaveBeenCalled());
+      expect(snack.mock.calls[0]?.[0]).toBe("Couldn't switch the family. Try again.");
+      expect(router.url).toBe('/albums/x');
+      await vi.waitFor(() => expect(opened).toEqual(['albums/x@f1', 'albums/x@f1']));
+    });
+
+    describe('while files are uploading', () => {
+      async function pick() {
+        const shown = await show(TWO, '/', 2);
+        await shown.open();
+        shown.items()[1]?.click();
+        const ask = await vi.waitFor(() => {
+          const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]');
+          expect(dialog).not.toBeNull();
+          return dialog!;
+        });
+        await shown.fixture.whenStable();
+        return { ...shown, ask };
+      }
+
+      it('asks first, and leaves everything as it was on Stay', async () => {
+        const { ask, auth, button, fixture } = await pick();
+        expect(ask.textContent).toContain('2 files');
+        expect(ask.textContent).toContain('Петровы');
+        ask.querySelector<HTMLElement>('[data-test="switch-stay"]')?.click();
+        await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+        await fixture.whenStable();
+        expect(auth.switchFamily).not.toHaveBeenCalled();
+        expect(button()?.textContent).toContain('Ивановы');
+      });
+
+      it('switches once confirmed', async () => {
+        const { ask, auth, button } = await pick();
+        ask.querySelector<HTMLElement>('[data-test="switch-confirm"]')?.click();
+        await vi.waitFor(() => expect(auth.switchFamily).toHaveBeenCalledWith('f2'));
+        await vi.waitFor(() => expect(button()?.textContent).toContain('Петровы'));
+      });
+    });
+
+    it('follows a switch made in another tab', async () => {
+      const { auth, router } = await show(TWO, '/albums/x');
+      const tab = new BroadcastChannel('sk-family');
+      tab.postMessage('f2');
+      await vi.waitFor(() => expect(auth.refresh).toHaveBeenCalled());
+      await vi.waitFor(() => expect(router.url).toBe('/'));
+      tab.close();
+    });
   });
 
   describe('navigation', () => {

@@ -35,6 +35,7 @@
   <span class="spacer"></span>
   <sk-upload-indicator />
   <sk-upload-button *skCan="['asset', 'create']" />
+  <sk-family-switcher (picked)="switchFamily($event)" />
   <button
     class="avatar"
     matIconButton
@@ -66,7 +67,10 @@
 </mat-menu>
 
 <main class="content" [class.wide]="wide()">
-  <router-outlet />
+  <!-- Gone during a switch, so no page of one family is ever shown in another. -->
+  @if (!switching()) {
+    <router-outlet />
+  }
 </main>
 
 <!-- Renders nothing in place: answers download requests and shows their progress note. -->

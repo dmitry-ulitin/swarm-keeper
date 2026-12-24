@@ -72,7 +72,7 @@ for (const [role, token] of [
   check(`${role} from ${token}`, last.get(role) === token);
 }
 check('Cyrillic Inter', /font-family:"?Inter"?[^}]*unicode-range:U\+0?301/.test(flat));
-check('Material Symbols Rounded', flat.includes('MaterialSymbolsRounded'));
+check('no icon font: icons are SVG', !flat.includes('MaterialSymbols'));
 check('no external URLs', !/https?:\/\//.test(css));
 
 // Hex colors may appear only in tokens, in Material's raw tone variables, or in role

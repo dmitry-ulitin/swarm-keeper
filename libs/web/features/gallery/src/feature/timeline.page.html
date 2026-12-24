@@ -5,7 +5,7 @@
   (dragover)="over($event)"
   (drop)="drop($event)"
 >
-  @if (family(); as current) {
+  @if (family()) {
     @if (selecting()) {
       <sk-selection-bar
         [count]="store.selectedCount()"
@@ -25,7 +25,7 @@
       />
     } @else {
       <header #heading class="head">
-        <h1 class="title" data-test="family">{{ current.name }}</h1>
+        <h1 class="title">{{ 'gallery.title' | transloco }}</h1>
         @if (store.items().length > 0) {
           <sk-tile-size-switch />
         }
@@ -118,7 +118,7 @@
       </button>
     }
   } @else {
-    <p data-test="family">{{ 'gallery.noFamily' | transloco }}</p>
+    <p data-test="no-family">{{ 'gallery.noFamily' | transloco }}</p>
   }
 </section>
 
