@@ -99,7 +99,10 @@
           },
           "defaultConfiguration": "development",
           "options": {
-            "proxyConfig": "proxy.conf.mjs"
+            "proxyConfig": "proxy.conf.mjs",
+            "prebundle": {
+              "exclude": ["@zip.js/zip.js"]
+            }
           }
         },
         "test": {

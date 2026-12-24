@@ -25,6 +25,22 @@ describe('mimeFor', () => {
   ])('mimeFor(%o) → %s', (file, expected) => {
     expect(mimeFor(file)).toBe(expected);
   });
+
+  it.each([
+    ...['jpg', 'jpeg', 'jfif', 'png', 'gif', 'webp', 'avif', 'bmp', 'tif', 'tiff'].map(
+      (ext) => [ext, 'image/'] as const,
+    ),
+    ...['mp4', 'm4v', 'mov', 'avi', 'webm', 'mpg', 'mpeg', 'wmv'].map(
+      (ext) => [ext, 'video/'] as const,
+    ),
+  ])('knows common types by extension when the type is empty: %s', (ext, group) => {
+    expect(mimeFor({ name: `a.${ext}`, type: '' })).toContain(group);
+  });
+
+  it('knows no type for an SVG or a text file', () => {
+    expect(mimeFor({ name: 'a.svg', type: '' })).toBeNull();
+    expect(mimeFor({ name: 'a.txt', type: '' })).toBeNull();
+  });
 });
 
 describe('mimeFor documents', () => {

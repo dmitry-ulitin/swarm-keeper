@@ -21,6 +21,7 @@
     "@swarm-keeper/permissions": "workspace:*",
     "@swarm-keeper/web-core": "workspace:*",
     "@types/node": "catalog:",
+    "@zip.js/zip.js": "2.27.0",
     "hash-wasm": "4.13.0",
     "rxjs": "catalog:",
     "typescript": "catalog:",
@@ -39,6 +40,7 @@
     "@swarm-keeper/api-client": "workspace:*",
     "@swarm-keeper/permissions": "workspace:*",
     "@swarm-keeper/web-core": "workspace:*",
+    "@zip.js/zip.js": "2.27.0",
     "hash-wasm": "4.13.0"
   }
 }

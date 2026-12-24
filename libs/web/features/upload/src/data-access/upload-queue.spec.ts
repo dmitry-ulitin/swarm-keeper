@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HASHER, type Hasher } from './hasher';
 import { UPLOAD_API, type UploadApi } from './upload-api';
 import { UploadQueue } from './upload-queue';
+import { type ReadZip, type UploadSource, ZIP_READER, ZipEntryError } from './zip-reader';
 
 const SHA = 'a'.repeat(64);
 const PART = 4;
@@ -19,6 +20,15 @@ const PART = 4;
 /** A file of `size` bytes; the type the browser would report. */
 const file = (name: string, size = 10, type = 'image/jpeg') =>
   new File([new Uint8Array(size)], name, { type, lastModified: Date.UTC(2021, 5, 1) });
+
+const zip = (name = 'photos.zip') => new File(['x'], name, { type: 'application/zip' });
+
+/** A file inside a ZIP; `open` can be made to fail or to wait. */
+const source = (
+  name: string,
+  open: () => Promise<File> = async () => new File(['12345'], name),
+  modifiedAt: Date | null = new Date('2020-05-06T07:08:09Z'),
+) => ({ name, size: 5, modifiedAt, open: vi.fn(open) });
 
 const httpError = (status: number, code?: string) =>
   new HttpErrorResponse({ status, error: code ? { code, params: {} } : null });
@@ -74,6 +84,7 @@ async function finish() {
 describe('UploadQueue', () => {
   let api: FakeApi;
   let hash: ReturnType<typeof hasher>;
+  let readZip: ReturnType<typeof vi.fn<ReadZip>>;
   const user = signal<{ id: string } | null>({ id: 'user-a' });
   const family = signal<{ id: string } | null>({ id: 'family-1' });
 
@@ -84,6 +95,7 @@ describe('UploadQueue', () => {
       providers: [
         { provide: UPLOAD_API, useValue: api },
         { provide: HASHER, useValue: hash },
+        { provide: ZIP_READER, useValue: (f: File) => readZip(f) },
         { provide: AuthService, useValue: { user, activeFamily: family } },
       ],
     });
@@ -95,6 +107,7 @@ describe('UploadQueue', () => {
     TestBed.resetTestingModule();
     api = new FakeApi();
     hash = hasher();
+    readZip = vi.fn<ReadZip>(async () => []);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -131,12 +144,12 @@ describe('UploadQueue', () => {
 
   it('a drop with nothing to upload says so at once', async () => {
     const { queue } = setup();
-    const seen: { count: number; place: string }[] = [];
+    const seen: unknown[] = [];
     queue.skippedAlone.subscribe((skip) => seen.push(skip));
     queue.add([file('notes.docx', 3, ''), file('a.txt', 3, 'text/plain')]);
-    expect(seen).toEqual([{ count: 2, place: 'media' }]);
+    expect(seen).toEqual([{ count: 2, place: 'media', unopened: [], archives: [] }]);
     expect(queue.lastRun()).toBeNull();
-    queue.add([file('photos.zip', 3, 'application/zip')]);
+    queue.add([file('photos.rar', 3, '')]);
     expect(seen).toHaveLength(1);
   });
 
@@ -331,15 +344,223 @@ describe('UploadQueue', () => {
 
   it('names skipped archives apart from other skipped files', async () => {
     const { queue } = setup();
-    queue.add([
-      file('photos.zip', 3, 'application/zip'),
-      file('notes.txt', 3, 'text/plain'),
-      file('a.jpg', 3),
-    ]);
+    queue.add([file('photos.rar', 3, ''), file('notes.txt', 3, 'text/plain'), file('a.jpg', 3)]);
     await settle();
     expect(queue.summary().skipped).toBe(1);
-    expect(queue.summary().archives).toEqual(['photos.zip']);
+    expect(queue.summary().archives).toEqual(['photos.rar']);
     expect(queue.items().map((i) => i.name)).toEqual(['a.jpg']);
+  });
+
+  describe('a ZIP', () => {
+    /** A read the test finishes itself. */
+    function heldRead() {
+      let resolve!: (sources: UploadSource[]) => void;
+      readZip.mockImplementationOnce(() => new Promise((ok) => (resolve = ok)));
+      return (sources: UploadSource[]) => resolve(sources);
+    }
+
+    it('queues its files as separate files', async () => {
+      readZip.mockResolvedValue(
+        ['a.jpg', 'clip.mp4', 'scan.pdf', 'notes.txt'].map((n) => source(n)),
+      );
+      const { queue } = setup();
+      expect(await queue.add([zip()])).toBe(3);
+      await finish();
+      expect(queue.items().map(({ name, kind, step }) => [name, kind, step])).toEqual([
+        ['a.jpg', 'photo', 'done'],
+        ['clip.mp4', 'video', 'done'],
+        ['scan.pdf', 'document', 'done'],
+      ]);
+      expect(queue.summary()).toMatchObject({ skipped: 1, archives: [], unopened: [] });
+      expect(queue.lastRun()).toMatchObject({ done: 3, skipped: 1 });
+      expect(api.init.mock.calls[0]![0]).toMatchObject({
+        originalName: 'a.jpg',
+        size: 5,
+        mime: 'image/jpeg',
+        fileModifiedAt: '2020-05-06T07:08:09.000Z',
+      });
+    });
+
+    it('sends no date for a file without one', async () => {
+      readZip.mockResolvedValue([source('a.jpg', undefined, null)]);
+      const { queue } = setup();
+      await queue.add([zip()]);
+      await finish();
+      expect(api.init.mock.calls[0]![0]).not.toHaveProperty('fileModifiedAt');
+    });
+
+    it('in Documents, gives its PDFs and images as documents', async () => {
+      readZip.mockResolvedValue([source('a.jpg'), source('clip.mp4')]);
+      const { queue } = setup();
+      expect(await queue.add([zip()], 'document')).toBe(1);
+      await finish();
+      expect(queue.items()).toMatchObject([{ name: 'a.jpg', kind: 'document' }]);
+      expect(queue.lastRun()).toMatchObject({ skipped: 1, skippedPlace: 'documents' });
+    });
+
+    it('takes out at most two files at once', async () => {
+      const release: (() => void)[] = [];
+      api.putPart.mockImplementation(
+        () => new Promise<string>((ok) => release.push(() => ok('etag'))),
+      );
+      const sources = ['a', 'b', 'c', 'd', 'e'].map((n) =>
+        source(`${n}.jpg`, async () => new File(['1234'], `${n}.jpg`)),
+      );
+      readZip.mockResolvedValue(sources);
+      const { queue } = setup();
+      await queue.add([zip()]);
+      await settle();
+      const opened = () => sources.filter((s) => s.open.mock.calls.length > 0).length;
+      expect(opened()).toBe(2);
+      release[0]!();
+      await settle();
+      expect(opened()).toBe(3);
+    });
+
+    it('takes a failed file out again on retry', async () => {
+      const bad = source('a.jpg');
+      bad.open.mockRejectedValueOnce(new ZipEntryError('Invalid CRC32'));
+      readZip.mockResolvedValue([bad, source('b.jpg')]);
+      const { queue } = setup();
+      await queue.add([zip()]);
+      await finish();
+      expect(queue.items()).toMatchObject([{ step: 'failed', error: 'unpack' }, { step: 'done' }]);
+      queue.retryFailed();
+      await finish();
+      expect(queue.items()[0]).toMatchObject({ step: 'done', error: null });
+      expect(bad.open).toHaveBeenCalledTimes(2);
+    });
+
+    it('inside a ZIP is an archive to unpack', async () => {
+      readZip.mockResolvedValue([source('inner.zip'), source('a.jpg')]);
+      const { queue } = setup();
+      await queue.add([zip()]);
+      await finish();
+      expect(queue.summary()).toMatchObject({ archives: ['inner.zip'], skipped: 0, total: 1 });
+      expect(readZip).toHaveBeenCalledTimes(1);
+      expect(queue.lastRun()).toMatchObject({ done: 1, archives: ['inner.zip'] });
+      // Alone, it is said at once; the next run starts clean.
+      const seen: unknown[] = [];
+      queue.skippedAlone.subscribe((skip) => seen.push(skip));
+      readZip.mockResolvedValue([source('inner.zip')]);
+      await queue.add([zip()]);
+      expect(seen).toEqual([{ count: 0, place: 'media', unopened: [], archives: ['inner.zip'] }]);
+      queue.add([file('b.jpg')]);
+      await finish();
+      expect(queue.lastRun()!.archives).toEqual([]);
+    });
+
+    it('does not mark the run before it as shown while it is read', async () => {
+      const { queue } = setup();
+      queue.add([file('a.jpg')]);
+      await finish();
+      const read = heldRead();
+      const added = queue.add([zip()]);
+      expect(await queue.shareLastRun()).toEqual([]);
+      read([]);
+      await added;
+      expect(queue.lastRun()).toMatchObject({ shared: false, assetIds: ['x'] });
+    });
+
+    it('counts as active while it is read', async () => {
+      const read = heldRead();
+      const { queue } = setup();
+      const added = queue.add([zip()]);
+      TestBed.tick();
+      expect(queue.summary()).toMatchObject({ total: 1, active: 1 });
+      expect(queue.unsent()).toBe(1);
+      expect(queue.progress()).toBe(0);
+      expect(queue.lastRun()).toBeNull();
+      const leaving = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(leaving);
+      expect(leaving.defaultPrevented).toBe(true);
+      read([source('a.jpg'), source('b.jpg')]);
+      await added;
+      expect(queue.summary()).toMatchObject({ total: 2, active: 2 });
+      await finish();
+      expect(queue.lastRun()).toMatchObject({ total: 2, done: 2 });
+    });
+
+    it('that cannot be opened is named, and the rest uploads', async () => {
+      readZip.mockRejectedValue(new Error('File format is not recognized'));
+      const { queue } = setup();
+      expect(await queue.add([zip(), file('b.jpg')])).toBe(1);
+      await finish();
+      expect(queue.summary().unopened).toEqual(['photos.zip']);
+      expect(queue.lastRun()).toMatchObject({ total: 1, done: 1, unopened: ['photos.zip'] });
+      // The next run starts clean; the summary keeps the name.
+      queue.add([file('c.jpg')]);
+      await finish();
+      expect(queue.lastRun()!.unopened).toEqual([]);
+      expect(queue.summary().unopened).toEqual(['photos.zip']);
+    });
+
+    it('that is broken leaves the run before it as it was', async () => {
+      const { queue } = setup();
+      const seen: unknown[] = [];
+      queue.skippedAlone.subscribe((skip) => seen.push(skip));
+      queue.add([file('a.jpg')]);
+      await finish();
+      const before = queue.lastRun()!;
+      expect(before.assetIds).toEqual(['x']);
+      const read = heldRead();
+      readZip.mockRejectedValue(new Error('broken'));
+      const second = queue.add([zip('empty.zip'), zip()]);
+      expect(queue.lastRun()).toBeNull();
+      expect(queue.progress()).toBe(0);
+      read([]);
+      expect(await second).toBe(0);
+      expect(queue.lastRun()).toEqual(before);
+      expect(seen).toEqual([{ count: 1, place: 'media', unopened: ['photos.zip'], archives: [] }]);
+    });
+
+    it('with nothing to upload says so', async () => {
+      const { queue } = setup();
+      const seen: unknown[] = [];
+      queue.skippedAlone.subscribe((skip) => seen.push(skip));
+      expect(await queue.add([zip()])).toBe(0);
+      expect(seen).toEqual([{ count: 1, place: 'media', unopened: [], archives: [] }]);
+      expect(queue.summary()).toMatchObject({ total: 0, active: 0, skipped: 1 });
+    });
+
+    it('is in one run with a photo that is done before it is read', async () => {
+      const read = heldRead();
+      const { queue } = setup();
+      const added = queue.add([zip(), file('a.jpg')]);
+      await finish();
+      expect(queue.items()).toMatchObject([{ name: 'a.jpg', step: 'done' }]);
+      expect(queue.lastRun()).toBeNull();
+      read([source('b.jpg')]);
+      await added;
+      await finish();
+      expect(queue.lastRun()).toMatchObject({ total: 2, done: 2 });
+    });
+
+    it('still being read is dropped when the family changes', async () => {
+      const read = heldRead();
+      const { queue } = setup();
+      const added = queue.add([zip()]);
+      TestBed.tick();
+      family.set({ id: 'family-2' });
+      TestBed.tick();
+      expect(queue.summary().active).toBe(0);
+      read([source('a.jpg')]);
+      expect(await added).toBe(0);
+      await finish();
+      expect(queue.items()).toEqual([]);
+      expect(queue.summary()).toMatchObject({ total: 0, active: 0, unopened: [] });
+      expect(api.init).not.toHaveBeenCalled();
+    });
+  });
+
+  it('gives each run its own id', async () => {
+    const { queue } = setup();
+    queue.add([file('a.jpg')]);
+    await finish();
+    const first = queue.lastRun()!.id;
+    queue.add([file('b.jpg')]);
+    await finish();
+    expect(queue.lastRun()!.id).not.toBe(first);
   });
 
   it('ends done with stillProcessing after 10 minutes of verifying', async () => {
@@ -411,8 +632,11 @@ describe('UploadQueue', () => {
   });
   it('tells UploadHub how many files it took', async () => {
     const { hub } = setup();
-    expect(hub.enqueue([file('a.jpg', 3), file('notes.txt', 3, 'text/plain')])).toBe(1);
-    expect(hub.enqueue([file('notes.txt', 3, 'text/plain')])).toBe(0);
+    readZip.mockResolvedValue([source('b.jpg'), source('c.jpg')]);
+    const files = [file('a.jpg', 3), file('notes.txt', 3, 'text/plain')];
+    expect(await hub.enqueue(files)).toBe(1);
+    expect(await hub.enqueue([file('notes.txt', 3, 'text/plain')])).toBe(0);
+    expect(await hub.enqueue([...files, zip()])).toBe(3);
     await finish();
   });
   it('refreshes part URLs once when storage rejects an expired URL with 400 (Garage)', async () => {
@@ -501,6 +725,7 @@ describe('UploadQueue', () => {
     expect(queue.lastRun()).toBeNull();
     await finish();
     expect(queue.lastRun()).toEqual({
+      id: expect.any(Number),
       total: 3,
       done: 1,
       duplicates: 1,
@@ -511,6 +736,8 @@ describe('UploadQueue', () => {
       convertible: 0,
       skipped: 0,
       skippedPlace: 'media',
+      unopened: [],
+      archives: [],
     });
     api.init.mockImplementation(async (body: UploadInitRequest) => ({
       status: 'upload',
@@ -522,6 +749,7 @@ describe('UploadQueue', () => {
     expect(queue.lastRun()).toBeNull();
     await finish();
     expect(queue.lastRun()).toEqual({
+      id: expect.any(Number),
       total: 1,
       done: 1,
       duplicates: 0,
@@ -532,6 +760,8 @@ describe('UploadQueue', () => {
       convertible: 0,
       skipped: 0,
       skippedPlace: 'media',
+      unopened: [],
+      archives: [],
     });
   });
 

@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { PartUrl, UploadInitStarted, UploadStatus } from '@swarm-keeper/api-client';
-import { UploadHub, isArchive, onAccountChange } from '@swarm-keeper/web-core';
+import { UploadHub, isArchive, isZip, onAccountChange } from '@swarm-keeper/web-core';
 import {
   EMPTY,
   Subject,
@@ -20,6 +20,7 @@ import { HASHER } from './hasher';
 import { PDF_MIME, mimeFor } from './mime';
 import { UPLOAD_API } from './upload-api';
 import { type UploadErrorKey, errorKey, failureKey } from './upload-errors';
+import { type UploadSource, ZIP_READER } from './zip-reader';
 
 /** Files uploading at once. */
 export const FILE_CONCURRENCY = 2;
@@ -55,20 +56,25 @@ export interface UploadItemState {
 }
 
 export interface UploadSummary {
+  /** Files, and ZIPs being read (each counts as one until its files join). */
   total: number;
   done: number;
   duplicates: number;
   failed: number;
   /** Files dropped that were not photos, videos or PDFs (in Documents: PDFs or images), archives aside. */
   skipped: number;
-  /** Names of dropped archives, which are not unpacked. */
+  /** Names of dropped archives that are not unpacked: rar, 7z, tar, gz, a ZIP inside a ZIP. */
   archives: readonly string[];
-  /** Waiting, hashing, uploading or verifying. */
+  /** Names of ZIPs that could not be opened. */
+  unopened: readonly string[];
+  /** Waiting, hashing, uploading or verifying; and ZIPs being read. */
   active: number;
 }
 
 /** How a run of activity ended: its files only, counted once nothing is left to do. */
 export interface UploadRunResult {
+  /** Another run, another id. */
+  id: number;
   total: number;
   done: number;
   duplicates: number;
@@ -85,6 +91,20 @@ export interface UploadRunResult {
   skipped: number;
   /** Where the latest of those drops was: the reason differs. `media` when none. */
   skippedPlace: SkipPlace;
+  /** Names of ZIPs of the run's drops that could not be opened. */
+  unopened: readonly string[];
+  /** Names of archives inside those ZIPs: nobody but the queue saw them, and they stay packed. */
+  archives: readonly string[];
+}
+
+/** A drop where nothing could go up (archives aside, unless found in a ZIP). */
+export interface SkippedAlone {
+  count: number;
+  place: SkipPlace;
+  /** Names of its ZIPs that could not be opened. */
+  unopened: readonly string[];
+  /** Names of archives inside its ZIPs. */
+  archives: readonly string[];
 }
 
 /** Where skipped files were dropped: anywhere photos go, or Documents. */
@@ -105,15 +125,34 @@ function fraction(item: UploadItemState): number {
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 interface Entry {
-  file: File;
+  source: UploadSource;
   mime: string;
   sha256: string | null;
   document: boolean;
 }
 
+/** What one `add` came to, over its plain files and its ZIPs. */
+interface Drop {
+  kind: 'document' | undefined;
+  queued: number;
+  skipped: number;
+  unopened: string[];
+  /** Archives inside its ZIPs. */
+  archives: string[];
+}
+
+const asSource = (file: File): UploadSource => ({
+  name: file.name,
+  type: file.type,
+  size: file.size,
+  modifiedAt: new Date(file.lastModified),
+  open: async () => file,
+});
+
 /**
  * The app-level upload queue: hash in a worker, ask the server, upload the parts straight to
- * storage, complete, and wait for verification. Lives in root, so navigation never stops it;
+ * storage, complete, and wait for verification. A ZIP's files join it as separate files, each
+ * taken out when its turn comes. Lives in root, so navigation never stops it;
  * files are held in memory only (a closed tab ends the uploads).
  */
 @Injectable({ providedIn: 'root' })
@@ -121,20 +160,33 @@ export class UploadQueue {
   private readonly api = inject(UPLOAD_API);
   private readonly hasher = inject(HASHER);
   private readonly hub = inject(UploadHub);
+  private readonly readZip = inject(ZIP_READER);
 
   private readonly state = signal<readonly UploadItemState[]>([]);
   private readonly skipped = signal(0);
   private readonly archives = signal<readonly string[]>([]);
+  private readonly unopened = signal<readonly string[]>([]);
+  /** ZIPs being read: their files are about to join, so no run is over yet. */
+  private readonly reading = signal(0);
   /** Skipped files of the current run, and where the latest were dropped. */
   private readonly runSkipped = signal<{ count: number; place: SkipPlace }>({
     count: 0,
     place: 'media',
   });
-  private readonly skippedAlone$ = new Subject<{ count: number; place: SkipPlace }>();
+  /** ZIPs of the current run that could not be opened. */
+  private readonly runUnopened = signal<readonly string[]>([]);
+  /** Archives inside the current run's ZIPs. */
+  private readonly runArchives = signal<readonly string[]>([]);
+  private readonly skippedAlone$ = new Subject<SkippedAlone>();
   /** The last run was shown to the family. */
   private readonly shared = signal(false);
   /** Items of the current run of activity: overall progress counts only these. */
   private readonly batch = signal<ReadonlySet<string>>(new Set());
+  /** Nothing was active: the next files to join start a new run. */
+  private readonly startsRun = signal(true);
+  private readonly runId = signal(0);
+  /** Bumps on a reset: a ZIP still being read then belongs to nobody. */
+  private session = 0;
   private readonly entries = new Map<string, Entry>();
   private readonly jobs = new Subject<string>();
   /** Hashing runs one file at a time, in one worker. */
@@ -148,20 +200,24 @@ export class UploadQueue {
   readonly summary = computed<UploadSummary>(() => {
     const items = this.state();
     const count = (step: UploadStep) => items.filter((item) => item.step === step).length;
+    const reading = this.reading();
     return {
-      total: items.length,
+      total: items.length + reading,
       done: count('done'),
       duplicates: count('duplicate'),
       failed: count('failed'),
       skipped: this.skipped(),
       archives: this.archives(),
-      active: items.filter((item) => ACTIVE.has(item.step)).length,
+      unopened: this.unopened(),
+      active: items.filter((item) => ACTIVE.has(item.step)).length + reading,
     };
   });
 
   /** Files not wholly on the server yet: a reset loses them. One being verified is safe. */
   readonly unsent = computed(
-    () => this.state().filter((i) => ACTIVE.has(i.step) && i.step !== 'verifying').length,
+    () =>
+      this.state().filter((i) => ACTIVE.has(i.step) && i.step !== 'verifying').length +
+      this.reading(),
   );
 
   /** The result of the latest run once it has finished; null while it runs or before any. */
@@ -171,6 +227,7 @@ export class UploadQueue {
     const items = this.state().filter((item) => batch.has(item.id));
     const count = (step: UploadStep) => items.filter((item) => item.step === step).length;
     return {
+      id: this.runId(),
       total: items.length,
       done: count('done'),
       duplicates: count('duplicate'),
@@ -183,12 +240,17 @@ export class UploadQueue {
       convertible: items.filter((item) => item.convertible).length,
       skipped: this.runSkipped().count,
       skippedPlace: this.runSkipped().place,
+      unopened: this.runUnopened(),
+      archives: this.runArchives(),
     };
   });
 
   /** Shows the last run's new assets to the family; returns the ids that changed. */
   async shareLastRun(): Promise<string[]> {
-    const changed = await this.setVisibility(this.lastRun()?.assetIds ?? [], 'family');
+    const ids = this.lastRun()?.assetIds ?? [];
+    // No run is over (a ZIP is being read): nothing is shown, so nothing is marked as shown.
+    if (ids.length === 0) return [];
+    const changed = await this.setVisibility(ids, 'family');
     this.shared.set(true);
     // The timeline reloads and drops the locks.
     this.hub.notifyChanged();
@@ -217,6 +279,8 @@ export class UploadQueue {
   /** Bytes-weighted 0..1 over the current run while anything is active; null when idle. */
   readonly progress = computed<number | null>(() => {
     if (this.summary().active === 0) return null;
+    // Only a ZIP being read: the batch is still the previous run's.
+    if (this.startsRun()) return 0;
     const batch = this.batch();
     const items = this.state().filter((item) => batch.has(item.id));
     const total = items.reduce((sum, item) => sum + item.size, 0);
@@ -248,26 +312,66 @@ export class UploadQueue {
 
   /**
    * Queues the photos, videos and PDFs (as documents) among `files`, or with `document` the PDFs
-   * and images, as documents; anything else counts as skipped. Answers how many were queued.
+   * and images, as documents; anything else counts as skipped. Plain files are queued at once,
+   * those inside a ZIP when it has been read. Answers how many were queued in all.
    */
-  add(files: readonly File[], kind?: 'document'): number {
+  add(files: readonly File[], kind?: 'document'): Promise<number> {
+    this.expectRun();
+    const drop: Drop = { kind, queued: 0, skipped: 0, unopened: [], archives: [] };
+    const zips = files.filter(isZip);
+    this.take(drop, files.filter((file) => !isZip(file)).map(asSource));
+    if (zips.length === 0) {
+      this.settle(drop);
+      return Promise.resolve(drop.queued);
+    }
+    const session = this.session;
+    this.reading.update((n) => n + zips.length);
+    return Promise.all(zips.map((zip) => this.unzip(drop, zip, session))).then(() => {
+      if (session !== this.session) return 0;
+      // The run may end only once it knows what the drop skipped.
+      this.settle(drop);
+      this.reading.update((n) => n - zips.length);
+      return drop.queued;
+    });
+  }
+
+  private async unzip(drop: Drop, zip: File, session: number): Promise<void> {
+    let sources: UploadSource[];
+    try {
+      sources = await this.readZip(zip);
+    } catch {
+      if (session !== this.session) return;
+      drop.unopened.push(zip.name);
+      this.unopened.update((names) => [...names, zip.name]);
+      return;
+    }
+    if (session !== this.session) return;
+    const before = drop.queued + drop.skipped;
+    const archives = this.take(drop, sources);
+    drop.archives.push(...archives);
+    // Nothing in it at all: the ZIP itself is what was skipped.
+    if (drop.queued + drop.skipped + archives.length === before) this.skip(drop, 1);
+  }
+
+  /** Queues what can go up among `sources`, counting the rest; answers the archives' names. */
+  private take(drop: Drop, sources: readonly UploadSource[]): string[] {
     const added: UploadItemState[] = [];
     let skipped = 0;
     const archives: string[] = [];
-    for (const file of files) {
-      const mime = mimeFor(file, kind);
+    for (const source of sources) {
+      const mime = mimeFor({ name: source.name, type: source.type ?? '' }, drop.kind);
       if (!mime) {
-        if (isArchive(file)) archives.push(file.name);
+        if (isArchive(source) || isZip(source)) archives.push(source.name);
         else skipped++;
         continue;
       }
       const id = `u${++this.nextId}`;
-      const document = kind === 'document' || mime === PDF_MIME;
-      this.entries.set(id, { file, mime, sha256: null, document });
+      const document = drop.kind === 'document' || mime === PDF_MIME;
+      this.entries.set(id, { source, mime, sha256: null, document });
       added.push({
         id,
-        name: file.name,
-        size: file.size,
+        name: source.name,
+        size: source.size,
         kind: document ? 'document' : mime.startsWith('video/') ? 'video' : 'photo',
         step: 'waiting',
         progress: 0,
@@ -277,18 +381,33 @@ export class UploadQueue {
         convertible: false,
       });
     }
-    this.skipped.update((n) => n + skipped);
+    this.skip(drop, skipped);
     if (archives.length > 0) this.archives.update((names) => [...names, ...archives]);
-    const place: SkipPlace = kind === 'document' ? 'documents' : 'media';
-    if (added.length === 0) {
-      if (skipped > 0) this.skippedAlone$.next({ count: skipped, place });
-      return 0;
-    }
+    if (added.length === 0) return archives;
+    drop.queued += added.length;
     this.joinBatch(added.map((item) => item.id));
-    if (skipped > 0) this.runSkipped.update((run) => ({ count: run.count + skipped, place }));
     this.state.update((items) => [...items, ...added]);
     for (const item of added) this.jobs.next(item.id);
-    return added.length;
+    return archives;
+  }
+
+  private skip(drop: Drop, count: number): void {
+    drop.skipped += count;
+    this.skipped.update((n) => n + count);
+  }
+
+  /** A drop is through: its run learns what was left out, or, with no run, the person at once. */
+  private settle({ kind, queued, skipped, unopened, archives }: Drop): void {
+    const place: SkipPlace = kind === 'document' ? 'documents' : 'media';
+    if (queued === 0) {
+      if (skipped + unopened.length + archives.length > 0) {
+        this.skippedAlone$.next({ count: skipped, place, unopened, archives });
+      }
+      return;
+    }
+    if (skipped > 0) this.runSkipped.update((run) => ({ count: run.count + skipped, place }));
+    if (unopened.length > 0) this.runUnopened.update((names) => [...names, ...unopened]);
+    if (archives.length > 0) this.runArchives.update((names) => [...names, ...archives]);
   }
 
   /** Makes the photo a document upload found into a document. */
@@ -304,6 +423,7 @@ export class UploadQueue {
   retry(id: string): void {
     const item = this.state().find((candidate) => candidate.id === id);
     if (item?.step !== 'failed') return;
+    this.expectRun();
     this.joinBatch([id]);
     this.patch(id, { step: 'waiting', progress: 0, error: null });
     this.jobs.next(id);
@@ -316,6 +436,11 @@ export class UploadQueue {
   }
 
   private reset(): void {
+    this.session++;
+    this.reading.set(0);
+    this.unopened.set([]);
+    this.runUnopened.set([]);
+    this.runArchives.set([]);
     this.entries.clear();
     this.state.set([]);
     this.skipped.set(0);
@@ -330,11 +455,20 @@ export class UploadQueue {
     return !this.entries.has(id);
   }
 
+  /** Called before files join: with nothing active, they will start a new run. */
+  private expectRun(): void {
+    if (this.summary().active === 0) this.startsRun.set(true);
+  }
+
   private joinBatch(ids: string[]): void {
-    const fresh = this.summary().active === 0;
+    const fresh = this.startsRun();
     if (fresh) {
+      this.startsRun.set(false);
+      this.runId.update((n) => n + 1);
       this.shared.set(false);
       this.runSkipped.set({ count: 0, place: 'media' });
+      this.runUnopened.set([]);
+      this.runArchives.set([]);
     }
     this.batch.update((batch) => new Set([...(fresh ? [] : batch), ...ids]));
   }
@@ -358,22 +492,25 @@ export class UploadQueue {
   private async run(id: string): Promise<void> {
     const entry = this.entries.get(id);
     if (!entry) return;
-    const { file } = entry;
     try {
+      if (!entry.sha256) this.patch(id, { step: 'hashing', progress: 0 });
+      // Out of its ZIP only while this runs: nothing else keeps the file.
+      const file = await entry.source.open();
+      if (this.dropped(id)) return;
       if (!entry.sha256) {
-        this.patch(id, { step: 'hashing', progress: 0 });
         entry.sha256 = await this.hash(file, (read) =>
           this.patch(id, { progress: file.size ? read / file.size : 1 }),
         );
       }
       if (this.dropped(id)) return;
       this.patch(id, { step: 'uploading', progress: 0 });
+      const { modifiedAt } = entry.source;
       const init = await this.api.init({
         size: file.size,
         mime: entry.mime,
         sha256: entry.sha256,
-        originalName: file.name,
-        fileModifiedAt: new Date(file.lastModified).toISOString(),
+        originalName: entry.source.name,
+        ...(modifiedAt && { fileModifiedAt: modifiedAt.toISOString() }),
         ...(entry.document && { kind: 'document' as const }),
       });
       if (this.dropped(id)) return;

@@ -23,7 +23,7 @@
     hidden
     type="file"
     multiple
-    accept="image/*,video/*,application/pdf"
+    accept="image/*,video/*,application/pdf,.zip"
     data-test="files-input"
     (change)="pick(filesInput)"
   />
@@ -38,17 +38,17 @@
   />
 </section>
 
-@if (summary().total > 0 || summary().skipped > 0 || summary().archives.length > 0) {
+@if (hasSummary()) {
   <div class="summary">
     <p
       data-test="upload-summary"
       [attr.data-state]="finished() ? 'finished' : 'working'"
       [class.finished]="finished()"
-      [class.failed]="hasFailures()"
+      [class.failed]="hasProblems()"
       role="status"
     >
       @if (finished()) {
-        <mat-icon [svgIcon]="hasFailures() ? 'error' : 'check_circle'" aria-hidden="true" />
+        <mat-icon [svgIcon]="hasProblems() ? 'error' : 'check_circle'" aria-hidden="true" />
         <span class="part result">{{ 'upload.summary.finished' | transloco }}</span>
         @if (summary().done > 0) {
           <span class="part">{{
@@ -69,6 +69,12 @@
       @if (hasFailures()) {
         <span class="part">{{
           'upload.summary.failed' | transloco: { count: summary().failed }
+        }}</span>
+      }
+      @if (summary().unopened.length > 0) {
+        <span class="part">{{
+          'upload.summary.unopened'
+            | transloco: { count: summary().unopened.length, name: summary().unopened[0] }
         }}</span>
       }
       @if (summary().skipped > 0) {
@@ -95,22 +101,24 @@
     }
   </div>
 
-  <ul class="list">
-    @for (item of rows(); track item.id) {
-      <li>
-        <sk-upload-item
-          [item]="item"
-          [lang]="lang()"
-          (retry)="queue.retry(item.id)"
-          (makeDocument)="makeDocument(item.id)"
-        />
-      </li>
-    }
-    @if (summary().done > 0) {
-      <li class="collapsed" data-test="done-collapsed">
-        <mat-icon svgIcon="check_circle" aria-hidden="true" />
-        {{ 'upload.doneCollapsed' | transloco: { count: summary().done } }}
-      </li>
-    }
-  </ul>
+  @if (rows().length > 0 || summary().done > 0) {
+    <ul class="list">
+      @for (item of rows(); track item.id) {
+        <li>
+          <sk-upload-item
+            [item]="item"
+            [lang]="lang()"
+            (retry)="queue.retry(item.id)"
+            (makeDocument)="makeDocument(item.id)"
+          />
+        </li>
+      }
+      @if (summary().done > 0) {
+        <li class="collapsed" data-test="done-collapsed">
+          <mat-icon svgIcon="check_circle" aria-hidden="true" />
+          {{ 'upload.doneCollapsed' | transloco: { count: summary().done } }}
+        </li>
+      }
+    </ul>
+  }
 }

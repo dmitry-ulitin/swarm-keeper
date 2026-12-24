@@ -1,6 +1,6 @@
 {
   "title": "Upload",
-  "drop": "Drop photos and videos here",
+  "drop": "Drop photos, videos or a ZIP here",
   "chooseFiles": "Choose files",
   "chooseFolder": "Choose folder",
   "summary": {
@@ -9,6 +9,7 @@
     "uploaded": "{count} uploaded",
     "duplicates": "{count, plural, one {# duplicate} other {# duplicates}}",
     "failed": "{count} failed",
+    "unopened": "{count, plural, =1 {couldn't open {name}} other {couldn't open # ZIP files}}",
     "skipped": "{count, plural, one {# file skipped} other {# files skipped}}: not photos, videos or PDFs",
     "archives": "{count, plural, one {{name} is an archive: unpack it and drop the folder} other {# archives skipped: unpack them and drop the folders}}"
   },
@@ -34,6 +35,7 @@
     "unsupported": "This file type isn't supported",
     "tooLarge": "The file is too large",
     "damaged": "The upload was damaged, try again",
+    "unpack": "Couldn't take this file out of the ZIP",
     "unknown": "Something went wrong, try again"
   },
   "share": "Show to family",

@@ -5,8 +5,11 @@ import { Subject } from 'rxjs';
 export interface UploadRequest {
   files: readonly File[];
   kind?: 'document';
-  /** The queue says how many of `files` it took; the rest were skipped. */
-  taken?: (count: number) => void;
+  /**
+   * The queue says how many files it took, once it knows: a ZIP counts by the files inside it.
+   * The rest were skipped.
+   */
+  taken?: (count: Promise<number>) => void;
 }
 
 /**
@@ -37,9 +40,9 @@ export class UploadHub {
   }
 
   /** Hands `files` to the queue; answers how many it took (all, when no queue says). */
-  enqueue(files: readonly File[], options: { kind?: 'document' } = {}): number {
-    if (files.length === 0) return 0;
-    let taken = files.length;
+  enqueue(files: readonly File[], options: { kind?: 'document' } = {}): Promise<number> {
+    let taken = Promise.resolve(files.length);
+    if (files.length === 0) return taken;
     this.requests$.next({ files, ...options, taken: (count) => (taken = count) });
     return taken;
   }

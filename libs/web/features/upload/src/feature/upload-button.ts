@@ -7,7 +7,7 @@ import { UploadQueue } from '../data-access';
 
 /**
  * The header's "Upload" button: picks photos, videos and PDFs (as documents) straight into the
- * queue; on a documents page, PDFs and images, as documents.
+ * queue, or ZIPs of them; on a documents page, PDFs and images, as documents.
  */
 @Component({
   selector: 'sk-upload-button',
@@ -34,12 +34,12 @@ export class UploadButton {
 
   protected readonly accept = computed(() =>
     this.hub.pageKind() === 'document'
-      ? 'application/pdf,image/*'
-      : 'image/*,video/*,application/pdf',
+      ? 'application/pdf,image/*,.zip'
+      : 'image/*,video/*,application/pdf,.zip',
   );
 
   protected pick(input: HTMLInputElement): void {
-    this.queue.add(Array.from(input.files ?? []), this.hub.pageKind());
+    void this.queue.add(Array.from(input.files ?? []), this.hub.pageKind());
     input.value = '';
   }
 }

@@ -1,13 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { ZipEntryError } from './zip-reader';
 
 /** Why a file failed, as the person reads it: plain words, never a code. */
-export type UploadErrorKey = 'network' | 'unsupported' | 'tooLarge' | 'damaged' | 'unknown';
+export type UploadErrorKey =
+  'network' | 'unsupported' | 'tooLarge' | 'damaged' | 'unpack' | 'unknown';
 
 /** Verification found the bytes were not what the client said. */
 const DAMAGED = new Set(['HASH_MISMATCH', 'UPLOAD_INCOMPLETE']);
 
 /** What a failed request means for the person. */
 export function errorKey(error: unknown): UploadErrorKey {
+  if (error instanceof ZipEntryError) return 'unpack';
   if (!(error instanceof HttpErrorResponse)) return 'unknown';
   if (error.status === 0) return 'network';
   if (error.status === 415) return 'unsupported';

@@ -1,9 +1,20 @@
 /**
- * Types for extensions browsers often report with no type (`File.type` empty or generic):
- * HEIC on Windows and Linux, camera RAW, some video containers. The server accepts any
- * image/* or video/*; the worker tells RAW by exiftool's FileType and HEIF by its ftyp box.
+ * Types by extension, for files without one (`File.type` empty or generic): anything out of a
+ * ZIP, and what browsers often don't know: HEIC on Windows and Linux, camera RAW, some video
+ * containers. The server accepts any image/* or video/*; the worker tells RAW by exiftool's
+ * FileType and HEIF by its ftyp box.
  */
 const BY_EXTENSION: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  jfif: 'image/jpeg',
+  png: 'image/png',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  bmp: 'image/bmp',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
   heic: 'image/heic',
   heif: 'image/heif',
   dng: 'image/x-adobe-dng',
@@ -14,6 +25,14 @@ const BY_EXTENSION: Record<string, string> = {
   raf: 'image/x-raf',
   orf: 'image/x-orf',
   rw2: 'image/x-rw2',
+  mp4: 'video/mp4',
+  m4v: 'video/x-m4v',
+  mov: 'video/quicktime',
+  avi: 'video/x-msvideo',
+  webm: 'video/webm',
+  mpg: 'video/mpeg',
+  mpeg: 'video/mpeg',
+  wmv: 'video/x-ms-wmv',
   mts: 'video/mp2t',
   m2ts: 'video/mp2t',
   mkv: 'video/x-matroska',

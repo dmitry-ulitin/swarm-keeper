@@ -38,6 +38,7 @@
     "@swarm-keeper/feature-trash": "workspace:*",
     "@swarm-keeper/feature-upload": "workspace:*",
     "@swarm-keeper/web-core": "workspace:*",
+    "@zip.js/zip.js": "2.27.0",
     "better-auth": "catalog:",
     "hash-wasm": "4.13.0",
     "rxjs": "catalog:",

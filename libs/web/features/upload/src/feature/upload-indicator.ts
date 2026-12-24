@@ -26,7 +26,8 @@ const MESSAGE_MS = 6000;
 /**
  * Keys built in code, listed for transloco-keys-manager:
  * t(shell.uploadDone, shell.uploadNothingNew, shell.uploadDuplicates, shell.uploadFailed, shell.uploadArePhotos,
- *   shell.uploadShow, shell.uploadDetails, shell.uploadShare, shell.uploadSkipped, shell.uploadSkippedDocuments)
+ *   shell.uploadShow, shell.uploadDetails, shell.uploadShare, shell.uploadSkipped, shell.uploadSkippedDocuments,
+ *   shell.uploadUnopened, shell.uploadArchives)
  */
 
 /**
@@ -138,19 +139,29 @@ export class UploadIndicator {
   private clearTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    // Announce runs that end while the header is on screen, not one that ended before.
-    let previous: UploadRunResult | null | undefined;
+    // Announce runs that end while the header is on screen, not one that ended before; and each
+    // once: a ZIP nothing came of makes the last run the latest again.
+    let seen: number | undefined;
+    let first = true;
     effect(() => {
       const run = this.queue.lastRun();
-      if (previous === null && run) untracked(() => this.announce(run));
-      previous = run;
+      if (run && run.id !== seen) {
+        seen = run.id;
+        if (!first) untracked(() => this.announce(run));
+      }
+      first = false;
     });
     // A drop where nothing could go starts no run: say so where it happened.
-    this.queue.skippedAlone.pipe(takeUntilDestroyed()).subscribe((skip) =>
-      this.snackBar.open(this.skippedText(skip.count, skip.place), undefined, {
-        duration: MESSAGE_MS,
-      }),
-    );
+    this.queue.skippedAlone.pipe(takeUntilDestroyed()).subscribe((skip) => {
+      const parts: string[] = [];
+      if (skip.unopened.length > 0)
+        parts.push(this.namesText('shell.uploadUnopened', skip.unopened));
+      if (skip.archives.length > 0) {
+        parts.push(this.namesText('shell.uploadArchives', skip.archives));
+      }
+      if (skip.count > 0) parts.push(this.skippedText(skip.count, skip.place));
+      this.snackBar.open(parts.join(' · '), undefined, { duration: MESSAGE_MS });
+    });
     // Opening the upload page shows the failures: the header need not keep pointing at them.
     this.router.events
       .pipe(
@@ -167,8 +178,8 @@ export class UploadIndicator {
   }
 
   private announce(run: UploadRunResult): void {
-    const failed = run.failed > 0;
-    // Something on /upload waits for the caller: failures to retry, photos to make documents.
+    const failed = run.failed > 0 || run.unopened.length > 0;
+    // Something on /upload waits for the caller: failures to see to, photos to make documents.
     const details = failed || run.convertible > 0;
     const parts: string[] = [];
     if (run.done > 0) parts.push(this.text('shell.uploadDone', run.done));
@@ -177,7 +188,11 @@ export class UploadIndicator {
     const duplicates = run.duplicates - run.convertible;
     if (duplicates > 0) parts.push(this.text('shell.uploadDuplicates', duplicates));
     if (run.convertible > 0) parts.push(this.text('shell.uploadArePhotos', run.convertible));
-    if (failed) parts.push(this.text('shell.uploadFailed', run.failed));
+    if (run.failed > 0) parts.push(this.text('shell.uploadFailed', run.failed));
+    if (run.unopened.length > 0) parts.push(this.namesText('shell.uploadUnopened', run.unopened));
+    if (run.archives.length > 0) {
+      parts.push(this.namesText('shell.uploadArchives', run.archives));
+    }
     if (run.skipped > 0) parts.push(this.skippedText(run.skipped, run.skippedPlace));
     // New files are private: showing them to the family is offered whatever else waits.
     const share = run.assetIds.length > 0 && !run.shared;
@@ -223,6 +238,11 @@ export class UploadIndicator {
       place === 'documents' ? 'shell.uploadSkippedDocuments' : 'shell.uploadSkipped',
       count,
     );
+  }
+
+  /** Archives nothing came of: one by its name, several counted. */
+  private namesText(key: string, names: readonly string[]): string {
+    return this.transloco.translate(key, { count: names.length, name: names[0] });
   }
 
   private text(key: string, count: number): string {

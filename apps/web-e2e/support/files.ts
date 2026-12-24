@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Download } from '@playwright/test';
 import yauzl from 'yauzl';
+import yazl from 'yazl';
 
 export const fixture = (name: string) =>
   readFileSync(new URL(`../../api/test/fixtures/${name}`, import.meta.url));
@@ -8,6 +9,18 @@ export const fixture = (name: string) =>
 /** Bytes after a JPEG's end marker are ignored by decoders: a fresh sha256, the same image. */
 export const uniqueJpeg = (tag: string) =>
   Buffer.concat([fixture('no-offset.jpg'), Buffer.from(tag)]);
+
+/** A ZIP of `entries`: the first is stored, the rest are compressed. */
+export async function zipOf(entries: Record<string, Buffer>): Promise<Buffer> {
+  const zip = new yazl.ZipFile();
+  Object.entries(entries).forEach(([name, bytes], n) =>
+    zip.addBuffer(bytes, name, { compress: n > 0 }),
+  );
+  zip.end();
+  const chunks: Buffer[] = [];
+  for await (const chunk of zip.outputStream) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+}
 
 /** A downloaded ZIP's entries: name and bytes. */
 export async function zipEntries(download: Download): Promise<Map<string, Buffer>> {

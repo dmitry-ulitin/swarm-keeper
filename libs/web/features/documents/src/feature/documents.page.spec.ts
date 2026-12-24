@@ -145,7 +145,7 @@ describe('DocumentsPage', () => {
     const got: unknown[] = [];
     hub.requests.subscribe((request) => got.push(request));
     const input = q('documents-file-input') as unknown as HTMLInputElement;
-    expect(input.getAttribute('accept')).toBe('application/pdf,image/*');
+    expect(input.getAttribute('accept')).toBe('application/pdf,image/*,.zip');
     const file = new File(['x'], 'scan.pdf', { type: 'application/pdf' });
     Object.defineProperty(input, 'files', { value: [file] });
     input.dispatchEvent(new Event('change'));

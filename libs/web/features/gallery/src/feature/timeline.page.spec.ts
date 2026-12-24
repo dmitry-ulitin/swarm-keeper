@@ -265,7 +265,7 @@ describe('TimelinePage', () => {
     expect(member.el.querySelector('[data-test="empty-upload"]')).not.toBeNull();
     // PDFs can be picked too: they go up as documents.
     expect(member.el.querySelector<HTMLInputElement>('[data-test="empty-files"]')?.accept).toBe(
-      'image/*,video/*,application/pdf',
+      'image/*,video/*,application/pdf,.zip',
     );
     TestBed.resetTestingModule();
     const viewer = await render({ items: [], months: [], permissions: ['asset:read'] });
@@ -296,7 +296,7 @@ describe('TimelinePage', () => {
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const hub = TestBed.inject(UploadHub);
     hub.requests.subscribe((request) =>
-      request.taken?.(request.files.filter((f) => f.type === 'image/jpeg').length),
+      request.taken?.(Promise.resolve(request.files.filter((f) => f.type === 'image/jpeg').length)),
     );
     const dropFiles = async (files: File[]) => {
       const drop = Object.assign(new Event('drop', { cancelable: true }), {
@@ -314,6 +314,19 @@ describe('TimelinePage', () => {
     expect(snack).not.toHaveBeenCalled();
   });
 
+  it('says how many files of a ZIP are uploading', async () => {
+    const { el, snack, fixture } = await render();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    TestBed.inject(UploadHub).requests.subscribe((r) => r.taken?.(Promise.resolve(3)));
+    const drop = Object.assign(new Event('drop', { cancelable: true }), {
+      dataTransfer: { items: [], files: [new File(['x'], 'photos.zip')] },
+    });
+    el.querySelector('[data-test="timeline"]')!.dispatchEvent(drop);
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(snack).toHaveBeenCalledWith('Uploading 3 files', 'Show', expect.anything());
+  });
+
   it('says a dropped archive must be unpacked, and still uploads the rest', async () => {
     const { el, snack, fixture } = await render({ lang: 'ru' });
     const hub = TestBed.inject(UploadHub);
@@ -321,7 +334,7 @@ describe('TimelinePage', () => {
     hub.requests.subscribe((request) => got.push([...request.files]));
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const dropped = [
-      new File(['x'], 'photos.zip', { type: 'application/zip' }),
+      new File(['x'], 'photos.rar'),
       new File(['x'], 'a.jpg', { type: 'image/jpeg' }),
     ];
     const drop = Object.assign(new Event('drop', { cancelable: true }), {
@@ -332,7 +345,7 @@ describe('TimelinePage', () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(got).toEqual([dropped]);
     expect(snack).toHaveBeenCalledWith(
-      'photos.zip — это архив: распакуйте его и перетащите папку',
+      'photos.rar — это архив: распакуйте его и перетащите папку',
       'Показать',
       expect.anything(),
     );

@@ -1,8 +1,14 @@
-const ARCHIVE = /\.(zip|rar|7z|tar|gz|tgz)$/i;
+const ZIP = /\.zip$/i;
+const ARCHIVE = /\.(rar|7z|tar|gz|tgz)$/i;
+
+/** A ZIP by its name: the upload takes the files inside it. */
+export function isZip(file: { name: string }): boolean {
+  return ZIP.test(file.name);
+}
 
 /**
- * An archive (zip, rar, 7z, tar, gz) by its name. A file manager may show a zip as a folder, but
- * the browser hands over one file, which is not uploaded: the person is told to unpack it.
+ * An archive the upload does not open (rar, 7z, tar, gz), by its name: the person is told to
+ * unpack it.
  */
 export function isArchive(file: { name: string }): boolean {
   return ARCHIVE.test(file.name);

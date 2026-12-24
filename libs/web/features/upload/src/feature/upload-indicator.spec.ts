@@ -90,6 +90,19 @@ describe('UploadIndicator', () => {
     expect(el.querySelector('[data-test="upload-finished"]')).toBeNull();
   }, 10_000);
 
+  it('does not announce a run again after a broken ZIP', async () => {
+    const queue = running();
+    const { snack, fixture } = await render(queue);
+    queue.items.update((items) => items.map((i) => ({ ...i, step: 'done' as const })));
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenCalledTimes(1);
+    queue.reading.set(true);
+    await fixture.whenStable();
+    queue.reading.set(false);
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a run of documents in Documents', async () => {
     const queue = fakeQueue([item({ id: 'a', kind: 'document', step: 'uploading' })]);
     const { snack, action, fixture } = await render(queue);
@@ -230,9 +243,66 @@ describe('UploadIndicator', () => {
     const { snack } = await render(queue);
     // The header's own labels load the language in the app; nothing on an idle indicator does.
     await firstValueFrom(TestBed.inject(TranslocoService).load('en'));
-    queue.skippedAlone.next({ count: 2, place: 'media' });
+    queue.skippedAlone.next({ count: 2, place: 'media', unopened: [], archives: [] });
     expect(snack.open).toHaveBeenCalledWith(
       '2 files skipped: not photos, videos or PDFs',
+      undefined,
+      { duration: 6000 },
+    );
+  });
+
+  it('says which ZIP could not be opened', async () => {
+    const queue = fakeQueue([item({ id: 'a', step: 'uploading' })]);
+    const { el, fixture, snack, action } = await render(queue);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    queue.unopened.set(['photos.zip']);
+    queue.items.update((items) => items.map((i) => ({ ...i, step: 'done' as const })));
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenLastCalledWith(
+      "1 file uploaded · Couldn't open photos.zip",
+      'Details',
+      {},
+    );
+    expect(el.querySelector('[data-test="upload-failed"]')).not.toBeNull();
+    action.next();
+    expect(navigate).toHaveBeenCalledWith('/upload');
+    // Drops where nothing could go: said at once.
+    queue.skippedAlone.next({ count: 0, place: 'media', unopened: ['photos.zip'], archives: [] });
+    expect(snack.open).toHaveBeenLastCalledWith("Couldn't open photos.zip", undefined, {
+      duration: 6000,
+    });
+    queue.skippedAlone.next({
+      count: 2,
+      place: 'media',
+      unopened: ['a.zip', 'b.zip'],
+      archives: [],
+    });
+    expect(snack.open).toHaveBeenLastCalledWith(
+      "Couldn't open 2 ZIP files · 2 files skipped: not photos, videos or PDFs",
+      undefined,
+      { duration: 6000 },
+    );
+  });
+
+  it('names an archive found inside a ZIP, which nobody unpacked', async () => {
+    const queue = fakeQueue([item({ id: 'a', step: 'uploading' })]);
+    const { fixture, snack } = await render(queue, 'ru');
+    queue.runArchives.set(['inner.zip']);
+    queue.items.update((items) => items.map((i) => ({ ...i, step: 'done' as const })));
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenLastCalledWith(
+      'Загружен 1 файл · inner.zip — это архив: распакуйте его и перетащите папку',
+      'Показать',
+      { duration: 6000 },
+    );
+    queue.skippedAlone.next({
+      count: 0,
+      place: 'media',
+      unopened: [],
+      archives: ['a.zip', 'b.7z'],
+    });
+    expect(snack.open).toHaveBeenLastCalledWith(
+      'Пропущено 2 архива: распакуйте их и перетащите папки',
       undefined,
       { duration: 6000 },
     );

@@ -23,9 +23,17 @@ export class UploadPage {
   /** Finished rows collapse into one; everything else shows as a row. */
   protected readonly rows = computed(() => this.queue.items().filter((i) => i.step !== 'done'));
   protected readonly summary = this.queue.summary;
+  protected readonly hasSummary = computed(() => {
+    const { total, skipped, archives, unopened } = this.summary();
+    return total + skipped + archives.length + unopened.length > 0;
+  });
   /** Nothing left to do: the summary becomes the batch's result. */
   protected readonly finished = computed(() => this.summary().active === 0);
   protected readonly hasFailures = computed(() => this.finished() && this.summary().failed > 0);
+  /** Files that failed, or ZIPs that could not be opened. */
+  protected readonly hasProblems = computed(
+    () => this.hasFailures() || (this.finished() && this.summary().unopened.length > 0),
+  );
   /** The finished run uploaded new files, which are private until shown to the family. */
   protected readonly canShare = computed(() => {
     const run = this.queue.lastRun();
@@ -49,7 +57,7 @@ export class UploadPage {
   }
 
   protected pick(input: HTMLInputElement): void {
-    this.queue.add(Array.from(input.files ?? []));
+    void this.queue.add(Array.from(input.files ?? []));
     input.value = '';
   }
 
@@ -61,6 +69,6 @@ export class UploadPage {
   protected async drop(event: DragEvent): Promise<void> {
     event.preventDefault();
     this.dragging = false;
-    if (event.dataTransfer) this.queue.add(await filesFromDrop(event.dataTransfer));
+    if (event.dataTransfer) void this.queue.add(await filesFromDrop(event.dataTransfer));
   }
 }
