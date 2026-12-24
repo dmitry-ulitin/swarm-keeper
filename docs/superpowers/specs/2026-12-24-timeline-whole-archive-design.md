@@ -1,6 +1,6 @@
 # Timeline: the whole archive (A11a)
 
-**Status:** written 2026-12-24, waiting for the owner's approval.
+**Status:** approved 2026-12-24.
 
 Items marked *(call)* are Claude's own decisions, not something the owner was asked about. The behaviour under "What people see" was played back to the owner, who confirmed it.
 

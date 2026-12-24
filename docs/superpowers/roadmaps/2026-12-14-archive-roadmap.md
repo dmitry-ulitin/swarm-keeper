@@ -167,7 +167,7 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 - Order agreed with the owner on 2026-12-24. Six steps, each with its own design, plan and branch. A11a goes first because it changes how the timeline loads and renders photos, which the others build on. A11b and A11c can swap; favorites reuse the filters; search goes after them. A11f was added by the owner the same day, for later; its place in the order is open.
 - Picks up what earlier steps deferred: virtual scrolling and the year scrubber (A3), Shift+click ranges (A6a, A7), filters (A6b), and possibly tags and people on photos (A8a).
-- A11a design: `docs/superpowers/specs/2026-12-24-timeline-whole-archive-design.md`.
+- A11a design: `docs/superpowers/specs/2026-12-24-timeline-whole-archive-design.md`, plan `docs/superpowers/plans/2026-12-24-timeline-whole-archive.md`.
 
 ## Carried items
 
