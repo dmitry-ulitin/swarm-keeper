@@ -387,6 +387,51 @@ describe('TimelineStore', () => {
     });
   });
 
+  describe('the photo to bring to the screen', () => {
+    it('takes the month of a loaded item without a request', async () => {
+      const { store } = await opened('2024-03');
+      await store.reveal('b');
+      expect(store.revealing()).toEqual({ id: 'b', month: '2024-03' });
+      expect(api.asset).not.toHaveBeenCalled();
+      store.revealed();
+      expect(store.revealing()).toBeNull();
+    });
+
+    it('asks for one that is not loaded', async () => {
+      const { store } = await opened('2024-03');
+      api.asset.mockResolvedValueOnce(tile('c', '2023-12-24T10:00:00.000'));
+      await store.reveal('c');
+      expect(api.asset).toHaveBeenCalledWith('c');
+      expect(store.revealing()).toEqual({ id: 'c', month: '2023-12' });
+    });
+
+    it('reveals nothing when the photo is gone', async () => {
+      const { store } = await opened('2024-03');
+      await store.reveal('a');
+      api.asset.mockRejectedValueOnce({ status: 404 });
+      await store.reveal('gone');
+      expect(store.revealing()).toBeNull();
+    });
+
+    it('a later photo, or the person scrolling, wins over an answer still on its way', async () => {
+      const { store } = await opened('2024-03');
+      let answer!: (item: TimelineItem) => void;
+      const slow = () => new Promise<TimelineItem>((resolve) => (answer = resolve));
+      api.asset.mockImplementationOnce(slow);
+      const first = store.reveal('c');
+      await store.reveal('b');
+      answer(tile('c', '2023-12-24T10:00:00.000'));
+      await first;
+      expect(store.revealing()?.id).toBe('b');
+      api.asset.mockImplementationOnce(slow);
+      const second = store.reveal('c');
+      store.revealed();
+      answer(tile('c', '2023-12-24T10:00:00.000'));
+      await second;
+      expect(store.revealing()).toBeNull();
+    });
+  });
+
   describe('visibility', () => {
     it('setVisibility sends the ids, patches the changed items and returns them', async () => {
       api.data['2024-03'] = [

@@ -50,6 +50,7 @@ function monthsOf(items: TimelineItem[], months: Partial<MonthView>[]): MonthVie
 function fakeStore(items: TimelineItem[], given: Partial<MonthView>[]) {
   const list = signal(items);
   const states = signal(given);
+  const revealing = signal<{ id: string; month: string } | null>(null);
   const selected = signal<ReadonlySet<string>>(new Set());
   return {
     selected,
@@ -106,6 +107,8 @@ function fakeStore(items: TimelineItem[], given: Partial<MonthView>[]) {
     months: computed(() => monthsOf(list(), states())),
     loaded: signal(true),
     error: signal(false),
+    revealing,
+    revealed: vi.fn(() => revealing.set(null)),
     want: vi.fn<(months: readonly string[]) => void>(),
     retry: vi.fn<(month: string) => void>(),
     load: vi.fn(async () => undefined),
@@ -553,6 +556,122 @@ describe('TimelinePage', () => {
       } finally {
         vi.unstubAllGlobals();
       }
+    });
+  });
+
+  describe('the photo closed in the viewer', () => {
+    const many = (month: string, count: number) =>
+      Array.from({ length: count }, (_, i) => tile(`${month}-${i}`, `${month}-02T10:00:00.000`));
+    const idle = (month: string, photos: number): Partial<MonthView> => ({
+      month,
+      photos,
+      ratio: photos * 1.5,
+      status: 'idle',
+    });
+    let scrollY = 0;
+
+    beforeEach(() => {
+      scrollY = 0;
+      vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
+      vi.spyOn(window, 'scrollBy').mockImplementation(((options: ScrollToOptions) => {
+        scrollY = Math.max(scrollY + options.top!, 0);
+        window.dispatchEvent(new Event('scroll'));
+      }) as typeof window.scrollBy);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    async function long(items: TimelineItem[], months: Partial<MonthView>[]) {
+      const page = await render({ items, months });
+      document.body.append(page.el);
+      const canvas = page.el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+      vi.spyOn(canvas, 'getBoundingClientRect').mockImplementation(
+        () => ({ top: -scrollY }) as DOMRect,
+      );
+      const reveal = async (id: string, month: string) => {
+        page.store.revealing.set({ id, month });
+        await page.fixture.whenStable();
+      };
+      const focused = () => (document.activeElement as HTMLElement).dataset['id'];
+      /** Where the focused tile's row is on the screen. */
+      const rowTop = () => {
+        const row = document.activeElement!.closest<HTMLElement>('.row')!;
+        const month = row.closest<HTMLElement>('[data-test="month"]')!;
+        return (
+          parseFloat(month.style.insetBlockStart) + parseFloat(row.style.insetBlockStart) - scrollY
+        );
+      };
+      return { ...page, reveal, focused, rowTop };
+    }
+
+    it('only gets the focus when its tile is fully on the screen', async () => {
+      const { reveal, focused, store } = await long(many('2024-03', 500), []);
+      await reveal('2024-03-2', '2024-03');
+      expect(focused()).toBe('2024-03-2');
+      expect(scrollY).toBe(0);
+      expect(store.revealed).toHaveBeenCalled();
+    });
+
+    it('is scrolled to the middle and focused when it is elsewhere', async () => {
+      const { reveal, focused, rowTop } = await long(many('2024-03', 500), []);
+      await reveal('2024-03-300', '2024-03');
+      expect(focused()).toBe('2024-03-300');
+      expect(rowTop()).toBeGreaterThan(window.innerHeight / 4);
+      expect(rowTop()).toBeLessThan(window.innerHeight / 2);
+    });
+
+    it('in a month not loaded: goes to the month, and to the tile once it loads', async () => {
+      const { reveal, focused, rowTop, store, fixture } = await long(many('2024-03', 100), [
+        idle('2020-01', 200),
+      ]);
+      await reveal('2020-01-150', '2020-01');
+      expect(scrollY).toBeGreaterThan(3000);
+      expect(store.want).toHaveBeenLastCalledWith(['2020-01']);
+      expect(store.revealed).not.toHaveBeenCalled();
+      store.items.update((items) => [...items, ...many('2020-01', 200)]);
+      store.states.set([]);
+      await fixture.whenStable();
+      expect(focused()).toBe('2020-01-150');
+      expect(rowTop()).toBeGreaterThan(0);
+      expect(rowTop()).toBeLessThan(window.innerHeight);
+      expect(store.revealed).toHaveBeenCalled();
+    });
+
+    it('is given up when the month fails or no longer holds it', async () => {
+      const { reveal, store, fixture } = await long(many('2024-03', 100), [idle('2020-01', 200)]);
+      await reveal('2020-01-x', '2020-01');
+      store.states.set([{ ...idle('2020-01', 200), status: 'failed' }]);
+      await fixture.whenStable();
+      expect(store.revealed).toHaveBeenCalledTimes(1);
+      const before = scrollY;
+      await reveal('2024-03-x', '2024-03');
+      expect(store.revealed).toHaveBeenCalledTimes(2);
+      await reveal('1999-01-x', '1999-01');
+      expect(store.revealed).toHaveBeenCalledTimes(3);
+      expect(scrollY).toBe(before);
+    });
+
+    it('is given up when the person scrolls first', async () => {
+      const { reveal, store, fixture } = await long(many('2024-03', 100), [idle('2020-01', 200)]);
+      await reveal('2020-01-150', '2020-01');
+      scrollY = 500;
+      window.dispatchEvent(new Event('scroll'));
+      await fixture.whenStable();
+      expect(store.revealed).toHaveBeenCalled();
+      store.items.update((items) => [...items, ...many('2020-01', 200)]);
+      store.states.set([]);
+      await fixture.whenStable();
+      expect(scrollY).toBe(500);
+    });
+
+    it('waits for the summary when the viewer was opened from a link', async () => {
+      const { reveal, focused, store, fixture } = await long([], []);
+      store.loaded.set(false);
+      await reveal('2024-03-300', '2024-03');
+      expect(store.revealed).not.toHaveBeenCalled();
+      store.items.set(many('2024-03', 500));
+      store.loaded.set(true);
+      await fixture.whenStable();
+      expect(focused()).toBe('2024-03-300');
     });
   });
 

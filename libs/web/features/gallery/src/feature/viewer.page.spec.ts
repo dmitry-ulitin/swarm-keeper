@@ -96,6 +96,7 @@ async function open(
     refreshSummary: vi.fn(async () => undefined),
     load: vi.fn(async () => undefined),
     patchVisibility: vi.fn(),
+    reveal: vi.fn(async () => undefined),
   };
   // The album page beneath, as the viewer finds it under /albums/a.
   const album = {
@@ -306,19 +307,31 @@ describe('ViewerPage', () => {
     expect(failed.q('viewer-video-failed')?.textContent).toContain('Скачайте');
   });
 
-  it('closing returns focus to the tile', async () => {
+  it('closing tells the timeline what was shown last', async () => {
+    const v = await open('/photos/b');
+    await v.key('ArrowRight');
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    v.timeline.reveal.mockImplementation(async () => {
+      // The page may scroll again by then.
+      expect(document.documentElement.style.overflow).toBe('');
+    });
+    await v.key('Escape');
+    expect(v.timeline.reveal).toHaveBeenCalledExactlyOnceWith('c');
+  });
+
+  it('closing in an album returns focus to the tile', async () => {
     const link = document.createElement('a');
-    link.href = '/photos/c';
+    link.href = '/albums/a/photos/x';
     link.dataset['test'] = 'photo-link';
     document.body.append(link);
     try {
-      const v = await open('/photos/b');
-      await v.key('ArrowRight');
+      const v = await open('/albums/a/photos/x');
       expect(document.documentElement.style.overflow).toBe('hidden');
       await v.key('Escape');
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(document.activeElement).toBe(link);
       expect(document.documentElement.style.overflow).toBe('');
+      expect(v.timeline.reveal).not.toHaveBeenCalled();
     } finally {
       link.remove();
     }

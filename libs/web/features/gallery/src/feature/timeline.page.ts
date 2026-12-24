@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   type Signal,
   afterNextRender,
   afterRenderEffect,
@@ -50,6 +51,7 @@ import {
   type Place,
   type TimelineLayout,
   estimateHeight,
+  findRow,
   layoutTimeline,
   placeAt,
   topOf,
@@ -119,6 +121,7 @@ export class TimelinePage {
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
   private readonly addToAlbum = inject(AddToAlbum);
+  private readonly injector = inject(Injector);
 
   protected readonly lang = this.appearance.lang;
   protected readonly family = computed(() => this.auth.activeFamily());
@@ -221,6 +224,9 @@ export class TimelinePage {
   private readonly passing = signal(false);
   private dragged = false;
   private rest: ReturnType<typeof setTimeout> | undefined;
+  /** The photo being revealed, and whether the page has gone to its month already. */
+  private sought: { id: string; month: string } | null = null;
+  private gone = false;
 
   /** The photo whose tile holds the focus: its row stays, or the keyboard would lose its place. */
   protected readonly focused = signal<string | null>(null);
@@ -261,7 +267,11 @@ export class TimelinePage {
       const months = this.wanted();
       untracked(() => this.store.want(months));
     });
-    this.view.onUserScroll(() => this.asked.set(null));
+    this.view.onUserScroll(() => {
+      this.asked.set(null);
+      this.store.revealed();
+    });
+    effect(() => this.reveal());
     // The page ended before the asked place: try again whenever the layout changes.
     let short = false;
     effect(() => {
@@ -302,6 +312,53 @@ export class TimelinePage {
       if (probe) resize.observe(probe);
       destroyRef.onDestroy(() => resize.disconnect());
     });
+  }
+
+  /** Brings the photo the viewer showed last to the screen, loading its month first if need be. */
+  private reveal(): void {
+    const target = this.store.revealing();
+    if (target !== this.sought) this.gone = false;
+    this.sought = target;
+    if (!target || !this.store.loaded()) return;
+    const layout = this.layout();
+    const month = this.store.months().find((other) => other.month === target.month);
+    const row = findRow(layout, target.id);
+    untracked(() => {
+      if (row) {
+        const [top, height] = [this.view.top(), this.view.height()];
+        if (row.top < top || row.top + row.height > top + height) {
+          this.goTo(row.top + row.height / 2 - height / 2);
+        }
+        this.focusPhoto(target.id);
+        this.store.revealed();
+      } else if (
+        !month ||
+        month.status === 'failed' ||
+        (month.status === 'ready' && !month.stale)
+      ) {
+        this.store.revealed();
+      } else if (!this.gone) {
+        // Near the screen it loads, and this runs again.
+        this.gone = true;
+        this.goTo(layout.blocks.find((block) => block.month === month.month)?.top ?? 0);
+      }
+    });
+  }
+
+  private goTo(top: number): void {
+    this.asked.set(null);
+    this.view.scrollTo(top);
+  }
+
+  private focusPhoto(id: string): void {
+    this.focused.set(id);
+    afterNextRender(
+      () =>
+        this.canvas()
+          ?.nativeElement.querySelector<HTMLElement>(`a[data-id="${CSS.escape(id)}"]`)
+          ?.focus({ preventScroll: true }),
+      { injector: this.injector },
+    );
   }
 
   /** Goes to a place on the scale. */

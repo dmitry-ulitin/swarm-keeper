@@ -19,6 +19,7 @@ import {
   placeItem,
   reconcileSelection,
   replaceItems,
+  monthOf,
 } from './timeline-months';
 
 /** Processing tiles are checked this often, at most this many at a time. */
@@ -48,9 +49,17 @@ interface TimelineState {
   error: boolean;
   /** The selected items, in the order they were selected, whatever months are loaded. */
   chosen: ReadonlyMap<string, TimelineItem>;
+  /** The photo the page should bring to the screen, or null. */
+  revealing: { id: string; month: string } | null;
 }
 
-const initial: TimelineState = { months: [], loaded: false, error: false, chosen: new Map() };
+const initial: TimelineState = {
+  months: [],
+  loaded: false,
+  error: false,
+  chosen: new Map(),
+  revealing: null,
+};
 
 /** The month is not complete, or what is shown of it may be out of date. */
 const needsReading = (month: MonthView) =>
@@ -106,6 +115,8 @@ export const TimelineStore = signalStore(
     /** Months near the screen, most wanted first. */
     let wanted: string[] = [];
     const reading = new Set<string>();
+    /** Bumped by every request to reveal a photo, and by giving it up. */
+    let reveals = 0;
     /** Stale months that could not be read again: they wait for the next reading of the summary. */
     const refused = new Set<string>();
 
@@ -253,6 +264,24 @@ export const TimelineStore = signalStore(
       want(months: readonly string[]): void {
         wanted = [...months];
         pump();
+      },
+
+      /** Asks the page to bring a photo to the screen; one that is gone reveals nothing. */
+      async reveal(id: string): Promise<void> {
+        const mine = ++reveals;
+        const known = store.items().find((item) => item.id === id);
+        patchState(store, { revealing: known ? { id, month: monthOf(known) } : null });
+        if (known) return;
+        const item = await api.asset(id).catch(() => null);
+        if (item && mine === reveals) {
+          patchState(store, { revealing: { id, month: monthOf(item) } });
+        }
+      },
+
+      /** The photo is on the screen, or no longer looked for. */
+      revealed(): void {
+        reveals++;
+        patchState(store, { revealing: null });
       },
 
       /** Reads a failed month again, before the others. */
