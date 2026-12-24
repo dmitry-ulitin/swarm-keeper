@@ -75,7 +75,7 @@ const UNDO_MS = 8000;
 const FALLBACK_WIDTH = 960;
 /** The same for a month's heading. */
 const FALLBACK_HEADING = 84;
-/** A drag of the scale loads what is under it once it rests this long. */
+/** Moving along the scale loads what is under it once it rests this long. */
 const REST_MS = 150;
 /** The scale is a handle in windows up to this width. */
 const PHONE = '(max-width: 37.5em)';
@@ -148,6 +148,8 @@ export class TimelinePage {
   /** The full width for tiles, and how far from the window's right edge it ends. */
   private readonly width = signal(0);
   private readonly edge = signal(0);
+  /** The same width beside the browser's scrollbar, also while the scale stands in for it. */
+  private readonly narrow = signal(0);
   private readonly headingHeight = signal(0);
   private readonly rowHeight = inject(TileSizeService).rowHeight;
   private readonly gap = tokenPx('--space-0', 2);
@@ -188,7 +190,8 @@ export class TimelinePage {
   protected readonly scaled = computed(() => {
     const months = this.store.months();
     if (months.length < 2) return false;
-    const full = this.full();
+    // Hiding the scrollbar widens the page: that must not decide whether the scale shows.
+    const full = { ...this.full(), width: this.narrow() || FALLBACK_WIDTH };
     const height = months.reduce(
       (sum, month) =>
         sum + full.heading + estimateHeight(month.ratio, month.photos + month.videos, full),
@@ -220,9 +223,8 @@ export class TimelinePage {
     }
     return placeAt(layout, top);
   });
-  /** The scale is moving under the finger: nothing loads until it rests. */
+  /** The person is moving along the scale: nothing loads until it rests. */
   private readonly passing = signal(false);
-  private dragged = false;
   private rest: ReturnType<typeof setTimeout> | undefined;
   /** The photo being revealed, and whether the page has gone to its month already. */
   private sought: { id: string; month: string } | null = null;
@@ -301,8 +303,12 @@ export class TimelinePage {
       const container = this.container()?.nativeElement;
       const probe = this.probe()?.nativeElement;
       if (!container || typeof ResizeObserver === 'undefined') return;
+      let scrollbar = 0;
       const resize = new ResizeObserver(() => {
+        const own = root.contains(OWN_SCROLL);
+        if (!own) scrollbar = window.innerWidth - document.documentElement.clientWidth;
         this.width.set(container.clientWidth);
+        this.narrow.set(container.clientWidth - (own ? scrollbar : 0));
         this.edge.set(window.innerWidth - container.getBoundingClientRect().right);
         this.scaleSpace.set(tokenPx('--fa-timeline-scale', 56) + tokenPx('--space-2', 8));
         this.yearHeight.set(tokenPx('--fa-lh-caption', 16));
@@ -366,13 +372,14 @@ export class TimelinePage {
     const layout = this.layout();
     const block = layout.blocks[place.index];
     if (!block) return;
+    // Going elsewhere: the photo closed in the viewer is no longer looked for.
+    this.store.revealed();
     this.asked.set({ month: block.month, part: place.part });
     this.view.scrollTo(topOf(layout, place));
-    if (this.dragged) this.pass();
+    this.pass();
   }
 
   protected drag(dragging: boolean): void {
-    this.dragged = dragging;
     clearTimeout(this.rest);
     if (dragging) this.pass();
     else this.passing.set(false);
@@ -416,6 +423,8 @@ export class TimelinePage {
     if (count > 1 && !(await this.confirmTrash({ count }))) return;
     try {
       const ids = await this.store.deleteSelected();
+      // Someone else had deleted them all.
+      if (ids.length === 0) return;
       this.snackBar
         .open(
           this.text('gallery.trash.moved', { count: ids.length }),

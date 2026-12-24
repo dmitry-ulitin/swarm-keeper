@@ -453,7 +453,80 @@ describe('TimelinePage', () => {
       expect(named()).toBe('July 2023');
       expect(scrollY).toBeCloseTo(topOf('July 2023')!, 0);
       expect(scrollY).toBeGreaterThan(1000);
-      expect(store.want).toHaveBeenLastCalledWith(['2023-07', '2024-03']);
+      await vi.waitFor(() => expect(store.want).toHaveBeenLastCalledWith(['2023-07', '2024-03']));
+    });
+
+    it('a held key loads only the month it stops at', async () => {
+      const { scale, store } = await long();
+      const loaded = () => store.want.mock.calls.map(([m]) => m).filter((m) => m.length > 0);
+      vi.useFakeTimers();
+      try {
+        store.want.mockClear();
+        for (let i = 0; i < 2; i++) {
+          scale().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+          await vi.advanceTimersByTimeAsync(60);
+        }
+        expect(loaded()).toEqual([]);
+        await vi.advanceTimersByTimeAsync(150);
+        expect(loaded()).toEqual([['2020-01', '2023-07']]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a jump gives up the photo still being looked for', async () => {
+      const { key, store, fixture } = await long();
+      store.revealing.set({ id: 'x', month: '2020-01' });
+      await fixture.whenStable();
+      expect(scrollY).toBeGreaterThan(1000);
+      await key('Home');
+      expect(scrollY).toBe(0);
+      expect(store.revealing()).toBeNull();
+    });
+
+    it('does not come and go with the room of the scrollbar it replaces', async () => {
+      const root = document.documentElement;
+      const own = () => root.classList.contains('sk-own-scroll');
+      const resized: (() => void)[] = [];
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            resized.push(callback);
+          }
+          observe(): void {}
+          disconnect(): void {}
+        },
+      );
+      // 15 px of scrollbar beside the page, as on Windows, until the scale takes its place.
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() =>
+        own() ? window.innerWidth : window.innerWidth - 15,
+      );
+      try {
+        const { store, fixture } = await long();
+        const settle = async () => {
+          for (const callback of resized) callback();
+          await fixture.whenStable();
+        };
+        const seen = new Set<boolean>();
+        const unsteady: number[] = [];
+        // From well under two screens to well over, in steps finer than 15 px of width.
+        for (let ratio = 5; ratio < 40; ratio += 0.1) {
+          store.states.set(
+            ['2024-03', '2024-02', '2024-01'].map((month) => ({ ...idle(month, 10), ratio })),
+          );
+          await fixture.whenStable();
+          await settle();
+          const shown = own();
+          seen.add(shown);
+          await settle();
+          if (own() !== shown) unsteady.push(ratio);
+        }
+        expect(seen.size).toBe(2);
+        expect(unsteady).toEqual([]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
 
     it('follows the page as the person scrolls', async () => {

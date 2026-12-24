@@ -38,6 +38,12 @@ export function chunks<T>(list: readonly T[], size: number): T[][] {
   return out;
 }
 
+/** The photo a refusal is about, when it is there no more: someone else deleted or hid it. */
+function goneId(failure: unknown): string | null {
+  const error = (failure as { error?: { code?: string; params?: { id?: string } } } | null)?.error;
+  return error?.code === 'NOT_FOUND' ? (error.params?.id ?? null) : null;
+}
+
 type Visibility = TimelineItem['visibility'];
 
 interface TimelineState {
@@ -151,19 +157,11 @@ export const TimelineStore = signalStore(
         do {
           const page = await api.monthPage(name, cursor);
           fresh.push(...page.items);
-          const whole = page.nextCursor === null;
-          if (mine !== epoch && !again && !(whole && from === null)) {
-            // Its first pages may be out of date by now: the month starts over.
-            restart(name);
-            return;
-          }
-          if (again || mine !== epoch) {
-            if (whole) {
-              const stale = mine !== epoch;
-              patchState(store, { months: replaceItems(store.months(), name, fresh, stale) });
-            }
-          } else {
-            patchState(store, { months: addPage(store.months(), name, page) });
+          const stale = mine !== epoch;
+          if (!again) {
+            patchState(store, { months: addPage(store.months(), name, page, stale) });
+          } else if (page.nextCursor === null) {
+            patchState(store, { months: replaceItems(store.months(), name, fresh, stale) });
           }
           cursor = page.nextCursor;
         } while (cursor !== null && wanted.includes(name));
@@ -182,18 +180,6 @@ export const TimelineStore = signalStore(
         months: store
           .months()
           .map((month) => (month.month === name ? { ...month, status } : month)),
-      });
-    }
-
-    function restart(name: string): void {
-      patchState(store, {
-        months: store
-          .months()
-          .map((month) =>
-            month.month === name && month.status === 'idle'
-              ? { ...month, items: [], cursor: null }
-              : month,
-          ),
       });
     }
 
@@ -245,6 +231,34 @@ export const TimelineStore = signalStore(
         months: dropItems(store.months(), gone),
         chosen: new Map([...store.chosen()].filter(([id]) => !gone.has(id))),
       });
+    }
+
+    /**
+     * Sends `ids`, at most MAX_IDS per request. The server takes a request whole or not at all, so
+     * a photo that is there no more is taken out here and the others are sent again. Returns
+     * whether there were any such; other failures are rethrown.
+     */
+    async function sendAll(
+      ids: readonly string[],
+      send: (part: string[]) => Promise<void>,
+    ): Promise<boolean> {
+      let someGone = false;
+      for (const part of chunks(ids, MAX_IDS)) {
+        let left = part;
+        while (left.length > 0) {
+          try {
+            await send(left);
+            break;
+          } catch (failure) {
+            const gone = goneId(failure);
+            if (gone === null || !left.includes(gone)) throw failure;
+            someGone = true;
+            removeLocally([gone]);
+            left = left.filter((id) => id !== gone);
+          }
+        }
+      }
+      return someGone;
     }
 
     /** Sets `visibility` on the loaded items among `ids`; others are ignored. */
@@ -308,9 +322,10 @@ export const TimelineStore = signalStore(
       async setVisibility(ids: readonly string[], visibility: Visibility): Promise<string[]> {
         const changed: string[] = [];
         try {
-          for (const part of chunks(ids, MAX_IDS)) {
+          const someGone = await sendAll(ids, async (part) => {
             changed.push(...(await api.setVisibility(part, visibility)).changed);
-          }
+          });
+          if (someGone) void refreshSummary();
         } finally {
           patchVisibility(changed, visibility);
         }
@@ -336,13 +351,13 @@ export const TimelineStore = signalStore(
         const ids = [...store.selected()];
         const deleted: string[] = [];
         try {
-          for (const part of chunks(ids, MAX_IDS)) {
+          await sendAll(ids, async (part) => {
             await api.deleteAssets(part);
             deleted.push(...part);
-          }
+          });
         } finally {
           removeLocally(deleted);
-          if (deleted.length > 0) await refreshSummary();
+          await refreshSummary();
         }
         return deleted;
       },
@@ -355,12 +370,12 @@ export const TimelineStore = signalStore(
         const ids = [...store.selected()];
         const changed: string[] = [];
         try {
-          for (const part of chunks(ids, MAX_IDS)) {
+          await sendAll(ids, async (part) => {
             changed.push(...(await api.setKind(part, 'document')).changed);
-          }
+          });
         } finally {
           removeLocally(changed);
-          if (changed.length > 0) await refreshSummary();
+          await refreshSummary();
         }
         return changed;
       },

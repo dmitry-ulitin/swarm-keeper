@@ -11,6 +11,9 @@ import {
 } from '@angular/core';
 import { type TimelineLayout, heldTop } from './timeline-layout';
 
+/** Material's dialogs hold the page by fixing the root element at a negative `top`. */
+const LOCKED = 'cdk-global-scrollblock';
+
 /**
  * Which part of the timeline's canvas the window shows. When the layout changes above it (a month
  * loads and turns out taller than estimated, the tiles change size), the window moves along in the
@@ -28,6 +31,7 @@ export class TimelineView {
   /** Where we scrolled the window ourselves: the event that follows is not the person's. */
   private moved: number | null = null;
   private moving = false;
+  private readonly root = document.documentElement;
 
   /** The canvas position under the lower edge of the sticky heading, in px. */
   readonly top: Signal<number>;
@@ -56,6 +60,7 @@ export class TimelineView {
     afterRenderEffect(() => this.follow(this.position()));
 
     const onScroll = () => {
+      if (this.locked()) return;
       const ours = this.moved !== null && Math.abs(window.scrollY - this.moved) < 1;
       if (ours || this.moving) return;
       this.moved = null;
@@ -83,13 +88,24 @@ export class TimelineView {
       resize.observe(head);
       onCleanup(() => resize.disconnect());
     });
+    // The dialog is gone and the page scrolled back to where it was when it opened; this runs
+    // before the next frame and before that scroll is reported.
+    let locked = this.locked();
+    const unlock = new MutationObserver(() => {
+      const was = locked;
+      locked = this.locked();
+      if (!was || locked) return;
+      this.follow(untracked(this.position));
+      this.moved = window.scrollY;
+    });
+    unlock.observe(this.root, { attributes: true, attributeFilter: ['class'] });
     // The browser would hold on to a row of its own choice, and both corrections would add up.
-    const root = document.documentElement;
-    root.style.setProperty('overflow-anchor', 'none');
+    this.root.style.setProperty('overflow-anchor', 'none');
     inject(DestroyRef).onDestroy(() => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', measure);
-      root.style.removeProperty('overflow-anchor');
+      unlock.disconnect();
+      this.root.style.removeProperty('overflow-anchor');
     });
   }
 
@@ -108,6 +124,11 @@ export class TimelineView {
     if (!this.parts.canvas()) return;
     const now = this.raw();
     if (Math.abs(top - Math.max(now, 0)) <= 0.5) return;
+    if (this.locked()) {
+      const offset = -parseFloat(this.root.style.top) || 0;
+      this.root.style.top = `${-(top <= 0 ? 0 : offset + top - now)}px`;
+      return;
+    }
     // The very top is the top of the page, with everything above the canvas.
     const delta = top <= 0 ? -window.scrollY : top - now;
     // The event may come at once or in the next frame.
@@ -116,6 +137,10 @@ export class TimelineView {
     this.moving = false;
     this.moved = window.scrollY;
     this.position.set(this.actual());
+  }
+
+  private locked(): boolean {
+    return this.root.classList.contains(LOCKED);
   }
 
   private actual(): number {

@@ -46,6 +46,9 @@ class Page {
   readonly view = new TimelineView({ canvas: this.canvas, head: this.head, layout: this.layout });
 }
 
+const root = document.documentElement;
+const locked = () => root.classList.contains('cdk-global-scrollblock');
+
 describe('TimelineView', () => {
   let scrollY = 0;
   /** The furthest the page scrolls. */
@@ -58,6 +61,8 @@ describe('TimelineView', () => {
     moves = [];
     vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
     vi.spyOn(window, 'scrollBy').mockImplementation(((options: ScrollToOptions) => {
+      // A page fixed in place does not scroll.
+      if (locked()) return;
       moves.push(options.top!);
       expect(options.behavior).toBe('instant');
       scrollY = Math.min(Math.max(scrollY + options.top!, 0), limit);
@@ -73,10 +78,14 @@ describe('TimelineView', () => {
     ) {
       if (!this.hasAttribute('data-canvas')) return { top: 0 } as DOMRect;
       const above = document.querySelector('aside') ? CANVAS - HEAD + BAR : CANVAS;
-      return { top: above - scrollY } as DOMRect;
+      return { top: above - (locked() ? -parseFloat(root.style.top) : scrollY) } as DOMRect;
     });
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    root.style.top = '';
+    root.classList.remove('cdk-global-scrollblock');
+  });
 
   async function setup() {
     const fixture = TestBed.createComponent(Page);
@@ -140,6 +149,35 @@ describe('TimelineView', () => {
     await fixture.whenStable();
     expect(moves).toEqual([]);
     expect(view.top()).toBe(0);
+  });
+
+  it('holds the place behind a dialog, which fixes the page, and after it', async () => {
+    const { page, view, user, scroll, fixture } = await setup();
+    const february = page.layout().blocks[1]!;
+    await scroll(february.rows[3]!.top + 200);
+    const canvas = () => document.querySelector('[data-canvas]')!.getBoundingClientRect().top;
+    document.body.append(fixture.nativeElement);
+    const place = () => page.layout().blocks[1]!.rows[3]!.top + canvas();
+    const before = place();
+    user.mockClear();
+    // As Material's dialogs do it.
+    const y = scrollY;
+    root.style.top = `${-y}px`;
+    root.classList.add('cdk-global-scrollblock');
+    scrollY = 0;
+    window.dispatchEvent(new Event('scroll'));
+    page.months.set([month('2024-03', 50), page.months()[1]!]);
+    await fixture.whenStable();
+    expect(place()).toBeCloseTo(before);
+    root.style.top = '';
+    root.classList.remove('cdk-global-scrollblock');
+    scrollY = y;
+    await Promise.resolve();
+    window.dispatchEvent(new Event('scroll'));
+    await fixture.whenStable();
+    expect(place()).toBeCloseTo(before);
+    expect(view.top()).toBeCloseTo(page.layout().blocks[1]!.rows[3]!.top);
+    expect(user).not.toHaveBeenCalled();
   });
 
   it('goes where it is told, and our own moves are not the person’s', async () => {

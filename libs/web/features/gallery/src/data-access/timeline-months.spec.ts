@@ -74,14 +74,16 @@ describe('mergeSummary', () => {
     expect(after[1]!.items).toBe(before[0]!.items);
   });
 
-  it('reload starts a month over when only its first pages were loaded', () => {
+  it('reload keeps the first pages of a month on the screen, to be read again once whole', () => {
     const [month] = mergeSummary(
       [idle('2024-03', 9, { items: [a, b], cursor: 'c1' })],
       [counts('2024-03', 10)],
       'reload',
     );
-    // What was read may have shifted against the cursor.
-    expect(month).toMatchObject({ status: 'idle', items: [], cursor: null, photos: 10 });
+    expect(month).toMatchObject({ status: 'idle', cursor: 'c1', photos: 10, stale: true });
+    expect(month!.items).toEqual([a, b]);
+    const [whole] = addPage([month!], '2024-03', { items: [], nextCursor: null });
+    expect(whole).toMatchObject({ status: 'ready', stale: true });
   });
 
   it('recount marks stale only a month whose number of items differs, and keeps the others', () => {

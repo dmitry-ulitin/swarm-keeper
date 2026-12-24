@@ -284,6 +284,29 @@ describe('TimelineStore', () => {
       expect(api.monthPage).toHaveBeenCalledTimes(2);
     });
 
+    it('a long month never loses its tiles, however often the timeline is read again', async () => {
+      const page = (n: number) => [tile(`p${n}`, `2024-03-2${9 - n}T10:00:00.000`)];
+      api.data['2024-03'] = [page(0), page(1), page(2), page(3)];
+      const { store } = setup();
+      await store.load();
+      let release = api.hold();
+      store.want(['2024-03']);
+      await settle();
+      // An upload runs: the timeline is read again during every page.
+      for (let shown = 1; shown <= 3; shown++) {
+        const go = release;
+        release = api.hold();
+        await store.load();
+        go();
+        await settle();
+        expect(store.items()).toHaveLength(shown);
+      }
+      release();
+      await settle();
+      expect(ids(store)).toEqual(['p0', 'p1', 'p2', 'p3']);
+      expect(store.months()[0]).toMatchObject({ status: 'ready', stale: false });
+    });
+
     it('a photo deleted while its month is being read does not come back', async () => {
       const { store } = await opened('2024-03');
       const release = api.hold();
@@ -589,6 +612,30 @@ describe('TimelineStore', () => {
         { month: '2024-03', photos: 1, videos: 0, stale: false },
       ]);
       expect(store.selectedCount()).toBe(0);
+    });
+
+    it('photos someone else deleted meanwhile do not stop the rest', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      for (const id of ['a', 'b', 'c']) store.toggle(id);
+      const gone = new Set(['a', 'c']);
+      const refuse = (list: string[]) => {
+        const id = list.find((other) => gone.has(other));
+        if (id) throw { status: 404, error: { code: 'NOT_FOUND', params: { id } } };
+      };
+      api.setVisibility.mockImplementation(async (list) => {
+        refuse(list);
+        return { changed: list };
+      });
+      expect(await store.setVisibility(['a', 'b'], 'private')).toEqual(['b']);
+      expect([...store.selected()]).toEqual(['b', 'c']);
+      api.deleteAssets.mockImplementation(async (list: string[]) => {
+        refuse(list);
+        api.remove([...list, ...gone]);
+        return { deleted: list };
+      });
+      expect(await store.deleteSelected()).toEqual(['b']);
+      expect(store.selectedCount()).toBe(0);
+      expect(ids(store)).toEqual([]);
     });
 
     it('a selection over 500 is sent in chunks', async () => {

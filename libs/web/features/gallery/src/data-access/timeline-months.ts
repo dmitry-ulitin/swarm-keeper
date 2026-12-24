@@ -32,8 +32,8 @@ function before(a: TimelineItem, b: TimelineItem): boolean {
 
 /**
  * Takes over a new summary; months missing from it go away. `reload`: anything may have changed,
- * so loaded months become stale and the rest starts over. `recount`: only we changed something, so
- * a month is stale only when its number of items no longer matches.
+ * so what is loaded becomes stale and failed months get another try. `recount`: only we changed
+ * something, so a month is stale only when its number of items no longer matches.
  */
 export function mergeSummary(
   months: readonly MonthView[],
@@ -49,7 +49,9 @@ export function mergeSummary(
       const differs = month.items.length !== counts.photos + counts.videos;
       return { ...month, ...counts, stale: month.stale || mode === 'reload' || differs };
     }
-    return mode === 'reload' ? fresh : { ...month, ...counts };
+    if (mode === 'recount') return { ...month, ...counts };
+    // Its first pages stay on the screen and the rest follows; then all of it is read again.
+    return { ...month, ...counts, status: 'idle', stale: month.items.length > 0 };
   });
 }
 
@@ -62,11 +64,15 @@ function takeOut(months: readonly MonthView[], ids: ReadonlySet<string>, except:
   );
 }
 
-/** Appends a page to an unfinished month; a `nextCursor` of null completes it. */
+/**
+ * Appends a page to an unfinished month; a `nextCursor` of null completes it. `stale`: the page may
+ * be out of date already. A month with any such page stays stale until it is read again whole.
+ */
 export function addPage(
   months: readonly MonthView[],
   month: string,
   page: TimelinePage,
+  stale = false,
 ): MonthView[] {
   const ids = new Set(page.items.map((item) => item.id));
   return takeOut(months, ids, month).flatMap((view) => {
@@ -75,7 +81,13 @@ export function addPage(
     const done = page.nextCursor === null;
     if (done && items.length === 0) return [];
     return [
-      { ...view, items, cursor: page.nextCursor, status: done ? 'ready' : 'idle', stale: false },
+      {
+        ...view,
+        items,
+        cursor: page.nextCursor,
+        status: done ? 'ready' : 'idle',
+        stale: view.stale || stale,
+      },
     ];
   });
 }
