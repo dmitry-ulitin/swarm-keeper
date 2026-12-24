@@ -110,6 +110,8 @@ export const TimelineStore = signalStore(
     let trailing: ReturnType<typeof setTimeout> | null = null;
     /** Bumped by every reading of the summary: the answer to an earlier one is dropped. */
     let summaries = 0;
+    /** The next summary may differ in anything, not only in what we changed ourselves. */
+    let reloading = false;
     /** Bumped when the archive may have changed: a month asked for before that is read again. */
     let epoch = 0;
     /** Months near the screen, most wanted first. */
@@ -195,28 +197,44 @@ export const TimelineStore = signalStore(
       });
     }
 
-    /** Reads the summary again; what is loaded stays on the screen until it is read again too. */
-    async function load(): Promise<void> {
+    /**
+     * Reads the summary and takes it over. A reload overtaken by a recount is not lost: whichever
+     * answer comes counts as a reload then.
+     */
+    async function readSummary(): Promise<void> {
       const mine = ++summaries;
-      patchState(store, { error: false });
-      try {
-        const summary = await api.summary();
-        if (mine !== summaries) return;
+      const summary = await api.summary().catch(() => null);
+      if (mine !== summaries) return;
+      if (!summary) {
+        if (reloading) patchState(store, { error: true });
+        return;
+      }
+      const mode = reloading ? 'reload' : 'recount';
+      if (reloading) {
         epoch++;
         refused.clear();
-        const before = store.months();
-        const months = mergeSummary(before, summary.months, 'reload');
-        const left = new Set(months.map((month) => month.month));
-        let chosen = store.chosen();
-        for (const { month } of before) {
-          if (!left.has(month)) chosen = reconcileSelection(chosen, month, []);
-        }
-        patchState(store, { months, chosen, loaded: true });
-        pump();
-      } catch {
-        if (mine === summaries) patchState(store, { error: true });
       }
+      reloading = false;
+      const before = store.months();
+      const months = mergeSummary(before, summary.months, mode);
+      const left = new Set(months.map((month) => month.month));
+      let chosen = store.chosen();
+      for (const { month } of before) {
+        if (!left.has(month)) chosen = reconcileSelection(chosen, month, []);
+      }
+      patchState(store, { months, chosen, loaded: true, error: false });
+      pump();
     }
+
+    /** Reads everything again; what is loaded stays on the screen until it is read again too. */
+    async function load(): Promise<void> {
+      reloading = true;
+      patchState(store, { error: false });
+      await readSummary();
+    }
+
+    /** Re-reads the month counts, after we changed something. */
+    const refreshSummary = readSummary;
 
     /** Drops items from the timeline and from the selection, without a request. */
     function removeLocally(ids: readonly string[]): void {
@@ -227,15 +245,6 @@ export const TimelineStore = signalStore(
         months: dropItems(store.months(), gone),
         chosen: new Map([...store.chosen()].filter(([id]) => !gone.has(id))),
       });
-    }
-
-    /** Re-reads the month counts, after we changed something. */
-    async function refreshSummary(): Promise<void> {
-      const mine = ++summaries;
-      const summary = await api.summary().catch(() => null);
-      if (!summary || mine !== summaries) return;
-      patchState(store, { months: mergeSummary(store.months(), summary.months, 'recount') });
-      pump();
     }
 
     /** Sets `visibility` on the loaded items among `ids`; others are ignored. */

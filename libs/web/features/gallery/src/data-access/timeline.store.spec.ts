@@ -297,6 +297,39 @@ describe('TimelineStore', () => {
       expect(ids(store)).toEqual(['b']);
     });
 
+    it('a recount that overtakes a reload does the work of both', async () => {
+      const { store } = setup();
+      let release!: () => void;
+      const slow = async () => {
+        await new Promise<void>((resolve) => (release = resolve));
+        return { months: api.counts() };
+      };
+      api.summary.mockImplementationOnce(slow);
+      const first = store.load();
+      await store.refreshSummary();
+      release();
+      await first;
+      expect(store.loaded()).toBe(true);
+      expect(store.months()).toHaveLength(2);
+
+      store.want(['2024-03']);
+      await settle();
+      store.want([]);
+      api.summary.mockImplementationOnce(slow);
+      const again = store.load();
+      await store.refreshSummary();
+      release();
+      await again;
+      expect(store.months()[0]!.stale).toBe(true);
+    });
+
+    it('says so when both fail', async () => {
+      api.summary.mockRejectedValue(new Error('offline'));
+      const { store } = setup();
+      await Promise.all([store.load(), store.refreshSummary()]);
+      expect(store.error()).toBe(true);
+    });
+
     it('a finished upload reads the summary at most once per 2 s', async () => {
       const { hub } = await opened();
       TestBed.tick();
