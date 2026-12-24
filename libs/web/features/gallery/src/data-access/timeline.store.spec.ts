@@ -31,8 +31,8 @@ class FakeApi {
   };
   summaryValue: TimelineSummary = {
     months: [
-      { month: '2024-03', photos: 2, videos: 0 },
-      { month: '2023-12', photos: 1, videos: 0 },
+      { month: '2024-03', photos: 2, videos: 0, ratio: 2 },
+      { month: '2023-12', photos: 1, videos: 0, ratio: 1 },
     ],
   };
   page = vi.fn(async (cursor?: string | null) => this.pages[cursor ?? 'first']!);
@@ -387,13 +387,13 @@ describe('TimelineStore', () => {
       await store.loadMore();
       store.toggle('c');
       store.toggle('b');
-      api.summaryValue = { months: [{ month: '2024-03', photos: 1, videos: 0 }] };
+      api.summaryValue = { months: [{ month: '2024-03', photos: 1, videos: 0, ratio: 1 }] };
       const ids = await store.deleteSelected();
       expect(ids.sort()).toEqual(['b', 'c']);
       expect(api.deleteAssets).toHaveBeenCalledWith(['c', 'b']);
       expect(store.items().map((i) => i.id)).toEqual(['a']);
       expect(store.groups().map((g) => g.month)).toEqual(['2024-03']);
-      expect(store.months()).toEqual([{ month: '2024-03', photos: 1, videos: 0 }]);
+      expect(store.months()).toEqual([{ month: '2024-03', photos: 1, videos: 0, ratio: 1 }]);
       expect(store.selectedCount()).toBe(0);
     });
 
@@ -446,13 +446,13 @@ describe('TimelineStore', () => {
       const { store } = setup();
       await store.load();
       store.toggle('a');
-      api.summaryValue = { months: [{ month: '2024-03', photos: 1, videos: 0 }] };
+      api.summaryValue = { months: [{ month: '2024-03', photos: 1, videos: 0, ratio: 1 }] };
       const ids = await store.makeDocuments();
       expect(ids).toEqual(['a']);
       expect(api.setKind).toHaveBeenCalledWith(['a'], 'document');
       expect(store.items().map((i) => i.id)).toEqual(['b']);
       expect(store.selectedCount()).toBe(0);
-      expect(store.months()).toEqual([{ month: '2024-03', photos: 1, videos: 0 }]);
+      expect(store.months()).toEqual([{ month: '2024-03', photos: 1, videos: 0, ratio: 1 }]);
       api.page.mockClear();
       await store.undoDocuments(ids);
       expect(api.setKind).toHaveBeenLastCalledWith(['a'], 'photo');

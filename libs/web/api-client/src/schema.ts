@@ -1533,6 +1533,8 @@ export interface components {
       /** @example 2024-03 */
       month: string;
       photos: number;
+      /** @description Sum of width / height over the items, each at most 4, and 1 for one without a size */
+      ratio: number;
       videos: number;
     };
     TimelinePage: {
@@ -3763,6 +3765,8 @@ export interface operations {
   getTimeline: {
     parameters: {
       query?: {
+        /** @description Only this month (`YYYY-MM` of `sortAt`) */
+        month?: string;
         limit?: number;
         cursor?: string;
       };

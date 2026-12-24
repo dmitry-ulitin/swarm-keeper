@@ -1777,6 +1777,10 @@
           "photos": {
             "type": "integer"
           },
+          "ratio": {
+            "description": "Sum of width / height over the items, each at most 4, and 1 for one without a size",
+            "type": "number"
+          },
           "videos": {
             "type": "integer"
           }
@@ -1784,7 +1788,8 @@
         "required": [
           "month",
           "photos",
-          "videos"
+          "videos",
+          "ratio"
         ],
         "type": "object"
       },
@@ -4859,6 +4864,16 @@
       "get": {
         "operationId": "getTimeline",
         "parameters": [
+          {
+            "description": "Only this month (`YYYY-MM` of `sortAt`)",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "example": "2024-03",
+              "type": "string"
+            }
+          },
           {
             "in": "query",
             "name": "limit",

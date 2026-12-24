@@ -105,8 +105,8 @@ const ITEMS = [
   tile('c', '2023-12-24T10:00:00.000'),
 ];
 const MONTHS = [
-  { month: '2024-03', photos: 214, videos: 3 },
-  { month: '2023-12', photos: 1, videos: 0 },
+  { month: '2024-03', photos: 214, videos: 3, ratio: 217 },
+  { month: '2023-12', photos: 1, videos: 0, ratio: 1 },
 ];
 
 async function render(
