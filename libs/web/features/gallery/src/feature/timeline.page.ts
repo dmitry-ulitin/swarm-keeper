@@ -40,6 +40,7 @@ import {
   activeConditions,
   filterParams,
   parseFilter,
+  sameFilter,
 } from '../data-access';
 import {
   ActionSnackBar,
@@ -162,7 +163,7 @@ export class TimelinePage {
   /** The address holds the filter: it survives a reload, and the viewer goes by the same. */
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
   private readonly filter = computed<TimelineFilter>(() => parseFilter(this.params()), {
-    equal: (a, b) => a.show === b.show && a.uploaded === b.uploaded && a.kind === b.kind,
+    equal: sameFilter,
   });
   protected readonly conditions = computed(() => activeConditions(this.filter()));
   protected readonly sections = computed(() =>

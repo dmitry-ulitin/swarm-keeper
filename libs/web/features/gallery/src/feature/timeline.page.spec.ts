@@ -1209,7 +1209,9 @@ describe('TimelinePage', () => {
 
     it('applies the filter of the address once, before anything is read', async () => {
       const { store } = await render({ url: '/?show=private&uploaded=day' });
-      expect(store.apply.mock.calls).toEqual([[{ show: 'private', uploaded: 'day', kind: null }]]);
+      expect(store.apply.mock.calls).toEqual([
+        [{ ...NO_FILTER, show: 'private', uploaded: 'day' }],
+      ]);
       expect(store.load).not.toHaveBeenCalled();
     });
 

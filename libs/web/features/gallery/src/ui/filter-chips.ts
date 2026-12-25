@@ -17,7 +17,7 @@ import type { Condition } from './filter-panel';
 
 /**
  * The conditions that are on: pressing one takes it off.
- * t(gallery.filter.chip.show.mine, gallery.filter.chip.show.private,
+ * t(gallery.filter.chip.favorite.yes, gallery.filter.chip.show.mine, gallery.filter.chip.show.private,
  * gallery.filter.chip.uploaded.day, gallery.filter.chip.uploaded.week,
  * gallery.filter.chip.uploaded.month, gallery.filter.chip.kind.photo,
  * gallery.filter.chip.kind.video)

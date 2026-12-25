@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import type { TimelineItem, TimelineMonth, TimelinePage } from '@swarm-keeper/api-client';
 import { UploadHub } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FavoriteMarks } from './favorite-marks';
 import { TimelineApi } from './timeline-api';
 import { type FilterQuery, NO_FILTER } from './timeline-filter';
 import { MAX_LOADS, TimelineStore } from './timeline.store';
@@ -52,8 +53,25 @@ class FakeApi {
     (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
   >(async (ids) => ({ changed: ids.filter((id) => id !== 'already') }));
 
+  setFavorite = vi.fn(async (ids: string[], favorite: boolean) => {
+    this.star(ids, favorite);
+    return { changed: ids };
+  });
+
+  star(ids: string[], favorite = true): void {
+    for (const month of Object.keys(this.data)) {
+      this.data[month] = this.data[month]!.map((page) =>
+        page.map((item) => (ids.includes(item.id) ? { ...item, favorite } : item)),
+      );
+    }
+  }
+
   private matching(items: TimelineItem[], query: FilterQuery): TimelineItem[] {
-    return items.filter((item) => query.visibility !== 'private' || !this.family.has(item.id));
+    return items.filter(
+      (item) =>
+        (query.visibility !== 'private' || !this.family.has(item.id)) &&
+        (!query.favorite || item.favorite),
+    );
   }
 
   counts(query: FilterQuery = {}): TimelineMonth[] {
@@ -1019,6 +1037,167 @@ describe('TimelineStore', () => {
       await expect(store.makeDocuments()).rejects.toEqual({ status: 409 });
       expect(store.items().map((i) => i.id)).toEqual(['a', 'b']);
       expect(store.selectedCount()).toBe(1);
+    });
+  });
+
+  describe('favorites', () => {
+    const FAVORITES = { ...NO_FILTER, favorite: 'yes' } as const;
+    const stars = (store: { items(): TimelineItem[] }) =>
+      store.items().flatMap((item) => (item.favorite ? [item.id] : []));
+    const set = (ids: string[], favorite: boolean) =>
+      TestBed.inject(FavoriteMarks).set(ids, favorite);
+
+    /** The next mark waits until it is released, and reaches the server only then. */
+    function holdMark(): (fail?: boolean) => void {
+      let release!: (fail?: boolean) => void;
+      api.setFavorite.mockImplementationOnce(
+        (ids, favorite) =>
+          new Promise((resolve, reject) => {
+            release = (fail) => {
+              if (fail) return reject(new Error('offline'));
+              api.star(ids, favorite);
+              resolve({ changed: ids });
+            };
+          }),
+      );
+      return (fail) => release(fail);
+    }
+
+    /** Only the favorites `starred`, their months loaded. */
+    async function openedFavorites(...starred: string[]) {
+      api.star(starred);
+      const { store } = setup();
+      store.apply(FAVORITES);
+      store.want(['2024-03', '2023-12']);
+      await settle();
+      expect(ids(store)).toEqual(starred);
+      return store;
+    }
+
+    it('a star shows on the tile and in the selection at once, and goes back when refused', async () => {
+      const { store } = await opened('2024-03');
+      store.toggle('a');
+      const release = holdMark();
+      const marking = set(['a'], true);
+      marking.catch(() => undefined);
+      expect(stars(store)).toEqual(['a']);
+      expect(store.allFavoriteSelection()).toBe(true);
+      await settle();
+      release(true);
+      await settle();
+      expect(stars(store)).toEqual([]);
+      expect(store.allFavoriteSelection()).toBe(false);
+    });
+
+    it('a month read while the mark is on its way does not bring the old star back', async () => {
+      const { store } = await opened('2024-03');
+      const release = holdMark();
+      void set(['a', 'c'], true);
+      store.want(['2024-03', '2023-12']);
+      await store.load();
+      await settle();
+      release();
+      await settle();
+      expect(stars(store)).toEqual(['a', 'c']);
+    });
+
+    it('under Favorites an unmarked photo leaves at once, and comes back when marked again', async () => {
+      const store = await openedFavorites('a', 'b', 'c');
+      const release = holdMark();
+      void set(['c'], false);
+      expect(ids(store)).toEqual(['a', 'b']);
+      await settle();
+      release();
+      await settle();
+      expect(store.months().map((month) => [month.month, month.photos])).toEqual([['2024-03', 2]]);
+      await set(['c'], true);
+      store.want(['2024-03', '2023-12']);
+      await settle();
+      expect(ids(store)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('under Favorites a refused unmarking brings the photo back', async () => {
+      const store = await openedFavorites('a', 'b');
+      api.setFavorite.mockRejectedValueOnce(new Error('offline'));
+      set(['b'], false).catch(() => undefined);
+      expect(ids(store)).toEqual(['a']);
+      await settle();
+      store.want(['2024-03']);
+      await settle();
+      expect(ids(store)).toEqual(['a', 'b']);
+    });
+
+    it('starSelected sends only what differs, and clears the selection', async () => {
+      api.star(['b']);
+      const { store } = await opened('2024-03', '2023-12');
+      for (const id of ['a', 'b', 'c']) store.toggle(id);
+      expect(store.allFavoriteSelection()).toBe(false);
+      expect(await store.starSelected(true)).toEqual(['a', 'c']);
+      expect(api.setFavorite.mock.calls).toEqual([[['a', 'c'], true]]);
+      expect(store.selectedCount()).toBe(0);
+      expect(stars(store)).toEqual(['a', 'b', 'c']);
+    });
+
+    it.each([
+      ['everything', NO_FILTER, true],
+      ['Favorites', FAVORITES, false],
+    ])(
+      'a second request fails under %s: only what is left to do stays selected',
+      async (_, filter, to) => {
+        const many = Array.from({ length: 501 }, (_, i) => `m${String(i).padStart(3, '0')}`);
+        const at = '2024-03-02T10:00:00.000';
+        api.data = { '2024-03': [many.map((id) => tile(id, at, { favorite: !to }))] };
+        const { store } = setup();
+        store.apply(filter);
+        store.want(['2024-03']);
+        await settle();
+        await store.toggleMonth('2024-03');
+        expect(store.selectedCount()).toBe(501);
+        api.setFavorite.mockImplementationOnce(async (part, favorite) => {
+          api.star(part, favorite);
+          return { changed: part };
+        });
+        api.setFavorite.mockRejectedValueOnce(new Error('offline'));
+        await expect(store.starSelected(to)).rejects.toThrow('offline');
+        await settle();
+        expect([...store.selected()]).toEqual(['m500']);
+        expect(store.selectedItems()[0]!.favorite).toBe(!to);
+      },
+    );
+
+    it('what is selected while the marks are on their way stays', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      store.toggle('a');
+      const release = holdMark();
+      const marking = store.starSelected(true);
+      await settle();
+      store.toggle('c');
+      release();
+      await marking;
+      expect([...store.selected()]).toEqual(['c']);
+    });
+
+    it('a photo that is gone leaves the timeline and the counts', async () => {
+      const { store } = await opened('2024-03');
+      api.remove(['b']);
+      api.setFavorite.mockRejectedValueOnce({
+        error: { code: 'NOT_FOUND', params: { id: 'b' } },
+      });
+      await set(['a', 'b'], true);
+      await settle();
+      expect(ids(store)).toEqual(['a']);
+      expect(store.months()[0]!.photos).toBe(1);
+    });
+
+    it('Favorites is another filter', async () => {
+      api.star(['c']);
+      const { store } = await opened('2024-03');
+      store.apply(NO_FILTER);
+      await settle();
+      store.apply(FAVORITES);
+      await settle();
+      expect(store.query()).toEqual({ favorite: true });
+      expect(store.months().map((month) => month.month)).toEqual(['2023-12']);
     });
   });
 

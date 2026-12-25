@@ -108,6 +108,7 @@ describe('FilterButton', () => {
       ...[...group.querySelectorAll('button')].map((button) => button.textContent?.trim()),
     ]);
     expect(groups).toEqual([
+      ['Favorites', 'Favorites only'],
       ['Whose', 'Mine', 'Private'],
       ['Uploaded', 'Last 24 hours', 'Last week', 'Last month'],
       ['Type', 'Photos', 'Videos'],

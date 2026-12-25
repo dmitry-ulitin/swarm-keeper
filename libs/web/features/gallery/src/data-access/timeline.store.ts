@@ -18,13 +18,10 @@ import {
   toggleGroup,
   togglePick,
 } from '@swarm-keeper/web-core';
+import { FavoriteMarks } from './favorite-marks';
+import { MAX_IDS, chunks, goneId } from './requests';
 import { TimelineApi } from './timeline-api';
-import {
-  type FilterKey,
-  type FilterQuery,
-  type TimelineFilter,
-  filterQuery,
-} from './timeline-filter';
+import { type FilterQuery, type TimelineFilter, filterQuery, sameFilter } from './timeline-filter';
 import {
   type MonthView,
   addPage,
@@ -42,22 +39,8 @@ export const POLL_MS = 5000;
 export const POLL_MAX = 20;
 /** Finished uploads reload the timeline at most this often. */
 export const REFRESH_MS = 2000;
-/** The most ids one delete or restore request carries. */
-export const MAX_IDS = 500;
 /** The most months read at the same time. */
 export const MAX_LOADS = 3;
-
-export function chunks<T>(list: readonly T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
-}
-
-/** The photo a refusal is about, when it is there no more: someone else deleted or hid it. */
-function goneId(failure: unknown): string | null {
-  const error = (failure as { error?: { code?: string; params?: { id?: string } } } | null)?.error;
-  return error?.code === 'NOT_FOUND' ? (error.params?.id ?? null) : null;
-}
 
 type Visibility = TimelineItem['visibility'];
 
@@ -134,6 +117,10 @@ export const TimelineStore = signalStore(
         anyFamily: chosen.some((item) => item.visibility === 'family'),
       };
     }),
+    /** Something is selected, and all of it is a favorite already. */
+    allFavoriteSelection: computed(
+      () => selectedItems().length > 0 && selectedItems().every((item) => item.favorite),
+    ),
     /** Every selected item is the caller's own photo: it may become a document. */
     canMakeDocumentSelection: computed(
       () =>
@@ -147,7 +134,7 @@ export const TimelineStore = signalStore(
         .map((item) => item.id),
     ),
   })),
-  withMethods((store, api = inject(TimelineApi)) => {
+  withMethods((store, api = inject(TimelineApi), marks = inject(FavoriteMarks)) => {
     let lastRefresh = Number.NEGATIVE_INFINITY;
     let trailing: ReturnType<typeof setTimeout> | null = null;
     /** Bumped by every reading of the summary: the answer to an earlier one is dropped. */
@@ -417,6 +404,21 @@ export const TimelineStore = signalStore(
       return someGone;
     }
 
+    /** Changes the loaded items among `ids`, and the selected ones. */
+    function patchLoaded(ids: readonly string[], change: Partial<TimelineItem>): void {
+      epoch++;
+      const changed = new Set(ids);
+      patchState(store, {
+        months: patchItems(store.months(), changed, change),
+        chosen: new Map(
+          [...store.chosen()].map(([id, item]) => [
+            id,
+            changed.has(id) ? { ...item, ...change } : item,
+          ]),
+        ),
+      });
+    }
+
     /**
      * Sets `visibility` on the loaded items among `ids`; others are ignored. A timeline of private
      * photos loses those shown to the family, and is read again for those that come back.
@@ -432,18 +434,30 @@ export const TimelineStore = signalStore(
         }
         return;
       }
-      epoch++;
-      const changed = new Set(ids);
-      patchState(store, {
-        months: patchItems(store.months(), changed, { visibility }),
-        chosen: new Map(
-          [...store.chosen()].map(([id, item]) => [
-            id,
-            changed.has(id) ? { ...item, visibility } : item,
-          ]),
-        ),
-      });
+      patchLoaded(ids, { visibility });
     }
+
+    /** Photos a mark was refused for, while the selection is being marked. */
+    let undone: Set<string> | null = null;
+
+    /**
+     * Shows a star as it is on its way, and as the server has it in the end. A timeline of
+     * favorites loses what is no longer one, and is read again for what comes back.
+     */
+    marks.listen((ids, favorite, step) => {
+      if (step === 'undone') for (const id of ids) undone?.add(id);
+      if (step === 'gone') {
+        removeLocally(ids);
+        void refreshSummary();
+      } else if (!store.query().favorite) {
+        patchLoaded(ids, { favorite });
+      } else if (step === 'undone' || (step === 'saved' && favorite)) {
+        void load();
+      } else if (!favorite) {
+        removeLocally(ids);
+        if (step === 'saved') void refreshSummary();
+      }
+    });
 
     return {
       load,
@@ -453,11 +467,10 @@ export const TimelineStore = signalStore(
        * shown stays until the new counts are in; the selection goes at once.
        */
       apply(filter: TimelineFilter): void {
-        const same = (key: FilterKey) => applied?.[key] === filter[key];
-        if (same('show') && same('uploaded') && same('kind')) return;
+        if (applied && sameFilter(applied, filter)) return;
         const query = filterQuery(filter, new Date());
         // The border must not move while the condition stays on.
-        if (filter.uploaded && same('uploaded')) {
+        if (filter.uploaded && filter.uploaded === applied?.uploaded) {
           query.uploadedAfter = store.query().uploadedAfter!;
         }
         applied = filter;
@@ -521,6 +534,29 @@ export const TimelineStore = signalStore(
           patchVisibility(changed, visibility);
         }
         return changed;
+      },
+
+      /**
+       * Marks the selected photos as favorites, or takes the marks off, and clears the selection.
+       * A failure rethrows; what is left to do stays selected, though it may have left the page.
+       */
+      async starSelected(favorite: boolean): Promise<string[]> {
+        const before = store.chosen();
+        const ids = [...before.values()].flatMap((i) => (i.favorite === favorite ? [] : [i.id]));
+        const refused = (undone = new Set<string>());
+        try {
+          return await marks.set(ids, favorite);
+        } finally {
+          undone = null;
+          patchState(store, {
+            chosen: new Map([
+              ...[...before].filter(([id]) => refused.has(id)),
+              // Selected since.
+              ...[...store.chosen()].filter(([id]) => !before.has(id)),
+            ]),
+            base: null,
+          });
+        }
       },
 
       toggle(id: string): void {

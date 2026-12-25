@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlbumsApi } from './albums-api';
 import { anAlbum, anAlbumItem as item } from './testing';
 import { AlbumStore } from './album.store';
+import { FavoriteMarks } from './favorite-marks';
 import { TimelineApi } from './timeline-api';
 
 class FakeAlbumsApi {
@@ -22,6 +23,9 @@ class FakeTimelineApi {
   deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
   restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
   setVisibility = vi.fn(async (ids: string[]) => ({ changed: ids }));
+  setFavorite = vi.fn<(ids: string[], favorite: boolean) => Promise<{ changed: string[] }>>(
+    async (ids) => ({ changed: ids }),
+  );
 }
 
 describe('AlbumStore', () => {
@@ -56,6 +60,52 @@ describe('AlbumStore', () => {
     expect(store.done()).toBe(true);
     await store.loadMore();
     expect(api.page).toHaveBeenCalledTimes(2);
+  });
+
+  describe('favorites', () => {
+    const stars = (store: { items(): { id: string; favorite: boolean }[] }) =>
+      store.items().flatMap((i) => (i.favorite ? [i.id] : []));
+
+    it('a star shows on the tile at once, and goes back when refused', async () => {
+      const store = setup();
+      await store.open('x');
+      timeline.setFavorite.mockRejectedValueOnce(new Error('offline'));
+      const marking = TestBed.inject(FavoriteMarks).set(['a'], true);
+      expect(stars(store)).toEqual(['a']);
+      await expect(marking).rejects.toThrow('offline');
+      expect(stars(store)).toEqual([]);
+    });
+
+    it('starSelected sends what differs; after a failure that stays selected', async () => {
+      api.pages['first'] = { items: [item('a', { favorite: true }), item('b')], nextCursor: null };
+      const store = setup();
+      await store.open('x');
+      store.toggle('a');
+      expect(store.allFavoriteSelection()).toBe(true);
+      store.toggle('b');
+      expect(store.allFavoriteSelection()).toBe(false);
+      timeline.setFavorite.mockRejectedValueOnce(new Error('offline'));
+      await expect(store.starSelected(true)).rejects.toThrow('offline');
+      expect([...store.selected()]).toEqual(['b']);
+      expect(await store.starSelected(true)).toEqual(['b']);
+      expect(timeline.setFavorite.mock.calls.map(([ids]) => ids)).toEqual([['b'], ['b']]);
+      expect(store.selectedCount()).toBe(0);
+      expect(stars(store)).toEqual(['a', 'b']);
+    });
+
+    it('a photo that is gone leaves the album; one of another page changes nothing', async () => {
+      const store = setup();
+      await store.open('x');
+      api.get.mockClear();
+      const gone = (id: string) => ({ error: { code: 'NOT_FOUND', params: { id } } });
+      timeline.setFavorite.mockRejectedValueOnce(gone('elsewhere'));
+      await TestBed.inject(FavoriteMarks).set(['elsewhere'], true);
+      expect(api.get).not.toHaveBeenCalled();
+      timeline.setFavorite.mockRejectedValueOnce(gone('a'));
+      await TestBed.inject(FavoriteMarks).set(['a'], true);
+      expect(store.items().map((i) => i.id)).toEqual(['b']);
+      expect(api.get).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('a page that loads after a failed one clears the error', async () => {

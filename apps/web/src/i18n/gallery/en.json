@@ -22,6 +22,10 @@
     "button": "Filter",
     "buttonActive": "{count, plural, one {Filter, # condition} other {Filter, # conditions}}",
     "active": "Filter conditions",
+    "favorite": {
+      "title": "Favorites",
+      "yes": "Favorites only"
+    },
     "show": {
       "title": "Whose",
       "mine": "Mine",
@@ -39,6 +43,9 @@
       "video": "Videos"
     },
     "chip": {
+      "favorite": {
+        "yes": "Favorites"
+      },
       "show": {
         "mine": "Mine",
         "private": "Private"

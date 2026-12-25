@@ -27,7 +27,7 @@ export class FilterPanel {
   readonly done = output<void>();
 
   /**
-   * t(gallery.filter.show.title, gallery.filter.show.mine, gallery.filter.show.private,
+   * t(gallery.filter.favorite.title, gallery.filter.favorite.yes, gallery.filter.show.title, gallery.filter.show.mine, gallery.filter.show.private,
    * gallery.filter.uploaded.title, gallery.filter.uploaded.day, gallery.filter.uploaded.week,
    * gallery.filter.uploaded.month, gallery.filter.kind.title, gallery.filter.kind.photo,
    * gallery.filter.kind.video)
