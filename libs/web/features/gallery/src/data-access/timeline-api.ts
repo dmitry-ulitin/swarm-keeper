@@ -5,6 +5,7 @@ import type {
   FavoriteResult,
   KindResult,
   RestoreResult,
+  TimelineCovers,
   TimelineItem,
   TimelinePage,
   TimelineSummary,
@@ -30,6 +31,13 @@ export class TimelineApi {
   summary(query: FilterQuery = {}): Promise<TimelineSummary> {
     return firstValueFrom(
       this.http.get<TimelineSummary>('/api/v1/timeline/summary', { params: { ...query } }),
+    );
+  }
+
+  /** The asset that stands for each year and month of what matches `query`. */
+  covers(query: FilterQuery = {}): Promise<TimelineCovers> {
+    return firstValueFrom(
+      this.http.get<TimelineCovers>('/api/v1/timeline/covers', { params: { ...query } }),
     );
   }
 
