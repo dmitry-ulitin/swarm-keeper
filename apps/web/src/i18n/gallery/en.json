@@ -108,6 +108,8 @@
     "count": "Selected: {count}",
     "clear": "Clear selection",
     "delete": "Delete",
+    "favorite": "Add to favorites",
+    "unfavorite": "Remove from favorites",
     "share": "Show to family",
     "hide": "Make private",
     "addToAlbum": "Add to album",

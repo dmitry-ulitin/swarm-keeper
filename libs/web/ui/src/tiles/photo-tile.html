@@ -19,7 +19,9 @@
   } @else {
     <mat-icon [svgIcon]="icon()" aria-hidden="true" />
   }
-  @if (item().visibility === 'private' || item().kind === 'document') {
+  @if (
+    item().visibility === 'private' || item().kind === 'document' || item().favorite || canStar()
+  ) {
     <span class="marks">
       @if (item().kind === 'document') {
         <span
@@ -39,6 +41,30 @@
           [attr.aria-label]="'tiles.private' | transloco"
         >
           <mat-icon svgIcon="lock" aria-hidden="true" />
+        </span>
+      }
+      @if (canStar()) {
+        <button
+          type="button"
+          class="mark star"
+          data-test="tile-star"
+          tabindex="-1"
+          [class.favorite]="item().favorite"
+          [attr.aria-label]="
+            (item().favorite ? 'tiles.removeFavorite' : 'tiles.addFavorite') | transloco
+          "
+          (click)="onStar($event)"
+        >
+          <mat-icon [svgIcon]="item().favorite ? 'star-fill' : 'star'" aria-hidden="true" />
+        </button>
+      } @else if (item().favorite) {
+        <span
+          class="mark favorite"
+          data-test="tile-favorite"
+          role="img"
+          [attr.aria-label]="'tiles.favorite' | transloco"
+        >
+          <mat-icon svgIcon="star-fill" aria-hidden="true" />
         </span>
       }
     </span>

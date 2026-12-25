@@ -88,6 +88,9 @@
     "processing": "Processing…",
     "select": "Select",
     "private": "Private",
+    "favorite": "Favorite",
+    "addFavorite": "Add to favorites",
+    "removeFavorite": "Remove from favorites",
     "document": "Document",
     "size": {
       "label": "Tile size",

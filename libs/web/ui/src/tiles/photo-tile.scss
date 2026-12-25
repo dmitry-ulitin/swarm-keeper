@@ -3,6 +3,7 @@
   display: block;
   // What lies over the photo stays below the page's sticky bars.
   isolation: isolate;
+  container-type: inline-size;
 }
 
 .tile {
@@ -42,7 +43,8 @@ img {
   line-height: var(--fa-lh-caption);
 }
 
-// Opposite the check ring: the document mark, and the lock (only the owner sees a private tile).
+// Opposite the check ring: the document mark, the lock (only the owner sees a private tile), and
+// the star, always in the corner.
 // The bottom belongs to the duration and to page overlays such as the trash's days left.
 .marks {
   position: absolute;
@@ -50,6 +52,13 @@ img {
   inset-inline-end: var(--space-1);
   display: flex;
   gap: var(--space-1);
+}
+
+// A narrow tile (a portrait photo in small rows) has no room for the ring and two marks in a row.
+@container (inline-size < 5.75rem) {
+  .marks {
+    flex-direction: column-reverse;
+  }
 }
 
 .mark {
@@ -65,6 +74,32 @@ img {
     inline-size: var(--space-4);
     block-size: var(--space-4);
     font-size: var(--space-4);
+  }
+}
+
+.favorite {
+  color: var(--accent);
+}
+
+// The star of a photo that is no favorite is out of sight until the pointer or the keyboard is on
+// the tile. A finger never presses a star: the tap goes through it to the link.
+.star {
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+
+  &.favorite,
+  :host-context(a:focus-visible) & {
+    opacity: 1;
+  }
+}
+
+@media (hover: hover) {
+  .star.favorite,
+  :host(:hover) .star {
+    opacity: 1;
+    pointer-events: auto;
   }
 }
 

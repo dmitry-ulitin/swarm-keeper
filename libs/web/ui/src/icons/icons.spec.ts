@@ -20,7 +20,7 @@ const files = ROOTS.flatMap(sources).map((path) => ({ path, text: readFileSync(p
 describe('icon registry', () => {
   it('registers every svgIcon used in a template', () => {
     const used = new Set(
-      files.flatMap(({ text }) => [...text.matchAll(/svgIcon="([a-z0-9_]+)"/g)].map((m) => m[1]!)),
+      files.flatMap(({ text }) => [...text.matchAll(/svgIcon="([a-z0-9_-]+)"/g)].map((m) => m[1]!)),
     );
     expect(used.size).toBeGreaterThan(0);
     expect([...used].filter((name) => !(name in ICONS))).toEqual([]);

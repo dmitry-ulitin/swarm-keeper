@@ -88,6 +88,9 @@
     "processing": "Обработка…",
     "select": "Выбрать",
     "private": "Личное",
+    "favorite": "В избранном",
+    "addFavorite": "В избранное",
+    "removeFavorite": "Убрать из избранного",
     "document": "Документ",
     "size": {
       "label": "Размер плиток",
