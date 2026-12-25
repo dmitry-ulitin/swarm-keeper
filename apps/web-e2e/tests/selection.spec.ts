@@ -1,20 +1,11 @@
 import type { Page } from '@playwright/test';
 import { sql } from '../support/api.js';
 import { expect, hook, test } from '../support/fixtures.js';
-import { EACH, FIRST, LAST, july, openLongTimeline } from '../support/timeline.js';
+import { EACH, FIRST, LAST, goTo, july, openLongTimeline } from '../support/timeline.js';
 
 const ALL = (LAST - FIRST + 1) * EACH;
 
 const count = (page: Page) => page.locator(hook('selection-count'));
-
-/** Goes from the newest month to July of `year` with the scale's arrow key. */
-async function goTo(page: Page, lang: string, from: number, year: number) {
-  const scale = page.locator(hook('timeline-scale'));
-  for (let y = from; y > year; y--) await scale.press('ArrowDown');
-  const section = july(page, lang, year);
-  await expect(section.locator(hook('photo-link'))).toHaveCount(EACH);
-  return section.locator(hook('photo-link'));
-}
 
 /** Selects one photo with its ring, which shows under the pointer. */
 async function pick(tile: ReturnType<Page['locator']>): Promise<void> {
