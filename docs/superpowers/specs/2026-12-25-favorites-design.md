@@ -1,6 +1,6 @@
 # Photos: favorites (A11d)
 
-**Status:** waiting for the owner's approval.
+**Status:** approved 2026-12-25.
 
 The owner picked where favorites are looked at and how a tile is starred, and raised nothing against the rest of the behaviour played back to them. Items marked *(call)* are Claude's own decisions made while writing this down.
 
