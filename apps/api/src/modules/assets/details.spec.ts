@@ -161,6 +161,33 @@ describe('asset details and neighbors', () => {
     });
   });
 
+  it('neighbors follow a filter, also from a photo that does not match it', async () => {
+    const f = newFamily();
+    const owner = await f.person();
+    const other = await f.person();
+    const visibility = 'private';
+    const p1 = await seed(owner, { takenAtLocal: '2023-01-01 10:00:00', visibility });
+    await seed(other, { takenAtLocal: '2022-06-01 10:00:00', visibility });
+    const shown = await seed(owner, { takenAtLocal: '2022-01-01 10:00:00' });
+    const p2 = await seed(owner, { takenAtLocal: '2021-01-01 10:00:00', visibility });
+    const of = async (id: string) =>
+      (await owner.get(`/assets/${id}/neighbors?visibility=private`).expect(200)).body;
+    expect(await of(p1.id)).toEqual({ previous: null, next: p2.id });
+    expect(await of(shown.id)).toEqual({ previous: p1.id, next: p2.id });
+    expect(await of(p2.id)).toEqual({ previous: p1.id, next: null });
+    // A filter that matches nothing leaves no neighbours; the photo itself is still there.
+    const none = await owner.get(`/assets/${shown.id}/neighbors?kind=video`).expect(200);
+    expect(none.body).toEqual({ previous: null, next: null });
+  });
+
+  it("another member's private photo is NOT_FOUND with a filter too", async () => {
+    const f = newFamily();
+    const owner = await f.person();
+    const secret = await seed(await f.person(), { visibility: 'private' });
+    const res = await owner.get(`/assets/${secret.id}/neighbors?visibility=private`).expect(404);
+    expect(res.body).toEqual(notFound);
+  });
+
   it("another member's private asset, another family's and a deleted one are NOT_FOUND", async () => {
     const f = newFamily();
     const owner = await f.person();

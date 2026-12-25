@@ -1,9 +1,17 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
 import { isUuid } from './ids.js';
 import { deleteRights, mayDelete } from './trash/rights.js';
-import { type Visibility, mayChangeVisibility, visibleAssets } from './visibility.js';
+import {
+  type FilterQuery,
+  NO_FILTER,
+  type TimelineFilter,
+  invalid,
+  matchingAssets,
+  parseFilter,
+} from './timeline-filter.js';
+import { type Visibility, mayChangeVisibility } from './visibility.js';
 
 /** One photo or video in the timeline. Local times are wall-clock text, never shifted by a zone. */
 export interface TimelineItem {
@@ -61,9 +69,6 @@ export interface Cursor {
   id: string;
 }
 
-const invalid = (field: string) =>
-  new BadRequestException({ code: 'INVALID_REQUEST', params: { field } });
-
 export function parseLimit(value: unknown): number {
   if (value === undefined) return DEFAULT_LIMIT;
   if (typeof value !== 'string' || !/^\d+$/.test(value)) throw invalid('limit');
@@ -112,13 +117,14 @@ export class TimelineService {
 
   async page(
     ctx: FamilyContext,
-    query: { cursor?: unknown; limit?: unknown; month?: unknown },
+    query: { cursor?: unknown; limit?: unknown; month?: unknown } & FilterQuery,
   ): Promise<TimelinePage> {
     const limit = parseLimit(query.limit);
     const cursor = parseCursor(query.cursor);
     const month = parseMonth(query.month);
+    const filter = parseFilter(query);
     const { rows, rights } = await this.familyDb.run(ctx, async (trx) => ({
-      rows: await this.pageQuery(trx, ctx, cursor, limit + 1, month).execute(),
+      rows: await this.pageQuery(trx, ctx, cursor, limit + 1, month, filter).execute(),
       rights: await deleteRights(trx, ctx),
     }));
     const items = rows
@@ -130,11 +136,11 @@ export class TimelineService {
     };
   }
 
-  async summary(ctx: FamilyContext): Promise<TimelineSummary> {
+  async summary(ctx: FamilyContext, query: FilterQuery = {}): Promise<TimelineSummary> {
+    const filter = parseFilter(query);
     const rows = await this.familyDb.run(ctx, (trx) =>
-      visibleAssets(trx, ctx)
+      matchingAssets(trx, ctx, filter)
         .innerJoin('blob', 'blob.id', 'asset.blobId')
-        .where('asset.kind', 'in', ['photo', 'video'])
         .select([
           sql<string>`to_char(asset.sort_at, 'YYYY-MM')`.as('month'),
           sql<number>`count(*) filter (where asset.kind = 'photo')::int`.as('photos'),
@@ -168,8 +174,9 @@ export class TimelineService {
     cursor: Cursor | null,
     limit: number,
     month: string | null = null,
+    filter: TimelineFilter = NO_FILTER,
   ) {
-    let query = timelineItems(trx, ctx);
+    let query = timelineItems(trx, ctx, filter);
     if (cursor) {
       query = query.where(
         sql<boolean>`(asset.sort_at, asset.id) < (${cursor.sortAt}::timestamp, ${cursor.id}::uuid)`,
@@ -193,10 +200,13 @@ export class TimelineService {
  * The timeline's photos and videos the caller may see, with the columns `toItem` needs. Use
  * inside `FamilyDb.run`; albums page through the same rows.
  */
-export function timelineItems(trx: Transaction<DB>, ctx: FamilyContext) {
-  return visibleAssets(trx, ctx)
+export function timelineItems(
+  trx: Transaction<DB>,
+  ctx: FamilyContext,
+  filter: TimelineFilter = NO_FILTER,
+) {
+  return matchingAssets(trx, ctx, filter)
     .innerJoin('blob', 'blob.id', 'asset.blobId')
-    .where('asset.kind', 'in', ['photo', 'video'])
     .select([
       'asset.id',
       'asset.kind',

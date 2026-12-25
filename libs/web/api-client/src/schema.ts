@@ -2268,7 +2268,16 @@ export interface operations {
   };
   getAssetNeighbors: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description `me`: only the caller's own */
+        owner?: 'me';
+        /** @description Only what its owner alone sees, or only what the family sees */
+        visibility?: 'private' | 'family';
+        /** @description Only what was uploaded at this moment (UTC) or later */
+        uploadedAfter?: string;
+        /** @description Only photos, or only videos */
+        kind?: 'photo' | 'video';
+      };
       header?: never;
       path: {
         id: string;
@@ -2283,6 +2292,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AssetNeighbors'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
         };
       };
       /** @description An error code with params */
@@ -3765,6 +3783,14 @@ export interface operations {
   getTimeline: {
     parameters: {
       query?: {
+        /** @description `me`: only the caller's own */
+        owner?: 'me';
+        /** @description Only what its owner alone sees, or only what the family sees */
+        visibility?: 'private' | 'family';
+        /** @description Only what was uploaded at this moment (UTC) or later */
+        uploadedAfter?: string;
+        /** @description Only photos, or only videos */
+        kind?: 'photo' | 'video';
         /** @description Only this month (`YYYY-MM` of `sortAt`) */
         month?: string;
         limit?: number;
@@ -3797,7 +3823,16 @@ export interface operations {
   };
   getTimelineSummary: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description `me`: only the caller's own */
+        owner?: 'me';
+        /** @description Only what its owner alone sees, or only what the family sees */
+        visibility?: 'private' | 'family';
+        /** @description Only what was uploaded at this moment (UTC) or later */
+        uploadedAfter?: string;
+        /** @description Only photos, or only videos */
+        kind?: 'photo' | 'video';
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -3810,6 +3845,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TimelineSummary'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
         };
       };
     };

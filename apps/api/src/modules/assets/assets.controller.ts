@@ -1,9 +1,10 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
 import type { FamilyContext } from '../../database/index.js';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Family, RequirePermission } from '../identity/index.js';
 import { ApiErrors, ref } from './openapi.js';
 import { DetailsService } from './details.service.js';
+import { ApiTimelineFilter, type FilterQuery } from './timeline-filter.js';
 import { TimelineService } from './timeline.service.js';
 
 /** One asset: as the timeline shows it (tiles still processing poll it), and for the viewer. */
@@ -37,9 +38,10 @@ export class AssetsController {
     operationId: 'getAssetNeighbors',
     summary: 'The assets before (newer) and after (older) one, in timeline order',
   })
+  @ApiTimelineFilter()
   @ApiOkResponse({ schema: ref('AssetNeighbors') })
-  @ApiErrors(404)
-  neighbors(@Family() ctx: FamilyContext, @Param('id') id: string) {
-    return this.viewer.neighbors(ctx, id);
+  @ApiErrors(400, 404)
+  neighbors(@Family() ctx: FamilyContext, @Param('id') id: string, @Query() query: FilterQuery) {
+    return this.viewer.neighbors(ctx, id, query);
   }
 }
