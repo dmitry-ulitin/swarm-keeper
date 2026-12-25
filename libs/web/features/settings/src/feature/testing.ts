@@ -42,6 +42,7 @@ export const ME: MeResponse = {
   role: 'owner',
   permissions: ['member:create'],
   twoFactorRequired: true,
+  newcomers: [],
 };
 
 /** A stand-in AuthService: every method is a vi.fn, signals are writable. */
