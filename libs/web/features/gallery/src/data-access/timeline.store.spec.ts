@@ -3,6 +3,7 @@ import type { TimelineItem, TimelineMonth, TimelinePage } from '@swarm-keeper/ap
 import { UploadHub } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TimelineApi } from './timeline-api';
+import { type FilterQuery, NO_FILTER } from './timeline-filter';
 import { MAX_LOADS, TimelineStore } from './timeline.store';
 
 const tile = (id: string, sortAt: string, change: Partial<TimelineItem> = {}): TimelineItem => ({
@@ -27,9 +28,11 @@ class FakeApi {
     '2024-03': [[tile('a', '2024-03-02T10:00:00.000'), tile('b', '2024-03-01T10:00:00.000')]],
     '2023-12': [[tile('c', '2023-12-24T10:00:00.000')]],
   };
-  summary = vi.fn(async () => ({ months: this.counts() }));
-  monthPage = vi.fn((month: string, cursor: string | null) =>
-    Promise.resolve(this.answer(month, cursor)),
+  /** What the family sees: left out when only private photos are asked for. */
+  family = new Set<string>();
+  summary = vi.fn(async (query: FilterQuery = {}) => ({ months: this.counts(query) }));
+  monthPage = vi.fn((month: string, cursor: string | null, query: FilterQuery = {}) =>
+    Promise.resolve(this.answer(month, cursor, query)),
   );
   asset = vi.fn(async (id: string) => tile(id, '2024-03-02T10:00:00.000', { status: 'ready' }));
   deleteAssets = vi.fn(async (ids: string[]) => {
@@ -48,23 +51,27 @@ class FakeApi {
     (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
   >(async (ids) => ({ changed: ids.filter((id) => id !== 'already') }));
 
-  counts(): TimelineMonth[] {
+  private matching(items: TimelineItem[], query: FilterQuery): TimelineItem[] {
+    return items.filter((item) => query.visibility !== 'private' || !this.family.has(item.id));
+  }
+
+  counts(query: FilterQuery = {}): TimelineMonth[] {
     return Object.keys(this.data)
       .sort()
       .reverse()
       .map((month) => {
-        const items = this.data[month]!.flat();
+        const items = this.matching(this.data[month]!.flat(), query);
         const videos = items.filter((item) => item.kind === 'video').length;
         return { month, photos: items.length - videos, videos, ratio: items.length * 1.5 };
       })
       .filter((month) => month.photos + month.videos > 0);
   }
 
-  answer(month: string, cursor: string | null): TimelinePage {
+  answer(month: string, cursor: string | null, query: FilterQuery = {}): TimelinePage {
     const pages = this.data[month] ?? [[]];
     const at = Number(cursor ?? 0);
     return {
-      items: pages[at] ?? [],
+      items: this.matching(pages[at] ?? [], query),
       nextCursor: at + 1 < pages.length ? String(at + 1) : null,
     };
   }
@@ -81,9 +88,9 @@ class FakeApi {
   hold(): (fail?: boolean) => void {
     let release!: (fail?: boolean) => void;
     this.monthPage.mockImplementationOnce(
-      (month, cursor) =>
+      (month, cursor, query) =>
         new Promise((resolve, reject) => {
-          const page = this.answer(month, cursor);
+          const page = this.answer(month, cursor, query);
           release = (fail) => (fail ? reject(new Error('offline')) : resolve(page));
         }),
     );
@@ -187,8 +194,8 @@ describe('TimelineStore', () => {
       api.data['2024-03']!.push([tile('b2', '2024-03-01T09:00:00.000')]);
       const { store } = await opened('2024-03');
       expect(api.monthPage.mock.calls).toEqual([
-        ['2024-03', null],
-        ['2024-03', '1'],
+        ['2024-03', null, {}],
+        ['2024-03', '1', {}],
       ]);
       expect(ids(store)).toEqual(['a', 'b', 'b2']);
       expect(store.months()[0]!.status).toBe('ready');
@@ -207,7 +214,7 @@ describe('TimelineStore', () => {
       expect(store.months()[0]!.status).toBe('idle');
       store.want(['2024-03']);
       await settle();
-      expect(api.monthPage).toHaveBeenLastCalledWith('2024-03', '1');
+      expect(api.monthPage).toHaveBeenLastCalledWith('2024-03', '1', {});
       expect(ids(store)).toEqual(['a', 'b', 'b2']);
     });
 
@@ -1011,6 +1018,290 @@ describe('TimelineStore', () => {
       await expect(store.makeDocuments()).rejects.toEqual({ status: 409 });
       expect(store.items().map((i) => i.id)).toEqual(['a', 'b']);
       expect(store.selectedCount()).toBe(1);
+    });
+  });
+
+  describe('filter', () => {
+    const PRIVATE = { ...NO_FILTER, show: 'private' } as const;
+
+    /** The next summary waits until it is released, and answers what was true when asked. */
+    function holdSummary(): (fail?: boolean) => void {
+      let release!: (fail?: boolean) => void;
+      api.summary.mockImplementationOnce(
+        (query) =>
+          new Promise((resolve, reject) => {
+            const months = api.counts(query);
+            release = (fail) => (fail ? reject(new Error('offline')) : resolve({ months }));
+          }),
+      );
+      return (fail) => release(fail);
+    }
+    const months = (store: { months(): { month: string }[] }) =>
+      store.months().map((month) => month.month);
+
+    it('goes with the summary and the months', async () => {
+      api.family.add('b');
+      const { store } = setup();
+      store.apply(PRIVATE);
+      store.want(['2024-03']);
+      await settle();
+      expect(api.summary.mock.calls).toEqual([[{ visibility: 'private' }]]);
+      expect(api.monthPage.mock.calls).toEqual([['2024-03', null, { visibility: 'private' }]]);
+      expect(store.query()).toEqual({ visibility: 'private' });
+      expect(ids(store)).toEqual(['a']);
+    });
+
+    it('keeps the old photos until the new counts are in, and reads no month meanwhile', async () => {
+      api.family.add('b');
+      const { store } = await opened('2024-03');
+      const release = holdSummary();
+      api.monthPage.mockClear();
+      store.apply(PRIVATE);
+      store.want(['2024-03', '2023-12']);
+      await settle();
+      expect(ids(store)).toEqual(['a', 'b']);
+      expect(api.monthPage).not.toHaveBeenCalled();
+      release();
+      await settle();
+      expect(ids(store)).toEqual(['a', 'c']);
+    });
+
+    it('an answer to the old filter is dropped', async () => {
+      api.family.add('b');
+      const { store } = setup();
+      await store.load();
+      const release = api.hold();
+      store.want(['2024-03']);
+      await settle();
+      store.apply(PRIVATE);
+      await settle();
+      const again = api.hold();
+      release();
+      await settle();
+      expect(ids(store)).toEqual([]);
+      again();
+      await settle();
+      expect(ids(store)).toEqual(['a']);
+      expect(store.months()[0]!.status).toBe('ready');
+    });
+
+    it('a failure of the old filter’s month does not fail the new one', async () => {
+      const { store } = setup();
+      await store.load();
+      const release = api.hold();
+      store.want(['2024-03']);
+      await settle();
+      store.apply(PRIVATE);
+      await settle();
+      release(true);
+      await settle();
+      expect(store.months()[0]!.status).toBe('ready');
+    });
+
+    it('the last of several quick changes wins, whatever order the answers come in', async () => {
+      api.family.add('a').add('b');
+      const { store } = await opened('2024-03');
+      const first = holdSummary();
+      store.apply(PRIVATE);
+      const second = holdSummary();
+      store.apply({ ...NO_FILTER, show: 'mine' });
+      second();
+      await settle();
+      first();
+      await settle();
+      expect(store.query()).toEqual({ owner: 'me' });
+      expect(months(store)).toEqual(['2024-03', '2023-12']);
+    });
+
+    it('an upload that ends during the change brings no old photos back', async () => {
+      api.family.add('b').add('c');
+      const { store, hub } = await opened('2024-03', '2023-12');
+      const first = holdSummary();
+      store.apply(PRIVATE);
+      hub.notifyChanged();
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(3000);
+      first();
+      await settle();
+      expect(months(store)).toEqual(['2024-03']);
+      expect(ids(store)).toEqual(['a']);
+    });
+
+    it('a failed change shows no photos, and load tries the same filter again', async () => {
+      api.family.add('b');
+      const { store } = await opened('2024-03');
+      const release = holdSummary();
+      store.apply(PRIVATE);
+      release(true);
+      await settle();
+      expect(store.error()).toBe(true);
+      expect(store.months()).toEqual([]);
+      await store.load();
+      await settle();
+      expect(store.error()).toBe(false);
+      expect(ids(store)).toEqual(['a']);
+    });
+
+    it('while a failed change is tried again, the timeline is not said to be empty', async () => {
+      const { store } = await opened('2024-03');
+      const fail = holdSummary();
+      store.apply(PRIVATE);
+      fail(true);
+      await settle();
+      const release = holdSummary();
+      void store.load();
+      expect([store.error(), store.months().length, store.loaded()]).toEqual([false, 0, false]);
+      release();
+      await settle();
+      expect(store.loaded()).toBe(true);
+    });
+
+    it('what is selected or being gathered while the new counts load goes with the old photos', async () => {
+      api.family.add('c');
+      const { store } = await opened('2024-03');
+      const release = holdSummary();
+      store.apply(PRIVATE);
+      store.toggle('a');
+      const ending = store.toggleMonth('2023-12');
+      expect(store.gathering()).toBe(true);
+      release();
+      await settle();
+      expect(store.gathering()).toBe(false);
+      expect(await ending).toBe('cancelled');
+      expect(store.selectedCount()).toBe(0);
+    });
+
+    it('what is selected while the new counts load goes when they cannot be read', async () => {
+      const { store } = await opened('2024-03');
+      const fail = holdSummary();
+      store.apply(PRIVATE);
+      store.toggle('a');
+      fail(true);
+      await settle();
+      expect(store.months()).toEqual([]);
+      expect(store.selectedCount()).toBe(0);
+    });
+
+    it('a change clears the selection and stops gathering', async () => {
+      const { store } = await opened('2024-03');
+      store.toggle('a');
+      api.hold();
+      const ending = store.selectTo('b').then(() => store.toggleMonth('2023-12'));
+      await settle();
+      expect(store.gathering()).toBe(true);
+      store.apply(PRIVATE);
+      expect(store.gathering()).toBe(false);
+      expect(await ending).toBe('cancelled');
+      expect(store.selectedCount()).toBe(0);
+    });
+
+    it('after a filter that found nothing, the next one is not empty before its counts are in', async () => {
+      api.family.add('a').add('b').add('c');
+      const { store } = setup();
+      store.apply(PRIVATE);
+      await settle();
+      expect([store.loaded(), months(store)]).toEqual([true, []]);
+      const release = holdSummary();
+      store.apply(NO_FILTER);
+      expect(store.loaded()).toBe(false);
+      release();
+      await settle();
+      expect(store.loaded()).toBe(true);
+    });
+
+    it('the same filter again reads nothing', async () => {
+      const { store } = setup();
+      store.apply(PRIVATE);
+      await settle();
+      store.apply({ ...PRIVATE });
+      await settle();
+      expect(api.summary).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the moment of the upload time while other conditions change', async () => {
+      const { store } = setup();
+      const DAY = { ...NO_FILTER, uploaded: 'day' } as const;
+      store.apply(DAY);
+      await settle();
+      const { uploadedAfter } = store.query();
+      expect(Date.parse(uploadedAfter!)).toBe(Date.now() - 24 * 60 * 60 * 1000);
+      await vi.advanceTimersByTimeAsync(600_000);
+      store.apply({ ...DAY, kind: 'video' });
+      expect(store.query()).toEqual({ uploadedAfter, kind: 'video' });
+      store.apply(NO_FILTER);
+      store.apply(DAY);
+      expect(store.query().uploadedAfter).not.toBe(uploadedAfter);
+    });
+
+    /** A private timeline with both months loaded; showing photos to the family is remembered. */
+    async function privateTimeline() {
+      api.setVisibility.mockImplementation(async (sent, visibility) => {
+        for (const id of sent) {
+          if (visibility === 'family') api.family.add(id);
+          else api.family.delete(id);
+        }
+        return { changed: sent };
+      });
+      const { store } = setup();
+      store.apply(PRIVATE);
+      store.want(['2024-03', '2023-12']);
+      await settle();
+      return store;
+    }
+
+    it('photos shown to the family leave a private timeline and its counts', async () => {
+      const store = await privateTimeline();
+      store.toggle('a');
+      await store.setVisibility(['a'], 'family');
+      expect(ids(store)).toEqual(['b', 'c']);
+      expect(store.selectedCount()).toBe(0);
+      await settle();
+      expect(store.months()[0]).toMatchObject({ photos: 1, status: 'ready', stale: false });
+    });
+
+    it('made private again, they are back', async () => {
+      const store = await privateTimeline();
+      await store.setVisibility(['a', 'c'], 'family');
+      await settle();
+      expect(ids(store)).toEqual(['b']);
+      await store.setVisibility(['a', 'c'], 'private');
+      await settle();
+      expect(ids(store)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('a change made in the viewer does the same', async () => {
+      const store = await privateTimeline();
+      api.family.add('a');
+      store.patchVisibility(['a'], 'family');
+      expect(ids(store)).toEqual(['b', 'c']);
+      await settle();
+      api.family.delete('a');
+      store.patchVisibility(['a'], 'private');
+      await settle();
+      expect(ids(store)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('when a later request fails, those shown leave and the others stay', async () => {
+      const many = Array.from({ length: 501 }, (_, i) => `m${String(i).padStart(3, '0')}`);
+      api.data = { '2024-03': [many.map((id) => tile(id, '2024-03-02T10:00:00.000'))] };
+      const store = await privateTimeline();
+      const works = api.setVisibility.getMockImplementation()!;
+      api.setVisibility
+        .mockImplementationOnce(works)
+        .mockImplementationOnce(() => Promise.reject(new Error('offline')));
+      await expect(store.setVisibility(many, 'family')).rejects.toThrow('offline');
+      await settle();
+      expect(ids(store)).toEqual(['m500']);
+    });
+
+    it('under another filter a photo shown to the family stays', async () => {
+      const { store } = setup();
+      store.apply({ ...NO_FILTER, show: 'mine' });
+      store.want(['2024-03']);
+      await settle();
+      await store.setVisibility(['a'], 'family');
+      expect(ids(store)).toEqual(['a', 'b']);
+      expect(store.items()[0]!.visibility).toBe('family');
     });
   });
 });

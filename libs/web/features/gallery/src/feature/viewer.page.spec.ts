@@ -4,7 +4,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import type { AlbumNeighbors, AssetDetails, AssetNeighbors } from '../data-access';
+import type { AlbumNeighbors, AssetDetails, AssetNeighbors, FilterQuery } from '../data-access';
 import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
 import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
@@ -55,7 +55,15 @@ class FakeApi {
     y: { previous: 'x', next: 'z', canRemove: true, isCover: true },
     z: { previous: 'y', next: null, canRemove: false, isCover: false },
   };
-  neighbors = vi.fn(async (id: string, albumId: string | null = null) => {
+  /** What is private, in the timeline's order: what a filter by it pages through. */
+  own = ['a', 'b', 'c'];
+  neighbors = vi.fn(async (id: string, albumId: string | null = null, query: FilterQuery = {}) => {
+    if (query.visibility === 'private') {
+      return {
+        previous: this.own.findLast((other) => other < id) ?? null,
+        next: this.own.find((other) => other > id) ?? null,
+      };
+    }
     if (albumId === null) return this.neighborsOf[id] ?? { previous: null, next: null };
     const found = this.albumNeighborsOf[id];
     if (!found) throw { status: 404, error: { code: 'NOT_FOUND', params: {} } };
@@ -81,6 +89,8 @@ async function open(
     canEdit?: boolean;
     permissions?: string[];
     add?: { run: ReturnType<typeof vi.fn> };
+    /** The timeline's filter. */
+    query?: FilterQuery;
   } = {},
 ) {
   TestBed.resetTestingModule();
@@ -97,6 +107,7 @@ async function open(
     load: vi.fn(async () => undefined),
     patchVisibility: vi.fn(),
     reveal: vi.fn(async () => undefined),
+    query: signal<FilterQuery>(o.query ?? {}),
   };
   // The album page beneath, as the viewer finds it under /albums/a.
   const album = {
@@ -192,7 +203,10 @@ describe('ViewerPage', () => {
     const navigate = vi.spyOn(v.router, 'navigate');
     await v.key('ArrowRight');
     expect(v.router.url).toBe('/photos/c');
-    expect(navigate).toHaveBeenLastCalledWith(['/photos', 'c'], { replaceUrl: true });
+    expect(navigate).toHaveBeenLastCalledWith(['/photos', 'c'], {
+      replaceUrl: true,
+      queryParamsHandling: 'preserve',
+    });
     await v.key('ArrowLeft');
     expect(v.router.url).toBe('/photos/b');
     expect(v.q('info-panel')).toBeNull();
@@ -510,7 +524,10 @@ describe('ViewerPage', () => {
       await v.remove();
       expect(v.api.deleteAssets).toHaveBeenCalledWith(['b']);
       expect(v.router.url).toBe('/photos/c');
-      expect(navigate).toHaveBeenLastCalledWith(['/photos', 'c'], { replaceUrl: true });
+      expect(navigate).toHaveBeenLastCalledWith(['/photos', 'c'], {
+        replaceUrl: true,
+        queryParamsHandling: 'preserve',
+      });
       expect(v.snack).toHaveBeenCalledWith('1 item moved to trash', 'Undo', { duration: 8000 });
       // The Delete key does the same.
       await v.key('Delete');
@@ -567,15 +584,24 @@ describe('ViewerPage', () => {
   describe('in an album', () => {
     it('pages through the album and navigates under /albums/a/photos', async () => {
       const v = await open('/albums/a/photos/x');
-      expect(v.api.neighbors).toHaveBeenCalledWith('x', 'a');
+      expect(v.api.neighbors).toHaveBeenCalledWith('x', 'a', {});
       const navigate = vi.spyOn(v.router, 'navigate');
       await v.key('ArrowRight');
       expect(v.router.url).toBe('/albums/a/photos/y');
       expect(navigate).toHaveBeenLastCalledWith(['/albums', 'a', 'photos', 'y'], {
         replaceUrl: true,
+        queryParamsHandling: 'preserve',
       });
       await v.key('ArrowLeft');
       expect(v.router.url).toBe('/albums/a/photos/x');
+    });
+
+    it('keeps the neighbours it fetched ahead', async () => {
+      const v = await open('/albums/a/photos/x');
+      v.api.neighbors.mockClear();
+      await v.key('ArrowRight');
+      // y was fetched ahead with x: only z is new.
+      expect(v.api.neighbors.mock.calls.map(([id]) => id)).toEqual(['z']);
     });
 
     it('closing a cold link goes to the album', async () => {
@@ -588,7 +614,7 @@ describe('ViewerPage', () => {
       const v = await open('/albums/a/photos/gone');
       expect(v.q('viewer-missing')).not.toBeNull();
       expect(v.q('viewer-next')).toBeNull();
-      expect(v.api.neighbors).not.toHaveBeenCalledWith('gone', null);
+      expect(v.api.neighbors).not.toHaveBeenCalledWith('gone', null, expect.anything());
     });
 
     it('Make cover is offered to an editor unless the photo is the cover', async () => {
@@ -643,7 +669,7 @@ describe('ViewerPage', () => {
     it('sends the shown photo, and a photo shown to the family on the way flips', async () => {
       const api = new FakeApi();
       api.detailsOf['b'] = async () => details('b', { visibility: 'private' });
-      const add = { run: vi.fn(async () => ({ albumId: 'x', shared: ['b'] })) };
+      const add = { run: vi.fn(async () => ({ albumId: 'x', shared: ['b'], complete: true })) };
       const v = await open('/photos/b', { api, add });
       (v.q('viewer-add') as HTMLElement).click();
       await v.settle();
@@ -666,6 +692,75 @@ describe('ViewerPage', () => {
     it('no Add to album without album:create', async () => {
       const v = await open('/photos/b', { permissions: ['asset:read'] });
       expect(v.q('viewer-add')).toBeNull();
+    });
+  });
+
+  describe('over a filtered timeline', () => {
+    /** The viewer over the caller's private photos a, b and c. */
+    async function openPrivate(id: string, own = ['a', 'b', 'c']) {
+      const api = new FakeApi();
+      api.own = own;
+      for (const one of ['a', 'b', 'c']) {
+        api.detailsOf[one] = async () =>
+          details(one, { visibility: api.own.includes(one) ? 'private' : 'family' });
+      }
+      api.setVisibility.mockImplementation(async (ids, visibility) => {
+        const rest = api.own.filter((one) => !ids.includes(one));
+        api.own = visibility === 'private' ? [...rest, ...ids].sort() : rest;
+        return { changed: ids };
+      });
+      const v = await open(`/photos/${id}?show=private`, { api, query: { visibility: 'private' } });
+      const share = async () => {
+        (v.q('viewer-share') as HTMLElement).click();
+        await v.settle();
+      };
+      return { ...v, share };
+    }
+
+    it('paging, Delete, Undo and closing a cold link keep the filter in the address', async () => {
+      const v = await openPrivate('a');
+      await v.key('ArrowRight');
+      expect(v.router.url).toBe('/photos/b?show=private');
+      await v.remove();
+      expect(v.router.url).toBe('/photos/c?show=private');
+      v.undo.next();
+      await v.settle();
+      expect(v.router.url).toBe('/photos/b?show=private');
+      await v.key('Escape');
+      expect(v.router.url).toBe('/?show=private');
+    });
+
+    it('a photo shown to the family stays on the screen, and → goes to the next match', async () => {
+      const v = await openPrivate('a');
+      await v.share();
+      expect(v.router.url).toBe('/photos/a?show=private');
+      expect(v.q('viewer-hide')).not.toBeNull();
+      await v.key('ArrowRight');
+      expect(v.router.url).toBe('/photos/b?show=private');
+      expect(v.q('viewer-previous')).toBeNull();
+    });
+
+    it('closing on a photo that left the filter reveals the next one', async () => {
+      const v = await openPrivate('a');
+      await v.share();
+      await v.key('Escape');
+      expect(v.timeline.reveal).toHaveBeenCalledExactlyOnceWith('b');
+    });
+
+    it('after the last private photo there are no arrows, and closing works', async () => {
+      const v = await openPrivate('b', ['b']);
+      await v.share();
+      expect(v.q('viewer-previous')).toBeNull();
+      expect(v.q('viewer-next')).toBeNull();
+      await v.key('Escape');
+      expect(v.router.url).toBe('/?show=private');
+    });
+
+    it('a photo that never matched opens from a link and pages into the matching ones', async () => {
+      const v = await openPrivate('b', ['a', 'c']);
+      expect(v.q('viewer-missing')).toBeNull();
+      await v.key('ArrowRight');
+      expect(v.router.url).toBe('/photos/c?show=private');
     });
   });
 });

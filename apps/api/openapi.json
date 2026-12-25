@@ -2967,6 +2967,55 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "`me`: only the caller's own",
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "enum": [
+                "me"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what its owner alone sees, or only what the family sees",
+            "in": "query",
+            "name": "visibility",
+            "required": false,
+            "schema": {
+              "enum": [
+                "private",
+                "family"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what was uploaded at this moment (UTC) or later",
+            "in": "query",
+            "name": "uploadedAfter",
+            "required": false,
+            "schema": {
+              "example": "2026-12-24T12:00:00.000Z",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos, or only videos",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "photo",
+                "video"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2979,6 +3028,16 @@
               }
             },
             "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
           },
           "404": {
             "content": {
@@ -4865,6 +4924,55 @@
         "operationId": "getTimeline",
         "parameters": [
           {
+            "description": "`me`: only the caller's own",
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "enum": [
+                "me"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what its owner alone sees, or only what the family sees",
+            "in": "query",
+            "name": "visibility",
+            "required": false,
+            "schema": {
+              "enum": [
+                "private",
+                "family"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what was uploaded at this moment (UTC) or later",
+            "in": "query",
+            "name": "uploadedAfter",
+            "required": false,
+            "schema": {
+              "example": "2026-12-24T12:00:00.000Z",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos, or only videos",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "photo",
+                "video"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Only this month (`YYYY-MM` of `sortAt`)",
             "in": "query",
             "name": "month",
@@ -4925,7 +5033,57 @@
     "/api/v1/timeline/summary": {
       "get": {
         "operationId": "getTimelineSummary",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "`me`: only the caller's own",
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "enum": [
+                "me"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what its owner alone sees, or only what the family sees",
+            "in": "query",
+            "name": "visibility",
+            "required": false,
+            "schema": {
+              "enum": [
+                "private",
+                "family"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what was uploaded at this moment (UTC) or later",
+            "in": "query",
+            "name": "uploadedAfter",
+            "required": false,
+            "schema": {
+              "example": "2026-12-24T12:00:00.000Z",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos, or only videos",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "photo",
+                "video"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -4936,6 +5094,16 @@
               }
             },
             "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
           }
         },
         "summary": "Photo and video counts per month",

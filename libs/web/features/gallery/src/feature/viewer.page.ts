@@ -22,7 +22,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
 import { map } from 'rxjs';
-import { AlbumStore, TimelineStore, ViewerStore } from '../data-access';
+import { AlbumStore, type FilterQuery, TimelineStore, ViewerStore } from '../data-access';
 import { InfoPanel, type MediaItem, MediaView, formatOffset, formatTaken } from '../ui';
 import { AddToAlbum } from './add-to-album';
 
@@ -30,6 +30,8 @@ import { AddToAlbum } from './add-to-album';
 const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Escape', 'i', 'I', 'Delete']);
 /** The trash snack-bar, with its Undo, stays this long (as on the timeline). */
 const UNDO_MS = 8000;
+/** An album has no filter. */
+const NO_QUERY: FilterQuery = {};
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
@@ -149,7 +151,11 @@ export class ViewerPage {
     this.store.setAlbum(this.albumId);
     effect(() => {
       const id = this.id();
-      untracked(() => void this.store.show(id));
+      const query = (this.albumId ? null : this.timeline?.query()) ?? NO_QUERY;
+      untracked(() => {
+        this.store.setFilter(query);
+        void this.store.show(id);
+      });
     });
     effect(() => {
       const neighbors = this.store.neighbors();
@@ -173,7 +179,7 @@ export class ViewerPage {
       this.alive = false;
       root.style.overflow = '';
       root.style.background = '';
-      const shown = this.store.id();
+      const shown = this.store.landing();
       if (!shown) return;
       // The page beneath goes back to what was shown last. The timeline may have to load it.
       if (this.timeline && !this.albumId) {
@@ -198,7 +204,9 @@ export class ViewerPage {
 
   protected close(): void {
     if (this.fromTile) this.location.back();
-    else void this.router.navigateByUrl(this.albumId ? `/albums/${this.albumId}` : '/');
+    else if (this.albumId) void this.router.navigateByUrl(`/albums/${this.albumId}`);
+    // The timeline's filter is in the address, and stays there.
+    else void this.router.navigate(['/'], { queryParamsHandling: 'preserve' });
   }
 
   protected retry(): void {
@@ -323,7 +331,7 @@ export class ViewerPage {
       return;
     }
     void this.timeline?.load();
-    if (this.alive) void this.router.navigate(this.path(id), { replaceUrl: true });
+    if (this.alive) void this.open(id);
   }
 
   /** Adds the shown photo to an album; shown to the family on the way, it flips here too. */
@@ -395,7 +403,7 @@ export class ViewerPage {
     }
     if (this.album) void this.album.reload();
     else void this.timeline?.load();
-    if (this.alive) void this.router.navigate(this.path(id), { replaceUrl: true });
+    if (this.alive) void this.open(id);
   }
 
   protected pointerDown(event: PointerEvent): void {
@@ -431,8 +439,14 @@ export class ViewerPage {
 
   private go(id: string): void {
     this.navigating = true;
-    void this.router
-      .navigate(this.path(id), { replaceUrl: true })
-      .finally(() => (this.navigating = false));
+    void this.open(id).finally(() => (this.navigating = false));
+  }
+
+  /** Shows `id` in place of this photo, under the same filter. */
+  private open(id: string): Promise<boolean> {
+    return this.router.navigate(this.path(id), {
+      replaceUrl: true,
+      queryParamsHandling: 'preserve',
+    });
   }
 }

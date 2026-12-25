@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { AssetDetails, AssetNeighbors } from '@swarm-keeper/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FilterQuery } from './timeline-filter';
 import { ViewerApi } from './viewer-api';
 import { PANEL_KEY, PRELOAD, VIEWER_POLL_MS, ViewerStore } from './viewer.store';
 
@@ -35,7 +36,18 @@ class FakeApi {
   overrides: Record<string, () => Promise<AssetDetails>> = {};
   details = vi.fn((id: string) => this.overrides[id]?.() ?? Promise.resolve(details(id)));
   albumNeighbors: Record<string, AssetNeighbors & { canRemove: boolean; isCover: boolean }> = {};
-  neighbors = vi.fn(async (id: string, albumId?: string | null) => {
+  /** The timeline's order, and what of it the family sees: asked for private photos, it is skipped. */
+  order = ['a', 'b', 'c'];
+  family = new Set<string>();
+  neighbors = vi.fn(async (id: string, albumId?: string | null, query: FilterQuery = {}) => {
+    if (query.visibility === 'private') {
+      const at = this.order.indexOf(id);
+      const matches = (other: string) => !this.family.has(other);
+      return {
+        previous: this.order.slice(0, at).findLast(matches) ?? null,
+        next: this.order.slice(at + 1).find(matches) ?? null,
+      };
+    }
     if (albumId) {
       const found = this.albumNeighbors[id];
       if (!found) throw { status: 404 };
@@ -253,7 +265,7 @@ describe('ViewerStore', () => {
       store.setAlbum('alb');
       store.show('a');
       await settle();
-      expect(api.neighbors).toHaveBeenCalledWith('a', 'alb');
+      expect(api.neighbors).toHaveBeenCalledWith('a', 'alb', {});
       expect(store.nextId()).toBe('c');
       expect(store.albumActions()).toEqual({ canRemove: true, isCover: false });
     });
@@ -271,7 +283,83 @@ describe('ViewerStore', () => {
       store.show('b');
       await settle();
       expect(store.albumActions()).toBeNull();
-      expect(api.neighbors).toHaveBeenCalledWith('b', null);
+      expect(api.neighbors).toHaveBeenCalledWith('b', null, {});
+    });
+  });
+
+  describe('with a filter', () => {
+    const PRIVATE = { visibility: 'private' } as const;
+
+    /** Private photos a, b and c, with b shown; showing one to the family is remembered. */
+    async function opened(id = 'b') {
+      for (const own of api.order) {
+        api.overrides[own] = async () =>
+          details(own, { visibility: api.family.has(own) ? 'family' : 'private' });
+      }
+      api.setVisibility.mockImplementation(async (ids, visibility) => {
+        for (const own of ids) {
+          if (visibility === 'family') api.family.add(own);
+          else api.family.delete(own);
+        }
+        return { changed: ids };
+      });
+      const store = setup();
+      store.setFilter(PRIVATE);
+      store.show(id);
+      await settle();
+      return store;
+    }
+
+    it('asks for neighbours by the filter', async () => {
+      api.family.add('b');
+      const store = await opened('a');
+      expect(api.neighbors).toHaveBeenCalledWith('a', null, PRIVATE);
+      expect(store.nextId()).toBe('c');
+    });
+
+    it('another filter forgets the neighbours', async () => {
+      api.family.add('b');
+      const store = await opened('a');
+      store.setFilter({});
+      store.show('a');
+      await settle();
+      expect(store.nextId()).toBe('b');
+    });
+
+    it('a photo shown to the family is not paged back to', async () => {
+      const store = await opened('b');
+      await store.setVisibility('family');
+      expect(store.id()).toBe('b');
+      expect(store.nextId()).toBe('c');
+      store.show('c');
+      await settle();
+      expect(store.previousId()).toBe('a');
+    });
+
+    it('lands on the photo shown while it matches', async () => {
+      expect((await opened('b')).landing()).toBe('b');
+    });
+
+    it('lands on the next photo, else the previous, else itself, once it does not', async () => {
+      const store = await opened('b');
+      await store.setVisibility('family');
+      expect(store.landing()).toBe('c');
+      store.show('c');
+      await settle();
+      await store.setVisibility('family');
+      expect(store.landing()).toBe('a');
+      store.show('a');
+      await settle();
+      await store.setVisibility('family');
+      expect(store.landing()).toBe('a');
+      expect([store.previousId(), store.nextId()]).toEqual([null, null]);
+    });
+
+    it('lands on the photo shown under any other filter', async () => {
+      const store = await opened('b');
+      store.setFilter({ owner: 'me' });
+      await store.setVisibility('family');
+      expect(store.landing()).toBe('b');
     });
   });
 });

@@ -112,6 +112,49 @@ async function all(who: Person, limit: number): Promise<TimelineItem[]> {
   return out;
 }
 
+const idsOf = async (who: Person, query: string) =>
+  (await page(who, query)).items.map((item) => item.id);
+
+/** One combination of every kind of condition, and each alone. */
+const FILTERS = [
+  '?owner=me',
+  '?visibility=private',
+  '?visibility=family',
+  '?uploadedAfter=2026-06-01T00:00:00.000Z',
+  '?kind=video',
+  '?kind=photo',
+  '?owner=me&visibility=private&uploadedAfter=2026-06-01T00:00:00Z&kind=photo',
+];
+
+/** The owner's old family photo, private photo and private clip, and a relative's family photo. */
+async function seedMixed(owner: Person, other: Person) {
+  const size = { width: 300, height: 200 };
+  return {
+    old: await seed(owner, {
+      ...size,
+      takenAtLocal: '2024-03-01T10:00:00',
+      createdAt: '2026-01-01T00:00:00Z',
+    }),
+    mine: await seed(owner, {
+      ...size,
+      takenAtLocal: '2024-03-02T10:00:00',
+      createdAt: '2026-06-01T00:00:00Z',
+      visibility: 'private',
+    }),
+    clip: await seed(owner, {
+      kind: 'video',
+      takenAtLocal: '2023-12-01T10:00:00',
+      createdAt: '2026-06-02T00:00:00Z',
+      visibility: 'private',
+    }),
+    theirs: await seed(other, {
+      ...size,
+      takenAtLocal: '2024-03-03T10:00:00',
+      createdAt: '2026-06-03T00:00:00Z',
+    }),
+  };
+}
+
 describe('timeline routes', () => {
   beforeAll(async () => {
     ({ app, db, auth } = await startArchiveApp());
@@ -325,6 +368,100 @@ describe('timeline routes', () => {
     const res = await owner.get('/timeline/summary').expect(200);
     expect(res.body).toEqual({ months: [{ month: '2024-03', photos: 1, videos: 0, ratio: 1.5 }] });
     expect((await page(owner, '?month=2024-03')).items.map((i) => i.id)).toEqual([mine]);
+  });
+
+  describe('with a filter', () => {
+    it('filters by owner, visibility, upload time and kind, alone and together', async () => {
+      const { owner, person } = await setup();
+      const { old, mine, clip, theirs } = await seedMixed(owner, await person());
+      const of = async (query: string) => await idsOf(owner, query);
+      expect(await of('?owner=me')).toEqual([mine, old, clip]);
+      expect(await of('?visibility=private')).toEqual([mine, clip]);
+      expect(await of('?visibility=family')).toEqual([theirs, old]);
+      // The moment itself counts.
+      expect(await of('?uploadedAfter=2026-06-01T00:00:00.000Z')).toEqual([theirs, mine, clip]);
+      expect(await of('?uploadedAfter=2026-06-01T00:00:00.001Z')).toEqual([theirs, clip]);
+      expect(await of('?kind=video')).toEqual([clip]);
+      expect(await of('?kind=photo')).toEqual([theirs, mine, old]);
+      expect(
+        await of('?owner=me&visibility=private&uploadedAfter=2026-06-01T00:00:00Z&kind=photo'),
+      ).toEqual([mine]);
+    });
+
+    it.each(FILTERS)('the summary agrees with the pages: %s', async (query) => {
+      const { owner, person } = await setup();
+      await seedMixed(owner, await person());
+      const counted = new Map<string, { photos: number; videos: number; ratio: number }>();
+      for (const item of (await page(owner, query)).items) {
+        const month = item.sortAt.slice(0, 7);
+        const sum = counted.get(month) ?? { photos: 0, videos: 0, ratio: 0 };
+        if (item.kind === 'video') sum.videos++;
+        else sum.photos++;
+        sum.ratio += item.width && item.height ? item.width / item.height : 1;
+        counted.set(month, sum);
+      }
+      const res = await owner.get(`/timeline/summary${query}`).expect(200);
+      expect(res.body.months).toEqual([...counted].map(([month, sum]) => ({ month, ...sum })));
+      expect(res.body.months.length).toBeGreaterThan(0);
+    });
+
+    it('pages with a cursor and combines with a month', async () => {
+      const { owner, person } = await setup();
+      const { old, mine, clip } = await seedMixed(owner, await person());
+      const walked: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const res: TimelinePage = await page(
+          owner,
+          `?owner=me&limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        );
+        walked.push(...res.items.map((item) => item.id));
+        cursor = res.nextCursor;
+      } while (cursor);
+      expect(walked).toEqual([mine, old, clip]);
+      expect(await idsOf(owner, '?owner=me&month=2024-03')).toEqual([mine, old]);
+    });
+
+    it.each(FILTERS)(
+      "reaches neither others' private photos nor another family's: %s",
+      async (query) => {
+        const { owner, person } = await setup();
+        const other = await person();
+        const hidden = { createdAt: '2026-06-05T00:00:00Z', visibility: 'private' } as const;
+        await seed(other, hidden);
+        await seed(other, { ...hidden, kind: 'video' });
+        const stranger = (await setup()).owner;
+        await seedMixed(stranger, stranger);
+        expect(await idsOf(owner, query)).toEqual([]);
+        const res = await owner.get(`/timeline/summary${query}`).expect(200);
+        expect(res.body).toEqual({ months: [] });
+      },
+    );
+
+    it.each([
+      ['owner', 'someone'],
+      ['visibility', 'secret'],
+      ['kind', 'document'],
+      ['kind', ''],
+      ['uploadedAfter', 'yesterday'],
+      ['uploadedAfter', '2026-02-30T00:00:00Z'],
+      ['uploadedAfter', '0000-01-01T00:00:00Z'],
+      ['uploadedAfter', '2026-06-01T25:00:00Z'],
+      ['uploadedAfter', '2026-06-01T00:00:00'],
+    ])('refuses %s=%s on every route', async (field, value) => {
+      const { owner } = await setup();
+      const id = await seed(owner);
+      for (const path of ['/timeline', '/timeline/summary', `/assets/${id}/neighbors`]) {
+        const res = await owner.get(`${path}?${field}=${value}`).expect(400);
+        expect(res.body).toEqual({ code: 'INVALID_REQUEST', params: { field } });
+      }
+    });
+
+    it('refuses a parameter given twice', async () => {
+      const { owner } = await setup();
+      const res = await owner.get('/timeline?kind=photo&kind=video').expect(400);
+      expect(res.body).toEqual({ code: 'INVALID_REQUEST', params: { field: 'kind' } });
+    });
   });
 
   it('returns one visible asset and 404 NOT_FOUND for an invisible, deleted or malformed id', async () => {

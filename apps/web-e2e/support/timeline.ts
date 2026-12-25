@@ -39,12 +39,36 @@ export async function openLongTimeline(page: Page, lang: string): Promise<string
   return email;
 }
 
-/** The month's section, found by its heading in the interface language. */
-export function july(page: Page, lang: string, year: number) {
+/** "July 2010", as headings and the scale name it. */
+function julyName(lang: string, year: number): RegExp {
   const name = new Intl.DateTimeFormat(lang, { month: 'long', timeZone: 'UTC' }).format(
     new Date(Date.UTC(year, 6, 1)),
   );
+  return new RegExp(`^${name} ${year}$`, 'i');
+}
+
+/** The month's section, found by its heading in the interface language. */
+export function july(page: Page, lang: string, year: number) {
   return page
     .locator(hook('month'))
-    .filter({ has: page.locator('.name', { hasText: new RegExp(`^${name} ${year}$`, 'i') }) });
+    .filter({ has: page.locator('.name', { hasText: julyName(lang, year) }) });
+}
+
+/** Goes from July of `from` to July of `year` with the scale's arrow key; returns its photos. */
+export async function goTo(page: Page, lang: string, from: number, year: number) {
+  const scale = page.locator(hook('timeline-scale'));
+  // Without a rest, so that nothing on the way loads.
+  for (let y = from; y > year; y--) await scale.press('ArrowDown');
+  // Months that other scenarios share with the family are steps too.
+  await expect(async () => {
+    try {
+      await expect(scale).toHaveAttribute('aria-valuetext', julyName(lang, year), { timeout: 300 });
+    } catch (error) {
+      await scale.press('ArrowDown');
+      throw error;
+    }
+  }).toPass({ intervals: [0] });
+  const photos = july(page, lang, year).locator(hook('photo-link'));
+  await expect(photos).toHaveCount(EACH);
+  return photos;
 }

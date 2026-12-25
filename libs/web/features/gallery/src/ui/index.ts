@@ -27,3 +27,6 @@ export {
   type AddToAlbumOption,
   type AddToAlbumResult,
 } from './add-to-album.dialog';
+export { FilterButton } from './filter-button';
+export { FilterChips } from './filter-chips';
+export type { Condition, ConditionChange, FilterSection } from './filter-panel';

@@ -1,0 +1,37 @@
+<div class="panel" data-test="filter-panel">
+  @for (group of groups(); track group.key) {
+    <div role="group" [attr.aria-labelledby]="group.titleId">
+      <h2 class="title" [id]="group.titleId">
+        {{ 'gallery.filter.' + group.key + '.title' | transloco }}
+      </h2>
+      <div class="choices">
+        @for (choice of group.choices; track choice.value) {
+          <button
+            type="button"
+            [attr.data-test]="'filter-' + group.key + '-' + choice.value"
+            [matButton]="choice.on ? 'tonal' : 'outlined'"
+            [attr.aria-pressed]="choice.on"
+            (click)="changed.emit({ key: group.key, value: choice.on ? null : choice.value })"
+          >
+            {{ 'gallery.filter.' + group.key + '.' + choice.value | transloco }}
+          </button>
+        }
+      </div>
+    </div>
+  }
+  <div class="actions">
+    <button
+      matButton="text"
+      type="button"
+      data-test="filter-clear"
+      disabledInteractive
+      [disabled]="active().length === 0"
+      (click)="clear()"
+    >
+      {{ 'gallery.filter.clear' | transloco }}
+    </button>
+    <button matButton="filled" type="button" data-test="filter-done" (click)="done.emit()">
+      {{ 'gallery.filter.done' | transloco }}
+    </button>
+  </div>
+</div>

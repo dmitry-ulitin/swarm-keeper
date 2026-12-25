@@ -1,7 +1,8 @@
 // pnpm db:demo --email <member's email> [--count 50000] — a synthetic archive to look at a long
-// timeline with: private photos of one member, 1978 to 2026, adding to what is there. Development
-// only. The photos share a few plain previews under demo/<family id>/ in storage, so deleting some
-// of them forever takes the previews of the rest along; `pnpm infra:reset` cleans everything up.
+// timeline and its filters with: photos of one member, 1978 to 2026, private and the family's, some
+// from another member, uploaded over two years; it adds to what is there. Development only. The
+// photos share a few plain previews under demo/<family id>/ in storage, so deleting some of them
+// forever takes the previews of the rest along; `pnpm infra:reset` cleans everything up.
 import { createHash, randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
@@ -23,6 +24,7 @@ if (!email || !Number.isInteger(count) || count < 1) {
   throw new Error('Usage: pnpm db:demo --email <member’s email> [--count 50000]');
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 const CHUNK = 1000;
 const COLOURS = 24;
 const MIME = 'image/webp';
@@ -85,6 +87,16 @@ try {
     throw new Error(`Nobody with the email ${email} is in a family`);
   }
   const { familyId, userId } = member;
+  // Without anyone else who uploads, their photos stay the member's own.
+  const other = await db
+    .selectFrom('member')
+    .select('userId')
+    .where('organizationId', '=', familyId)
+    .where('userId', '!=', userId)
+    .where('role', '!=', 'viewer')
+    .orderBy('createdAt')
+    .executeTakeFirst();
+  const now = Date.now();
   const byShape = await drawPreviews(new S3BlobStorage(storageEnv()), familyId);
   const family = new FamilyDb(db);
   const run = randomUUID();
@@ -137,19 +149,20 @@ try {
         .values(
           chunk.map(({ item, n, sha256 }) => ({
             familyId,
-            ownerId: userId,
+            ownerId: item.others && other ? other.userId : userId,
             blobId: blobIds.get(sha256)!,
             kind: item.video ? 'video' : 'photo',
             originalName: `demo-${n + 1}.${item.video ? 'mp4' : 'webp'}`,
             takenAtLocal: item.takenAtLocal,
             status: 'ready',
-            visibility: 'private',
+            visibility: item.family ? 'family' : 'private',
+            createdAt: new Date(now - item.uploadedDaysAgo * DAY_MS),
           })),
         )
         .execute();
     });
   }
-  console.log(`Added ${plan.length} private demo photos of ${email} to "${member.name}"`);
+  console.log(`Added ${plan.length} demo photos of ${email} to "${member.name}"`);
 } finally {
   await db.destroy();
 }

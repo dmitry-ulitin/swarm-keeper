@@ -4,7 +4,7 @@ import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import type { MonthView, TimelineItem } from '../data-access';
+import type { MonthView, TimelineFilter, TimelineItem } from '../data-access';
 import {
   AppearanceService,
   AuthService,
@@ -16,7 +16,7 @@ import {
 import { ActionSnackBar, TileSizeService, provideIcons } from '@swarm-keeper/web-ui';
 import { EMPTY, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TimelineApi, TimelineStore } from '../data-access';
+import { NO_FILTER, TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
 import { LONG_PRESS_MS, TimelinePage } from './timeline.page';
@@ -126,6 +126,7 @@ function fakeStore(items: TimelineItem[], given: Partial<MonthView>[]) {
     want: vi.fn<(months: readonly string[]) => void>(),
     retry: vi.fn<(month: string) => void>(),
     load: vi.fn(async () => undefined),
+    apply: vi.fn<(filter: TimelineFilter) => void>(),
   };
 }
 
@@ -163,6 +164,8 @@ async function render(
     choose?: number;
     /** The summary is still on its way. */
     loading?: boolean;
+    /** The address, with the filter. */
+    url?: string;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
@@ -173,7 +176,10 @@ async function render(
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
-      provideRouter([{ path: 'photos/:id', component: Viewer }]),
+      provideRouter([
+        { path: '', pathMatch: 'full', children: [] },
+        { path: 'photos/:id', component: Viewer },
+      ]),
       provideIcons(),
       fileLoader,
       provideTranslocoScope('gallery'),
@@ -194,6 +200,7 @@ async function render(
     set: { providers: [{ provide: TimelineStore, useValue: store }] },
   });
   TestBed.inject(AppearanceService).setLang(o.lang ?? 'en');
+  if (o.url) await TestBed.inject(Router).navigateByUrl(o.url);
   const fixture = TestBed.createComponent(TimelinePage);
   await fixture.whenStable();
   await new Promise((resolve) => setTimeout(resolve));
@@ -264,7 +271,7 @@ describe('TimelinePage', () => {
 
   it('shows its title, month headings with counts from the summary in the active locale', async () => {
     const { el, store } = await render();
-    expect(store.load).toHaveBeenCalled();
+    expect(store.apply).toHaveBeenCalledWith(NO_FILTER);
     expect(el.querySelector('h1')?.textContent).toBe('Photos');
     expect(el.textContent).not.toContain('Ивановы');
     const months = Array.from(el.querySelectorAll('[data-test="month"]'));
@@ -735,6 +742,21 @@ describe('TimelinePage', () => {
       expect(named()).toBe('May 2004');
     });
 
+    it('another filter ends the stay there', async () => {
+      const { el, key, store, fixture, router } = await long();
+      await key('End');
+      await router.navigateByUrl('/?show=mine');
+      await fixture.whenStable();
+      store.states.update((all) =>
+        all.map((m) => (m.month === '2020-01' ? { ...m, ratio: m.ratio! * 2 } : m)),
+      );
+      limit = Infinity;
+      await fixture.whenStable();
+      const last = Array.from(el.querySelectorAll<HTMLElement>('[data-test="month"]')).at(-1)!;
+      expect(last.textContent).toContain('May 2004');
+      expect(scrollY).toBeLessThan(parseFloat(last.style.insetBlockStart) - 1);
+    });
+
     it('scrolled to the very bottom, it names the oldest month', async () => {
       const { named, fixture } = await long();
       scrollY = limit;
@@ -1019,7 +1041,10 @@ describe('TimelinePage', () => {
       store.toggle.mockClear();
       canvasOf(el).focus();
       expect(press('Enter').defaultPrevented).toBe(true);
-      expect(go).toHaveBeenCalledWith(['/photos', 'a'], { state: { fromTimeline: true } });
+      expect(go).toHaveBeenCalledWith(['/photos', 'a'], {
+        state: { fromTimeline: true },
+        queryParamsHandling: 'preserve',
+      });
       expect(store.toggle).not.toHaveBeenCalled();
     });
 
@@ -1162,6 +1187,124 @@ describe('TimelinePage', () => {
     const viewer = await render({ items: [], months: [], permissions: ['asset:read'] });
     expect(viewer.el.querySelector('[data-test="timeline-empty"]')).not.toBeNull();
     expect(viewer.el.querySelector('[data-test="empty-upload"]')).toBeNull();
+  });
+
+  describe('the filter', () => {
+    const at = (el: HTMLElement, hook: string) => el.querySelector(`[data-test="${hook}"]`);
+    /** Presses what may also be in an overlay, and waits for the address. */
+    async function press(page: Awaited<ReturnType<typeof render>>, hook: string) {
+      const button = document.querySelector<HTMLElement>(`[data-test="${hook}"]`)!;
+      button.focus();
+      button.click();
+      for (let i = 0; i < 3; i++) {
+        await new Promise((resolve) => setTimeout(resolve));
+        await page.fixture.whenStable();
+      }
+    }
+    async function open(o: Parameters<typeof render>[0]) {
+      const page = await render(o);
+      document.body.append(page.el);
+      return page;
+    }
+
+    it('applies the filter of the address once, before anything is read', async () => {
+      const { store } = await render({ url: '/?show=private&uploaded=day' });
+      expect(store.apply.mock.calls).toEqual([[{ show: 'private', uploaded: 'day', kind: null }]]);
+      expect(store.load).not.toHaveBeenCalled();
+    });
+
+    it('a choice changes the address in place, and the other conditions stay', async () => {
+      const page = await open({ url: '/?uploaded=week' });
+      const navigate = vi.spyOn(page.router, 'navigate');
+      await press(page, 'filter');
+      await press(page, 'filter-kind-video');
+      expect(page.router.url).toBe('/?uploaded=week&kind=video');
+      expect(navigate.mock.lastCall![1]).toMatchObject({ replaceUrl: true });
+      expect(page.store.apply).toHaveBeenLastCalledWith({
+        ...NO_FILTER,
+        uploaded: 'week',
+        kind: 'video',
+      });
+      await press(page, 'filter-chip-uploaded');
+      expect(page.router.url).toBe('/?kind=video');
+    });
+
+    it('Clear brings the whole timeline back, and so does a plain link to it', async () => {
+      const page = await open({ url: '/?show=mine&kind=photo' });
+      await press(page, 'filter-chips-clear');
+      expect(page.router.url).toBe('/');
+      expect(page.store.apply).toHaveBeenLastCalledWith(NO_FILTER);
+      expect(at(page.el, 'filter-chips-clear')).toBeNull();
+      expect(document.activeElement).toBe(at(page.el, 'filter'));
+      await page.router.navigateByUrl('/?show=mine');
+      await page.fixture.whenStable();
+      await page.router.navigateByUrl('/');
+      await page.fixture.whenStable();
+      expect(page.store.apply).toHaveBeenLastCalledWith(NO_FILTER);
+    });
+
+    it('a tile and Enter open the viewer with the filter in the address', async () => {
+      const page = await open({ url: '/?show=private' });
+      const link = page.el.querySelector<HTMLElement>('[data-id="a"]')!;
+      expect(link.getAttribute('href')).toBe('/photos/a?show=private');
+      link.focus();
+      link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await page.fixture.whenStable();
+      expect(page.router.url).toBe('/photos/a?show=private');
+    });
+
+    it('nothing matches: says so and offers to clear, not to upload', async () => {
+      const page = await open({ url: '/?kind=video', items: [], months: [], lang: 'ru' });
+      // As the store does when it has nothing to show meanwhile.
+      page.store.apply.mockImplementation(() => page.store.loaded.set(false));
+      expect(at(page.el, 'timeline-empty')).toBeNull();
+      const none = at(page.el, 'timeline-none')!;
+      expect(none.closest('[role="status"]')).not.toBeNull();
+      expect(none.textContent).toContain('Ничего не нашлось');
+      expect(at(page.el, 'filter')).not.toBeNull();
+      await press(page, 'none-clear');
+      expect(page.router.url).toBe('/');
+      expect(document.activeElement).toBe(at(page.el, 'filter'));
+    });
+
+    it('an empty archive has no Filter button', async () => {
+      const { el } = await render({ items: [], months: [] });
+      expect(at(el, 'filter')).toBeNull();
+    });
+
+    it('the button, and its panel, stay while the next filter’s photos are on the way', async () => {
+      const page = await open({ url: '/?kind=video', items: [], months: [] });
+      await press(page, 'filter');
+      page.store.loaded.set(false);
+      await press(page, 'filter-kind-video');
+      expect(document.querySelector('[data-test="filter-panel"]')).not.toBeNull();
+      expect(at(page.el, 'timeline-empty')).toBeNull();
+    });
+
+    it('whoever cannot upload is not offered Whose, but sees its condition from a link', async () => {
+      const page = await open({ url: '/?show=mine', permissions: ['asset:read'] });
+      expect(at(page.el, 'filter-chip-show')).not.toBeNull();
+      await press(page, 'filter');
+      expect(document.querySelector('[data-test="filter-show-mine"]')).toBeNull();
+      expect(document.querySelector('[data-test="filter-kind-video"]')).not.toBeNull();
+    });
+
+    it('while selecting the conditions stay and cannot be changed', async () => {
+      const { el, store, fixture } = await render({ url: '/?show=mine' });
+      store.toggle('a');
+      await fixture.whenStable();
+      expect(at(el, 'filter')).toBeNull();
+      expect((at(el, 'filter-chip-show') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('a failed reading shows the error and neither message', async () => {
+      const page = await render({ url: '/?kind=video', items: [], months: [] });
+      page.store.error.set(true);
+      await page.fixture.whenStable();
+      expect(page.el.querySelector('[role="alert"]')).not.toBeNull();
+      expect(at(page.el, 'timeline-none')).toBeNull();
+      expect(at(page.el, 'timeline-empty')).toBeNull();
+    });
   });
 
   it('hands dropped files to UploadHub and offers a link to /upload', async () => {
@@ -1328,7 +1471,7 @@ describe('TimelinePage', () => {
 
     it('Add to album is offered to whoever may add, and the selection goes to the flow', async () => {
       const items = [ITEMS[0]!, { ...ITEMS[1]!, visibility: 'private' as const }];
-      const add = { run: vi.fn(async () => ({ albumId: 'x', shared: ['b'] })) };
+      const add = { run: vi.fn(async () => ({ albumId: 'x', shared: ['b'], complete: true })) };
       const { el, store, fixture } = await render({
         items,
         permissions: ['asset:read', 'asset:delete', 'album:create'],
@@ -1345,6 +1488,22 @@ describe('TimelinePage', () => {
       ]);
       expect(store.patchVisibility).toHaveBeenCalledWith(['b'], 'family');
       expect(store.clearSelection).toHaveBeenCalled();
+    });
+
+    it('photos added only in part: those shown to the family follow, the selection stays', async () => {
+      const add = {
+        run: vi.fn(async () => ({ albumId: 'x', shared: ['a'], complete: false })),
+      };
+      const { el, store, fixture } = await render({
+        permissions: ['asset:read', 'asset:create', 'asset:delete', 'album:create'],
+        add,
+      });
+      store.toggle('a');
+      store.toggle('c');
+      await fixture.whenStable();
+      (el.querySelector('[data-test="selection-add"]') as HTMLElement).click();
+      await vi.waitFor(() => expect(store.patchVisibility).toHaveBeenCalledWith(['a'], 'family'));
+      expect(store.clearSelection).not.toHaveBeenCalled();
     });
 
     it('no Add to album without album:create', async () => {

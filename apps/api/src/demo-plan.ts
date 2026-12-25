@@ -4,6 +4,11 @@ export interface DemoItem {
   /** Index into `SHAPES`. */
   shape: number;
   video: boolean;
+  /** Shown to the family; else private. */
+  family: boolean;
+  /** Uploaded by another member, always for the family. */
+  others: boolean;
+  uploadedDaysAgo: number;
 }
 
 /** 3:2, 4:3, 3:4, 16:9, 9:16, 1:1, 5:2. */
@@ -20,6 +25,12 @@ export const SHAPES: readonly { width: number; height: number }[] = [
 const SHAPE_WEIGHTS = [20, 38, 22, 5, 10, 4, 1];
 const VIDEO_SHAPES = [3, 4];
 const VIDEO_SHARE = 0.02;
+const FAMILY_SHARE = 0.4;
+/** Of the family's photos. */
+const OTHERS_SHARE = 0.25;
+/** Uploaded in the last 24 hours, and in the last 30 days; the rest within two years. */
+const DAY_SHARE = 0.01;
+const MONTH_SHARE = 0.05;
 
 const FIRST_YEAR = 1978;
 const LAST_YEAR = 2026;
@@ -54,9 +65,18 @@ function pick(weights: readonly number[], at: number): number {
   return index === -1 ? weights.length - 1 : index;
 }
 
+/** When it was uploaded, in days ago. An import holds photos of many years, so the date is no guide. */
+function uploaded(next: () => number): number {
+  const share = next();
+  if (share < DAY_SHARE) return next();
+  return share < MONTH_SHARE ? 1 + next() * 29 : 30 + next() * 700;
+}
+
 /** The same list every time, oldest year first: 1978 to 2026, uneven, with empty years. */
 export function demoPlan(count: number): DemoItem[] {
   const next = random(1978);
+  // A stream of its own: the dates and shapes stay what they were without it.
+  const access = random(2026);
   const years = Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, i) => FIRST_YEAR + i);
   const all = years.reduce((sum, year) => sum + yearWeight(year), 0);
   const items: DemoItem[] = [];
@@ -78,10 +98,14 @@ export function demoPlan(count: number): DemoItem[] {
         at = Math.min(at + next() * 20 * 60 * 1000, end - 1000);
       }
       const video = next() < VIDEO_SHARE;
+      const family = access() < FAMILY_SHARE;
       items.push({
         takenAtLocal: new Date(at).toISOString().slice(0, 19),
         shape: video ? VIDEO_SHAPES[next() < 0.5 ? 0 : 1]! : pick(SHAPE_WEIGHTS, next()),
         video,
+        family,
+        others: family && access() < OTHERS_SHARE,
+        uploadedDaysAgo: uploaded(access),
       });
     }
   }

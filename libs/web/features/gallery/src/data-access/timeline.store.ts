@@ -20,6 +20,12 @@ import {
 } from '@swarm-keeper/web-core';
 import { TimelineApi } from './timeline-api';
 import {
+  type FilterKey,
+  type FilterQuery,
+  type TimelineFilter,
+  filterQuery,
+} from './timeline-filter';
+import {
   type MonthView,
   addPage,
   dropItems,
@@ -56,6 +62,8 @@ function goneId(failure: unknown): string | null {
 type Visibility = TimelineItem['visibility'];
 
 interface TimelineState {
+  /** What the requests carry; the viewer over the timeline uses the same. */
+  query: FilterQuery;
   /** Every month of the archive, newest first, loaded or not. */
   months: MonthView[];
   /** The summary has been read: `months` is the whole archive. */
@@ -75,6 +83,7 @@ interface TimelineState {
 }
 
 const initial: TimelineState = {
+  query: {},
   months: [],
   loaded: false,
   error: false,
@@ -145,6 +154,12 @@ export const TimelineStore = signalStore(
     let summaries = 0;
     /** The next summary may differ in anything, not only in what we changed ourselves. */
     let reloading = false;
+    /** The filter applied last, or null before the first. */
+    let applied: TimelineFilter | null = null;
+    /** Bumped by every other filter: a month asked for under an earlier one is not shown. */
+    let filters = 0;
+    /** The months shown are of an earlier filter: the next summary takes their place whole. */
+    let replacing = false;
     /** Bumped when the archive may have changed: a month asked for before that is read again. */
     let epoch = 0;
     /** Months near the screen, most wanted first. */
@@ -172,6 +187,7 @@ export const TimelineStore = signalStore(
      * once.
      */
     function pump(): void {
+      if (replacing) return;
       for (const name of [...wanted, ...(gather?.lacks() ?? [])]) {
         if (reading.size >= MAX_LOADS) return;
         const month = find(name);
@@ -190,12 +206,14 @@ export const TimelineStore = signalStore(
      */
     async function read({ month: name, status, cursor: from }: MonthView): Promise<void> {
       const mine = epoch;
+      const under = filters;
       const again = status === 'ready';
       const fresh: TimelineItem[] = [];
       let cursor = again ? null : from;
       try {
         do {
-          const page = await api.monthPage(name, cursor);
+          const page = await api.monthPage(name, cursor, store.query());
+          if (under !== filters) return;
           fresh.push(...page.items);
           const stale = mine !== epoch;
           if (!again) {
@@ -212,6 +230,7 @@ export const TimelineStore = signalStore(
           advance();
         }
       } catch {
+        if (under !== filters) return;
         const needed = gather?.lacks().includes(name);
         if (again) refused.add(name);
         else setStatus(name, 'failed');
@@ -233,10 +252,18 @@ export const TimelineStore = signalStore(
      */
     async function readSummary(): Promise<void> {
       const mine = ++summaries;
-      const summary = await api.summary().catch(() => null);
+      const summary = await api.summary(store.query()).catch(() => null);
       if (mine !== summaries) return;
+      if (replacing && (summary || reloading)) {
+        // The old photos could still be selected while the counts were read; they go now.
+        endGathering('cancelled');
+        pick(NO_PICKS);
+      }
       if (!summary) {
-        if (reloading) patchState(store, { error: true });
+        // Not loaded: while it is tried again, no months must not read as no photos.
+        if (reloading) {
+          patchState(store, { error: true, ...(replacing && { months: [], loaded: false }) });
+        }
         return;
       }
       const mode = reloading ? 'reload' : 'recount';
@@ -245,7 +272,8 @@ export const TimelineStore = signalStore(
         refused.clear();
       }
       reloading = false;
-      const before = store.months();
+      const before = replacing ? [] : store.months();
+      replacing = false;
       const months = mergeSummary(before, summary.months, mode);
       const left = new Set(months.map((month) => month.month));
       let chosen = store.chosen();
@@ -389,9 +417,21 @@ export const TimelineStore = signalStore(
       return someGone;
     }
 
-    /** Sets `visibility` on the loaded items among `ids`; others are ignored. */
+    /**
+     * Sets `visibility` on the loaded items among `ids`; others are ignored. A timeline of private
+     * photos loses those shown to the family, and is read again for those that come back.
+     */
     function patchVisibility(ids: readonly string[], visibility: Visibility): void {
       if (ids.length === 0) return;
+      if (store.query().visibility === 'private') {
+        if (visibility === 'private') {
+          void load();
+        } else {
+          removeLocally(ids);
+          void refreshSummary();
+        }
+        return;
+      }
       epoch++;
       const changed = new Set(ids);
       patchState(store, {
@@ -407,6 +447,29 @@ export const TimelineStore = signalStore(
 
     return {
       load,
+
+      /**
+       * Reads the timeline under `filter`, or does nothing when it is applied already. What is
+       * shown stays until the new counts are in; the selection goes at once.
+       */
+      apply(filter: TimelineFilter): void {
+        const same = (key: FilterKey) => applied?.[key] === filter[key];
+        if (same('show') && same('uploaded') && same('kind')) return;
+        const query = filterQuery(filter, new Date());
+        // The border must not move while the condition stays on.
+        if (filter.uploaded && same('uploaded')) {
+          query.uploadedAfter = store.query().uploadedAfter!;
+        }
+        applied = filter;
+        filters++;
+        replacing = true;
+        endGathering('cancelled');
+        pick(NO_PICKS);
+        // With no photos on the screen nothing says what is there until the counts are in.
+        patchState(store, { query, ...(store.months().length === 0 && { loaded: false }) });
+        void load();
+      },
+
       removeLocally,
       refreshSummary,
       patchVisibility,

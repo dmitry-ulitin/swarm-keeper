@@ -43,7 +43,7 @@ export class TimelineView {
   constructor(
     private readonly parts: {
       canvas: Signal<ElementRef<HTMLElement> | undefined>;
-      /** The page's sticky heading, or the bar in its place. */
+      /** What sticks above the tiles; its height may change. */
       head: Signal<ElementRef<HTMLElement> | undefined>;
       layout: Signal<TimelineLayout>;
     },
@@ -68,21 +68,19 @@ export class TimelineView {
       for (const listener of this.listeners) listener();
     };
     const measure = () => {
-      const edge = this.edge();
+      const [before, edge] = [untracked(this.under), this.edge()];
       this.under.set(edge);
       this.below.set(Math.max(window.innerHeight - edge, 0));
+      // The heading pushes the tiles as it grows or shrinks (a selection bar in its place, a row of
+      // conditions under it): the window follows before the next frame, and they stay in place.
+      const top = untracked(this.position);
+      if (before > 0 && top > 0 && edge !== before) this.follow(Math.max(top + edge - before, 0));
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', measure);
     effect((onCleanup) => {
       const head = parts.head()?.nativeElement;
-      const before = untracked(this.under);
       measure();
-      // The selection bar is not as tall as the heading it replaces: the tiles stay in place.
-      const top = untracked(this.position);
-      if (head && before > 0 && top > 0) {
-        this.position.set(Math.max(top + untracked(this.under) - before, 0));
-      }
       if (!head || typeof ResizeObserver === 'undefined') return;
       const resize = new ResizeObserver(measure);
       resize.observe(head);
@@ -99,12 +97,22 @@ export class TimelineView {
       this.moved = window.scrollY;
     });
     unlock.observe(this.root, { attributes: true, attributeFilter: ['class'] });
+    // The shell sets its header's height, under which ours sticks, whenever it is measured.
+    const shellHeight = () => this.root.style.getPropertyValue('--shell-bar-h');
+    let shell = shellHeight();
+    const shellResize = new MutationObserver(() => {
+      if (shellHeight() === shell) return;
+      shell = shellHeight();
+      measure();
+    });
+    shellResize.observe(this.root, { attributes: true, attributeFilter: ['style'] });
     // The browser would hold on to a row of its own choice, and both corrections would add up.
     this.root.style.setProperty('overflow-anchor', 'none');
     inject(DestroyRef).onDestroy(() => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', measure);
       unlock.disconnect();
+      shellResize.disconnect();
       this.root.style.removeProperty('overflow-anchor');
     });
   }

@@ -10,6 +10,7 @@ import type {
   VisibilityResult,
 } from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
+import type { FilterQuery } from './timeline-filter';
 
 /** The longest page the server gives. */
 const PAGE_LIMIT = 500;
@@ -19,14 +20,16 @@ const PAGE_LIMIT = 500;
 export class TimelineApi {
   private readonly http = inject(HttpClient);
 
-  /** One page of a month (`YYYY-MM`), as long as the server allows. */
-  monthPage(month: string, cursor: string | null): Promise<TimelinePage> {
-    const params = { month, limit: PAGE_LIMIT, ...(cursor && { cursor }) };
+  /** One page of a month (`YYYY-MM`), as long as the server allows, of what matches `query`. */
+  monthPage(month: string, cursor: string | null, query: FilterQuery = {}): Promise<TimelinePage> {
+    const params = { month, limit: PAGE_LIMIT, ...query, ...(cursor && { cursor }) };
     return firstValueFrom(this.http.get<TimelinePage>('/api/v1/timeline', { params }));
   }
 
-  summary(): Promise<TimelineSummary> {
-    return firstValueFrom(this.http.get<TimelineSummary>('/api/v1/timeline/summary'));
+  summary(query: FilterQuery = {}): Promise<TimelineSummary> {
+    return firstValueFrom(
+      this.http.get<TimelineSummary>('/api/v1/timeline/summary', { params: { ...query } }),
+    );
   }
 
   asset(id: string): Promise<TimelineItem> {

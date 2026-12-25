@@ -10,6 +10,7 @@ import type {
   VisibilityResult,
 } from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
+import type { FilterQuery } from './timeline-filter';
 
 /** Neighbours in the timeline, or in an album with the caller's rights there. */
 export type ViewerNeighbors = AssetNeighbors | AlbumNeighbors;
@@ -23,12 +24,21 @@ export class ViewerApi {
     return firstValueFrom(this.http.get<AssetDetails>(`/api/v1/assets/${id}/details`));
   }
 
-  /** In the timeline's order, or in an album's (which also says what the caller may do there). */
-  neighbors(id: string, albumId: string | null = null): Promise<ViewerNeighbors> {
+  /**
+   * In the timeline's order, among what matches `query`, or in an album's (which also says what
+   * the caller may do there and knows no filter).
+   */
+  neighbors(
+    id: string,
+    albumId: string | null = null,
+    query: FilterQuery = {},
+  ): Promise<ViewerNeighbors> {
     return firstValueFrom(
       albumId
         ? this.http.get<AlbumNeighbors>(`/api/v1/albums/${albumId}/assets/${id}/neighbors`)
-        : this.http.get<AssetNeighbors>(`/api/v1/assets/${id}/neighbors`),
+        : this.http.get<AssetNeighbors>(`/api/v1/assets/${id}/neighbors`, {
+            params: { ...query },
+          }),
     );
   }
 

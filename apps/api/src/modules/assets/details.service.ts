@@ -2,6 +2,13 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
 import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { isUuid } from './ids.js';
+import {
+  type FilterQuery,
+  NO_FILTER,
+  type TimelineFilter,
+  matchingAssets,
+  parseFilter,
+} from './timeline-filter.js';
 import { LOCAL_TEXT } from './timeline.service.js';
 import { deleteRights, mayDelete } from './trash/rights.js';
 import { type Visibility, mayChangeVisibility, visibleAssets } from './visibility.js';
@@ -122,28 +129,32 @@ export class DetailsService {
     };
   }
 
-  async neighbors(ctx: FamilyContext, id: string): Promise<AssetNeighbors> {
+  async neighbors(
+    ctx: FamilyContext,
+    id: string,
+    query: FilterQuery = {},
+  ): Promise<AssetNeighbors> {
+    const filter = parseFilter(query);
     if (!isUuid(id)) throw notFound();
     return this.familyDb.run(ctx, async (trx) => {
-      const listed = () =>
-        visibleAssets(trx, ctx)
-          .where('asset.familyId', '=', ctx.familyId)
-          .where('asset.kind', 'in', ['photo', 'video']);
-      const anchor = await listed()
+      const listed = (by: TimelineFilter) =>
+        matchingAssets(trx, ctx, by).where('asset.familyId', '=', ctx.familyId);
+      // The photo itself need not match: it may have been shown to the family a moment ago.
+      const anchor = await listed(NO_FILTER)
         .where('asset.id', '=', id)
         .select(sql<string>`to_char(asset.sort_at, ${LOCAL_TEXT})`.as('sortAt'))
         .executeTakeFirst();
       if (!anchor) throw notFound();
       // The timeline's keyset order, (sort_at, id) descending, walked one row either way.
       const key = sql`(${anchor.sortAt}::timestamp, ${id}::uuid)`;
-      const previous = await listed()
+      const previous = await listed(filter)
         .where(sql<boolean>`(asset.sort_at, asset.id) > ${key}`)
         .orderBy('asset.sortAt', 'asc')
         .orderBy('asset.id', 'asc')
         .select('asset.id')
         .limit(1)
         .executeTakeFirst();
-      const next = await listed()
+      const next = await listed(filter)
         .where(sql<boolean>`(asset.sort_at, asset.id) < ${key}`)
         .orderBy('asset.sortAt', 'desc')
         .orderBy('asset.id', 'desc')

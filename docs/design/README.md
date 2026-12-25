@@ -53,6 +53,9 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Invitation | Приглашение | An email with a link to join the family. |
 | Tile size: Small · Medium · Large | Размер плиток: мелкие · средние · крупные | How big photos are in the timeline, albums and the trash, on this device. |
 | Timeline scale | Шкала ленты | The years and months along the edge of the timeline; press or drag to go there. |
+| Filter | Фильтр | Leaves only the photos that match on the photos page; what is on shows under the heading. |
+| Mine · Private | Мои · Личные | What the person uploaded; what only they see. |
+| Uploaded in the last 24 hours · 7 days · 30 days | Загружены за сутки · за неделю · за месяц | By upload time, whoever uploaded it; not by the date taken. |
 | Select July 2024 (the ring of a month or a day) | Выбрать: Июль 2024 | Selects the whole month, or in the trash the whole day; pressed again, takes it out. |
 | Select all | Выбрать всё | Selects every photo of an album. |
 | Interface size: Compact · Large | Размер интерфейса: компактный · крупный | The size mode in settings. |
@@ -197,4 +200,4 @@ The tokens are fed into the M3 system variables (`--mat-sys-*`) via `mat.theme-o
 | [Toast](components/Toast/README.md) | A message with Undo and an error message. |
 | [EmptyState](components/EmptyState/README.md) | An empty screen with an action. |
 
-Not yet described: the photo viewer, the search and filter bar, the invitation dialog, the sign-in page (passkey, password, 2FA).
+Not yet described: the photo viewer, the search bar, the invitation dialog, the sign-in page (passkey, password, 2FA).
