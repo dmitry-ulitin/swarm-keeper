@@ -65,7 +65,7 @@ It is the second step for the photos page (A11 in the archive roadmap) and build
 
 ### While photos are being loaded for a selection
 
-- The selection bar says that photos are still being selected and offers Cancel. The count stays as it was until the whole range is in, then changes once. The actions wait, disabled. *(call)*
+- The selection bar says that photos are still being selected and offers Cancel. The count stays as it was until the whole range is in, then changes once. Until then Cancel stands in place of the actions: on a phone there is no room for both. *(call)*
 - With nothing selected before, the bar appears at once for the same purpose. *(call)*
 - Cancel, or Esc, stops it and leaves the selection as it was before.
 - If a month cannot be read, nothing is added, the earlier selection stays, and a message says so. *(call)*
@@ -106,7 +106,7 @@ It is the second step for the photos page (A11 in the archive roadmap) and build
 
 ## Left to the builder
 
-- How the arrow keys and the ranges are shared between the three pages. Features do not import each other, so what the trash needs belongs in `@swarm-keeper/web-ui`.
+- How the arrow keys and the ranges are shared between the three pages. Features do not import each other, so what the trash needs belongs in a shared web library.
 - The exact wording of the progress and failure texts.
 
 ## How we will know it works
