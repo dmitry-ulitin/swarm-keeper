@@ -232,6 +232,21 @@ describe('PhotoTile', () => {
     expect(fixture.componentInstance.opened()).toBe(false);
   });
 
+  it('a finger on the star opens the photo, also where the mouse is the main pointer', async () => {
+    configure('en');
+    const fixture = TestBed.createComponent(InLink);
+    fixture.componentInstance.selecting.set(false);
+    await settle(fixture);
+    const tap = new PointerEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      pointerType: 'touch',
+    });
+    fixture.nativeElement.querySelector('[data-test="tile-star"]').dispatchEvent(tap);
+    expect(fixture.componentInstance.starred()).toBe(0);
+    expect(fixture.componentInstance.opened()).toBe(true);
+  });
+
   it('shows the type icon when the thumb fails', async () => {
     const { el, fixture } = await render(tile('v', '2024-03-02T10:00:00.000', { kind: 'video' }));
     el.querySelector('img')!.dispatchEvent(new Event('error'));

@@ -82,6 +82,7 @@ export const ViewerStore = signalStore(
     /** Bumped by every reading of the shown photo's neighbours: only the last one counts. */
     let neighborsTurn = 0;
     let poll: ReturnType<typeof setTimeout> | null = null;
+    const marks = inject(FavoriteMarks);
     const cache = new Map<string, Promise<AssetDetails>>();
     const neighborCache = new Map<string, Promise<ViewerNeighbors>>();
 
@@ -167,7 +168,7 @@ export const ViewerStore = signalStore(
       }
     }
 
-    inject(FavoriteMarks).listen((ids, favorite, step) => {
+    marks.listen((ids, favorite, step) => {
       for (const id of ids) {
         const details = store.details();
         if (details?.id !== id) cache.delete(id);
@@ -191,7 +192,7 @@ export const ViewerStore = signalStore(
       const neighbors = fetchNeighbors(id);
       neighbors.catch(() => undefined);
       try {
-        const details = await currentDetails(id);
+        const details = marks.current(await currentDetails(id));
         if (mine !== generation) return;
         patchState(store, { details, status: 'ready' });
         pollWhileProcessing(mine, id, details);

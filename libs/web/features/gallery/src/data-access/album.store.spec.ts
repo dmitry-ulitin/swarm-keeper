@@ -76,6 +76,21 @@ describe('AlbumStore', () => {
       expect(stars(store)).toEqual([]);
     });
 
+    it('pages read while the mark is on its way show the star', async () => {
+      const store = setup();
+      let save!: () => void;
+      timeline.setFavorite.mockImplementationOnce(
+        (ids) => new Promise((resolve) => (save = () => resolve({ changed: ids }))),
+      );
+      const marking = TestBed.inject(FavoriteMarks).set(['a', 'c'], true);
+      await store.open('x');
+      await store.loadMore();
+      expect(stars(store)).toEqual(['a', 'c']);
+      save();
+      await marking;
+      expect(stars(store)).toEqual(['a', 'c']);
+    });
+
     it('starSelected sends what differs; after a failure that stays selected', async () => {
       api.pages['first'] = { items: [item('a', { favorite: true }), item('b')], nextCursor: null };
       const store = setup();

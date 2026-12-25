@@ -460,6 +460,18 @@ describe('ViewerStore', () => {
       expect(store.details()!.favorite).toBe(true);
     });
 
+    it('a photo opened while its mark is on its way shows the star', async () => {
+      const store = await opened('c');
+      const save = holdMark();
+      void mark(['a'], true);
+      store.show('a');
+      await settle();
+      expect(store.details()!.favorite).toBe(true);
+      save();
+      await settle();
+      expect(store.details()!.favorite).toBe(true);
+    });
+
     it('details asked for before the mark was saved do not bring the old star back', async () => {
       const store = await opened('c');
       const [save, answer] = [holdMark(), holdAnswer('details')];

@@ -1096,9 +1096,59 @@ describe('TimelineStore', () => {
       store.want(['2024-03', '2023-12']);
       await store.load();
       await settle();
+      expect(stars(store)).toEqual(['a', 'c']);
       release();
       await settle();
       expect(stars(store)).toEqual(['a', 'c']);
+    });
+
+    it('under Favorites a photo unmarked but not saved yet does not come back with its month', async () => {
+      const store = await openedFavorites('a', 'b');
+      const release = holdMark();
+      void set(['b'], false);
+      await store.load();
+      await settle();
+      expect(ids(store)).toEqual(['a']);
+      release();
+      await settle();
+      expect(ids(store)).toEqual(['a']);
+    });
+
+    it('a check of what is still processing does not take a star back, asked before it or during', async () => {
+      const busy = tile('p', '2024-03-02T10:00:00.000', { status: 'processing' });
+      const done = { ...busy, status: 'ready' as const };
+      api.data['2024-03'] = [[busy]];
+      const { store } = await opened('2024-03');
+      let answer!: (item: TimelineItem) => void;
+      api.asset.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      const before = store.pollProcessing();
+      const release = holdMark();
+      void set(['p'], true);
+      answer(done);
+      await before;
+      expect(stars(store)).toEqual(['p']);
+      api.asset.mockImplementation(async () => done);
+      await store.pollProcessing();
+      expect(store.items()[0]).toMatchObject({ status: 'ready', favorite: true });
+      await settle();
+      release();
+      await settle();
+      expect(stars(store)).toEqual(['p']);
+    });
+
+    it('nor does an answer that comes after the star was saved', async () => {
+      const busy = tile('p', '2024-03-02T10:00:00.000', { status: 'processing' });
+      api.data['2024-03'] = [[busy]];
+      const { store } = await opened('2024-03');
+      let answer!: (item: TimelineItem) => void;
+      api.asset.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      const check = store.pollProcessing();
+      await set(['p'], true);
+      answer({ ...busy, status: 'ready' });
+      await check;
+      expect(stars(store)).toEqual(['p']);
+      // It is asked about again.
+      expect(store.processingIds()).toEqual(['p']);
     });
 
     it('under Favorites an unmarked photo leaves at once, and comes back when marked again', async () => {

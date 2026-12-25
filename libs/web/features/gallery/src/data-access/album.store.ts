@@ -79,6 +79,7 @@ export const AlbumStore = signalStore(
     };
   }),
   withMethods((store, api = inject(AlbumsApi), assets = inject(TimelineApi)) => {
+    const marks = inject(FavoriteMarks);
     /** Bumped by every open: answers for an album no longer shown are dropped. */
     let generation = 0;
     const id = () => store.albumId()!;
@@ -118,7 +119,7 @@ export const AlbumStore = signalStore(
           (page) => {
             if (mine !== generation) return false;
             patchState(store, {
-              items: [...store.items(), ...page.items],
+              items: [...store.items(), ...page.items.map((item) => marks.current(item))],
               nextCursor: page.nextCursor,
               done: page.nextCursor === null,
               loadingMore: false,
@@ -159,7 +160,7 @@ export const AlbumStore = signalStore(
         if (mine !== generation) return;
         patchState(store, {
           album,
-          items: page.items,
+          items: page.items.map((item) => marks.current(item)),
           nextCursor: page.nextCursor,
           done: page.nextCursor === null,
           status: 'ready',
@@ -186,7 +187,6 @@ export const AlbumStore = signalStore(
       if (ids.length > 0) await refreshHeader();
     }
 
-    const marks = inject(FavoriteMarks);
     marks.listen((ids, favorite, step) => {
       const set = new Set(ids);
       const here = store.items().filter((item) => set.has(item.id));

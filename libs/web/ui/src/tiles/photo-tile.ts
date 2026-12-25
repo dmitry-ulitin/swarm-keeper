@@ -84,8 +84,12 @@ export class PhotoTile {
     () => this.starrable() && !(this.selectable() && this.selecting()),
   );
 
-  /** Like the ring's: it never opens the tile. */
+  /**
+   * Like the ring's: it never opens the tile. But a finger does not press a star, even where the
+   * main pointer is a mouse (a laptop with a touch screen): its tap goes on to the link.
+   */
   protected onStar(event: Event): void {
+    if ((event as PointerEvent).pointerType === 'touch') return;
     event.preventDefault();
     event.stopPropagation();
     this.starred.emit();

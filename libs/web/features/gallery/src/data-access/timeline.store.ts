@@ -187,6 +187,12 @@ export const TimelineStore = signalStore(
       }
     }
 
+    /** Items just read, as the marks on their way have them: favorites lose what is no longer one. */
+    function asMarked(items: readonly TimelineItem[]): TimelineItem[] {
+      const marked = items.map((item) => marks.current(item));
+      return store.query().favorite ? marked.filter((item) => item.favorite) : marked;
+    }
+
     /**
      * Reads what is missing of a month, or all of a stale one, which stays as it was until the
      * new reading is whole. Stops between pages when the month is no longer wanted.
@@ -201,10 +207,11 @@ export const TimelineStore = signalStore(
         do {
           const page = await api.monthPage(name, cursor, store.query());
           if (under !== filters) return;
-          fresh.push(...page.items);
+          const items = asMarked(page.items);
+          fresh.push(...items);
           const stale = mine !== epoch;
           if (!again) {
-            patchState(store, { months: addPage(store.months(), name, page, stale) });
+            patchState(store, { months: addPage(store.months(), name, { ...page, items }, stale) });
           } else if (page.nextCursor === null) {
             patchState(store, { months: replaceItems(store.months(), name, fresh, stale) });
           }
@@ -677,14 +684,18 @@ export const TimelineStore = signalStore(
       async pollProcessing(): Promise<void> {
         const ids = store.processingIds();
         if (ids.length === 0) return;
+        const asked = new Map(store.items().map((item) => [item.id, item]));
         const fresh = await Promise.all(ids.map((id) => api.asset(id).catch(() => null)));
         const shown = new Map(store.items().map((item) => [item.id, item]));
         let months = store.months();
         let moved = false;
         const chosen = new Map(store.chosen());
-        for (const item of fresh) {
+        for (const answer of fresh) {
+          const item = answer && marks.current(answer);
           const old = item && shown.get(item.id);
-          if (!old || JSON.stringify(old) === JSON.stringify(item)) continue;
+          // Changed since it was asked about (a star, who sees it): the next check asks again.
+          if (!old || old !== asked.get(item.id)) continue;
+          if (JSON.stringify(old) === JSON.stringify(item)) continue;
           months = placeItem(months, item);
           moved ||= old.sortAt !== item.sortAt;
           if (chosen.has(item.id)) chosen.set(item.id, item);

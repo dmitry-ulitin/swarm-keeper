@@ -24,8 +24,11 @@ export class FavoriteMarks {
   private readonly listeners = new Set<FavoriteListener>();
   private queue: Promise<unknown> = Promise.resolve();
   private presses = 0;
-  /** Photos with marks on their way: the last press on each, and what the server has. */
-  private readonly pending = new Map<string, { press: number; saved: boolean }>();
+  /** Photos with marks on their way: the last press on each, what it asks for, and what the server has. */
+  private readonly pending = new Map<
+    string,
+    { press: number; favorite: boolean; saved: boolean }
+  >();
 
   /** Until the caller's injection context is destroyed. */
   listen(listener: FavoriteListener): void {
@@ -41,12 +44,19 @@ export class FavoriteMarks {
     if (ids.length === 0) return Promise.resolve([]);
     const press = ++this.presses;
     for (const id of ids) {
-      this.pending.set(id, { press, saved: this.pending.get(id)?.saved ?? !favorite });
+      const saved = this.pending.get(id)?.saved ?? !favorite;
+      this.pending.set(id, { press, favorite, saved });
     }
     this.tell(ids, favorite, 'shown');
     const sent = this.queue.then(() => this.send(ids, favorite, press));
     this.queue = sent.catch(() => undefined);
     return sent;
+  }
+
+  /** A photo as just read, with the star that is on its way to the server, if any. */
+  current<T extends { id: string; favorite: boolean }>(photo: T): T {
+    const mark = this.pending.get(photo.id);
+    return mark && mark.favorite !== photo.favorite ? { ...photo, favorite: mark.favorite } : photo;
   }
 
   private async send(ids: readonly string[], favorite: boolean, press: number): Promise<string[]> {

@@ -123,6 +123,18 @@ describe('FavoriteMarks', () => {
     expect(told.slice(1)).toEqual(['gone b=true', 'saved a,c=true']);
   });
 
+  it('until a press is answered, what is read shows the star as it was pressed last', async () => {
+    const read = { id: 'a', favorite: false };
+    void marks.set(['a'], true);
+    expect(marks.current(read)).toEqual({ id: 'a', favorite: true });
+    const last = marks.set(['a'], false);
+    last.catch(() => undefined);
+    await answer(true);
+    expect(marks.current({ id: 'a', favorite: true }).favorite).toBe(false);
+    await answer(OFFLINE);
+    expect(marks.current(read)).toBe(read);
+  });
+
   it('sends nothing for nothing', async () => {
     expect(await marks.set([], true)).toEqual([]);
     expect([api.sent, told]).toEqual([[], []]);
