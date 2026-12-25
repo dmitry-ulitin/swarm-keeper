@@ -4,7 +4,7 @@ import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import type { MonthView, TimelineFilter, TimelineItem } from '../data-access';
+import type { FilterQuery, MonthView, TimelineFilter, TimelineItem } from '../data-access';
 import {
   AppearanceService,
   AuthService,
@@ -16,7 +16,7 @@ import {
 import { ActionSnackBar, TileSizeService, provideIcons } from '@swarm-keeper/web-ui';
 import { EMPTY, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NO_FILTER, TimelineApi, TimelineStore } from '../data-access';
+import { FavoriteMarks, NO_FILTER, TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
 import { LONG_PRESS_MS, TimelinePage } from './timeline.page';
@@ -116,6 +116,12 @@ function fakeStore(items: TimelineItem[], given: Partial<MonthView>[]) {
     }),
     undoDocuments: vi.fn<(ids: readonly string[]) => Promise<void>>(async () => undefined),
     selectedItems: computed(() => list().filter((item) => selected().has(item.id))),
+    allFavoriteSelection: computed(() => {
+      const chosen = list().filter((item) => selected().has(item.id));
+      return chosen.length > 0 && chosen.every((item) => item.favorite);
+    }),
+    starSelected: vi.fn<(favorite: boolean) => Promise<string[]>>(async () => [...selected()]),
+    query: signal<FilterQuery>({}),
     items: list,
     states,
     months: computed(() => monthsOf(list(), states())),
@@ -170,7 +176,10 @@ async function render(
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
   store.loaded.set(!o.loading);
-  const snack = vi.fn(() => ({ onAction: () => of(undefined) }));
+  const snack = vi.fn(() => ({ onAction: () => of(undefined), dismiss: vi.fn() }));
+  const marks = vi.fn<(ids: readonly string[], favorite: boolean) => Promise<string[]>>(
+    async (ids) => [...ids],
+  );
   const actions = vi.fn(() => (o.choose === undefined ? EMPTY : of(o.choose)));
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
   TestBed.configureTestingModule({
@@ -191,6 +200,7 @@ async function render(
         ),
       },
       { provide: MatSnackBar, useValue: { open: snack } },
+      { provide: FavoriteMarks, useValue: { set: marks } },
       { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: MatDialog, useValue: { open: dialog } },
       { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
@@ -210,6 +220,7 @@ async function render(
     el: fixture.nativeElement as HTMLElement,
     store,
     snack,
+    marks,
     actions,
     dialog,
     fixture,
@@ -1189,6 +1200,100 @@ describe('TimelinePage', () => {
     expect(viewer.el.querySelector('[data-test="empty-upload"]')).toBeNull();
   });
 
+  describe('favorites', () => {
+    const READ = { permissions: ['asset:read'] };
+    const UNDER = { favorite: true } as const;
+    const starred = [
+      tile('a', '2024-03-02T10:00:00.000', { favorite: true }),
+      tile('b', '2024-03-01T10:00:00.000'),
+    ];
+    type Page = Awaited<ReturnType<typeof render>>;
+
+    async function open(o: Parameters<typeof render>[0] = {}) {
+      const page = await render({ items: starred, months: [], ...o });
+      document.body.append(page.el);
+      return page;
+    }
+    const star = (page: Page, id: string) =>
+      page.el.querySelector<HTMLElement>(`[data-id="${id}"] [data-test="tile-star"]`);
+    const click = async (page: Page, hook: string) => {
+      document.querySelector<HTMLElement>(`[data-test="${hook}"]`)!.click();
+      await page.fixture.whenStable();
+    };
+    const pressF = async (page: Page) => {
+      page.el.querySelector<HTMLElement>('[data-test="canvas"]')!.focus();
+      await page.fixture.whenStable();
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'а', code: 'KeyF', bubbles: true, cancelable: true }),
+      );
+      await page.fixture.whenStable();
+    };
+
+    it('the star on a tile marks it or takes the mark off, and F does too; nothing opens', async () => {
+      const page = await open(READ);
+      star(page, 'b')!.click();
+      star(page, 'a')!.click();
+      await pressF(page);
+      expect(page.marks.mock.calls).toEqual([
+        [['b'], true],
+        [['a'], false],
+        [['a'], false],
+      ]);
+      expect(page.router.url).toBe('/');
+      expect(page.snack).not.toHaveBeenCalled();
+    });
+
+    it('Undo is offered only when the photo leaves the filter', async () => {
+      const page = await open();
+      page.store.query.set(UNDER);
+      star(page, 'b')!.click();
+      expect(page.snack).not.toHaveBeenCalled();
+      star(page, 'a')!.click();
+      expect(page.snack).toHaveBeenCalledWith('Removed from favorites: 1', 'Undo', {
+        duration: 8000,
+      });
+    });
+
+    it('while selecting a star cannot be pressed, and F does nothing', async () => {
+      const page = await open();
+      page.store.toggle('b');
+      await page.fixture.whenStable();
+      expect(star(page, 'a')).toBeNull();
+      await pressF(page);
+      expect(page.marks).not.toHaveBeenCalled();
+    });
+
+    it('the selection is marked, or the marks taken off when all are favorites', async () => {
+      const page = await open(READ);
+      page.store.toggle('a');
+      page.store.toggle('b');
+      await page.fixture.whenStable();
+      await click(page, 'selection-more');
+      await click(page, 'selection-favorite');
+      expect(page.store.starSelected).toHaveBeenLastCalledWith(true);
+      page.store.toggle('b');
+      page.store.query.set(UNDER);
+      await page.fixture.whenStable();
+      await click(page, 'selection-favorite');
+      expect(page.store.starSelected).toHaveBeenLastCalledWith(false);
+      await vi.waitFor(() =>
+        expect(page.snack).toHaveBeenCalledWith('Removed from favorites: 1', 'Undo', {
+          duration: 8000,
+        }),
+      );
+    });
+
+    it('a viewer has the condition too, first in the panel', async () => {
+      const page = await open(READ);
+      await click(page, 'filter');
+      const group = document.querySelector('[data-test="filter-panel"] [role="group"]')!;
+      expect(group.querySelector('[data-test="filter-favorite-yes"]')).not.toBeNull();
+      await click(page, 'filter-favorite-yes');
+      await vi.waitFor(() => expect(page.router.url).toBe('/?favorite=yes'));
+      expect(page.store.apply).toHaveBeenLastCalledWith({ ...NO_FILTER, favorite: 'yes' });
+    });
+  });
+
   describe('the filter', () => {
     const at = (el: HTMLElement, hook: string) => el.querySelector(`[data-test="${hook}"]`);
     /** Presses what may also be in an overlay, and waits for the address. */
@@ -1209,7 +1314,9 @@ describe('TimelinePage', () => {
 
     it('applies the filter of the address once, before anything is read', async () => {
       const { store } = await render({ url: '/?show=private&uploaded=day' });
-      expect(store.apply.mock.calls).toEqual([[{ show: 'private', uploaded: 'day', kind: null }]]);
+      expect(store.apply.mock.calls).toEqual([
+        [{ ...NO_FILTER, show: 'private', uploaded: 'day' }],
+      ]);
       expect(store.load).not.toHaveBeenCalled();
     });
 
@@ -1763,7 +1870,7 @@ describe('TimelinePage', () => {
       expect(store.selectedCount()).toBe(1);
     });
 
-    it('a viewer can select and their bar offers only Download', async () => {
+    it('a viewer can select and their bar offers only Download and favorites', async () => {
       const items = ITEMS.map((item) => ({
         ...item,
         canDelete: false,
@@ -1775,7 +1882,10 @@ describe('TimelinePage', () => {
       await fixture.whenStable();
       expect(el.querySelector('[data-test="selection-download"]')).not.toBeNull();
       expect(el.querySelector('[data-test="selection-add"]')).toBeNull();
-      expect(el.querySelector('[data-test="selection-more"]')).toBeNull();
+      el.querySelector<HTMLElement>('[data-test="selection-more"]')!.click();
+      await fixture.whenStable();
+      const more = [...document.querySelectorAll('.mat-mdc-menu-panel [data-test]')];
+      expect(more.map((item) => item.getAttribute('data-test'))).toEqual(['selection-favorite']);
     });
 
     it('Download hands the selected ids to the hub and keeps the selection', async () => {

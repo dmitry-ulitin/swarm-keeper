@@ -30,6 +30,7 @@ export const anAlbumItem = (id: string, change: Partial<AlbumItem> = {}): AlbumI
   canDelete: true,
   visibility: 'family',
   canChangeVisibility: true,
+  favorite: false,
   canRemove: true,
   ...change,
 });

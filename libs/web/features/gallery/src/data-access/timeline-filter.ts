@@ -3,6 +3,8 @@
  * requests, the panel and the row of conditions follow from it; a new condition starts here.
  */
 export interface TimelineFilter {
+  /** Only the caller's own favorites. */
+  favorite: 'yes' | null;
   /** `mine`: what the caller uploaded; `private`: what only they see. */
   show: 'mine' | 'private' | null;
   /** Uploaded in the last 24 hours, 7 or 30 days. */
@@ -12,7 +14,12 @@ export interface TimelineFilter {
 
 export type FilterKey = keyof TimelineFilter;
 
-export const NO_FILTER: TimelineFilter = { show: null, uploaded: null, kind: null };
+export const NO_FILTER: TimelineFilter = {
+  favorite: null,
+  show: null,
+  uploaded: null,
+  kind: null,
+};
 
 /** The panel's sections in order. `uploaders`: of use only to who may upload. */
 export const FILTER_SECTIONS: readonly {
@@ -20,6 +27,7 @@ export const FILTER_SECTIONS: readonly {
   values: readonly string[];
   uploaders?: true;
 }[] = [
+  { key: 'favorite', values: ['yes'] },
   { key: 'show', values: ['mine', 'private'], uploaders: true },
   { key: 'uploaded', values: ['day', 'week', 'month'] },
   { key: 'kind', values: ['photo', 'video'] },
@@ -37,6 +45,11 @@ export function parseFilter(params: { get(name: string): string | null }): Timel
   return Object.fromEntries(known) as unknown as TimelineFilter;
 }
 
+/** Whether both ask for the same, whatever conditions there are. */
+export function sameFilter(a: TimelineFilter, b: TimelineFilter): boolean {
+  return FILTER_SECTIONS.every(({ key }) => a[key] === b[key]);
+}
+
 /** For the router's `queryParams`: null takes a parameter away. */
 export function filterParams(filter: TimelineFilter): Record<FilterKey, string | null> {
   return { ...filter };
@@ -52,14 +65,19 @@ export function activeConditions(filter: TimelineFilter): { key: FilterKey; valu
 
 /** What the timeline's requests carry (`/timeline`, its summary, the viewer's neighbours). */
 export interface FilterQuery {
+  favorite?: true;
   owner?: 'me';
   visibility?: 'private';
   uploadedAfter?: string;
   kind?: 'photo' | 'video';
 }
 
-export function filterQuery({ show, uploaded, kind }: TimelineFilter, now: Date): FilterQuery {
+export function filterQuery(
+  { favorite, show, uploaded, kind }: TimelineFilter,
+  now: Date,
+): FilterQuery {
   return {
+    ...(favorite && { favorite: true }),
     ...(show === 'mine' && { owner: 'me' }),
     ...(show === 'private' && { visibility: 'private' }),
     ...(uploaded && {

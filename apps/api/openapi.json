@@ -324,6 +324,10 @@
             "nullable": true,
             "type": "integer"
           },
+          "favorite": {
+            "description": "The caller’s own favorite",
+            "type": "boolean"
+          },
           "fileModifiedAt": {
             "format": "date-time",
             "nullable": true,
@@ -438,7 +442,8 @@
           "video",
           "canDelete",
           "visibility",
-          "canChangeVisibility"
+          "canChangeVisibility",
+          "favorite"
         ],
         "type": "object"
       },
@@ -1103,6 +1108,43 @@
         ],
         "type": "object"
       },
+      "FavoriteInput": {
+        "properties": {
+          "favorite": {
+            "type": "boolean"
+          },
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids",
+          "favorite"
+        ],
+        "type": "object"
+      },
+      "FavoriteResult": {
+        "properties": {
+          "changed": {
+            "description": "The photos and videos whose star changed",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "type": "object"
+      },
       "IdsInput": {
         "properties": {
           "ids": {
@@ -1687,6 +1729,10 @@
             "nullable": true,
             "type": "integer"
           },
+          "favorite": {
+            "description": "The caller’s own favorite; never in the trash",
+            "type": "boolean"
+          },
           "height": {
             "nullable": true,
             "type": "integer"
@@ -1764,7 +1810,8 @@
           "originalName",
           "canDelete",
           "visibility",
-          "canChangeVisibility"
+          "canChangeVisibility",
+          "favorite"
         ],
         "type": "object"
       },
@@ -2678,6 +2725,68 @@
         ]
       }
     },
+    "/api/v1/assets/favorite": {
+      "post": {
+        "operationId": "setAssetFavorite",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FavoriteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Mark photos and videos as the caller’s own favorites, or take the marks off",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
     "/api/v1/assets/kind": {
       "post": {
         "operationId": "setAssetKind",
@@ -3013,6 +3122,18 @@
               "enum": [
                 "photo",
                 "video"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true`: only the caller's own favorites",
+            "in": "query",
+            "name": "favorite",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true"
               ],
               "type": "string"
             }
@@ -4973,6 +5094,18 @@
             }
           },
           {
+            "description": "`true`: only the caller's own favorites",
+            "in": "query",
+            "name": "favorite",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Only this month (`YYYY-MM` of `sortAt`)",
             "in": "query",
             "name": "month",
@@ -5079,6 +5212,18 @@
               "enum": [
                 "photo",
                 "video"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true`: only the caller's own favorites",
+            "in": "query",
+            "name": "favorite",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true"
               ],
               "type": "string"
             }

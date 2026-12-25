@@ -11,7 +11,9 @@ A photo or video tile in the timeline and albums: a preview with no caption, wit
 - **Selectable** — for whoever may delete: a check ring (a button, `aria-pressed`, labelled "Select") in the top-left corner on hover or keyboard focus, and on every tile while anything on the page is selected (touch has no hover). The Trash screen shows it always.
 - **Selected** — a `selection-width` (3px) inner `selection` border, the image shrinks slightly, a check mark in the corner: a `selection` circle with an `on-brand` icon.
 - **Video** — a duration badge bottom right: `scrim` backing, `on-viewer` text, `caption` style.
-- **Favorite** — an `accent` star with a `surface-000` outline, top right.
+- **Private** — a lock (`on-viewer` on `scrim`) top right; beside a star it stands further from the edge, and in tiles too narrow for both and the check ring it goes below the star.
+- **Favorite** — a filled `accent` star in the top right corner, always in the same place. Its backing is `viewer-bg`, not `scrim`: over a bright photo the light theme's `accent` would be lost on a see-through one.
+- **Can be starred** — under a mouse or with keyboard focus an outlined `on-viewer` star on `scrim` shows in that corner, and the lock steps aside. Pressing it does not open the photo. On a touch screen and while selecting the star is only a mark: a tap on it goes to the tile. It is not a Tab stop; F on the focused tile does the same.
 
 **Tile size.** `TileSizeSwitch` (`sk-tile-size-switch`), a `mat-button-toggle-group` of three icons with tooltips (`apps`, `grid_view`, `square`), as tall as the buttons around it, sits at the end of the heading of the timeline and of an album; under 37.5em an album gives it its own row. The choice is kept on the device.
 

@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type {
   DeleteResult,
+  FavoriteResult,
   KindResult,
   RestoreResult,
   TimelineItem,
@@ -45,6 +46,13 @@ export class TimelineApi {
   setVisibility(ids: string[], visibility: TimelineItem['visibility']): Promise<VisibilityResult> {
     return firstValueFrom(
       this.http.post<VisibilityResult>('/api/v1/assets/visibility', { ids, visibility }),
+    );
+  }
+
+  /** Marks the caller's own favorites, or takes the marks off: all of them, or none (at most 500 ids). */
+  setFavorite(ids: string[], favorite: boolean): Promise<FavoriteResult> {
+    return firstValueFrom(
+      this.http.post<FavoriteResult>('/api/v1/assets/favorite', { ids, favorite }),
     );
   }
 

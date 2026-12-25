@@ -55,6 +55,7 @@ export const trashed = (
   canDelete: true,
   visibility: 'family',
   canChangeVisibility: false,
+  favorite: false,
   deletedAt,
   expiresAt: new Date(Date.parse(deletedAt) + 30 * DAY_MS).toISOString(),
   deletedBy: { name: 'Marina' },

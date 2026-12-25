@@ -114,7 +114,8 @@ test('a filter chosen from the keyboard', async ({ page, lang }) => {
     await expect(button).toBeFocused({ timeout: 100 });
   }).toPass({ intervals: [0] });
   await page.keyboard.press('Enter');
-  await expect(page.locator(hook('filter-show-mine'))).toBeFocused();
+  await expect(page.locator(hook('filter-favorite-yes'))).toBeFocused();
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Space');
   await expect(page.locator(hook('filter-show-private'))).toHaveAttribute('aria-pressed', 'true');

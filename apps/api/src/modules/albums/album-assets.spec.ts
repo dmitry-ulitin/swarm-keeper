@@ -37,6 +37,21 @@ const rows = <T>(
 ) => app.get(FamilyDb).run(who.ctx, fn);
 
 describe('album contents', () => {
+  it('says which photos are the caller’s own favorites', async () => {
+    const family = newFamily();
+    const [author, viewer] = [await family.person('member'), await family.person('viewer')];
+    const a = await album(author, { visibility: 'family' });
+    const one = await seed(author, { takenAtLocal: at(1) });
+    const two = await seed(author, { takenAtLocal: at(2) });
+    await author.post(`/albums/${a.id}/assets`, { ids: [one.id, two.id] }).expect(200);
+    await author.post('/assets/favorite', { ids: [one.id], favorite: true }).expect(200);
+    await viewer.post('/assets/favorite', { ids: [two.id], favorite: true }).expect(200);
+    const stars = async (who: Person) =>
+      ((await page(who, a.id)).items as (Item & { favorite: boolean })[]).map((i) => i.favorite);
+    expect(await stars(author)).toEqual([true, false]);
+    expect(await stars(viewer)).toEqual([false, true]);
+  });
+
   it('pages oldest first', async () => {
     const author = await newFamily().person('member');
     const a = await album(author);

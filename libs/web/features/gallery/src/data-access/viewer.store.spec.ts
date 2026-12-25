@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import type { AssetDetails, AssetNeighbors } from '@swarm-keeper/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FavoriteMarks } from './favorite-marks';
+import { TimelineApi } from './timeline-api';
 import type { FilterQuery } from './timeline-filter';
 import { ViewerApi } from './viewer-api';
 import { PANEL_KEY, PRELOAD, VIEWER_POLL_MS, ViewerStore } from './viewer.store';
@@ -12,6 +14,7 @@ const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails =
   canDelete: true,
   visibility: 'family',
   canChangeVisibility: true,
+  favorite: false,
   takenAt: null,
   fileModifiedAt: null,
   uploadedAt: '2026-12-01T10:00:00.000Z',
@@ -34,15 +37,26 @@ class FakeApi {
     c: { previous: 'b', next: null },
   };
   overrides: Record<string, () => Promise<AssetDetails>> = {};
-  details = vi.fn((id: string) => this.overrides[id]?.() ?? Promise.resolve(details(id)));
+  details = vi.fn((id: string) => this.overrides[id]?.() ?? Promise.resolve(this.answer(id)));
+  answer = (id: string) => details(id, { favorite: this.stars.has(id) });
   albumNeighbors: Record<string, AssetNeighbors & { canRemove: boolean; isCover: boolean }> = {};
   /** The timeline's order, and what of it the family sees: asked for private photos, it is skipped. */
   order = ['a', 'b', 'c'];
   family = new Set<string>();
+  /** The caller's favorites; the marks reach them only when they are saved. */
+  stars = new Set<string>();
+  setFavorite = vi.fn(async (ids: string[], favorite: boolean) => {
+    for (const id of ids) {
+      if (favorite) this.stars.add(id);
+      else this.stars.delete(id);
+    }
+    return { changed: ids };
+  });
   neighbors = vi.fn(async (id: string, albumId?: string | null, query: FilterQuery = {}) => {
-    if (query.visibility === 'private') {
+    if (query.visibility === 'private' || query.favorite) {
       const at = this.order.indexOf(id);
-      const matches = (other: string) => !this.family.has(other);
+      const matches = (other: string) =>
+        query.favorite ? this.stars.has(other) : !this.family.has(other);
       return {
         previous: this.order.slice(0, at).findLast(matches) ?? null,
         next: this.order.slice(at + 1).find(matches) ?? null,
@@ -75,6 +89,7 @@ describe('ViewerStore', () => {
       providers: [
         ViewerStore,
         { provide: ViewerApi, useValue: api },
+        { provide: TimelineApi, useValue: api },
         { provide: PRELOAD, useValue: (url: string) => preloaded.push(url) },
       ],
     });
@@ -336,6 +351,26 @@ describe('ViewerStore', () => {
       expect(store.previousId()).toBe('a');
     });
 
+    it('Undo reads the neighbours of the photo now on the screen again', async () => {
+      const store = await opened('b');
+      await store.setVisibility('family');
+      store.show('c');
+      await settle();
+      expect(store.previousId()).toBe('a');
+      await store.setVisibility('private', ['b']);
+      await settle();
+      expect(store.id()).toBe('c');
+      expect(store.previousId()).toBe('b');
+    });
+
+    it('neighbours that cannot be read again stay as they were', async () => {
+      const store = await opened('c');
+      api.neighbors.mockRejectedValueOnce(new Error('offline'));
+      await store.setVisibility('family', ['b']);
+      await settle();
+      expect([store.previousId(), store.status()]).toEqual(['b', 'ready']);
+    });
+
     it('lands on the photo shown while it matches', async () => {
       expect((await opened('b')).landing()).toBe('b');
     });
@@ -360,6 +395,176 @@ describe('ViewerStore', () => {
       store.setFilter({ owner: 'me' });
       await store.setVisibility('family');
       expect(store.landing()).toBe('b');
+    });
+  });
+
+  describe('favorites', () => {
+    const mark = (ids: string[], favorite: boolean) =>
+      TestBed.inject(FavoriteMarks).set(ids, favorite);
+
+    /** The next mark waits until it is released, and reaches the server only then. */
+    function holdMark(): (fail?: boolean) => void {
+      const save = api.setFavorite.getMockImplementation()!;
+      let release!: (fail?: boolean) => void;
+      api.setFavorite.mockImplementationOnce(
+        (ids, favorite) =>
+          new Promise((resolve, reject) => {
+            release = (fail) =>
+              fail ? reject(new Error('offline')) : resolve(save(ids, favorite));
+          }),
+      );
+      return (fail) => release(fail);
+    }
+
+    /** The next answer of `method` is what was true when it was asked, given when released. */
+    function holdAnswer(method: 'details' | 'neighbors'): () => void {
+      const ask = api[method].getMockImplementation() as (...args: unknown[]) => Promise<unknown>;
+      let release!: () => void;
+      (api[method] as ReturnType<typeof vi.fn>).mockImplementationOnce((...args: unknown[]) => {
+        const answer = ask(...args);
+        return new Promise((resolve) => (release = () => resolve(answer)));
+      });
+      return () => release();
+    }
+
+    async function opened(id: string, query: FilterQuery = {}, ...stars: string[]) {
+      api.stars = new Set(stars);
+      const store = setup();
+      store.setFilter(query);
+      store.show(id);
+      await settle();
+      return store;
+    }
+
+    it('a mark shows on the photo on screen, and goes back when refused', async () => {
+      const store = await opened('b');
+      const release = holdMark();
+      mark(['b'], true).catch(() => undefined);
+      expect(store.details()!.favorite).toBe(true);
+      await settle();
+      release(true);
+      await settle();
+      expect(store.details()!.favorite).toBe(false);
+      store.show('b');
+      await settle();
+      expect(store.details()!.favorite).toBe(false);
+    });
+
+    it('a photo seen before and marked elsewhere is asked for again', async () => {
+      const store = await opened('a');
+      store.show('c');
+      await settle();
+      await mark(['a'], true);
+      store.show('a');
+      await settle();
+      expect(store.details()!.favorite).toBe(true);
+    });
+
+    it('a photo opened while its mark is on its way shows the star', async () => {
+      const store = await opened('c');
+      const save = holdMark();
+      void mark(['a'], true);
+      store.show('a');
+      await settle();
+      expect(store.details()!.favorite).toBe(true);
+      save();
+      await settle();
+      expect(store.details()!.favorite).toBe(true);
+    });
+
+    it('details asked for before the mark was saved do not bring the old star back', async () => {
+      const store = await opened('c');
+      const [save, answer] = [holdMark(), holdAnswer('details')];
+      void mark(['a'], true);
+      store.show('a');
+      await settle();
+      save();
+      await settle();
+      answer();
+      await settle();
+      expect(store.status()).toBe('ready');
+      expect(store.details()!.favorite).toBe(true);
+    });
+
+    it('neither does the check of a video still being processed', async () => {
+      api.answer = (id) =>
+        details(id, {
+          kind: 'video',
+          video: { status: 'processing' },
+          favorite: api.stars.has(id),
+        });
+      const store = await opened('b');
+      const answer = holdAnswer('details');
+      await vi.advanceTimersByTimeAsync(VIEWER_POLL_MS);
+      await mark(['b'], true);
+      answer();
+      await settle();
+      expect(store.details()!.favorite).toBe(true);
+    });
+
+    it('under favorite the neighbours are read again once the mark is saved', async () => {
+      const store = await opened('b', { favorite: true }, 'b', 'c');
+      const release = holdMark();
+      void mark(['a'], true);
+      await settle();
+      expect([store.previousId(), store.nextId()]).toEqual([null, 'c']);
+      release();
+      await settle();
+      expect([store.previousId(), store.nextId()]).toEqual(['a', 'c']);
+    });
+
+    it('neighbours read again for a photo already left are dropped', async () => {
+      const store = await opened('c', { favorite: true }, 'a', 'b', 'c');
+      const answer = holdAnswer('neighbors');
+      await mark(['b'], false);
+      store.show('a');
+      await settle();
+      answer();
+      await settle();
+      expect([store.previousId(), store.nextId()]).toEqual([null, 'c']);
+    });
+
+    it('neighbours asked for before the mark was saved do not replace the later ones', async () => {
+      const store = await opened('a', { favorite: true }, 'a');
+      const answer = holdAnswer('neighbors');
+      store.show('c');
+      await settle();
+      await mark(['b'], true);
+      await settle();
+      expect(store.previousId()).toBe('b');
+      answer();
+      await settle();
+      expect(store.previousId()).toBe('b');
+    });
+
+    it('landing gives way to the next photo once the star is off under favorite', async () => {
+      const store = await opened('b', { favorite: true }, 'a', 'b', 'c');
+      expect(store.landing()).toBe('b');
+      await mark(['b'], false);
+      await settle();
+      expect(store.id()).toBe('b');
+      expect(store.landing()).toBe('c');
+      await mark(['b'], true);
+      expect(store.landing()).toBe('b');
+    });
+
+    it('without a filter a mark reads no neighbours', async () => {
+      const store = await opened('b');
+      api.neighbors.mockClear();
+      await mark(['b'], true);
+      await settle();
+      expect(api.neighbors).not.toHaveBeenCalled();
+      expect(store.landing()).toBe('b');
+    });
+
+    it('a photo on screen that turns out to be gone is missing', async () => {
+      const store = await opened('b');
+      api.setFavorite.mockRejectedValueOnce({
+        error: { code: 'NOT_FOUND', params: { id: 'b' } },
+      });
+      await mark(['b'], true);
+      expect(store.status()).toBe('missing');
+      expect(store.details()).toBeNull();
     });
   });
 });

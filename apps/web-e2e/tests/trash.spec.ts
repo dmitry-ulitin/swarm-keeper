@@ -153,7 +153,7 @@ async function photoByAnother(browser: Browser, lang: Lang, tag: string): Promis
   return name;
 }
 
-test('a viewer selects only to download and has no trash link', async ({
+test('a viewer selects only to download or star, and has no trash link', async ({
   page,
   lang,
   browser,
@@ -162,12 +162,15 @@ test('a viewer selects only to download and has no trash link', async ({
   const name = await photoByAnother(browser, lang, tag);
   await signedIn(page, lang, 'trash-viewer', 'viewer');
   const tile = await readyTile(page, name);
-  // Since A10a a viewer selects photos to download them: the bar offers Download and nothing else.
+  // A viewer selects photos to download them, or to star them for themselves; nothing else.
   await tile.hover();
   await tile.locator(hook('tile-check')).click();
   await expect(page.locator(hook('selection-download'))).toBeVisible();
-  await expect(page.locator(hook('selection-more'))).toHaveCount(0);
   await expect(page.locator(hook('selection-add'))).toHaveCount(0);
+  await page.locator(hook('selection-more')).click();
+  await expect(page.locator(hook('selection-favorite'))).toBeVisible();
+  await expect(page.locator('[mat-menu-item]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
   await page.locator(hook('selection-clear')).click();
   await page.locator(hook('user-menu')).click();
   await expect(page.locator(hook('menu-settings'))).toBeVisible();

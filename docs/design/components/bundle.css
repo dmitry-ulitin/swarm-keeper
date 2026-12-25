@@ -93,7 +93,8 @@ body {
 .fa-check svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .fa-media-badge { position: absolute; right: var(--space-1); bottom: var(--space-1); display: inline-flex; align-items: center; gap: 2px; padding: 0 6px; border-radius: var(--radius-full); background: var(--scrim); color: var(--on-viewer); font-size: var(--fa-fs-caption); line-height: var(--fa-lh-caption); }
 .fa-media-badge svg { width: 10px; height: 10px; fill: currentColor; }
-.fa-fav { position: absolute; right: var(--space-1); top: var(--space-1); width: 18px; height: 18px; fill: var(--accent); stroke: var(--surface-000); stroke-width: 1.5; }
+.fa-fav { position: absolute; right: var(--space-1); top: var(--space-1); width: 24px; height: 24px; border-radius: var(--radius-full); display: grid; place-items: center; background: var(--viewer-bg); }
+.fa-fav svg { width: 16px; height: 16px; fill: var(--accent); }
 .fa-tile-processing { display: grid; place-items: center; color: var(--ink-muted); font-size: var(--fa-fs-caption); line-height: var(--fa-lh-caption); text-align: center; }
 .fa-photo .sky { fill: var(--brand-container); }
 .fa-photo .sun { fill: var(--accent); }

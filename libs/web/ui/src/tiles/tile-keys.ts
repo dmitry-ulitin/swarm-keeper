@@ -77,6 +77,8 @@ export interface KeyPage {
   /** Shift+arrow: from where Shift was pressed to the new tile; `fresh` on the first step. */
   stretch: (from: string, to: string, fresh: boolean) => void;
   open?: (id: string) => void;
+  /** F, whatever the keyboard's layout. */
+  star?: (id: string) => void;
   /** The lower edge of the sticky heading in the window, in px. */
   edge: () => number;
   /** Brings a tile that may not be rendered to the screen; by default the window scrolls to it. */
@@ -227,6 +229,11 @@ export class TileKeys {
     if (isArrow(event.key)) {
       event.preventDefault();
       this.move(id, event.key, event.shiftKey);
+      return;
+    }
+    if (event.code === 'KeyF' && this.page.star) {
+      event.preventDefault();
+      if (!event.repeat) this.page.star(id);
       return;
     }
     // A button does its own Space and Enter.

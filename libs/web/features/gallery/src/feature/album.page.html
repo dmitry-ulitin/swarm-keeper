@@ -31,6 +31,9 @@
         [canDelete]="store.canDeleteSelection()"
         [canShare]="store.selectionVisibility().canChange && store.selectionVisibility().anyPrivate"
         [canHide]="store.selectionVisibility().canChange && store.selectionVisibility().anyFamily"
+        [canFavorite]="true"
+        [allFavorite]="store.allFavoriteSelection()"
+        (favorite)="starSelection($event)"
         (clear)="store.clearSelection()"
         (remove)="removeSelection()"
         (delete)="deleteSelection()"
@@ -172,7 +175,9 @@
                 [selectable]="canSelect()"
                 [selected]="store.selected().has(tile.item.id)"
                 [selecting]="selecting()"
+                [starrable]="canSelect()"
                 (toggled)="store.toggle(tile.item.id)"
+                (starred)="star(tile.item.id)"
               />
             </a>
           }

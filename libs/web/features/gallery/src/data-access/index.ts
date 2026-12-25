@@ -1,6 +1,8 @@
 export { AlbumsApi } from './albums-api';
 export { AlbumsStore } from './albums.store';
 export { type AlbumStatus, AlbumStore } from './album.store';
+export { FavoriteMarks } from './favorite-marks';
+export { MAX_IDS } from './requests';
 export { TimelineApi } from './timeline-api';
 export {
   FILTER_SECTIONS,
@@ -12,9 +14,10 @@ export {
   filterParams,
   filterQuery,
   parseFilter,
+  sameFilter,
 } from './timeline-filter';
 export { type MonthView, monthOf, ratioOf } from './timeline-months';
-export { MAX_IDS, MAX_LOADS, POLL_MAX, POLL_MS, REFRESH_MS, TimelineStore } from './timeline.store';
+export { MAX_LOADS, POLL_MAX, POLL_MS, REFRESH_MS, TimelineStore } from './timeline.store';
 export { ViewerApi, type ViewerNeighbors } from './viewer-api';
 export { PANEL_KEY, PRELOAD, VIEWER_POLL_MS, type ViewerStatus, ViewerStore } from './viewer.store';
 export type {

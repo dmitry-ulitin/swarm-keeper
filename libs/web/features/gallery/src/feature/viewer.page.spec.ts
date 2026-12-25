@@ -9,7 +9,14 @@ import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/we
 import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AlbumStore, PRELOAD, TimelineStore, ViewerApi, ViewerStore } from '../data-access';
+import {
+  AlbumStore,
+  PRELOAD,
+  TimelineApi,
+  TimelineStore,
+  ViewerApi,
+  ViewerStore,
+} from '../data-access';
 import { FEATURE, UI, anAlbum, fileLoader, literalText } from './testing';
 import { ViewerPage } from './viewer.page';
 import { AddToAlbum } from './add-to-album';
@@ -27,6 +34,7 @@ const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails =
   canDelete: true,
   visibility: 'family',
   canChangeVisibility: true,
+  favorite: false,
   takenAt: { local: '2023-07-15T14:32:00.000', offset: 180 },
   fileModifiedAt: null,
   uploadedAt: '2026-12-01T10:00:00.000Z',
@@ -58,16 +66,24 @@ class FakeApi {
   /** What is private, in the timeline's order: what a filter by it pages through. */
   own = ['a', 'b', 'c'];
   neighbors = vi.fn(async (id: string, albumId: string | null = null, query: FilterQuery = {}) => {
-    if (query.visibility === 'private') {
+    if (query.visibility === 'private' || query.favorite) {
+      const matching = query.favorite ? this.stars : this.own;
       return {
-        previous: this.own.findLast((other) => other < id) ?? null,
-        next: this.own.find((other) => other > id) ?? null,
+        previous: matching.findLast((other) => other < id) ?? null,
+        next: matching.find((other) => other > id) ?? null,
       };
     }
     if (albumId === null) return this.neighborsOf[id] ?? { previous: null, next: null };
     const found = this.albumNeighborsOf[id];
     if (!found) throw { status: 404, error: { code: 'NOT_FOUND', params: {} } };
     return found;
+  });
+  /** The caller's favorites, in the timeline's order. */
+  stars: string[] = [];
+  setFavorite = vi.fn(async (ids: string[], favorite: boolean) => {
+    const rest = this.stars.filter((id) => !ids.includes(id));
+    this.stars = favorite ? [...rest, ...ids].sort() : rest;
+    return { changed: ids };
   });
   removeFromAlbum = vi.fn(async () => undefined);
   makeCover = vi.fn(async () => undefined);
@@ -96,7 +112,7 @@ async function open(
   TestBed.resetTestingModule();
   const api = o.api ?? new FakeApi();
   const undo = new Subject<void>();
-  const snack = vi.fn(() => ({ onAction: () => undo }));
+  const snack = vi.fn(() => ({ onAction: () => undo, dismiss: vi.fn() }));
   /** The action taken on a two-action snack: its index. */
   const choice = new Subject<number>();
   const actions = vi.fn(() => choice);
@@ -137,6 +153,7 @@ async function open(
         },
       ]),
       { provide: ViewerApi, useValue: api },
+      { provide: TimelineApi, useValue: api },
       { provide: PRELOAD, useValue: () => undefined },
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: ActionSnackBar, useValue: { open: actions } },
@@ -161,8 +178,8 @@ async function open(
   await settle();
   const el = harness.routeNativeElement as HTMLElement;
   const q = (test: string) => document.querySelector(`[data-test="${test}"]`);
-  const key = async (k: string) => {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+  const key = async (k: string, o: KeyboardEventInit = {}, on: EventTarget = document) => {
+    on.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
     await settle();
   };
   const remove = async () => {
@@ -692,6 +709,81 @@ describe('ViewerPage', () => {
     it('no Add to album without album:create', async () => {
       const v = await open('/photos/b', { permissions: ['asset:read'] });
       expect(v.q('viewer-add')).toBeNull();
+    });
+  });
+
+  describe('favorites', () => {
+    /** The viewer with these favorites among a, b and c. */
+    async function starred(url: string, stars: string[], o: Parameters<typeof open>[1] = {}) {
+      const api = new FakeApi();
+      api.stars = stars;
+      for (const id of ['a', 'b', 'c', 'y']) {
+        api.detailsOf[id] = async () => details(id, { favorite: api.stars.includes(id) });
+      }
+      const v = await open(url, { api, ...o });
+      const name = () => v.q('viewer-favorite')?.getAttribute('aria-label');
+      const press = async () => {
+        (v.q('viewer-favorite') as HTMLElement).click();
+        await v.settle();
+      };
+      return { ...v, name, press };
+    }
+
+    it('the star is in the bar for everyone, and a press changes the mark', async () => {
+      const v = await starred('/photos/b', [], { permissions: ['asset:read'] });
+      expect(v.name()).toBe('Add to favorites');
+      expect(v.q('viewer-favorite')!.closest('.wide')).toBeNull();
+      await v.press();
+      expect(v.api.setFavorite).toHaveBeenLastCalledWith(['b'], true);
+      expect(v.name()).toBe('Remove from favorites');
+      await v.press();
+      expect(v.api.setFavorite).toHaveBeenLastCalledWith(['b'], false);
+      expect(v.name()).toBe('Add to favorites');
+      expect(v.snack).not.toHaveBeenCalled();
+    });
+
+    it('F does the same on any layout; not in a field, nor held down', async () => {
+      const v = await starred('/photos/b', []);
+      await v.key('а', { code: 'KeyF' });
+      expect(v.name()).toBe('Remove from favorites');
+      const field = document.createElement('input');
+      document.body.append(field);
+      await v.key('f', { code: 'KeyF' }, field);
+      field.remove();
+      await v.key('f', { code: 'KeyF', repeat: true });
+      await v.key('f', { code: 'KeyF', ctrlKey: true });
+      expect(v.api.setFavorite).toHaveBeenCalledTimes(1);
+    });
+
+    it('under Favorites the photo stays, → goes to the next one, and Undo moves nothing', async () => {
+      const v = await starred('/photos/a?favorite=yes', ['a', 'c'], { query: { favorite: true } });
+      await v.press();
+      expect(v.router.url).toBe('/photos/a?favorite=yes');
+      expect(v.snack).toHaveBeenCalledWith('Removed from favorites: 1', 'Undo', { duration: 8000 });
+      await v.key('ArrowRight');
+      expect(v.router.url).toBe('/photos/c?favorite=yes');
+      expect(v.q('viewer-previous')).toBeNull();
+      v.undo.next();
+      await v.settle();
+      expect(v.api.setFavorite).toHaveBeenLastCalledWith(['a'], true);
+      expect(v.router.url).toBe('/photos/c?favorite=yes');
+      expect(v.q('viewer-previous')).not.toBeNull();
+    });
+
+    it('in an album there is no Undo', async () => {
+      const v = await starred('/albums/a/photos/y', ['y'], { query: { favorite: true } });
+      await v.press();
+      expect(v.api.setFavorite).toHaveBeenLastCalledWith(['y'], false);
+      expect(v.snack).not.toHaveBeenCalled();
+    });
+
+    it('no star before the details are in', async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = () => new Promise(() => undefined);
+      const v = await open('/photos/b', { api });
+      expect(v.q('viewer-favorite')).toBeNull();
+      await v.key('f', { code: 'KeyF' });
+      expect(api.setFavorite).not.toHaveBeenCalled();
     });
   });
 

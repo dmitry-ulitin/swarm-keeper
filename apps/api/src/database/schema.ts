@@ -200,6 +200,14 @@ export interface ExportPart {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface Favorite {
+  assetId: string;
+  familyId: string;
+  marked: boolean;
+  updatedAt: Generated<Timestamp>;
+  userId: string;
+}
+
 export interface Invitation {
   createdAt: Generated<Timestamp>;
   email: string;
@@ -378,6 +386,7 @@ export interface DB {
   documentMeta: DocumentMeta;
   export: Export;
   exportPart: ExportPart;
+  favorite: Favorite;
   invitation: Invitation;
   member: Member;
   organization: Organization;

@@ -35,7 +35,8 @@ export async function openLongTimeline(page: Page, lang: string): Promise<string
   );
   await signInPage(page, email, PASSWORD);
   await page.goto('/');
-  await expect(page.locator(hook('timeline-scale'))).toBeVisible();
+  // On a phone the scale is a handle.
+  await expect(page.locator(`${hook('timeline-scale')}, ${hook('scale-handle')}`)).toBeVisible();
   return email;
 }
 

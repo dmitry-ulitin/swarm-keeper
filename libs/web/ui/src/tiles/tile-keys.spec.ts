@@ -69,6 +69,7 @@ class Page {
   readonly toggle = vi.fn<(id: string) => void>();
   readonly stretch = vi.fn<(from: string, to: string, fresh: boolean) => void>();
   readonly open = vi.fn<(id: string) => void>();
+  readonly star = vi.fn<(id: string) => void>();
   readonly more = vi.fn<(arrow: Arrow) => void>();
   private readonly canvas = viewChild<ElementRef<HTMLElement>>('canvas');
   readonly keys = new TileKeys({
@@ -79,6 +80,7 @@ class Page {
     toggle: this.toggle,
     stretch: this.stretch,
     open: this.open,
+    star: this.star,
     edge: () => 50,
     more: this.more,
   });
@@ -189,6 +191,21 @@ describe('TileKeys', () => {
     await press(' ');
     expect(page.toggle).toHaveBeenCalledTimes(1);
     expect(page.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('F stars the focused tile, on a Russian layout too; not with Ctrl, nor held down', async () => {
+    const { page, enter, press, tile } = await setup();
+    await enter();
+    expect((await press('f', { code: 'KeyF' })).defaultPrevented).toBe(true);
+    await press('а', { code: 'KeyF' });
+    // Its star or ring was pressed and has the focus now.
+    await press('f', { code: 'KeyF' }, tile('a').querySelector('button')!);
+    expect(page.star.mock.calls).toEqual([['a'], ['a'], ['a']]);
+    expect((await press('f', { code: 'KeyF', ctrlKey: true })).defaultPrevented).toBe(false);
+    await press('f', { code: 'KeyF', metaKey: true });
+    await press('f', { code: 'KeyF', repeat: true });
+    await press('d', { code: 'KeyD' });
+    expect(page.star).toHaveBeenCalledTimes(3);
   });
 
   it('Shift+arrows stretch from the tile where Shift was pressed', async () => {

@@ -1,6 +1,7 @@
 import { DestroyRef, InjectionToken, computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import type { AssetDetails } from '@swarm-keeper/api-client';
+import { FavoriteMarks } from './favorite-marks';
 import type { FilterQuery } from './timeline-filter';
 import { ViewerApi, type ViewerNeighbors } from './viewer-api';
 
@@ -62,7 +63,10 @@ export const ViewerStore = signalStore(
      * way to the photo that would come next, else to the previous one.
      */
     landing: computed(() => {
-      const left = query().visibility === 'private' && details()?.visibility === 'family';
+      const shown = details();
+      const left =
+        (query().visibility === 'private' && shown?.visibility === 'family') ||
+        (query().favorite && shown?.favorite === false);
       return (left ? (neighbors()?.next ?? neighbors()?.previous) : null) ?? id();
     }),
     /** In an album: whether the caller may take the shown photo out, and whether it is the cover. */
@@ -75,7 +79,10 @@ export const ViewerStore = signalStore(
   withMethods((store, api = inject(ViewerApi), preload = inject(PRELOAD)) => {
     /** Bumped by every `show`: answers for an asset no longer shown are dropped. */
     let generation = 0;
+    /** Bumped by every reading of the shown photo's neighbours: only the last one counts. */
+    let neighborsTurn = 0;
     let poll: ReturnType<typeof setTimeout> | null = null;
+    const marks = inject(FavoriteMarks);
     const cache = new Map<string, Promise<AssetDetails>>();
     const neighborCache = new Map<string, Promise<ViewerNeighbors>>();
 
@@ -117,8 +124,11 @@ export const ViewerStore = signalStore(
       poll = setTimeout(async () => {
         poll = null;
         try {
-          const fresh = await api.details(id);
+          const answer = await api.details(id);
           if (mine !== generation) return;
+          // It may have been asked for before a mark was saved: the star on the screen is right.
+          const favorite = store.details()?.favorite ?? answer.favorite;
+          const fresh = { ...answer, favorite };
           cache.set(id, Promise.resolve(fresh));
           patchState(store, { details: fresh });
           pollWhileProcessing(mine, id, fresh);
@@ -128,14 +138,61 @@ export const ViewerStore = signalStore(
       }, VIEWER_POLL_MS);
     }
 
+    /** The details of `id`, asked for again when a change dropped them while they were on their way. */
+    async function currentDetails(id: string): Promise<AssetDetails> {
+      for (;;) {
+        const asked = fetchDetails(id);
+        const details = await asked;
+        if (cache.get(id) === asked) return details;
+      }
+    }
+
+    /**
+     * Something joined or left the filter: reads the neighbours of the shown photo again. The old
+     * ones stay until then, and when that fails.
+     */
+    async function refreshNeighbors(): Promise<void> {
+      neighborCache.clear();
+      const id = store.id();
+      if (!id) return;
+      const turn = ++neighborsTurn;
+      try {
+        const neighbors = await fetchNeighbors(id);
+        if (turn !== neighborsTurn) return;
+        patchState(store, { neighbors });
+        prefetch(neighbors);
+      } catch {
+        if (turn === neighborsTurn && !store.neighbors()) {
+          patchState(store, { neighbors: { previous: null, next: null } });
+        }
+      }
+    }
+
+    marks.listen((ids, favorite, step) => {
+      for (const id of ids) {
+        const details = store.details();
+        if (details?.id !== id) cache.delete(id);
+        else if (step === 'gone') {
+          cache.delete(id);
+          patchState(store, { details: null, status: 'missing' });
+        } else {
+          const next = { ...details, favorite };
+          patchState(store, { details: next });
+          cache.set(id, Promise.resolve(next));
+        }
+      }
+      if (step !== 'shown' && store.query().favorite) void refreshNeighbors();
+    });
+
     async function show(id: string): Promise<void> {
       const mine = ++generation;
+      const turn = ++neighborsTurn;
       stopPoll();
       patchState(store, { id, details: null, neighbors: null, status: 'loading' });
       const neighbors = fetchNeighbors(id);
       neighbors.catch(() => undefined);
       try {
-        const details = await fetchDetails(id);
+        const details = marks.current(await currentDetails(id));
         if (mine !== generation) return;
         patchState(store, { details, status: 'ready' });
         pollWhileProcessing(mine, id, details);
@@ -147,11 +204,11 @@ export const ViewerStore = signalStore(
       }
       try {
         const found = await neighbors;
-        if (mine !== generation) return;
+        if (turn !== neighborsTurn) return;
         patchState(store, { neighbors: found });
         prefetch(found);
       } catch (error) {
-        if (mine !== generation) return;
+        if (turn !== neighborsTurn) return;
         // In an album, a 404 means the photo is no longer in it (or no longer seen there).
         if (store.albumId() && (error as { status?: number }).status === 404) {
           patchState(store, { details: null, status: 'missing' });
@@ -219,8 +276,6 @@ export const ViewerStore = signalStore(
 
     /** Who sees `ids` changed elsewhere (adding to an album): the shown details and the cache follow. */
     function patchVisibility(ids: readonly string[], visibility: AssetDetails['visibility']): void {
-      // Such photos leave a filter by it, or come back: cached neighbours may be wrong now.
-      if (store.query().visibility) neighborCache.clear();
       for (const id of ids) {
         const details = store.details();
         if (details?.id === id) {
@@ -231,6 +286,8 @@ export const ViewerStore = signalStore(
           cache.delete(id);
         }
       }
+      // Such photos leave a filter by it, or come back.
+      if (store.query().visibility) void refreshNeighbors();
     }
 
     /** Pages through what matches the timeline's filter; call before `show`. */

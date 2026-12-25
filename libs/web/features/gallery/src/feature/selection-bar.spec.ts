@@ -165,4 +165,43 @@ describe('SelectionBar', () => {
     );
     expect(items).toEqual(['selection-all', 'selection-share', 'selection-delete']);
   });
+
+  /** The bar with these inputs only, its More menu open. */
+  async function more(inputs: Record<string, boolean>) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideWebCore(), provideIcons(), fileLoader, provideTranslocoScope('gallery')],
+    });
+    const fixture = TestBed.createComponent(SelectionBar);
+    fixture.componentRef.setInput('count', 1);
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    const set: boolean[] = [];
+    fixture.componentInstance.favorite.subscribe((value) => set.push(value));
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('[data-test="selection-more"]')?.click();
+    await fixture.whenStable();
+    const items = [...document.querySelectorAll('.mat-mdc-menu-panel [data-test]')];
+    return { items: items as HTMLElement[], set };
+  }
+
+  it.each([
+    [false, 'Add to favorites', true],
+    [true, 'Remove from favorites', false],
+  ])('More offers favorites, all being favorites: %s', async (allFavorite, label, to) => {
+    const { items, set } = await more({ canFavorite: true, allFavorite, canShare: true });
+    expect(items.map((item) => item.getAttribute('data-test'))).toEqual([
+      'selection-favorite',
+      'selection-share',
+    ]);
+    expect(items[0]!.textContent?.trim()).toBe(label);
+    items[0]!.click();
+    expect(set).toEqual([to]);
+  });
+
+  it('More is there when favorites are all it has, set apart from Delete', async () => {
+    expect((await more({ canFavorite: true })).items).toHaveLength(1);
+    expect(document.querySelector('.mat-mdc-menu-panel mat-divider')).toBeNull();
+    expect((await more({ canFavorite: true, canDelete: true })).items).toHaveLength(2);
+    expect(document.querySelector('.mat-mdc-menu-panel mat-divider')).not.toBeNull();
+  });
 });

@@ -25,7 +25,22 @@
         <small>{{ zone }}</small>
       }
     </h1>
-    @if (store.details()) {
+    @if (store.details(); as details) {
+      <button
+        matIconButton
+        type="button"
+        data-test="viewer-favorite"
+        [class.favorite]="details.favorite"
+        [attr.aria-label]="
+          (details.favorite ? 'gallery.viewer.unfavorite' : 'gallery.viewer.favorite') | transloco
+        "
+        [matTooltip]="
+          (details.favorite ? 'gallery.viewer.unfavorite' : 'gallery.viewer.favorite') | transloco
+        "
+        (click)="star()"
+      >
+        <mat-icon [svgIcon]="details.favorite ? 'star-fill' : 'star'" />
+      </button>
       <button
         matIconButton
         type="button"

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { type DemoItem, SHAPES, demoPlan } from './demo-plan.js';
 
@@ -41,5 +42,20 @@ describe('demoPlan', () => {
     // An import holds photos of many years.
     const fresh = plan.filter((item) => item.uploadedDaysAgo < 1);
     expect(new Set(fresh.map((item) => item.takenAtLocal.slice(0, 4))).size).toBeGreaterThan(10);
+  });
+
+  it('marks 4% as favorites, over many years, and leaves the rest as it was', () => {
+    const plan = demoPlan(50_000);
+    const favorites = plan.filter((item) => item.favorite);
+    expect(favorites.length / plan.length).toBeCloseTo(0.04, 2);
+    expect(new Set(favorites.map((item) => item.takenAtLocal.slice(0, 4))).size).toBeGreaterThan(
+      20,
+    );
+    // The digest of the plan before there were favorites.
+    const rest = JSON.stringify(demoPlan(5000), (key, value: unknown) =>
+      key === 'favorite' ? undefined : value,
+    );
+    const digest = createHash('sha256').update(rest).digest('hex');
+    expect(digest.slice(0, 16)).toBe('a7604bd408696bf8');
   });
 });

@@ -67,7 +67,12 @@ async function settle(fixture: { whenStable(): Promise<unknown> }) {
 async function render(
   item: TileView,
   lang: 'en' | 'ru' = 'en',
-  select: { selectable?: boolean; selected?: boolean; selecting?: boolean } = {},
+  select: {
+    selectable?: boolean;
+    selected?: boolean;
+    selecting?: boolean;
+    starrable?: boolean;
+  } = {},
 ) {
   configure(lang);
   const fixture = TestBed.createComponent(PhotoTile);
@@ -84,14 +89,18 @@ async function render(
     ><sk-photo-tile
       [item]="item"
       [selectable]="true"
-      [selecting]="true"
+      [selecting]="selecting()"
+      [starrable]="true"
       (toggled)="toggled.set(true)"
+      (starred)="starred.set(starred() + 1)"
   /></a>`,
 })
 class InLink {
   readonly item = tile('a', '2024-03-02T10:00:00.000');
   readonly opened = signal(false);
   readonly toggled = signal(false);
+  readonly selecting = signal(true);
+  readonly starred = signal(0);
 }
 
 describe('PhotoTile', () => {
@@ -160,6 +169,82 @@ describe('PhotoTile', () => {
     expect(el.querySelector('[data-test="tile-private"]')).toBeNull();
     const { el: unknown } = await render(tile('u', '2024-03-02T10:00:00.000'));
     expect(unknown.querySelector('[data-test="tile-private"]')).toBeNull();
+  });
+
+  const at = '2024-03-02T10:00:00.000';
+  const iconOf = (el: Element | null) =>
+    el?.querySelector('mat-icon')?.getAttribute('data-mat-icon-name');
+
+  it.each([
+    ['en', 'Favorite'],
+    ['ru', 'В избранном'],
+  ] as const)('a favorite carries the star, last beside the lock (%s)', async (lang, name) => {
+    const { el } = await render(tile('p', at, { visibility: 'private', favorite: true }), lang);
+    const star = el.querySelector('[data-test="tile-favorite"]');
+    expect(star?.getAttribute('role')).toBe('img');
+    expect(star?.getAttribute('aria-label')).toBe(name);
+    expect(iconOf(star)).toBe('star-fill');
+    const marks = [...el.querySelector('.marks')!.children];
+    expect(marks.map((mark) => mark.getAttribute('data-test'))).toEqual([
+      'tile-private',
+      'tile-favorite',
+    ]);
+    expect(el.querySelector('[data-test="tile-star"]')).toBeNull();
+  });
+
+  it('a starrable tile has a star button that says what it does', async () => {
+    const { el, fixture } = await render(tile('p', at), 'en', { starrable: true });
+    const star = () => el.querySelector<HTMLElement>('[data-test="tile-star"]')!;
+    expect(star().tabIndex).toBe(-1);
+    expect(star().getAttribute('aria-label')).toBe('Add to favorites');
+    expect(iconOf(star())).toBe('star');
+    fixture.componentRef.setInput('item', tile('p', at, { favorite: true }));
+    await settle(fixture);
+    expect(star().getAttribute('aria-label')).toBe('Remove from favorites');
+    expect(iconOf(star())).toBe('star-fill');
+    expect(el.querySelector('[data-test="tile-favorite"]')).toBeNull();
+  });
+
+  it('while selecting the star is only a mark', async () => {
+    const select = { selectable: true, selecting: true, starrable: true };
+    const { el } = await render(tile('p', at, { favorite: true }), 'en', select);
+    expect(el.querySelector('[data-test="tile-star"]')).toBeNull();
+    expect(el.querySelector('[data-test="tile-favorite"]')).not.toBeNull();
+    const { el: plain } = await render(tile('p', at), 'en', select);
+    expect(plain.querySelector('.marks')).toBeNull();
+  });
+
+  it('neither a favorite nor starrable: no star', async () => {
+    const { el } = await render(tile('p', at, { favorite: false }));
+    expect(el.querySelector('.marks')).toBeNull();
+  });
+
+  it('pressing the star neither selects nor opens', async () => {
+    configure('en');
+    const fixture = TestBed.createComponent(InLink);
+    fixture.componentInstance.selecting.set(false);
+    await settle(fixture);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    fixture.nativeElement.querySelector('[data-test="tile-star"]').dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(fixture.componentInstance.starred()).toBe(1);
+    expect(fixture.componentInstance.toggled()).toBe(false);
+    expect(fixture.componentInstance.opened()).toBe(false);
+  });
+
+  it('a finger on the star opens the photo, also where the mouse is the main pointer', async () => {
+    configure('en');
+    const fixture = TestBed.createComponent(InLink);
+    fixture.componentInstance.selecting.set(false);
+    await settle(fixture);
+    const tap = new PointerEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      pointerType: 'touch',
+    });
+    fixture.nativeElement.querySelector('[data-test="tile-star"]').dispatchEvent(tap);
+    expect(fixture.componentInstance.starred()).toBe(0);
+    expect(fixture.componentInstance.opened()).toBe(true);
   });
 
   it('shows the type icon when the thumb fails', async () => {

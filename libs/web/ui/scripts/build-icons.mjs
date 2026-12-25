@@ -15,7 +15,9 @@ const lines = [
   '',
   '/** Registered icons: name → SVG source (Material Symbols Rounded, outline, weight 400). */',
   'export const ICONS: Readonly<Record<string, string>> = {',
-  ...[...names].sort().map((name) => `  ${name}:\n    ${JSON.stringify(svg(name))},`),
+  ...[...names]
+    .sort()
+    .map((name) => `  ${JSON.stringify(name)}:\n    ${JSON.stringify(svg(name))},`),
   '};',
   '',
 ];

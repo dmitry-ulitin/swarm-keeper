@@ -1,6 +1,6 @@
 import { BadRequestException, applyDecorators } from '@nestjs/common';
 import { ApiQuery } from '@nestjs/swagger';
-import type { Transaction } from 'kysely';
+import { type Transaction, sql } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
 import { type Visibility, visibleAssets } from './visibility.js';
 
@@ -12,6 +12,8 @@ export interface TimelineFilter {
   /** Uploaded at this moment or later (ISO 8601, UTC). */
   uploadedAfter: string | null;
   kind: 'photo' | 'video' | null;
+  /** Only the caller's own favorites. */
+  favorite: boolean;
 }
 
 export const NO_FILTER: TimelineFilter = {
@@ -19,6 +21,7 @@ export const NO_FILTER: TimelineFilter = {
   visibility: null,
   uploadedAfter: null,
   kind: null,
+  favorite: false,
 };
 
 /** The filter's query parameters as they came. */
@@ -54,15 +57,21 @@ export function parseFilter(query: FilterQuery): TimelineFilter {
     visibility: oneOf('visibility', query.visibility, ['private', 'family']),
     uploadedAfter: parseInstant('uploadedAfter', query.uploadedAfter),
     kind: oneOf('kind', query.kind, ['photo', 'video']),
+    favorite: oneOf('favorite', query.favorite, ['true']) !== null,
   };
 }
+
+/** Whether the row's asset is a favorite of the caller's; nobody else's stars are ever read. */
+export const isFavorite = (ctx: FamilyContext) => sql<boolean>`exists (
+  select from favorite
+  where favorite.asset_id = asset.id and favorite.user_id = ${ctx.userId} and favorite.marked)`;
 
 /**
  * The timeline's photos and videos the caller may see that match `filter`, which only narrows
  * them. Use inside `FamilyDb.run`.
  */
 export function matchingAssets(trx: Transaction<DB>, ctx: FamilyContext, filter: TimelineFilter) {
-  const { owner, visibility, uploadedAfter, kind } = filter;
+  const { owner, visibility, uploadedAfter, kind, favorite } = filter;
   return visibleAssets(trx, ctx)
     .where('asset.kind', 'in', ['photo', 'video'])
     .$if(owner === 'me', (query) => query.where('asset.ownerId', '=', ctx.userId))
@@ -70,7 +79,8 @@ export function matchingAssets(trx: Transaction<DB>, ctx: FamilyContext, filter:
     .$if(uploadedAfter !== null, (query) =>
       query.where('asset.createdAt', '>=', new Date(uploadedAfter!)),
     )
-    .$if(kind !== null, (query) => query.where('asset.kind', '=', kind!));
+    .$if(kind !== null, (query) => query.where('asset.kind', '=', kind!))
+    .$if(favorite, (query) => query.where(isFavorite(ctx)));
 }
 
 /** The filter's parameters in the OpenAPI spec. */
@@ -99,5 +109,11 @@ export const ApiTimelineFilter = () =>
       required: false,
       description: 'Only photos, or only videos',
       schema: { type: 'string', enum: ['photo', 'video'] },
+    }),
+    ApiQuery({
+      name: 'favorite',
+      required: false,
+      description: "`true`: only the caller's own favorites",
+      schema: { type: 'string', enum: ['true'] },
     }),
   );

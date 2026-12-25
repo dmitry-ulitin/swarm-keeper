@@ -33,6 +33,7 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A11d | Favorites | A11c | A personal star on tiles and in the viewer, and a view of one's favorites |
 | A11e | Photo search | A11c | To be settled in its design: photos have no people or tags to search by yet |
 | A11f | Timeline: overview by year and month | A11a | One tile per year or month, as in iOS Photos; opening it goes to that part of the timeline |
+| A12 | A personal archive | A11d | While a family has one member, nothing in the interface speaks of private and family: it looks like one person's archive |
 
 A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise. A5 waits for the home NAS (its design is written, not yet approved), so A6a went ahead of it on 2026-12-15; A6 was split into A6a, A6b and A6c.
 
@@ -182,6 +183,23 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 - **Settled** (design `docs/superpowers/specs/2026-12-25-timeline-filters-design.md`, plan `docs/superpowers/plans/2026-12-25-timeline-filters.md`): a Filter button on the photos page with Mine or Private, uploaded in the last 24 hours, 7 or 30 days, and photos or videos; the conditions that are on show under the heading and in the address. The server filters, so the counts, the scale and the viewer's arrows agree. The conditions are described in one place for favorites, people and tags to join.
 - **Deferred:** "new to me" (an old photo shown to the family today is not recent); telling one import from another; filters in albums, documents and the trash.
+
+#### A11d. Favorites
+
+- **Settled** (design `docs/superpowers/specs/2026-12-25-favorites-design.md`, plan `docs/superpowers/plans/2026-12-25-favorites.md`): a personal star, pressed on the tile under a mouse, in the viewer, with F, or for a selection; on a touch screen the tile only shows it. Favorites are looked at through a condition of the filter, not on a page of their own. Marks taken off are kept as rows for the native app's sync (A9).
+- **Deferred:** favorites of documents and albums; a filter in albums; favorites in the archive export.
+
+### A12. A personal archive
+
+- Asked for by the owner on 2026-12-25, during the design of A11d. Its place in the order is open, and it gets its own design.
+- **What:** while the family has no other members, every private/family control goes: the lock on photos, the filter's conditions, the family switcher and so on. The interface looks like a personal archive.
+- **Where private and family show today:** the lock on tiles, document cards and album cards; Show to family and Make private in the selection bar, the viewer, an album and a document; "Whose" in the filter; who sees a new album; the question about private photos on the way into an album; the uploader and who sees it in the information panel; the family archive in Downloads; the family's name in the header.
+- **For its design to settle:**
+  - what someone who belongs to several families sees, one of them with nobody else: the switcher is their only way between them;
+  - where to invite the first relative from, once the family's name is gone from the header;
+  - whether a pending invitation already ends the personal look;
+  - what the owner is told when a second member joins. Uploads are private until shown, so a newcomer sees none of them by accident, but whatever was shown to the family earlier (before the others left) would be visible to them at once.
+- **Until then:** new features do not lean on private and family being on the screen.
 
 ## Carried items
 

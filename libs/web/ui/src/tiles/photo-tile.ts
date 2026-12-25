@@ -20,6 +20,8 @@ export interface TileView {
   originalName: string;
   /** `private`: only its owner sees it, so the tile carries a lock. */
   visibility?: 'private' | 'family';
+  /** The caller's own favorite: the tile carries a star. */
+  favorite?: boolean;
 }
 
 /** `m:ss`, or `h:mm:ss` from an hour up. */
@@ -34,7 +36,8 @@ export function formatDuration(ms: number): string {
 /**
  * A timeline tile (docs/design/components/PhotoTile): the thumbnail from its stable URL, a
  * processing state, a video's duration, and a type icon when there is no preview. A selectable
- * tile shows a check ring: on hover, or always while the page is selecting.
+ * tile shows a check ring: on hover, or always while the page is selecting. A favorite carries a
+ * star; a starrable tile shows an outlined one on hover, and a press on either changes the mark.
  */
 @Component({
   selector: 'sk-photo-tile',
@@ -62,6 +65,10 @@ export class PhotoTile {
   readonly selecting = input(false);
   /** The `tabindex` of the ring: tiles are one tab stop together (`TileKeys`). */
   readonly checkTab = input<0 | -1>(-1);
+  /** The star can be pressed, unless the page is selecting. A favorite shows it anyway. */
+  readonly starrable = input(false);
+  /** The star was pressed. */
+  readonly starred = output<void>();
   /** The check ring was pressed. */
   readonly toggled = output<void>();
 
@@ -70,6 +77,22 @@ export class PhotoTile {
     event.preventDefault();
     event.stopPropagation();
     this.toggled.emit();
+  }
+
+  /** While the page is selecting a press on the tile selects it: the star is only a mark then. */
+  protected readonly canStar = computed(
+    () => this.starrable() && !(this.selectable() && this.selecting()),
+  );
+
+  /**
+   * Like the ring's: it never opens the tile. But a finger does not press a star, even where the
+   * main pointer is a mouse (a laptop with a touch screen): its tap goes on to the link.
+   */
+  protected onStar(event: Event): void {
+    if ((event as PointerEvent).pointerType === 'touch') return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.starred.emit();
   }
 
   /** The thumb failed to load (a video before A4, a broken preview): show the type icon. */

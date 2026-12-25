@@ -8,6 +8,7 @@ import {
   NO_FILTER,
   type TimelineFilter,
   invalid,
+  isFavorite,
   matchingAssets,
   parseFilter,
 } from './timeline-filter.js';
@@ -33,6 +34,8 @@ export interface TimelineItem {
   visibility: Visibility;
   /** Whether the caller may change who sees it (its owner, while it is not in the trash). */
   canChangeVisibility: boolean;
+  /** The caller's own favorite; never in the trash. */
+  favorite: boolean;
 }
 
 export interface TimelinePage {
@@ -220,6 +223,7 @@ export function timelineItems(
       'asset.visibility',
       sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
       sql<string>`to_char(asset.sort_at, ${LOCAL_TEXT})`.as('sortAt'),
+      isFavorite(ctx).as('favorite'),
     ]);
 }
 
@@ -235,6 +239,8 @@ export interface ItemRow {
   sortAt: string;
   originalName: string;
   visibility: string;
+  /** Left out where stars are not shown (the trash). */
+  favorite?: boolean;
 }
 
 export function toItem(
@@ -255,5 +261,6 @@ export function toItem(
     canDelete,
     visibility: row.visibility as Visibility,
     canChangeVisibility,
+    favorite: row.favorite ?? false,
   };
 }

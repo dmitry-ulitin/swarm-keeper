@@ -60,7 +60,7 @@
         </button>
       }
     }
-    @if (canSelectAll() || canShare() || canHide() || canMakeDocument() || canDelete()) {
+    @if (rest() || canDelete()) {
       <button
         matIconButton
         type="button"
@@ -76,6 +76,19 @@
           <button mat-menu-item type="button" data-test="selection-all" (click)="selectAll.emit()">
             <mat-icon svgIcon="check_circle" /><span>{{
               'gallery.selection.all' | transloco
+            }}</span>
+          </button>
+        }
+        @if (canFavorite()) {
+          <button
+            mat-menu-item
+            type="button"
+            data-test="selection-favorite"
+            (click)="favorite.emit(!allFavorite())"
+          >
+            <mat-icon [svgIcon]="allFavorite() ? 'star-fill' : 'star'" /><span>{{
+              (allFavorite() ? 'gallery.selection.unfavorite' : 'gallery.selection.favorite')
+                | transloco
             }}</span>
           </button>
         }
@@ -102,7 +115,7 @@
           </button>
         }
         @if (canDelete()) {
-          @if (canSelectAll() || canShare() || canHide() || canMakeDocument()) {
+          @if (rest()) {
             <mat-divider />
           }
           <button mat-menu-item type="button" data-test="selection-delete" (click)="delete.emit()">

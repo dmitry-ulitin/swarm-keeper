@@ -11,8 +11,9 @@ import {
   togglePick,
 } from '@swarm-keeper/web-core';
 import { AlbumsApi } from './albums-api';
+import { FavoriteMarks } from './favorite-marks';
 import { TimelineApi } from './timeline-api';
-import { MAX_IDS, chunks } from './timeline.store';
+import { MAX_IDS, chunks } from './requests';
 
 type Visibility = TimelineItem['visibility'];
 
@@ -66,6 +67,10 @@ export const AlbumStore = signalStore(
       canDeleteSelection: computed(
         () => chosen().length > 0 && chosen().every((item) => item.canDelete),
       ),
+      /** Something is selected, and all of it is a favorite already. */
+      allFavoriteSelection: computed(
+        () => chosen().length > 0 && chosen().every((item) => item.favorite),
+      ),
       selectionVisibility: computed(() => ({
         canChange: chosen().length > 0 && chosen().every((item) => item.canChangeVisibility),
         anyPrivate: chosen().some((item) => item.visibility === 'private'),
@@ -74,6 +79,7 @@ export const AlbumStore = signalStore(
     };
   }),
   withMethods((store, api = inject(AlbumsApi), assets = inject(TimelineApi)) => {
+    const marks = inject(FavoriteMarks);
     /** Bumped by every open: answers for an album no longer shown are dropped. */
     let generation = 0;
     const id = () => store.albumId()!;
@@ -113,7 +119,7 @@ export const AlbumStore = signalStore(
           (page) => {
             if (mine !== generation) return false;
             patchState(store, {
-              items: [...store.items(), ...page.items],
+              items: [...store.items(), ...page.items.map((item) => marks.current(item))],
               nextCursor: page.nextCursor,
               done: page.nextCursor === null,
               loadingMore: false,
@@ -154,7 +160,7 @@ export const AlbumStore = signalStore(
         if (mine !== generation) return;
         patchState(store, {
           album,
-          items: page.items,
+          items: page.items.map((item) => marks.current(item)),
           nextCursor: page.nextCursor,
           done: page.nextCursor === null,
           status: 'ready',
@@ -180,6 +186,19 @@ export const AlbumStore = signalStore(
       pick(dropPicks(picks(), gone));
       if (ids.length > 0) await refreshHeader();
     }
+
+    marks.listen((ids, favorite, step) => {
+      const set = new Set(ids);
+      const here = store.items().filter((item) => set.has(item.id));
+      // The store outlives its page: a photo may be of the timeline.
+      if (here.length === 0) return;
+      if (step === 'gone') void drop(here.map((item) => item.id));
+      else {
+        patchState(store, {
+          items: store.items().map((item) => (set.has(item.id) ? { ...item, favorite } : item)),
+        });
+      }
+    });
 
     async function update(patch: Parameters<AlbumsApi['update']>[1]): Promise<void> {
       patchState(store, { album: await api.update(id(), patch) });
@@ -293,6 +312,25 @@ export const AlbumStore = signalStore(
           await refreshHeader();
         }
         return changed;
+      },
+
+      /**
+       * Marks the selected photos as favorites, or takes the marks off, and clears the selection.
+       * A failure rethrows; what is left to do stays selected.
+       */
+      async starSelected(favorite: boolean): Promise<string[]> {
+        const before = store.selected();
+        const ids = store
+          .items()
+          .flatMap((i) => (before.has(i.id) && i.favorite !== favorite ? [i.id] : []));
+        try {
+          return await marks.set(ids, favorite);
+        } finally {
+          const left = new Set(
+            store.items().flatMap((i) => (i.favorite === favorite ? [] : [i.id])),
+          );
+          pick(dropPicks(picks(), new Set([...before].filter((id) => !left.has(id)))));
+        }
       },
 
       /** Brings photos back from the trash and reloads the album. */

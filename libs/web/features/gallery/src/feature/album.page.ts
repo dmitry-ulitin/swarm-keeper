@@ -50,6 +50,7 @@ import {
   type SharePrivateData,
   type SharePrivateResult,
 } from '../ui';
+import { FavoriteStar } from './favorite-star';
 import { TilePress } from './tile-press';
 
 /**
@@ -103,6 +104,7 @@ export class AlbumPage {
   private readonly snackBar = inject(MatSnackBar);
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
+  private readonly favorites = inject(FavoriteStar);
 
   protected readonly lang = this.appearance.lang;
   protected readonly albumId = toSignal(
@@ -169,6 +171,9 @@ export class AlbumPage {
       void this.router.navigate(['/albums', this.albumId(), 'photos', id], {
         state: { fromAlbum: true },
       }),
+    star: (id) => {
+      if (!this.selecting()) this.star(id);
+    },
     edge: () => {
       const head = this.bar() ?? this.heading();
       return head?.nativeElement.getBoundingClientRect().bottom ?? 0;
@@ -222,6 +227,16 @@ export class AlbumPage {
       event.preventDefault();
       void this.deleteSelection();
     }
+  }
+
+  /** Marks the photo as a favorite, or takes the mark off: it stays in the album either way. */
+  protected star(id: string): void {
+    const item = this.store.items().find((other) => other.id === id);
+    if (item) void this.favorites.set([id], !item.favorite, false);
+  }
+
+  protected starSelection(favorite: boolean): void {
+    void this.favorites.forSelection(() => this.store.starSelected(favorite), favorite, false);
   }
 
   protected selectAll(): void {
