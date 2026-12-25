@@ -4,6 +4,8 @@ import { StorageModule } from '../storage/index.js';
 import { CleanupUploads } from './cleanup-uploads.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
 import { ExtractText } from './extract-text.js';
+import { FavoriteController } from './favorite.controller.js';
+import { FavoriteService } from './favorite.service.js';
 import { TextSafetyNet } from './text-safety-net.js';
 import { HEIF_DECODER, LibheifWasmDecoder } from './media/heif-decoder.js';
 import { OCR_ENGINE, TesseractOcr } from './media/ocr.js';
@@ -39,6 +41,7 @@ import { VisibilityService } from './visibility.service.js';
     TrashController,
     VisibilityController,
     KindController,
+    FavoriteController,
   ],
   providers: [
     UploadsService,
@@ -61,6 +64,7 @@ import { VisibilityService } from './visibility.service.js';
     PurgeExpired,
     VisibilityService,
     KindService,
+    FavoriteService,
   ],
   // The exports module builds ZIPs with the same decoders, and parks objects for the sweep.
   exports: [HEIF_DECODER, ExifToolHost, PurgeService],

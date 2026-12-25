@@ -86,6 +86,30 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       visibility: { type: 'string', enum: ['private', 'family'] },
     },
   },
+  FavoriteInput: {
+    type: 'object',
+    required: ['ids', 'favorite'],
+    properties: {
+      ids: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 500,
+        items: { type: 'string', format: 'uuid' },
+      },
+      favorite: { type: 'boolean' },
+    },
+  },
+  FavoriteResult: {
+    type: 'object',
+    required: ['changed'],
+    properties: {
+      changed: {
+        type: 'array',
+        items: { type: 'string', format: 'uuid' },
+        description: 'The photos and videos whose star changed',
+      },
+    },
+  },
   VisibilityResult: {
     type: 'object',
     required: ['changed'],

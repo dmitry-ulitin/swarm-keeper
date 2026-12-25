@@ -32,6 +32,7 @@ const ARCHIVE_TABLES = [
   'blob_page_text',
   'export',
   'export_part',
+  'favorite',
 ] as const;
 
 describe('archive tables under the family policy', () => {
@@ -133,6 +134,8 @@ describe('archive tables under the family policy', () => {
       await sql`insert into export_part (family_id, export_id, number, asset_ids, entry_names, bytes)
         values (${ctx.familyId}, ${download.rows[0]!.id}, 1, ${sql`array[${asset.id}]::uuid[]`},
           array['2024/a.jpg'], 5)`.execute(trx);
+      await sql`insert into favorite (family_id, user_id, asset_id, marked)
+        values (${ctx.familyId}, ${ctx.userId}, ${asset.id}, true)`.execute(trx);
       return { blobId: blob.id, assetId: asset.id };
     });
   }
