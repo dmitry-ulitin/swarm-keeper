@@ -2,8 +2,8 @@
   #container
   class="timeline"
   data-test="timeline"
-  (dragover)="over($event)"
-  (drop)="drop($event)"
+  (dragover)="files.over($event)"
+  (drop)="files.drop($event)"
 >
   @if (family()) {
     <div #head class="head">
@@ -39,27 +39,18 @@
           (hide)="changeVisibility('private')"
         />
       } @else {
-        <header class="heading">
-          <h1 class="title">{{ 'gallery.title' | transloco }}</h1>
-          @if (filterable()) {
-            <sk-filter-button
-              [sections]="sections()"
-              [active]="conditions()"
-              (changed)="change($event)"
-              (cleared)="clear()"
-            />
-          }
+        <sk-photos-heading [filter]="filter" [filterable]="filterable()">
           @if (store.months().length > 0) {
             <sk-tile-size-switch />
           }
-        </header>
+        </sk-photos-heading>
       }
       <sk-filter-chips
-        [active]="conditions()"
+        [active]="filter.conditions()"
         [disabled]="selecting()"
-        (removed)="change({ key: $event, value: null })"
-        (cleared)="clear()"
-        (lastGone)="filterButton()?.focus()"
+        (removed)="filter.change({ key: $event, value: null })"
+        (cleared)="filter.clear()"
+        (lastGone)="heading()?.focusFilter()"
       />
     </div>
 
@@ -97,12 +88,7 @@
 
     <div role="status">
       @if (unmatched()) {
-        <div class="empty" data-test="timeline-none">
-          <h2>{{ 'gallery.filter.none.title' | transloco }}</h2>
-          <button matButton="outlined" type="button" data-test="none-clear" (click)="clearNone()">
-            {{ 'gallery.filter.none.clear' | transloco }}
-          </button>
-        </div>
+        <sk-nothing-matches (cleared)="clearNone()" />
       }
     </div>
 

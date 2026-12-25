@@ -14,34 +14,15 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import {
-  AppearanceService,
-  AuthService,
-  DownloadHub,
-  filesFromDrop,
-  isArchive,
-  UploadHub,
-  type Gathered,
-} from '@swarm-keeper/web-core';
-import {
-  FILTER_SECTIONS,
-  type FilterKey,
-  NO_FILTER,
-  type TimelineFilter,
-  TimelineStore,
-  activeConditions,
-  filterParams,
-  parseFilter,
-  sameFilter,
-} from '../data-access';
+import { AppearanceService, AuthService, DownloadHub, type Gathered } from '@swarm-keeper/web-core';
+import { TimelineStore } from '../data-access';
 import {
   ActionSnackBar,
   PhotoTile,
@@ -59,15 +40,18 @@ import {
 import {
   ConfirmTrashDialog,
   type ConfirmTrashData,
-  type ConditionChange,
-  FilterButton,
   FilterChips,
+  type Level,
   MonthHeading,
+  NothingMatches,
   SelectionBar,
   TimelineScale,
 } from '../ui';
 import { AddToAlbum } from './add-to-album';
 import { FavoriteStar } from './favorite-star';
+import { PhotosDrop } from './photos-drop';
+import { PhotosFilter } from './photos-filter';
+import { PhotosHeading } from './photos-heading';
 import { TilePress } from './tile-press';
 import {
   type LayoutOptions,
@@ -86,7 +70,7 @@ import { TimelineView } from './timeline-view';
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
- * t(gallery.dropped, gallery.archives, gallery.show, gallery.trash.moved, gallery.trash.undo, gallery.trash.failed)
+ * t(gallery.trash.moved, gallery.trash.undo, gallery.trash.failed)
  * t(gallery.trash.restoreFailed, gallery.visibility.shared, gallery.visibility.hidden)
  * t(gallery.visibility.failed, gallery.selection.failed)
  * t(gallery.documents.moved, gallery.documents.open, gallery.documents.failed, gallery.documents.undoFailed)
@@ -115,12 +99,13 @@ const OWN_SCROLL = 'sk-own-scroll';
 @Component({
   selector: 'sk-timeline-page',
   imports: [
-    FilterButton,
     FilterChips,
     MatButtonModule,
     MatIconModule,
     MonthHeading,
+    NothingMatches,
     PhotoTile,
+    PhotosHeading,
     RouterLink,
     RouterOutlet,
     SelectionBar,
@@ -141,7 +126,6 @@ export class TimelinePage {
   private readonly auth = inject(AuthService);
   private readonly downloads = inject(DownloadHub);
   private readonly appearance = inject(AppearanceService);
-  private readonly hub = inject(UploadHub);
   private readonly snackBar = inject(MatSnackBar);
   private readonly actions = inject(ActionSnackBar);
   private readonly dialog = inject(MatDialog);
@@ -164,18 +148,8 @@ export class TimelinePage {
     this.auth.permissions().includes('album:create'),
   );
 
-  /** The address holds the filter: it survives a reload, and the viewer goes by the same. */
-  private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
-  private readonly filter = computed<TimelineFilter>(
-    () => parseFilter(this.params(), this.personal()),
-    { equal: sameFilter },
-  );
-  protected readonly conditions = computed(() => activeConditions(this.filter()));
-  protected readonly sections = computed(() =>
-    FILTER_SECTIONS.filter(
-      ({ uploaders, family }) => (!uploaders || this.canUpload()) && (!family || !this.personal()),
-    ),
-  );
+  protected readonly filter = new PhotosFilter(signal<Level>('all'));
+  protected readonly files = new PhotosDrop();
 
   protected readonly press = new TilePress({
     canSelect: () => this.canSelect(),
@@ -187,7 +161,7 @@ export class TimelinePage {
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
   private readonly canvas = viewChild<ElementRef<HTMLElement>>('canvas');
   private readonly head = viewChild<ElementRef<HTMLElement>>('head');
-  protected readonly filterButton = viewChild(FilterButton);
+  protected readonly heading = viewChild(PhotosHeading);
   private readonly bar = viewChild(SelectionBar, { read: ElementRef<HTMLElement> });
   /** As tall as a month's heading, which follows the size mode. */
   private readonly probe = viewChild<ElementRef<HTMLElement>>('probe');
@@ -344,12 +318,16 @@ export class TimelinePage {
   private readonly nothing = computed(
     () => this.store.loaded() && !this.store.error() && this.store.months().length === 0,
   );
-  protected readonly empty = computed(() => this.nothing() && this.conditions().length === 0);
-  protected readonly unmatched = computed(() => this.nothing() && this.conditions().length > 0);
+  protected readonly empty = computed(
+    () => this.nothing() && this.filter.conditions().length === 0,
+  );
+  protected readonly unmatched = computed(
+    () => this.nothing() && this.filter.conditions().length > 0,
+  );
   /** Not for an empty archive. Once there it stays while photos are read: its panel may be open. */
   protected readonly filterable = linkedSignal<{ some: boolean; empty: boolean }, boolean>({
     source: () => ({
-      some: this.store.months().length > 0 || this.conditions().length > 0,
+      some: this.store.months().length > 0 || this.filter.conditions().length > 0,
       empty: this.empty(),
     }),
     computation: ({ some, empty }, previous) => some || (!empty && previous?.value === true),
@@ -357,10 +335,10 @@ export class TimelinePage {
 
   constructor() {
     // At once: the viewer opened from a link asks for its neighbours by the same filter.
-    let applied = this.filter();
+    let applied = this.filter.value();
     if (this.family()) this.store.apply(applied);
     effect(() => {
-      const filter = this.filter();
+      const filter = this.filter.value();
       if (filter === applied) return;
       applied = filter;
       untracked(() => {
@@ -428,26 +406,10 @@ export class TimelinePage {
     });
   }
 
-  protected change({ key, value }: ConditionChange): void {
-    this.go({ ...this.filter(), [key as FilterKey]: value });
-  }
-
-  protected clear(): void {
-    this.go(NO_FILTER);
-  }
-
   /** The button that cleared the filter is gone, and the keyboard's place with it. */
   protected clearNone(): void {
-    this.clear();
-    this.filterButton()?.focus();
-  }
-
-  private go(filter: TimelineFilter): void {
-    void this.router.navigate(['/'], {
-      queryParams: filterParams(filter),
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    this.filter.clear();
+    this.heading()?.focusFilter();
   }
 
   /** Brings the photo the viewer showed last to the screen, loading its month first if need be. */
@@ -702,40 +664,13 @@ export class TimelinePage {
     }
   }
 
-  protected over(event: DragEvent): void {
-    if (this.canUpload()) event.preventDefault();
-  }
-
-  protected async drop(event: DragEvent): Promise<void> {
-    if (!this.canUpload() || !event.dataTransfer) return;
-    event.preventDefault();
-    await this.handOver(await filesFromDrop(event.dataTransfer));
-  }
-
   protected pick(input: HTMLInputElement): void {
-    void this.handOver(Array.from(input.files ?? []));
+    void this.files.take(Array.from(input.files ?? []));
     input.value = '';
   }
 
   /** A scoped key for the snack-bar; the keys are listed at the top for transloco-keys-manager. */
   private text(key: string, params?: Record<string, unknown>): string {
     return this.transloco.translate(key, params);
-  }
-
-  private async handOver(files: File[]): Promise<void> {
-    if (files.length === 0) return;
-    const taken = await this.hub.enqueue(files);
-    // Such an archive is not unpacked: say so, or it looks as if it were uploading.
-    const archives = files.filter((file) => isArchive(file));
-    // Nothing else could go: the upload indicator says why, and nothing is uploading.
-    if (archives.length === 0 && taken === 0) return;
-    const message =
-      archives.length > 0
-        ? this.text('gallery.archives', { count: archives.length, name: archives[0]!.name })
-        : this.text('gallery.dropped', { count: taken });
-    this.snackBar
-      .open(message, this.text('gallery.show'), { duration: 6000 })
-      .onAction()
-      .subscribe(() => void this.router.navigateByUrl('/upload'));
   }
 }
