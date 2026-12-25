@@ -53,6 +53,8 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Invitation | Приглашение | An email with a link to join the family. |
 | Tile size: Small · Medium · Large | Размер плиток: мелкие · средние · крупные | How big photos are in the timeline, albums and the trash, on this device. |
 | Timeline scale | Шкала ленты | The years and months along the edge of the timeline; press or drag to go there. |
+| Select July 2024 (the ring of a month or a day) | Выбрать: Июль 2024 | Selects the whole month, or in the trash the whole day; pressed again, takes it out. |
+| Select all | Выбрать всё | Selects every photo of an album. |
 | Interface size: Compact · Large | Размер интерфейса: компактный · крупный | The size mode in settings. |
 
 Dates, numbers and sizes are formatted by the user's language through `Intl`, never by hand: "July 12, 2025", "1,284 photos", "3.4 MB" — «12 июля 2025», «1 284 фото», «3,4 МБ». Plurals use ICU plural rules (Russian has three forms: «1 фото», «3 дубликата», «5 дубликатов»).
