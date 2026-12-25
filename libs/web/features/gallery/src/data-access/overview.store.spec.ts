@@ -207,4 +207,38 @@ describe('OverviewStore', () => {
     // Meanwhile the tiles keep their covers.
     expect(cover(store)).toBe('any');
   });
+
+  it('reads on for a while after an upload: its date and preview come later', async () => {
+    const store = open();
+    store.apply(NO_FILTER);
+    await settle();
+    const hub = TestBed.inject(UploadHub);
+    const upload = () => {
+      hub.notifyChanged();
+      TestBed.tick();
+    };
+    upload();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(api.summary).toHaveBeenCalledTimes(2);
+    // Another file: the wait starts anew.
+    upload();
+    await settle();
+    expect(api.summary).toHaveBeenCalledTimes(3);
+    for (const [after, times] of [
+      [4_900, 3],
+      [200, 4],
+      [10_000, 5],
+      [30_000, 6],
+      [600_000, 6],
+    ] as const) {
+      await vi.advanceTimersByTimeAsync(after);
+      expect(api.summary).toHaveBeenCalledTimes(times);
+    }
+    upload();
+    await settle();
+    TestBed.resetTestingModule();
+    const read = api.summary.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(api.summary).toHaveBeenCalledTimes(read);
+  });
 });

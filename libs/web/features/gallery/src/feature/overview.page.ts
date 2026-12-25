@@ -18,7 +18,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
 import { map } from 'rxjs';
-import { OverviewStore, activeConditions, nearestPeriod } from '../data-access';
+import { OverviewStore, activeConditions, nearestPeriod, sameFilter } from '../data-access';
 import { FilterChips, NothingMatches, PeriodCard, monthOnly } from '../ui';
 import { PhotosDrop } from './photos-drop';
 import { PhotosFilter } from './photos-filter';
@@ -106,9 +106,12 @@ export class OverviewPage {
     afterRenderEffect(() => {
       const opening = this.opening();
       this.store.years();
+      // Back may change the level and the filter at once: the tiles shown are still the others.
+      const shown = this.store.shown();
+      const current = shown !== null && sameFilter(shown, this.filter.value());
       if (!this.store.loaded()) return;
       untracked(() => {
-        if (opening) {
+        if (opening && current) {
           this.opening.set(null);
           this.open(opening.place);
         }

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { createMember, signInPage, sql, uniqueEmail } from '../support/api.js';
-import { uniqueJpeg } from '../support/files.js';
+import { fixture, uniqueJpeg } from '../support/files.js';
 import { expect, hook, test } from '../support/fixtures.js';
 import { EACH, LAST, goTo, july, openLongTimeline } from '../support/timeline.js';
 
@@ -122,4 +122,38 @@ test('covers are real pictures', async ({ page, lang }) => {
       })
       .toBeGreaterThan(0);
   }).toPass({ timeout: 30_000 });
+});
+
+test('Back finds the place though the filter has changed since', async ({ page, lang }) => {
+  await openLongTimeline(page, lang);
+  await page.goto('/years');
+  await card(page, '1990').locator('a').click();
+  await expect(yearHeading(page, 1990)).toBeInViewport();
+  await page.locator(hook('filter')).click();
+  await page.locator(hook('filter-kind-video')).click();
+  await page.locator(hook('filter-done')).click();
+  await expect(page.locator(hook('timeline-none'))).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL('/years');
+  await expect(card(page, '1990')).toBeInViewport();
+});
+
+test('a photo dropped on Years finds its year and becomes its cover', async ({ page, lang }) => {
+  const email = await openLongTimeline(page, lang);
+  await page.goto('/years?show=mine');
+  const year = card(page, '2023');
+  await expect(year).toContainText(String(EACH));
+  await expect(year.locator('img')).toHaveCount(0);
+  // Taken on 2023-07-14 (apps/api/test/fixtures/README.md); until it is read, it is from today.
+  const photo = Buffer.concat([fixture('exif-orient6.jpg'), Buffer.from(email)]);
+  const data = await page.evaluateHandle(`(() => {
+    const data = new DataTransfer();
+    const bytes = Uint8Array.from(atob('${photo.toString('base64')}'), (c) => c.charCodeAt(0));
+    data.items.add(new File([bytes], 'IMG_0714.jpg', { type: 'image/jpeg' }));
+    return data;
+  })()`);
+  await page.locator(hook('overview')).dispatchEvent('drop', { dataTransfer: data });
+  await expect(year).toContainText(String(EACH + 1), { timeout: 55_000 });
+  await expect(year.locator('img')).toBeVisible();
+  await expect(card(page, String(LAST))).toContainText(String(EACH));
 });

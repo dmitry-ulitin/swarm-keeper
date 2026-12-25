@@ -297,6 +297,22 @@ describe('OverviewPage', () => {
     });
   });
 
+  it('Back to another filter waits for its own counts before it opens', async () => {
+    const by = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+    const { store, router, settle } = await render('/months?favorite=yes', {
+      months: [month('2021-08', 1)],
+    });
+    // The counts of the whole archive are on their way; those of the favorites are still shown.
+    store.apply.mockImplementation(() => undefined);
+    await router.navigateByUrl('/years', { state: { held: { at: '1978', part: 0.25 } } });
+    await settle();
+    store.months.set(MONTHS);
+    store.shown.set(NO_FILTER);
+    await settle();
+    expect(scrolled).toEqual([]);
+    expect(by).toHaveBeenCalledOnce();
+  });
+
   it('has no selection, tile size or scale', async () => {
     const { get } = await render('/months');
     for (const hook of ['tile-size', 'group-ring', 'timeline-scale', 'scale-handle']) {

@@ -28,6 +28,12 @@ interface OverviewState {
   coversError: boolean;
 }
 
+/**
+ * A file is uploaded before it is read: until then it stands under the date of the upload and has
+ * no preview. So the archive is read again this long after the last upload, in ms.
+ */
+const SETTLE_MS = [5_000, 15_000, 45_000];
+
 const NO_COVERS: ReadonlyMap<string, string> = new Map();
 
 const initial: OverviewState = {
@@ -58,6 +64,7 @@ export const OverviewStore = signalStore(
     let replacing = true;
     let lastRefresh = Number.NEGATIVE_INFINITY;
     let trailing: ReturnType<typeof setTimeout> | null = null;
+    let settling: ReturnType<typeof setTimeout>[] = [];
 
     const readCovers = () => api.covers(query).then(byKey, () => null);
 
@@ -95,6 +102,21 @@ export const OverviewStore = signalStore(
       else if (store.covers().size === 0) patchState(store, { coversError: true });
     }
 
+    /** Reads again, at most every `REFRESH_MS`. */
+    function refresh(): void {
+      const wait = lastRefresh + REFRESH_MS - Date.now();
+      if (wait <= 0) {
+        lastRefresh = Date.now();
+        void read();
+      } else {
+        trailing ??= setTimeout(() => {
+          trailing = null;
+          lastRefresh = Date.now();
+          void read();
+        }, wait);
+      }
+    }
+
     return {
       apply(next: TimelineFilter): void {
         filter = next;
@@ -112,22 +134,15 @@ export const OverviewStore = signalStore(
         void takeCovers(readCovers(), turn);
       },
 
-      /** Reads again, at most every `REFRESH_MS`. */
-      refresh(): void {
-        const wait = lastRefresh + REFRESH_MS - Date.now();
-        if (wait <= 0) {
-          lastRefresh = Date.now();
-          void read();
-        } else {
-          trailing ??= setTimeout(() => {
-            trailing = null;
-            lastRefresh = Date.now();
-            void read();
-          }, wait);
-        }
+      /** An upload has finished: reads again, now and while its files are being processed. */
+      uploaded(): void {
+        for (const timer of settling) clearTimeout(timer);
+        settling = SETTLE_MS.map((ms) => setTimeout(refresh, ms));
+        refresh();
       },
 
       cancelRefresh(): void {
+        for (const timer of settling) clearTimeout(timer);
         if (trailing) clearTimeout(trailing);
         trailing = null;
       },
@@ -144,7 +159,7 @@ export const OverviewStore = signalStore(
           first = false;
           return;
         }
-        untracked(() => store.refresh());
+        untracked(() => store.uploaded());
       });
       inject(DestroyRef).onDestroy(() => store.cancelRefresh());
     },
