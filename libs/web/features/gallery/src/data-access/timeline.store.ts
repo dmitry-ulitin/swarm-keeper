@@ -8,7 +8,16 @@ import {
   withState,
 } from '@ngrx/signals';
 import type { TimelineItem } from '@swarm-keeper/api-client';
-import { UploadHub } from '@swarm-keeper/web-core';
+import {
+  type Gathered,
+  NO_PICKS,
+  type Picks,
+  UploadHub,
+  pickRange,
+  pickStretch,
+  toggleGroup,
+  togglePick,
+} from '@swarm-keeper/web-core';
 import { TimelineApi } from './timeline-api';
 import {
   type MonthView,
@@ -55,6 +64,12 @@ interface TimelineState {
   error: boolean;
   /** The selected items, in the order they were selected, whatever months are loaded. */
   chosen: ReadonlyMap<string, TimelineItem>;
+  /** The photo selected last, where a range starts, unless it has left the selection since. */
+  anchor: string | null;
+  /** What was selected before the Shift+arrow stretch now under way. */
+  base: ReadonlySet<string> | null;
+  /** Months are being read for a range or a whole month: the selection changes when all are in. */
+  gathering: boolean;
   /** The photo the page should bring to the screen, or null. */
   revealing: { id: string; month: string } | null;
 }
@@ -64,6 +79,9 @@ const initial: TimelineState = {
   loaded: false,
   error: false,
   chosen: new Map(),
+  anchor: null,
+  base: null,
+  gathering: false,
   revealing: null,
 };
 
@@ -83,6 +101,15 @@ export const TimelineStore = signalStore(
     selected: computed<ReadonlySet<string>>(() => new Set(chosen().keys())),
     selectedItems: computed(() => [...chosen().values()]),
     selectedCount: computed(() => chosen().size),
+    /** How many photos of each month are selected. */
+    pickedByMonth: computed<ReadonlyMap<string, number>>(() => {
+      const counts = new Map<string, number>();
+      for (const item of chosen().values()) {
+        const month = monthOf(item);
+        counts.set(month, (counts.get(month) ?? 0) + 1);
+      }
+      return counts;
+    }),
   })),
   withComputed(({ items, selectedItems }) => ({
     /** Something is selected, and the caller may delete every selected item. */
@@ -127,12 +154,23 @@ export const TimelineStore = signalStore(
     let reveals = 0;
     /** Stale months that could not be read again: they wait for the next reading of the summary. */
     const refused = new Set<string>();
+    /** The selection waiting for months to be read, if any. */
+    let gather: {
+      /** The months it still lacks, newest first. */
+      lacks: () => string[];
+      finish: () => void;
+      end: (how: Gathered) => void;
+    } | null = null;
 
+    const order = () => store.items().map((item) => item.id);
     const find = (name: string) => store.months().find((month) => month.month === name);
 
-    /** Starts reading wanted months, as many as may be read at once. */
+    /**
+     * Starts reading wanted months, then those a selection waits for, as many as may be read at
+     * once.
+     */
     function pump(): void {
-      for (const name of wanted) {
+      for (const name of [...wanted, ...(gather?.lacks() ?? [])]) {
         if (reading.size >= MAX_LOADS) return;
         const month = find(name);
         if (!month || reading.has(name) || refused.has(name) || !needsReading(month)) continue;
@@ -164,14 +202,19 @@ export const TimelineStore = signalStore(
             patchState(store, { months: replaceItems(store.months(), name, fresh, stale) });
           }
           cursor = page.nextCursor;
-        } while (cursor !== null && wanted.includes(name));
+        } while (cursor !== null && (wanted.includes(name) || gather?.lacks().includes(name)));
         if (cursor === null) {
           const items = find(name)?.items ?? [];
           patchState(store, { chosen: reconcileSelection(store.chosen(), name, items) });
+          advance();
         }
       } catch {
         if (again) refused.add(name);
-        else setStatus(name, 'failed');
+        else {
+          const needed = gather?.lacks().includes(name);
+          setStatus(name, 'failed');
+          if (needed) endGathering('failed');
+        }
       }
     }
 
@@ -209,7 +252,77 @@ export const TimelineStore = signalStore(
         if (!left.has(month)) chosen = reconcileSelection(chosen, month, []);
       }
       patchState(store, { months, chosen, loaded: true, error: false });
+      advance();
       pump();
+    }
+
+    function picks(): Picks {
+      const anchor = store.anchor();
+      return {
+        ids: store.selected(),
+        anchor: anchor !== null && store.chosen().has(anchor) ? anchor : null,
+        base: store.base(),
+      };
+    }
+
+    function pick({ ids, anchor, base }: Picks): void {
+      const known = store.chosen();
+      const added = new Map<string, TimelineItem>();
+      if ([...ids].some((id) => !known.has(id))) {
+        for (const item of store.items()) if (ids.has(item.id)) added.set(item.id, item);
+      }
+      const chosen = new Map<string, TimelineItem>();
+      for (const id of ids) {
+        const item = known.get(id) ?? added.get(id);
+        if (item) chosen.set(id, item);
+      }
+      patchState(store, { chosen, anchor, base });
+    }
+
+    function endGathering(how: Gathered): void {
+      const ended = gather;
+      if (!ended) return;
+      gather = null;
+      patchState(store, { gathering: false });
+      if (how === 'done') ended.finish();
+      ended.end(how);
+    }
+
+    /** Ends the selection that waits for months, once it has them all. */
+    function advance(): void {
+      if (gather?.lacks().length === 0) endGathering('done');
+    }
+
+    /** Reads the months `lacks` names, however often that changes, then runs `finish`. */
+    function gatherFor(lacks: () => string[], finish: () => void): Promise<Gathered> {
+      endGathering('cancelled');
+      const now = lacks();
+      if (now.length === 0) {
+        finish();
+        return Promise.resolve('done');
+      }
+      return new Promise((end) => {
+        gather = { lacks, finish, end };
+        for (const name of now) if (find(name)?.status === 'failed') setStatus(name, 'idle');
+        patchState(store, { gathering: true });
+        pump();
+      });
+    }
+
+    /**
+     * The months a range between two photos lacks. Months load from their newest photo on, so the
+     * older photo's own month needs no more than what is loaded of it.
+     */
+    function lackedBetween(a: string, b: string): string[] {
+      const months = store.months();
+      const at = (id: string) =>
+        months.findIndex((month) => month.items.some((item) => item.id === id));
+      const [from, to] = [at(a), at(b)];
+      if (from < 0 || to < 0) return [];
+      return months
+        .slice(Math.min(from, to), Math.max(from, to))
+        .filter((month) => month.status !== 'ready')
+        .map((month) => month.month);
     }
 
     /** Reads everything again; what is loaded stays on the screen until it is read again too. */
@@ -333,14 +446,44 @@ export const TimelineStore = signalStore(
       },
 
       toggle(id: string): void {
-        const chosen = new Map(store.chosen());
-        const item = store.items().find((other) => other.id === id);
-        if (!chosen.delete(id) && item) chosen.set(id, item);
-        patchState(store, { chosen });
+        endGathering('cancelled');
+        pick(togglePick(picks(), id));
+      },
+
+      /** Adds everything from the photo selected last to this one, reading what lies between. */
+      selectTo(id: string): Promise<Gathered> {
+        const { anchor } = picks();
+        return gatherFor(
+          () => (anchor === null ? [] : lackedBetween(anchor, id)),
+          () => pick(pickRange(picks(), order(), id)),
+        );
+      },
+
+      /** Selects the whole month, or takes it out when all of it is selected. */
+      toggleMonth(name: string): Promise<Gathered> {
+        return gatherFor(
+          () => {
+            const month = find(name);
+            return month && month.status !== 'ready' ? [name] : [];
+          },
+          () => pick(toggleGroup(picks(), find(name)?.items.map((item) => item.id) ?? [])),
+        );
+      },
+
+      /** Shift+arrow: selects from where Shift was pressed, `fresh` on the first step. */
+      stretch(from: string, to: string, fresh: boolean): void {
+        endGathering('cancelled');
+        pick(pickStretch(picks(), order(), from, to, fresh));
+      },
+
+      /** Stops a selection still loading; what was selected before it stays. */
+      stopGathering(): void {
+        endGathering('cancelled');
       },
 
       clearSelection(): void {
-        patchState(store, { chosen: new Map() });
+        endGathering('cancelled');
+        pick(NO_PICKS);
       },
 
       /**

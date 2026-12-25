@@ -3,7 +3,7 @@ import type { TimelineItem, TimelineMonth, TimelinePage } from '@swarm-keeper/ap
 import { UploadHub } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TimelineApi } from './timeline-api';
-import { TimelineStore } from './timeline.store';
+import { MAX_LOADS, TimelineStore } from './timeline.store';
 
 const tile = (id: string, sortAt: string, change: Partial<TimelineItem> = {}): TimelineItem => ({
   id,
@@ -535,6 +535,214 @@ describe('TimelineStore', () => {
       });
       store.toggle('theirs');
       expect(store.selectionVisibility().canChange).toBe(false);
+    });
+  });
+
+  describe('ranges and months', () => {
+    const picked = (store: { selected(): ReadonlySet<string> }) => new Set(store.selected());
+
+    beforeEach(() => {
+      api.data['2024-01'] = [
+        [tile('x', '2024-01-09T10:00:00.000')],
+        [tile('y', '2024-01-08T10:00:00.000')],
+      ];
+    });
+
+    it('a range loads the months in between and selects all of it at once', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      store.toggle('b');
+      const done = store.selectTo('c');
+      expect(store.gathering()).toBe(true);
+      expect(store.selectedCount()).toBe(1);
+      await settle();
+      expect(await done).toBe('done');
+      expect(picked(store)).toEqual(new Set(['b', 'x', 'y', 'c']));
+      expect(store.selectedItems()).toHaveLength(4);
+      expect(store.gathering()).toBe(false);
+    });
+
+    it('a range upwards does the same', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      store.toggle('c');
+      const done = store.selectTo('a');
+      await settle();
+      expect(await done).toBe('done');
+      expect(picked(store)).toEqual(new Set(['a', 'b', 'x', 'y', 'c']));
+    });
+
+    it('a range inside what is loaded needs no request', async () => {
+      const { store } = await opened('2024-03', '2024-01', '2023-12');
+      api.monthPage.mockClear();
+      store.toggle('a');
+      expect(await store.selectTo('c')).toBe('done');
+      expect(store.selectedCount()).toBe(5);
+      expect(api.monthPage).not.toHaveBeenCalled();
+    });
+
+    it('the newer month is completed, the older one only as far as the photo', async () => {
+      api.data['2023-12'] = [
+        [tile('c', '2023-12-24T10:00:00.000')],
+        [tile('c2', '2023-12-23T10:00:00.000')],
+      ];
+      const { store } = await opened('2024-03');
+      const release = api.hold();
+      store.want(['2023-12']);
+      await settle();
+      store.want([]);
+      release();
+      await settle();
+      const first = api.hold();
+      store.want(['2024-01']);
+      await settle();
+      store.want([]);
+      first();
+      await settle();
+      expect(ids(store)).toEqual(['a', 'b', 'x', 'c']);
+      api.monthPage.mockClear();
+      store.toggle('c');
+      const done = store.selectTo('x');
+      await settle();
+      expect(await done).toBe('done');
+      expect(picked(store)).toEqual(new Set(['x', 'y', 'c']));
+      expect(asked()).not.toContain('2023-12');
+    });
+
+    it('loads at most MAX_LOADS months at once, those on the screen first', async () => {
+      for (const month of ['2023-08', '2023-09', '2023-10', '2023-11']) {
+        api.data[month] = [[tile(`m${month}`, `${month}-05T10:00:00.000`)]];
+      }
+      api.data['2023-01'] = [[tile('old', '2023-01-05T10:00:00.000')]];
+      const { store } = await opened('2024-03', '2023-08');
+      store.toggle('m2023-08');
+      api.monthPage.mockClear();
+      const releases = Array.from({ length: MAX_LOADS }, () => api.hold());
+      const done = store.selectTo('a');
+      store.want(['2023-01']);
+      expect(asked()).toEqual(['2024-01', '2023-12', '2023-11']);
+      releases[1]!();
+      await settle();
+      expect(asked()[MAX_LOADS]).toBe('2023-01');
+      for (const release of releases) release();
+      await settle();
+      expect(await done).toBe('done');
+      expect(store.selectedCount()).toBe(9);
+    });
+
+    it('an upload during a range: the range has what lies between at the end', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      store.toggle('b');
+      const release = api.hold();
+      const done = store.selectTo('c');
+      api.data['2024-02'] = [[tile('new', '2024-02-05T10:00:00.000')]];
+      await store.load();
+      release();
+      await settle();
+      expect(await done).toBe('done');
+      expect(picked(store)).toEqual(new Set(['b', 'new', 'x', 'y', 'c']));
+    });
+
+    it('a month that cannot be read fails the range and leaves the selection', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      store.toggle('b');
+      const release = api.hold();
+      const done = store.selectTo('c');
+      release(true);
+      await settle();
+      expect(await done).toBe('failed');
+      expect(picked(store)).toEqual(new Set(['b']));
+      expect(store.gathering()).toBe(false);
+      expect(store.months().find((month) => month.month === '2024-01')?.status).toBe('failed');
+      const again = store.selectTo('c');
+      await settle();
+      expect(await again).toBe('done');
+      expect(store.selectedCount()).toBe(4);
+    });
+
+    it.each(['stopGathering', 'clearSelection'] as const)(
+      '%s stops loading what nobody needs',
+      async (stop) => {
+        const { store } = await opened('2024-03', '2023-12');
+        store.toggle('b');
+        const release = api.hold();
+        const done = store.selectTo('c');
+        api.monthPage.mockClear();
+        store[stop]();
+        expect(await done).toBe('cancelled');
+        release();
+        await settle();
+        expect(api.monthPage).not.toHaveBeenCalled();
+        expect(store.gathering()).toBe(false);
+        expect(store.selectedCount()).toBe(stop === 'clearSelection' ? 0 : 1);
+      },
+    );
+
+    it('another selecting action takes the place of the one loading', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      store.toggle('b');
+      const release = api.hold();
+      const first = store.selectTo('c');
+      store.toggle('a');
+      expect(await first).toBe('cancelled');
+      release();
+      await settle();
+      expect(picked(store)).toEqual(new Set(['b', 'a']));
+    });
+
+    it('after the photo selected last was deleted by someone else, a range is one photo', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      store.toggle('b');
+      store.removeLocally(['b']);
+      expect(await store.selectTo('c')).toBe('done');
+      expect(picked(store)).toEqual(new Set(['c']));
+    });
+
+    it('toggleMonth loads the month, selects it, then takes it out', async () => {
+      const { store } = await opened('2024-03');
+      store.toggle('a');
+      const done = store.toggleMonth('2024-01');
+      expect(store.gathering()).toBe(true);
+      await settle();
+      expect(await done).toBe('done');
+      expect(picked(store)).toEqual(new Set(['a', 'x', 'y']));
+      expect(await store.toggleMonth('2024-01')).toBe('done');
+      expect(picked(store)).toEqual(new Set(['a']));
+    });
+
+    it('a partly selected month is completed first', async () => {
+      const { store } = await opened('2024-03');
+      store.toggle('b');
+      await store.toggleMonth('2024-03');
+      expect(picked(store)).toEqual(new Set(['a', 'b']));
+    });
+
+    it('pickedByMonth counts the selection by month', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      for (const id of ['a', 'b', 'c']) store.toggle(id);
+      expect([...store.pickedByMonth()]).toEqual([
+        ['2024-03', 2],
+        ['2023-12', 1],
+      ]);
+    });
+
+    it('a stretch follows the focus there and back', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      store.toggle('c');
+      store.stretch('a', 'b', true);
+      store.stretch('a', 'c', false);
+      expect(picked(store)).toEqual(new Set(['a', 'b', 'c']));
+      store.stretch('a', 'a', false);
+      expect(picked(store)).toEqual(new Set(['a', 'c']));
+    });
+
+    it('a photo dropped by re-reading its month leaves the selection and starts no range', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      store.toggle('b');
+      api.remove(['b']);
+      await store.load();
+      await settle();
+      expect(store.selectedCount()).toBe(0);
+      expect(await store.selectTo('c')).toBe('done');
+      expect(picked(store)).toEqual(new Set(['c']));
     });
   });
 
