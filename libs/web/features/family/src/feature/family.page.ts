@@ -25,7 +25,8 @@ import { RoleDialog, type RoleDialogData } from './role.dialog';
 
 /**
  * `/settings/family`: the active family's name, your role, its members (everyone sees them),
- * pending invitations and member actions (owners and admins), and leaving it.
+ * pending invitations and member actions (owners and admins), and leaving it. While the caller is
+ * alone in it: the name and the invitations only.
  */
 @Component({
   selector: 'sk-family-page',
@@ -45,13 +46,15 @@ export class FamilyPage {
   private readonly router = inject(Router);
 
   protected readonly family = computed(() => this.auth.activeFamily());
+  /** The family when there are others in it: alone, there is nobody to list and none to leave. */
+  protected readonly shared = computed(() => (this.auth.personal() ? null : this.family()));
   /** Invitations and member actions: owners and admins. */
   protected readonly canInvite = computed(() => this.can('invitation:create'));
   protected readonly canRename = computed(() => this.can('organization:update'));
 
   // Each resource waits for an active family: with none there is nothing to ask for.
   protected readonly members = resource({
-    params: () => this.family()?.id,
+    params: () => this.shared()?.id,
     loader: () => this.familyApi.list(),
   });
   protected readonly allInvitations = resource({
@@ -60,7 +63,7 @@ export class FamilyPage {
     loader: () => this.auth.listInvitations(),
   });
   protected readonly preview = resource({
-    params: () => this.family()?.id,
+    params: () => this.shared()?.id,
     loader: () => this.familyApi.leavePreview(),
   });
   protected readonly invitations = computed(() =>
@@ -234,6 +237,11 @@ export class FamilyPage {
     // Another family becomes active, or none: the home page says what comes next.
     await this.auth.refresh();
     await this.router.navigateByUrl('/');
+  }
+
+  constructor() {
+    // Somebody may have joined since: this is where one comes to look.
+    void this.auth.refresh();
   }
 
   private can(permission: string): boolean {

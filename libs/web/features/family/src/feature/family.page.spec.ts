@@ -16,6 +16,7 @@ import { FamilyNameDialog } from './family-name.dialog';
 import { FamilyPage } from './family.page';
 import { LeaveDialog } from './leave.dialog';
 import {
+  ALONE,
   FEATURE,
   ME,
   PREVIEW,
@@ -70,6 +71,43 @@ describe('FamilyPage', () => {
     expect(el.querySelector('[data-test="family-role"]')?.textContent).toContain('Владелец');
     expect(el.querySelectorAll('[data-test="member"]')).toHaveLength(2);
     expect(el.querySelectorAll('[data-test="invitation"]')).toHaveLength(2);
+  });
+
+  describe('in a personal archive', () => {
+    const q = (el: HTMLElement, hook: string) => el.querySelector(`[data-test="${hook}"]`);
+
+    it('has the name, its pencil and the invitations, and nothing of members or leaving', async () => {
+      const { el, api } = await render(fakeAuth(ALONE));
+      expect(q(el, 'family-name')?.textContent).toContain('Ивановы');
+      expect(q(el, 'edit-family-name')).not.toBeNull();
+      expect(q(el, 'invite')).not.toBeNull();
+      expect(el.querySelectorAll('[data-test="invitation"]')).toHaveLength(2);
+      for (const hook of ['family-role', 'member', 'leave', 'last-owner', 'members-error']) {
+        expect(q(el, hook), hook).toBeNull();
+      }
+      expect(el.querySelectorAll('.section')).toHaveLength(1);
+      expect(api.list).not.toHaveBeenCalled();
+      expect(api.leavePreview).not.toHaveBeenCalled();
+    });
+
+    it('asks who is in the family when the tab opens, and lists them once somebody is', async () => {
+      const { el, api, auth, fixture } = await render(fakeAuth(ALONE));
+      expect(auth.refresh).toHaveBeenCalledTimes(1);
+      auth.state.set(ME);
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      await fixture.whenStable();
+      expect(api.list).toHaveBeenCalledTimes(1);
+      expect(el.querySelectorAll('[data-test="member"]')).toHaveLength(2);
+      expect(q(el, 'family-role')).not.toBeNull();
+      expect(q(el, 'leave')).not.toBeNull();
+    });
+
+    it('without the second factor shows the way to it instead of Invite', async () => {
+      const { el } = await render(fakeAuth({ ...ALONE, twoFactorRequired: true }));
+      expect(q(el, 'two-factor-note')).not.toBeNull();
+      expect(q(el, 'invite')).toBeNull();
+    });
   });
 
   it('gives the owner no menu on their own row, and one on Anna', async () => {

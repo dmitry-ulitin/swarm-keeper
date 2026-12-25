@@ -85,5 +85,16 @@
     "title": "Family name",
     "label": "Name",
     "done": "The family is now called “{name}”"
+  },
+  "shown": {
+    "text": "The new person will see at once what is already shown to the family: {what}.",
+    "photos": "{count, plural, one {# photo} other {# photos}}",
+    "documents": "{count, plural, one {# document} other {# documents}}",
+    "albums": "{count, plural, one {# album} other {# albums}}",
+    "hide": "Make private",
+    "others": "Former members added this, so it can't be made private.",
+    "joined": "Somebody has just joined, so nothing was changed.",
+    "failed": "Couldn't make them private. Try again.",
+    "loadFailed": "Couldn't check what the family already sees."
   }
 }

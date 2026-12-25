@@ -3,10 +3,20 @@ import { MatDialogRef } from '@angular/material/dialog';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, AuthError, AuthService, provideWebCore } from '@swarm-keeper/web-core';
 import { describe, expect, it, vi } from 'vitest';
+import { FamilyApi } from '../data-access';
 import { InviteDialog } from './invite.dialog';
-import { FEATURE, ME, errorText, fakeAuth, fileLoader, literalText } from './testing';
+import {
+  ALONE,
+  FEATURE,
+  ME,
+  errorText,
+  fakeApi,
+  fakeAuth,
+  fileLoader,
+  literalText,
+} from './testing';
 
-async function render(auth = fakeAuth()) {
+async function render(auth = fakeAuth(), api = fakeApi()) {
   const close = vi.fn();
   TestBed.configureTestingModule({
     providers: [
@@ -14,6 +24,7 @@ async function render(auth = fakeAuth()) {
       fileLoader,
       provideTranslocoScope('family'),
       { provide: AuthService, useValue: auth },
+      { provide: FamilyApi, useValue: api },
       { provide: MatDialogRef, useValue: { close } },
     ],
   });
@@ -25,7 +36,15 @@ async function render(auth = fakeAuth()) {
     roles: () => string[];
     model: () => { email: string; role: string; locale: string };
   };
-  return { auth, close, fixture, el, dialog };
+  const send = async () => {
+    const input = el.querySelector('[data-test="email"]') as HTMLInputElement;
+    input.value = 'bob@example.test';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    (el.querySelector('[data-test="send"]') as HTMLElement).click();
+    await fixture.whenStable();
+  };
+  return { auth, api, close, fixture, el, dialog, send };
 }
 
 describe('InviteDialog', () => {
@@ -67,6 +86,51 @@ describe('InviteDialog', () => {
       errorText('ru')['USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION'],
     );
     expect(close).not.toHaveBeenCalled();
+  });
+
+  describe('what the family already sees', () => {
+    const some = { photos: 12, documents: 0, albums: 1, canHide: true };
+
+    it('is not asked for while there are others in the family', async () => {
+      const { api, el } = await render();
+      expect(api.shown).not.toHaveBeenCalled();
+      expect(el.querySelector('sk-shown-note')).toBeNull();
+    });
+
+    it.each([
+      ['is loading', () => new Promise<never>(() => undefined)],
+      ['failed to load', () => Promise.reject(new Error('offline'))],
+      ['is shown', async () => some],
+    ] as const)('does not hold the invitation back while it %s', async (_, shown) => {
+      const api = fakeApi();
+      api.shown.mockImplementation(shown);
+      const { el, auth, close, send } = await render(fakeAuth(ALONE), api);
+      expect(el.querySelector('sk-shown-note')).not.toBeNull();
+      await send();
+      expect(auth.invite).toHaveBeenCalledTimes(1);
+      expect(close).toHaveBeenCalledWith(true);
+    });
+
+    it('still says so when somebody joined while it was being changed', async () => {
+      const api = fakeApi();
+      api.shown.mockImplementation(async () => some);
+      api.hideShown.mockImplementation(() => Promise.reject({ error: { code: 'NOT_ALONE' } }));
+      const auth = fakeAuth(ALONE);
+      auth.refresh.mockImplementation(async () => {
+        auth.state.set(ME);
+        return undefined;
+      });
+      const { el, fixture } = await render(auth, api);
+      await new Promise((resolve) => setTimeout(resolve));
+      await fixture.whenStable();
+      (el.querySelector('[data-test="shown-hide"]') as HTMLElement).click();
+      await new Promise((resolve) => setTimeout(resolve));
+      await fixture.whenStable();
+      expect(auth.personal()).toBe(false);
+      expect(el.querySelector('[data-test="shown-error"]')?.textContent).toContain(
+        'К вам только что присоединились',
+      );
+    });
   });
 
   it('has no literal text in its template', () => {

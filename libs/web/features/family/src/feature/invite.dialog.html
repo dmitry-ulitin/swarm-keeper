@@ -2,6 +2,9 @@
 <form novalidate (submit)="submit($event)">
   <mat-dialog-content>
     <p class="hint">{{ 'family.dialog.hint' | transloco }}</p>
+    @if (alone) {
+      <sk-shown-note />
+    }
     @if (errorKey(); as key) {
       <p class="note danger" role="alert" data-test="error">{{ key | transloco }}</p>
     }
