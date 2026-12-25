@@ -51,13 +51,15 @@ function fakeAuth(me: MeResponse) {
     newcomers: () => state()?.newcomers ?? [],
     newcomersSeen: vi.fn(async () => undefined),
     refresh: vi.fn(answer),
-    refreshIfOlder: vi.fn(async (_ms: number) => undefined),
+    refreshIfOlder: vi.fn<(ms: number) => Promise<void>>(async () => undefined),
     switchFamily: vi.fn(async (id: string) => {
       await answer();
       state.update((now) => now && { ...now, activeFamilyId: id });
     }),
     activeFamily: () => state()?.families.find((f) => f.id === state()?.activeFamilyId) ?? null,
-    signOut: vi.fn(async () => undefined),
+    signOut: vi.fn(async () => state.set(null)),
+    /** What the next /me says, whoever asked for it. */
+    answers: (me: MeResponse | null) => state.set(me),
   };
 }
 
@@ -354,6 +356,44 @@ describe('Shell', () => {
         await vi.waitFor(() => expect(auth.switchFamily).toHaveBeenCalledWith('f2'));
         await vi.waitFor(() => expect(button()?.textContent).toContain('Петровы'));
       });
+    });
+
+    it('a /me that finds another family active opens the photos anew', async () => {
+      const { auth, router, fixture, button } = await show(TWO, '/albums/x');
+      auth.answers({ ...TWO, activeFamilyId: 'f2' });
+      await vi.waitFor(() => expect(opened).toEqual(['albums/x@f1', '@f2']));
+      await fixture.whenStable();
+      expect(router.url).toBe('/');
+      expect(button()?.textContent).toContain('Петровы');
+    });
+
+    it('a /me that finds nobody signed in asks to sign in and remembers the page', async () => {
+      const { auth, router } = await show(TWO, '/albums/x');
+      auth.answers(null);
+      await vi.waitFor(() => expect(router.url).toBe('/login?returnUrl=%2Falbums%2Fx'));
+    });
+
+    it('a /me with the same family leaves the page alone', async () => {
+      const { auth, router, fixture } = await show(TWO, '/albums/x');
+      auth.answers({
+        ...TWO,
+        families: TWO.families.map((f) => ({ ...f, memberCount: f.memberCount + 1 })),
+      });
+      await fixture.whenStable();
+      await answer();
+      expect(opened).toEqual(['albums/x@f1']);
+      expect(router.url).toBe('/albums/x');
+    });
+
+    it('signing out oneself does not remember the page', async () => {
+      const { router, fixture, el } = await show(TWO, '/albums/x');
+      el.querySelector<HTMLElement>('[data-test="user-menu"]')?.click();
+      await fixture.whenStable();
+      document.querySelector<HTMLElement>('[data-test="sign-out"]')?.click();
+      await vi.waitFor(() => expect(router.url).toMatch(/^\/login/));
+      await fixture.whenStable();
+      await answer();
+      expect(router.url).toBe('/login');
     });
 
     it('follows a switch made in another tab', async () => {

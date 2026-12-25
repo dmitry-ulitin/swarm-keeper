@@ -6,8 +6,10 @@ import {
   ElementRef,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -83,6 +85,11 @@ export class Shell {
   protected readonly switching = signal(false);
   /** The session, and so the active family, is shared by the browser's tabs. */
   private readonly tabs = new BroadcastChannel('sk-family');
+  /** Whose pages these are; a member count or a role may change under an open page, this may not. */
+  private readonly account = computed(
+    () => `${this.auth.user()?.id ?? ''} ${this.auth.activeFamily()?.id ?? ''}`,
+  );
+  private shown = untracked(this.account);
 
   constructor() {
     const document = inject(DOCUMENT);
@@ -96,6 +103,13 @@ export class Shell {
     };
     document.addEventListener('visibilitychange', back);
     destroyRef.onDestroy(() => document.removeEventListener('visibilitychange', back));
+    // Any /me may find that the session ended or got another family (an invitation accepted in
+    // another tab, a removal): the open page belongs to what was before.
+    effect(() => {
+      if (this.switching() || this.account() === this.shown) return;
+      const signedIn = this.auth.user() !== null;
+      untracked(() => void (signedIn ? this.reopen(async () => undefined) : this.askToSignIn()));
+    });
     announceNewcomers({ url: this.url, switching: this.switching });
     afterNextRender(() => {
       if (typeof ResizeObserver === 'undefined') return;
@@ -157,12 +171,33 @@ export class Shell {
         duration: 6000,
       });
     } finally {
-      this.switching.set(false);
+      this.settle();
+    }
+  }
+
+  /** The session ended elsewhere: the page goes, and comes back after signing in. */
+  private async askToSignIn(): Promise<void> {
+    this.switching.set(true);
+    try {
+      await this.router.navigateByUrl(`/login?returnUrl=${encodeURIComponent(this.router.url)}`);
+    } finally {
+      this.settle();
     }
   }
 
   protected async signOut(): Promise<void> {
     await this.auth.signOut();
-    await this.router.navigateByUrl('/login');
+    this.switching.set(true);
+    try {
+      await this.router.navigateByUrl('/login');
+    } finally {
+      this.settle();
+    }
+  }
+
+  /** Pages may be shown again, those of whoever /me names now. */
+  private settle(): void {
+    this.shown = this.account();
+    this.switching.set(false);
   }
 }
