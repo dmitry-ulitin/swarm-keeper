@@ -178,6 +178,11 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - **Settled** (design `docs/superpowers/specs/2026-12-25-timeline-selection-design.md`, plan `docs/superpowers/plans/2026-12-25-timeline-selection.md`): Shift+click ranges over months that are not loaded yet, a ring that selects a whole month (a day in the trash), Select all in an album, and the arrow keys, Space, Enter and Delete on tiles, in the timeline, albums and the trash.
 - **Deferred:** selecting by dragging over tiles; selecting the whole archive at once.
 
+#### A11c. Filters
+
+- **Settled** (design `docs/superpowers/specs/2026-12-25-timeline-filters-design.md`, plan `docs/superpowers/plans/2026-12-25-timeline-filters.md`): a Filter button on the photos page with Mine or Private, uploaded in the last 24 hours, 7 or 30 days, and photos or videos; the conditions that are on show under the heading and in the address. The server filters, so the counts, the scale and the viewer's arrows agree. The conditions are described in one place for favorites, people and tags to join.
+- **Deferred:** "new to me" (an old photo shown to the family today is not recent); telling one import from another; filters in albums, documents and the trash.
+
 ## Carried items
 
 The deferred minors of the Better Auth steps (listed in their designs and PRs) go into whichever step touches their code. Those of steps 4 and 7a that touch deployment (SMTP timeouts, the role-check window at start-up) go into A5.
