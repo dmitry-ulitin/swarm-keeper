@@ -90,7 +90,7 @@ export const ALONE: MeResponse = {
   families: [{ id: 'f1', name: 'Ивановы', role: 'owner', memberCount: 1 }],
 };
 
-export const NOTHING: Shown = { photos: 0, documents: 0, albums: 0, canHide: false };
+export const NOTHING: Shown = { photos: 0, documents: 0, albums: 0, trash: 0, canHide: false };
 
 /** A stand-in FamilyApi and MembersApi in one: every method is a vi.fn. */
 export function fakeApi(preview = PREVIEW) {

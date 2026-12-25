@@ -91,6 +91,7 @@
     "photos": "{count, plural, one {# photo} other {# photos}}",
     "documents": "{count, plural, one {# document} other {# documents}}",
     "albums": "{count, plural, one {# album} other {# albums}}",
+    "trash": "{count, plural, one {The trash holds # item the family has seen: a new owner or admin will see it there.} other {The trash holds # items the family has seen: a new owner or admin will see them there.}}",
     "hide": "Make private",
     "others": "Former members added this, so it can't be made private.",
     "joined": "Somebody has just joined, so nothing was changed.",

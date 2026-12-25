@@ -1702,12 +1702,17 @@
           "photos": {
             "description": "Photos and videos the family sees",
             "type": "integer"
+          },
+          "trash": {
+            "description": "The caller's own in the trash that the family saw; whoever manages the archive sees them there",
+            "type": "integer"
           }
         },
         "required": [
           "photos",
           "documents",
           "albums",
+          "trash",
           "canHide"
         ],
         "type": "object"

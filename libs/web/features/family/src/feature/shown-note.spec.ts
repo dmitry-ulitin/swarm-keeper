@@ -7,8 +7,8 @@ import { FamilyApi, type Shown } from '../data-access';
 import { ShownNote } from './shown-note';
 import { ALONE, FEATURE, NOTHING, fakeApi, fakeAuth, fileLoader, literalText } from './testing';
 
-const SOME: Shown = { photos: 12, documents: 0, albums: 1, canHide: true };
-const ALL: Shown = { photos: 2, documents: 5, albums: 21, canHide: true };
+const SOME: Shown = { photos: 12, documents: 0, albums: 1, trash: 0, canHide: true };
+const ALL: Shown = { photos: 2, documents: 5, albums: 21, trash: 0, canHide: true };
 
 async function render(shown: () => Promise<Shown>, lang: 'en' | 'ru' = 'en') {
   TestBed.resetTestingModule();
@@ -60,6 +60,23 @@ describe('ShownNote', () => {
     const ru = await render(async () => ALL, 'ru');
     expect(ru.text()).toContain('уже показано семье: 2 фото, 5 документов и 21 альбом.');
     expect(ru.q('shown-hide')?.textContent?.trim()).toBe('Сделать личными');
+  });
+
+  it('tells of the trash apart, where only owners and admins look', async () => {
+    const { text, q, press } = await render(async () => ({ ...SOME, trash: 3 }));
+    expect(text()).toContain('12 photos and 1 album.');
+    expect(text()).toContain(
+      'The trash holds 3 items the family has seen: a new owner or admin will see them there.',
+    );
+    await press('shown-hide');
+    expect(text()).toBe('');
+    // With nothing else shown, it is all there is to say.
+    const only = await render(async () => ({ ...NOTHING, trash: 1, canHide: true }), 'ru');
+    expect(only.text()).toBe(
+      'В корзине лежит 1 объект, который семья уже видела: новый владелец или администратор увидит его там. Сделать личными',
+    );
+    expect(only.q('shown-hide')).not.toBeNull();
+    expect(q('shown-hide')).toBeNull();
   });
 
   it('makes it private, and then tells what is left', async () => {

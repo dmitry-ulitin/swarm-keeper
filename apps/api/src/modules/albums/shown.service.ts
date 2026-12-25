@@ -1,7 +1,13 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import type { Transaction } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
-import { MAX_IDS, setVisibilityIn, visibleAssets } from '../assets/index.js';
+import {
+  MAX_IDS,
+  hideOwnTrashedIn,
+  ownTrashedFamily,
+  setVisibilityIn,
+  visibleAssets,
+} from '../assets/index.js';
 import { audit, othersPhotos, visibleAlbums } from './albums.service.js';
 
 /** What everyone in the family sees; `canHide`: some of it is the caller's to make private. */
@@ -10,6 +16,11 @@ export interface Shown {
   photos: number;
   documents: number;
   albums: number;
+  /**
+   * The caller's own things in the trash that the family saw: whoever manages the archive finds
+   * them there, and everyone sees them again once restored.
+   */
+  trash: number;
   canHide: boolean;
 }
 
@@ -26,7 +37,8 @@ export class ShownService {
   }
 
   /**
-   * Makes private whatever the caller could make private one by one, and answers what is left.
+   * Makes private whatever the caller could make private one by one, and their own things in the
+   * trash, and answers what is left.
    * Only while they are alone: it must never take photos away from relatives.
    */
   hide(ctx: FamilyContext): Promise<Shown> {
@@ -50,6 +62,7 @@ export class ShownService {
       for (let i = 0; i < ids.length; i += MAX_IDS) {
         await setVisibilityIn(trx, ctx, ids.slice(i, i + MAX_IDS), 'private');
       }
+      await hideOwnTrashedIn(trx, ctx);
       const albums = await ownAlbums(trx, ctx).orderBy('album.id').forUpdate('album').execute();
       for (const { id } of albums) {
         await trx
@@ -92,6 +105,9 @@ async function shown(trx: Transaction<DB>, ctx: FamilyContext): Promise<Shown> {
   const { albums } = await familyAlbums(trx, ctx)
     .select(({ fn }) => fn.countAll<string>().as('albums'))
     .executeTakeFirstOrThrow();
+  const trash = await ownTrashedFamily(trx, ctx)
+    .select(({ fn }) => fn.countAll<string>().as('count'))
+    .executeTakeFirstOrThrow();
   const own =
     (await ownAssets(trx, ctx).limit(1).executeTakeFirst()) ??
     (await ownAlbums(trx, ctx).limit(1).executeTakeFirst());
@@ -99,6 +115,7 @@ async function shown(trx: Transaction<DB>, ctx: FamilyContext): Promise<Shown> {
     photos: Number(photos),
     documents: Number(documents),
     albums: Number(albums),
-    canHide: own !== undefined,
+    trash: Number(trash.count),
+    canHide: own !== undefined || Number(trash.count) > 0,
   };
 }

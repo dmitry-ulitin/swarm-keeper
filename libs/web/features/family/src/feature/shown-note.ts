@@ -55,6 +55,8 @@ export class ShownNote {
     );
     return parts.length > 0 ? new Intl.ListFormat(lang).format(parts) : null;
   });
+  /** The person's own things in the trash that the family saw: owners and admins look there. */
+  protected readonly trash = computed(() => this.shown()?.trash ?? 0);
   /** Once somebody has joined it is no longer one's own to take back. */
   protected readonly canHide = computed(
     () => this.shown()?.canHide === true && this.failure() !== 'joined',

@@ -92,8 +92,8 @@ together:  ● Swarm Keeper  Photos  Albums  Documents  [Upload] S Smiths  (D)
  Email …
 ```
 
-- It counts photos and videos, documents and albums that are visible to the family, trash left out. Nothing shown: no note.
-- **Make private** changes the person's own ones, after which the note tells what is left, if anything: photos of former members, and albums that hold them, cannot be made private.
+- It counts photos and videos, documents and albums that are visible to the family. The person's own things in the trash that the family had seen get a sentence of their own: a new owner or admin would find them there, and everyone once they are restored. Nothing shown: no note.
+- **Make private** changes the person's own ones, those in the trash too *(added by the owner after the final review)*, after which the note tells what is left, if anything: photos of former members, and albums that hold them, cannot be made private.
 - It does not hold the invitation back.
 
 ### When a second person joins

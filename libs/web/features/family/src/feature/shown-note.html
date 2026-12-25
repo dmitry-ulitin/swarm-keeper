@@ -1,6 +1,11 @@
-@if (what(); as what) {
+@if (what() || trash() > 0) {
   <div class="note warning" data-test="shown-note">
-    <p>{{ 'family.shown.text' | transloco: { what } }}</p>
+    @if (what(); as what) {
+      <p>{{ 'family.shown.text' | transloco: { what } }}</p>
+    }
+    @if (trash(); as count) {
+      <p data-test="shown-trash">{{ 'family.shown.trash' | transloco: { count } }}</p>
+    }
     @if (failure(); as key) {
       <p data-test="shown-error">{{ 'family.shown.' + key | transloco }}</p>
     }

@@ -48,7 +48,7 @@ const visibility = async (who: Person) => {
   return new Map(rows.map((row) => [row.id, row.visibility]));
 };
 
-const NOTHING = { photos: 0, documents: 0, albums: 0, canHide: false };
+const NOTHING = { photos: 0, documents: 0, albums: 0, trash: 0, canHide: false };
 
 describe('what the family sees', () => {
   it('counts photos and videos, documents and albums the family sees', async () => {
@@ -60,16 +60,20 @@ describe('what the family sees', () => {
     await seed(relative);
     await seed(owner, { kind: 'document' });
     await album(owner);
-    // None of these count: private, in the trash, another family's.
+    // In the trash, where a newcomer who manages the archive would find them.
+    await seed(owner, { deleted: true });
+    await seed(owner, { kind: 'document', deleted: true });
+    // None of these count: private, a relative's in the trash, another family's.
     await seed(owner, { visibility: 'private' });
     await seed(owner, { kind: 'document', visibility: 'private' });
-    await seed(owner, { deleted: true });
+    await seed(owner, { visibility: 'private', deleted: true });
+    await seed(relative, { deleted: true });
     await album(owner, { visibility: 'private' });
     const stranger = await newFamily().person('owner');
     await seed(stranger);
     await album(stranger);
     const res = await owner.get('/family/shown').expect(200);
-    expect(res.body).toEqual({ photos: 3, documents: 1, albums: 1, canHide: true });
+    expect(res.body).toEqual({ photos: 3, documents: 1, albums: 1, trash: 2, canHide: true });
   });
 
   it('has nothing to say of a private archive', async () => {
@@ -97,7 +101,7 @@ describe('what the family sees', () => {
     await leaveAlone(owner);
 
     const res = await owner.post('/family/shown/hide').expect(200);
-    expect(res.body).toEqual({ photos: 1, documents: 0, albums: 2, canHide: false });
+    expect(res.body).toEqual({ photos: 1, documents: 0, albums: 2, trash: 0, canHide: false });
     const now = await visibility(owner);
     for (const id of [...own, ownAlbum]) expect(now.get(id)).toBe('private');
     for (const id of [theirs, shared, theirAlbum]) expect(now.get(id)).toBe('family');
@@ -113,6 +117,35 @@ describe('what the family sees', () => {
     expect(await audits(owner, 'album.visibility')).toEqual([
       { actorId, targetId: ownAlbum, params },
     ]);
+  });
+
+  it('hides the caller’s own in the trash too, and leaves it there', async () => {
+    const f = newFamily();
+    const owner = await f.person('owner');
+    const relative = await f.person('member');
+    const own = (await seed(owner, { deleted: true })).id;
+    const hidden = (await seed(owner, { visibility: 'private', deleted: true })).id;
+    const theirs = (await seed(relative, { deleted: true })).id;
+    await leaveAlone(owner);
+    const before = (await owner.get('/family/shown').expect(200)).body;
+    expect(before).toEqual({ ...NOTHING, trash: 1, canHide: true });
+
+    expect((await owner.post('/family/shown/hide').expect(200)).body).toEqual(NOTHING);
+    const now = await visibility(owner);
+    expect([own, hidden, theirs].map((id) => now.get(id))).toEqual([
+      'private',
+      'private',
+      'family',
+    ]);
+    expect(await audits(owner, 'asset.visibility')).toEqual([
+      { actorId: owner.ctx.userId, targetId: own, params: { from: 'family', to: 'private' } },
+    ]);
+    // Whoever joins to manage the archive finds only what the former member left.
+    const admin = await f.person('admin');
+    const trash = async (who: Person) =>
+      ((await who.get('/trash').expect(200)).body.items as { id: string }[]).map((i) => i.id);
+    expect(await trash(admin)).toEqual([theirs]);
+    expect((await trash(owner)).sort()).toEqual([own, hidden, theirs].sort());
   });
 
   it('is refused once there are two members, and changes nothing', async () => {

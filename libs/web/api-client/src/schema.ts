@@ -1571,6 +1571,8 @@ export interface components {
       documents: number;
       /** @description Photos and videos the family sees */
       photos: number;
+      /** @description The caller's own in the trash that the family saw; whoever manages the archive sees them there */
+      trash: number;
     };
     TagRename: {
       /** @description Any case */
