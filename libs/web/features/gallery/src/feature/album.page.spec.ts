@@ -1,4 +1,4 @@
-import { computed, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -9,6 +9,7 @@ import {
   AppearanceService,
   AuthService,
   DownloadHub,
+  type Gathered,
   provideWebCore,
 } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
@@ -59,6 +60,12 @@ function fakeStore(o: {
       selected.set(next);
     }),
     clearSelection: vi.fn(() => selected.set(new Set())),
+    gathering: signal(false),
+    allSelected: computed(() => items().length > 0 && selected().size === items().length),
+    selectTo: vi.fn<(id: string) => Promise<Gathered>>(async () => 'done'),
+    selectAll: vi.fn<() => Promise<Gathered>>(async () => 'done'),
+    stretch: vi.fn<(from: string, to: string, fresh: boolean) => void>(),
+    stopGathering: vi.fn(),
     removeSelected: vi.fn(async () => [...selected()]),
     deleteSelected: vi.fn(async () => [...selected()]),
     setPhotoVisibility: vi.fn(async () => [...selected()]),
@@ -71,6 +78,9 @@ function fakeStore(o: {
     deleteAlbum: vi.fn(async () => undefined),
   };
 }
+
+@Component({ template: '' })
+class Viewer {}
 
 async function render(
   o: {
@@ -96,7 +106,13 @@ async function render(
       provideIcons(),
       fileLoader,
       provideTranslocoScope('gallery'),
-      provideRouter([{ path: 'albums/:albumId', component: AlbumPage }]),
+      provideRouter([
+        {
+          path: 'albums/:albumId',
+          component: AlbumPage,
+          children: [{ path: 'photos/:id', component: Viewer }],
+        },
+      ]),
       { provide: AlbumStore, useValue: store },
       { provide: MatDialog, useValue: { open: dialog } },
       { provide: MatSnackBar, useValue: { open: snack } },
@@ -126,7 +142,7 @@ async function render(
     q(test)!.click();
     await settle();
   };
-  return { store, dialog, snack, action, navigate, el, q, click, settle };
+  return { store, dialog, snack, action, navigate, el, q, click, settle, harness };
 }
 
 describe('AlbumPage', () => {
@@ -368,6 +384,159 @@ describe('AlbumPage', () => {
     const back = el.querySelector('[data-test="album-missing"] a');
     expect(back?.getAttribute('href')).toBe('/albums');
     expect(el.querySelector('[data-test="album-menu"]')).toBeNull();
+  });
+
+  describe('ranges, Select all and the keyboard', () => {
+    const READ = { permissions: ['asset:read'] };
+    const three = () => [item('x'), item('y'), item('z')];
+    const press = (key: string, o: KeyboardEventInit = {}, on?: EventTarget) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...o });
+      (on ?? document.activeElement!).dispatchEvent(event);
+      return event;
+    };
+    const focused = () => (document.activeElement as HTMLElement).dataset['id'];
+
+    /** The page in the document, with the focus on its first photo. */
+    async function entered(o: Parameters<typeof render>[0] = {}) {
+      const page = await render({ items: three(), ...READ, ...o });
+      document.body.append(page.harness.fixture.nativeElement as HTMLElement);
+      page.q('canvas')!.focus();
+      await page.settle();
+      return page;
+    }
+
+    it('Select all is in the album menu, for a viewer too, unless the album is empty', async () => {
+      const album = { canEdit: false, canDelete: false, canChangeVisibility: false };
+      const r = await render({
+        items: three(),
+        album: anAlbum('a', { count: 3, ...album }),
+        ...READ,
+      });
+      await r.click('album-menu');
+      await r.click('album-select-all');
+      expect(r.store.selectAll).toHaveBeenCalledTimes(1);
+      const empty = await render({ album: anAlbum('a', { count: 0 }), ...READ });
+      await empty.click('album-menu');
+      expect(empty.q('album-select-all')).toBeNull();
+    });
+
+    it('Select all is in More of the selection until everything is selected', async () => {
+      const r = await render({ items: three(), ...READ });
+      r.store.toggle('x');
+      await r.settle();
+      await r.click('selection-more');
+      await r.click('selection-all');
+      expect(r.store.selectAll).toHaveBeenCalledTimes(1);
+      r.store.toggle('y');
+      r.store.toggle('z');
+      await r.settle();
+      expect(r.q('selection-all')).toBeNull();
+    });
+
+    it('the bar shows while gathering, Cancel stops it, and a failure says so', async () => {
+      const r = await render({ items: three(), ...READ });
+      r.store.gathering.set(true);
+      await r.settle();
+      await r.click('selection-stop');
+      expect(r.store.stopGathering).toHaveBeenCalledTimes(1);
+      r.store.gathering.set(false);
+      r.store.selectAll.mockResolvedValueOnce('failed');
+      await r.settle();
+      await r.click('album-menu');
+      await r.click('album-select-all');
+      expect(r.snack).toHaveBeenCalledWith(
+        'Could not load all the photos. The selection has not changed',
+        undefined,
+        expect.anything(),
+      );
+    });
+
+    it('Shift+click selects to the photo', async () => {
+      const r = await render({ items: three(), ...READ });
+      const link = r.el.querySelector<HTMLElement>('[data-id="z"]')!;
+      link.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }),
+      );
+      expect(r.store.selectTo.mock.calls).toEqual([['z']]);
+      expect(r.store.toggle).not.toHaveBeenCalled();
+    });
+
+    it('the tiles are one tab stop; arrows, Space and Shift+arrow work as on the timeline', async () => {
+      const r = await entered();
+      expect(r.q('canvas')!.getAttribute('aria-label')).toBe('Photos');
+      expect(focused()).toBe('x');
+      press('ArrowRight');
+      await r.settle();
+      expect(focused()).toBe('y');
+      const stops = Array.from(r.el.querySelectorAll<HTMLElement>('[data-id], [data-id] button'));
+      expect(stops.filter((stop) => stop.tabIndex === 0).map((stop) => stop.dataset['id'])).toEqual(
+        ['y'],
+      );
+      press(' ');
+      expect(r.store.toggle.mock.calls).toEqual([['y']]);
+      press('ArrowRight', { shiftKey: true });
+      expect(r.store.stretch.mock.calls).toEqual([['y', 'z', true]]);
+    });
+
+    it('Enter opens the photo over the album, while selecting too', async () => {
+      const r = await entered();
+      r.store.toggle('y');
+      await r.settle();
+      press('Enter');
+      expect(r.navigate).toHaveBeenCalledWith(['/albums', 'a', 'photos', 'x'], {
+        state: { fromAlbum: true },
+      });
+    });
+
+    it('at the last loaded row an arrow loads the next page, and the focus stays', async () => {
+      const r = await entered({ nextCursor: 'c1' });
+      r.store.loadMore.mockClear();
+      press('ArrowUp');
+      expect(r.store.loadMore).not.toHaveBeenCalled();
+      press('ArrowDown');
+      expect(r.store.loadMore).toHaveBeenCalledTimes(1);
+      expect(focused()).toBe('x');
+    });
+
+    it('Delete asks as the bar does, and needs the right to every photo', async () => {
+      const r = await render({ items: [...three(), item('w', { canDelete: false })], ...READ });
+      r.store.toggle('x');
+      await r.settle();
+      press('Delete', {}, document.body);
+      await r.settle();
+      expect(r.dialog).not.toHaveBeenCalled();
+      expect(r.store.deleteSelected).toHaveBeenCalledTimes(1);
+      r.store.toggle('y');
+      await r.settle();
+      press('Backspace', {}, document.body);
+      await r.settle();
+      expect(r.dialog).toHaveBeenCalledTimes(1);
+      r.store.toggle('w');
+      await r.settle();
+      press('Delete', {}, document.body);
+      expect(r.dialog).toHaveBeenCalledTimes(1);
+      expect(r.store.deleteSelected).toHaveBeenCalledTimes(1);
+    });
+
+    it('Esc stops gathering, then clears; the open photo has the keys to itself', async () => {
+      const r = await render({ items: three(), ...READ });
+      r.store.toggle('x');
+      r.store.gathering.set(true);
+      press('Escape', {}, document.body);
+      expect(r.store.stopGathering).toHaveBeenCalledTimes(1);
+      expect(r.store.clearSelection).not.toHaveBeenCalled();
+      r.store.gathering.set(false);
+      await r.harness.navigateByUrl('/albums/a/photos/x');
+      await r.settle();
+      press('Escape', {}, document.body);
+      press('Delete', {}, document.body);
+      expect(r.store.clearSelection).not.toHaveBeenCalled();
+      expect(r.store.deleteSelected).not.toHaveBeenCalled();
+      await r.harness.navigateByUrl('/albums/a');
+      await r.settle();
+      press('Escape', {}, document.body);
+      expect(r.store.clearSelection).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('templates have no literal text', () => {

@@ -1,6 +1,15 @@
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import type { Album, AlbumItem, TimelineItem } from '@swarm-keeper/api-client';
+import {
+  type Gathered,
+  NO_PICKS,
+  type Picks,
+  dropPicks,
+  pickRange,
+  pickStretch,
+  togglePick,
+} from '@swarm-keeper/web-core';
 import { AlbumsApi } from './albums-api';
 import { TimelineApi } from './timeline-api';
 import { MAX_IDS, chunks } from './timeline.store';
@@ -20,6 +29,12 @@ interface AlbumState {
   /** Every page is loaded. */
   done: boolean;
   selected: ReadonlySet<string>;
+  /** The photo selected last, where a range starts, or null. */
+  anchor: string | null;
+  /** What was selected before the Shift+arrow stretch now under way. */
+  base: ReadonlySet<string> | null;
+  /** The rest of the album is being read for Select all: the selection changes when it is in. */
+  gathering: boolean;
 }
 
 const initial: AlbumState = {
@@ -30,16 +45,21 @@ const initial: AlbumState = {
   status: 'loading',
   loadingMore: false,
   done: false,
-  selected: new Set<string>(),
+  selected: NO_PICKS.ids,
+  anchor: null,
+  base: null,
+  gathering: false,
 };
 
 /** One album: its header, its photos oldest first, and the selection; provided on its route. */
 export const AlbumStore = signalStore(
   withState(initial),
-  withComputed(({ items, selected }) => {
+  withComputed(({ items, selected, done }) => {
     const chosen = computed(() => items().filter((item) => selected().has(item.id)));
     return {
       selectedCount: computed(() => selected().size),
+      /** Every photo of the album, with none left to load. */
+      allSelected: computed(() => done() && selected().size === items().length),
       canRemoveSelection: computed(
         () => chosen().length > 0 && chosen().every((item) => item.canRemove),
       ),
@@ -57,10 +77,78 @@ export const AlbumStore = signalStore(
     /** Bumped by every open: answers for an album no longer shown are dropped. */
     let generation = 0;
     const id = () => store.albumId()!;
+    /** The next page being read, if any: whether it came. */
+    let reading: Promise<boolean> | null = null;
+    /** Tells the Select all under way, if any, how it ended. */
+    let gather: ((how: Gathered) => void) | null = null;
+
+    const order = () => store.items().map((item) => item.id);
+
+    function picks(): Picks {
+      return { ids: store.selected(), anchor: store.anchor(), base: store.base() };
+    }
+
+    function pick({ ids, anchor, base }: Picks): void {
+      patchState(store, { selected: ids, anchor, base });
+    }
+
+    function endGathering(how: Gathered): void {
+      const end = gather;
+      if (!end) return;
+      gather = null;
+      patchState(store, { gathering: false });
+      end(how);
+    }
+
+    /** Reads the next page, or waits for the one being read. False when it did not come. */
+    function readMore(): Promise<boolean> {
+      const cursor = store.nextCursor();
+      if (reading) return reading;
+      if (store.done() || !cursor) return Promise.resolve(false);
+      const mine = generation;
+      patchState(store, { loadingMore: true });
+      const request = api
+        .page(id(), cursor)
+        .then(
+          (page) => {
+            if (mine !== generation) return false;
+            patchState(store, {
+              items: [...store.items(), ...page.items],
+              nextCursor: page.nextCursor,
+              done: page.nextCursor === null,
+              loadingMore: false,
+              status: 'ready',
+            });
+            return true;
+          },
+          () => {
+            if (mine === generation) patchState(store, { loadingMore: false, status: 'error' });
+            return false;
+          },
+        )
+        .finally(() => {
+          if (reading === request) reading = null;
+        });
+      reading = request;
+      return request;
+    }
+
+    /** Reads the pages left for the Select all that `end` belongs to, then selects them all. */
+    async function readAll(end: (how: Gathered) => void): Promise<void> {
+      while (!store.done()) {
+        const came = await readMore();
+        if (gather !== end) return;
+        if (!came) return endGathering('failed');
+      }
+      pick({ ids: new Set(order()), anchor: null, base: null });
+      endGathering('done');
+    }
 
     async function open(albumId: string): Promise<void> {
+      endGathering('cancelled');
       const mine = ++generation;
-      patchState(store, { ...initial, albumId, selected: new Set<string>() });
+      reading = null;
+      patchState(store, { ...initial, albumId });
       try {
         const [album, page] = await Promise.all([api.get(albumId), api.page(albumId)]);
         if (mine !== generation) return;
@@ -88,8 +176,8 @@ export const AlbumStore = signalStore(
       const gone = new Set(ids);
       patchState(store, {
         items: store.items().filter((item) => !gone.has(item.id)),
-        selected: new Set([...store.selected()].filter((s) => !gone.has(s))),
       });
+      pick(dropPicks(picks(), gone));
       if (ids.length > 0) await refreshHeader();
     }
 
@@ -107,23 +195,7 @@ export const AlbumStore = signalStore(
       },
 
       async loadMore(): Promise<void> {
-        const cursor = store.nextCursor();
-        if (store.loadingMore() || store.done() || !cursor) return;
-        const mine = generation;
-        patchState(store, { loadingMore: true });
-        try {
-          const page = await api.page(id(), cursor);
-          if (mine !== generation) return;
-          patchState(store, {
-            items: [...store.items(), ...page.items],
-            nextCursor: page.nextCursor,
-            done: page.nextCursor === null,
-            loadingMore: false,
-            status: 'ready',
-          });
-        } catch {
-          if (mine === generation) patchState(store, { loadingMore: false, status: 'error' });
-        }
+        await readMore();
       },
 
       /** The viewer changed who sees these photos: the tiles follow, and so does the count. */
@@ -136,13 +208,41 @@ export const AlbumStore = signalStore(
       },
 
       toggle(assetId: string): void {
-        const next = new Set(store.selected());
-        if (!next.delete(assetId)) next.add(assetId);
-        patchState(store, { selected: next });
+        endGathering('cancelled');
+        pick(togglePick(picks(), assetId));
+      },
+
+      /** Adds everything from the photo selected last to this one: all of it is loaded. */
+      selectTo(assetId: string): Promise<Gathered> {
+        endGathering('cancelled');
+        pick(pickRange(picks(), order(), assetId));
+        return Promise.resolve('done');
+      },
+
+      /** Selects the whole album, reading the rest of it first. */
+      selectAll(): Promise<Gathered> {
+        endGathering('cancelled');
+        return new Promise((end) => {
+          gather = end;
+          patchState(store, { gathering: true });
+          void readAll(end);
+        });
+      },
+
+      /** Shift+arrow: selects from where Shift was pressed, `fresh` on the first step. */
+      stretch(from: string, to: string, fresh: boolean): void {
+        endGathering('cancelled');
+        pick(pickStretch(picks(), order(), from, to, fresh));
+      },
+
+      /** Stops a Select all still loading; what was selected before it stays. */
+      stopGathering(): void {
+        endGathering('cancelled');
       },
 
       clearSelection(): void {
-        patchState(store, { selected: new Set<string>() });
+        endGathering('cancelled');
+        pick(NO_PICKS);
       },
 
       /** Takes the selection out of the album, MAX_IDS per request. A failure rethrows. */

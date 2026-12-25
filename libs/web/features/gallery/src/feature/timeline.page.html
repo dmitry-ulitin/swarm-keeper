@@ -76,7 +76,7 @@
       [style.--head-end.px]="view.start()"
       role="group"
       [attr.aria-label]="'tiles.photos' | transloco"
-      [tabindex]="keys.canvasTab()"
+      [tabindex]="layout().blocks.length ? keys.canvasTab() : -1"
     >
       @for (block of blocks(); track block.month) {
         <section

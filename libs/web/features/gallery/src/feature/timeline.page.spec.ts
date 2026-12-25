@@ -314,6 +314,8 @@ describe('TimelinePage', () => {
     store.loaded.set(true);
     await fixture.whenStable();
     expect(el.querySelector('[data-test="timeline-empty"]')).not.toBeNull();
+    // With no photos there is nothing for Tab to stop at.
+    expect(el.querySelector<HTMLElement>('[data-test="canvas"]')!.tabIndex).toBe(-1);
     store.states.set([{ month: '2024-03', status: 'idle', photos: 5, ratio: 5 }]);
     await fixture.whenStable();
     expect(el.querySelector('[data-test="timeline-empty"]')).toBeNull();
