@@ -38,7 +38,7 @@ export class FilterChips {
   readonly removed = output<string>();
   readonly cleared = output<void>();
   /** The last condition went with the keyboard's focus on it: the page finds it another place. */
-  readonly emptied = output<void>();
+  readonly lastGone = output<void>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
@@ -54,7 +54,7 @@ export class FilterChips {
       afterNextRender(
         () => {
           if (this.host.contains(document.activeElement)) return;
-          if (left === 0) untracked(() => this.emptied.emit());
+          if (left === 0) untracked(() => this.lastGone.emit());
           else this.host.querySelectorAll('button')[Math.min(at, left - 1)]?.focus();
         },
         { injector },

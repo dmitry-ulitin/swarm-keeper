@@ -50,7 +50,7 @@
         [disabled]="selecting()"
         (removed)="change({ key: $event, value: null })"
         (cleared)="clear()"
-        (emptied)="filterButton()?.focus()"
+        (lastGone)="filterButton()?.focus()"
       />
     </div>
 

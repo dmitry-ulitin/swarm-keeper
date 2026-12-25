@@ -26,7 +26,7 @@ import { UI, fileLoader, literalText } from './testing';
       [disabled]="disabled()"
       (removed)="change({ key: $event, value: null })"
       (cleared)="on.set({})"
-      (emptied)="emptied = true"
+      (lastGone)="emptied = true"
     />
   `,
 })
