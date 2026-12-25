@@ -83,7 +83,13 @@
     "makeDocumentFailed": "Couldn't make it a document. Try again.",
     "documents": "Documents",
     "uploadArePhotos": "{count, plural, one {# is in your photos: make it a document?} other {# are in your photos: make them documents?}}",
-    "uploadHasPhotos": "Some files are already in your photos"
+    "uploadHasPhotos": "Some files are already in your photos",
+    "newcomers": {
+      "title": "{names} {count, plural, one {is} other {are}} now in your archive",
+      "locked": "Photos, documents and albums with a lock are visible only to you.",
+      "how": "To show some, select them and press “Show to family”.",
+      "ok": "OK"
+    }
   },
   "tiles": {
     "processing": "Processing…",

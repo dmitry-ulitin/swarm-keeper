@@ -124,6 +124,12 @@ describe('Shell', () => {
     expect(navigate).toHaveBeenCalledWith('/login');
   });
 
+  it('tells the one who was alone who has joined', async () => {
+    const { fixture } = await render({ ...ME, newcomers: ['Анна'] });
+    await fixture.whenStable();
+    expect(document.querySelector('[data-test="newcomers"]')).not.toBeNull();
+  });
+
   describe('a personal archive', () => {
     const ALONE: MeResponse = {
       ...ME,

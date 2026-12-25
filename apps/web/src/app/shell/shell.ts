@@ -24,6 +24,7 @@ import { UNSENT_UPLOADS, UploadButton, UploadIndicator } from '@swarm-keeper/fea
 import { AuthService, CanDirective } from '@swarm-keeper/web-core';
 import { ConfirmSwitchDialog, type ConfirmSwitchData } from './confirm-switch.dialog';
 import { FamilySwitcher } from './family-switcher';
+import { announceNewcomers } from './newcomers';
 
 /** Coming back to the tab reads /me again when it is at least this old. */
 const STALE_MS = 60_000;
@@ -95,6 +96,7 @@ export class Shell {
     };
     document.addEventListener('visibilitychange', back);
     destroyRef.onDestroy(() => document.removeEventListener('visibilitychange', back));
+    announceNewcomers({ url: this.url, switching: this.switching });
     afterNextRender(() => {
       if (typeof ResizeObserver === 'undefined') return;
       const bar = this.bar().nativeElement;
