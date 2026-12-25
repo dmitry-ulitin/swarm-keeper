@@ -1,6 +1,6 @@
 # Photos: filters (A11c)
 
-**Status:** waiting for the owner's approval.
+**Status:** approved 2026-12-25.
 
 The owner confirmed the behaviour played back to them in the conversation and picked the look from clickable mockups. Items marked *(call)* are Claude's own decisions made while writing this down.
 
