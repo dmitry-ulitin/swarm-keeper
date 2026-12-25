@@ -1471,7 +1471,7 @@ describe('TimelinePage', () => {
 
     it('Add to album is offered to whoever may add, and the selection goes to the flow', async () => {
       const items = [ITEMS[0]!, { ...ITEMS[1]!, visibility: 'private' as const }];
-      const add = { run: vi.fn(async () => ({ albumId: 'x', shared: ['b'] })) };
+      const add = { run: vi.fn(async () => ({ albumId: 'x', shared: ['b'], complete: true })) };
       const { el, store, fixture } = await render({
         items,
         permissions: ['asset:read', 'asset:delete', 'album:create'],
@@ -1488,6 +1488,22 @@ describe('TimelinePage', () => {
       ]);
       expect(store.patchVisibility).toHaveBeenCalledWith(['b'], 'family');
       expect(store.clearSelection).toHaveBeenCalled();
+    });
+
+    it('photos added only in part: those shown to the family follow, the selection stays', async () => {
+      const add = {
+        run: vi.fn(async () => ({ albumId: 'x', shared: ['a'], complete: false })),
+      };
+      const { el, store, fixture } = await render({
+        permissions: ['asset:read', 'asset:create', 'asset:delete', 'album:create'],
+        add,
+      });
+      store.toggle('a');
+      store.toggle('c');
+      await fixture.whenStable();
+      (el.querySelector('[data-test="selection-add"]') as HTMLElement).click();
+      await vi.waitFor(() => expect(store.patchVisibility).toHaveBeenCalledWith(['a'], 'family'));
+      expect(store.clearSelection).not.toHaveBeenCalled();
     });
 
     it('no Add to album without album:create', async () => {

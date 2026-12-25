@@ -79,14 +79,14 @@ describe('AddToAlbum', () => {
     expect(dialog.mock.calls[1]?.[0]).toBe(SharePrivateDialog);
     expect(dialog.mock.calls[1]?.[1]).toEqual({ data: { count: 1, mode: 'add' } });
     expect(api.add).toHaveBeenCalledWith('fam', ['p1', 'a'], false);
-    expect(result).toEqual({ albumId: 'fam', shared: [] });
+    expect(result).toEqual({ albumId: 'fam', shared: [], complete: true });
   });
 
   it('share sends share:true and returns the ids made family', async () => {
     answers = [{ albumId: 'fam' }, 'share'];
     const result = await run([{ id: 'p1', ownPrivate: true }]);
     expect(api.add).toHaveBeenCalledWith('fam', ['p1'], true);
-    expect(result).toEqual({ albumId: 'fam', shared: ['p1'] });
+    expect(result).toEqual({ albumId: 'fam', shared: ['p1'], complete: true });
   });
 
   it('cancelling the share question adds nothing', async () => {
@@ -127,6 +127,21 @@ describe('AddToAlbum', () => {
     expect(snack).toHaveBeenCalledWith('2 photos added to «Summer»', 'Open', { duration: 8000 });
     open.next();
     expect(navigate).toHaveBeenCalledWith(['/albums', 'fam']);
+  });
+
+  it('a later request fails: tells which photos the family sees already', async () => {
+    answers = [{ albumId: 'fam' }, 'share'];
+    const added = api.add.getMockImplementation()!;
+    api.add.mockImplementationOnce(added).mockRejectedValueOnce(new Error('offline'));
+    const items = Array.from({ length: 501 }, (_, i) => ({ id: `p${i}`, ownPrivate: true }));
+    const outcome = await run(items);
+    expect(outcome).toEqual({
+      albumId: 'fam',
+      shared: items.slice(0, 500).map((item) => item.id),
+      complete: false,
+    });
+    expect(snack).toHaveBeenCalledTimes(1);
+    expect(snack.mock.calls[0]![1]).toBeUndefined();
   });
 
   it('a failure says so', async () => {

@@ -1142,6 +1142,46 @@ describe('TimelineStore', () => {
       expect(ids(store)).toEqual(['a']);
     });
 
+    it('while a failed change is tried again, the timeline is not said to be empty', async () => {
+      const { store } = await opened('2024-03');
+      const fail = holdSummary();
+      store.apply(PRIVATE);
+      fail(true);
+      await settle();
+      const release = holdSummary();
+      void store.load();
+      expect([store.error(), store.months().length, store.loaded()]).toEqual([false, 0, false]);
+      release();
+      await settle();
+      expect(store.loaded()).toBe(true);
+    });
+
+    it('what is selected or being gathered while the new counts load goes with the old photos', async () => {
+      api.family.add('c');
+      const { store } = await opened('2024-03');
+      const release = holdSummary();
+      store.apply(PRIVATE);
+      store.toggle('a');
+      const ending = store.toggleMonth('2023-12');
+      expect(store.gathering()).toBe(true);
+      release();
+      await settle();
+      expect(store.gathering()).toBe(false);
+      expect(await ending).toBe('cancelled');
+      expect(store.selectedCount()).toBe(0);
+    });
+
+    it('what is selected while the new counts load goes when they cannot be read', async () => {
+      const { store } = await opened('2024-03');
+      const fail = holdSummary();
+      store.apply(PRIVATE);
+      store.toggle('a');
+      fail(true);
+      await settle();
+      expect(store.months()).toEqual([]);
+      expect(store.selectedCount()).toBe(0);
+    });
+
     it('a change clears the selection and stops gathering', async () => {
       const { store } = await opened('2024-03');
       store.toggle('a');

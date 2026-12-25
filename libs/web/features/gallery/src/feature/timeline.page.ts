@@ -535,7 +535,8 @@ export class TimelinePage {
     const outcome = await this.addToAlbum.run(items);
     if (!outcome) return;
     if (outcome.shared.length > 0) this.store.patchVisibility(outcome.shared, 'family');
-    this.store.clearSelection();
+    // Added only in part: what is still selected can be added again.
+    if (outcome.complete) this.store.clearSelection();
   }
 
   /** How much of a month is selected; never all of it while some is not loaded. */

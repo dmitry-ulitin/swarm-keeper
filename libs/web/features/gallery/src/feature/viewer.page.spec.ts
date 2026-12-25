@@ -669,7 +669,7 @@ describe('ViewerPage', () => {
     it('sends the shown photo, and a photo shown to the family on the way flips', async () => {
       const api = new FakeApi();
       api.detailsOf['b'] = async () => details('b', { visibility: 'private' });
-      const add = { run: vi.fn(async () => ({ albumId: 'x', shared: ['b'] })) };
+      const add = { run: vi.fn(async () => ({ albumId: 'x', shared: ['b'], complete: true })) };
       const v = await open('/photos/b', { api, add });
       (v.q('viewer-add') as HTMLElement).click();
       await v.settle();

@@ -29,10 +29,14 @@ export interface AddItem {
   ownPrivate: boolean;
 }
 
-/** Where the photos went, and which of them the caller showed to the family on the way. */
+/**
+ * Where the photos went, and which of them the caller showed to the family on the way. Not
+ * `complete`: a request failed after others had gone through (the snack-bar says it failed).
+ */
 export interface AddOutcome {
   albumId: string;
   shared: string[];
+  complete: boolean;
 }
 
 /**
@@ -50,6 +54,7 @@ export class AddToAlbum {
   /** Null when nothing was added: cancelled, or failed (which the snack-bar says). */
   async run(items: readonly AddItem[]): Promise<AddOutcome | null> {
     if (items.length === 0) return null;
+    let partly: AddOutcome | null = null;
     try {
       const albums = (await this.api.list()).filter((album) => album.canAdd);
       const answer = await this.ask<AddToAlbumDialog, AddToAlbumData, AddToAlbumResult>(
@@ -69,6 +74,7 @@ export class AddToAlbum {
       for (let i = 0; i < ids.length; i += MAX_IDS) {
         const result = await this.api.add(album.id, ids.slice(i, i + MAX_IDS), share);
         shared.push(...result.shared);
+        partly = { albumId: album.id, shared, complete: false };
       }
       this.snackBar
         .open(
@@ -78,12 +84,12 @@ export class AddToAlbum {
         )
         .onAction()
         .subscribe(() => void this.router.navigate(['/albums', album.id]));
-      return { albumId: album.id, shared };
+      return { albumId: album.id, shared, complete: true };
     } catch {
       this.snackBar.open(this.text('gallery.addToAlbum.failed'), undefined, {
         duration: SNACK_MS,
       });
-      return null;
+      return partly;
     }
   }
 

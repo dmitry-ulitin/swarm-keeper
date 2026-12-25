@@ -254,8 +254,16 @@ export const TimelineStore = signalStore(
       const mine = ++summaries;
       const summary = await api.summary(store.query()).catch(() => null);
       if (mine !== summaries) return;
+      if (replacing && (summary || reloading)) {
+        // The old photos could still be selected while the counts were read; they go now.
+        endGathering('cancelled');
+        pick(NO_PICKS);
+      }
       if (!summary) {
-        if (reloading) patchState(store, { error: true, ...(replacing && { months: [] }) });
+        // Not loaded: while it is tried again, no months must not read as no photos.
+        if (reloading) {
+          patchState(store, { error: true, ...(replacing && { months: [], loaded: false }) });
+        }
         return;
       }
       const mode = reloading ? 'reload' : 'recount';
