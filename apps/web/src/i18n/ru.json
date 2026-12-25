@@ -37,6 +37,7 @@
   "shell": {
     "appName": "Swarm Keeper",
     "userMenu": "Меню аккаунта",
+    "invite": "Пригласить близких",
     "families": "Ваши семьи",
     "familyInfo": "{role, select, owner {Владелец} admin {Админ} member {Участник} other {Просмотр}} · {count, plural, one {# участник} few {# участника} many {# участников} other {# участника}}",
     "familyMembers": "Участники и приглашения",

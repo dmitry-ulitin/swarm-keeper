@@ -37,6 +37,7 @@
   "shell": {
     "appName": "Swarm Keeper",
     "userMenu": "Account menu",
+    "invite": "Invite relatives",
     "families": "Your families",
     "familyInfo": "{role, select, owner {Owner} admin {Admin} member {Member} other {Viewer}} · {count, plural, one {# member} other {# members}}",
     "familyMembers": "Members and invitations",

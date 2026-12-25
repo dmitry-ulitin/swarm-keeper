@@ -54,6 +54,7 @@ export const ME: MeResponse = {
     'organization:update',
   ],
   twoFactorRequired: false,
+  newcomers: [],
 };
 
 export const MEMBERS: FamilyMember[] = [

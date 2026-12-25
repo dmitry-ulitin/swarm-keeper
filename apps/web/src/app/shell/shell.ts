@@ -25,6 +25,9 @@ import { AuthService, CanDirective } from '@swarm-keeper/web-core';
 import { ConfirmSwitchDialog, type ConfirmSwitchData } from './confirm-switch.dialog';
 import { FamilySwitcher } from './family-switcher';
 
+/** Coming back to the tab reads /me again when it is at least this old. */
+const STALE_MS = 60_000;
+
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 
 /** Which header section a URL belongs to: the timeline and its viewer, the albums, or documents. */
@@ -81,10 +84,17 @@ export class Shell {
   private readonly tabs = new BroadcastChannel('sk-family');
 
   constructor() {
-    const root = inject(DOCUMENT).documentElement;
+    const document = inject(DOCUMENT);
+    const root = document.documentElement;
     const destroyRef = inject(DestroyRef);
     this.tabs.onmessage = () => void this.reopen(() => this.auth.refresh());
     destroyRef.onDestroy(() => this.tabs.close());
+    // Somebody may have joined the family meanwhile: the look and the member count follow /me.
+    const back = () => {
+      if (document.visibilityState === 'visible') void this.auth.refreshIfOlder(STALE_MS);
+    };
+    document.addEventListener('visibilitychange', back);
+    destroyRef.onDestroy(() => document.removeEventListener('visibilitychange', back));
     afterNextRender(() => {
       if (typeof ResizeObserver === 'undefined') return;
       const bar = this.bar().nativeElement;

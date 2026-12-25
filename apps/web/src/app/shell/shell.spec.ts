@@ -34,6 +34,7 @@ const ME: MeResponse = {
   role: 'owner',
   permissions: ['member:create'],
   twoFactorRequired: false,
+  newcomers: [],
 };
 
 /** As long as a request takes: the page has time to render in between. */
@@ -45,7 +46,12 @@ function fakeAuth(me: MeResponse) {
     user: () => state()?.user ?? null,
     permissions: () => state()?.permissions ?? [],
     families: () => state()?.families ?? [],
+    personal: () =>
+      state()?.families.find((f) => f.id === state()?.activeFamilyId)?.memberCount === 1,
+    newcomers: () => state()?.newcomers ?? [],
+    newcomersSeen: vi.fn(async () => undefined),
     refresh: vi.fn(answer),
+    refreshIfOlder: vi.fn(async (_ms: number) => undefined),
     switchFamily: vi.fn(async (id: string) => {
       await answer();
       state.update((now) => now && { ...now, activeFamilyId: id });
@@ -116,6 +122,56 @@ describe('Shell', () => {
     await fixture.whenStable();
     expect(auth.signOut).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith('/login');
+  });
+
+  describe('a personal archive', () => {
+    const ALONE: MeResponse = {
+      ...ME,
+      families: [{ ...ME.families[0]!, memberCount: 1 }],
+      permissions: ['invitation:create'],
+    };
+
+    it('has no family in the header, and offers to invite relatives in the menu', async () => {
+      const { fixture, menu } = await render(ALONE);
+      expect(fixture.nativeElement.querySelector('[data-test="family"]')).toBeNull();
+      const invite = menu()?.querySelector('[data-test="menu-invite"]');
+      expect(invite?.getAttribute('href')).toBe('/settings/family');
+    });
+
+    it('does not offer it with others in the family, nor to who may not invite', async () => {
+      const together = await render({ ...ALONE, families: ME.families });
+      expect(together.menu()?.querySelector('[data-test="menu-invite"]')).toBeNull();
+      TestBed.resetTestingModule();
+      const member = await render({ ...ALONE, permissions: [] });
+      expect(member.menu()?.querySelector('[data-test="menu-invite"]')).toBeNull();
+    });
+
+    it('keeps the switcher when it is one of several families', async () => {
+      const { fixture } = await render({
+        ...ALONE,
+        families: [
+          ...ALONE.families,
+          { id: 'f2', name: 'Петровы', role: 'viewer', memberCount: 3 },
+        ],
+      });
+      const family = fixture.nativeElement.querySelector('[data-test="family"]');
+      expect(family?.textContent).toContain('Ивановы');
+    });
+
+    it('is looked up again when the tab comes back, not when it goes', async () => {
+      const { auth, fixture } = await render(ALONE);
+      const state = vi.spyOn(document, 'visibilityState', 'get');
+      state.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(auth.refreshIfOlder).not.toHaveBeenCalled();
+      state.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(auth.refreshIfOlder).toHaveBeenCalledWith(60_000);
+      fixture.destroy();
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(auth.refreshIfOlder).toHaveBeenCalledTimes(1);
+      state.mockRestore();
+    });
   });
 
   it('has no literal text in its template', () => {

@@ -18,6 +18,7 @@ export const ME: MeResponse = {
   role: 'admin',
   permissions: ['asset:read', 'asset:create'],
   twoFactorRequired: false,
+  newcomers: [],
 };
 
 export const ok = <T>(data: T) => Promise.resolve({ data, error: null });

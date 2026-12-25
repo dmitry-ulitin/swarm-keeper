@@ -12,7 +12,7 @@
       <span class="name">{{ active.name }}</span>
       <mat-icon class="chevron" svgIcon="keyboard_arrow_down" />
     </button>
-  } @else {
+  } @else if (!auth.personal()) {
     <a class="family" routerLink="/settings/family" data-test="family">
       <span class="sign" aria-hidden="true">{{ letter(active.name) }}</span>
       <span class="name">{{ active.name }}</span>

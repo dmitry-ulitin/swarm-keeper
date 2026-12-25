@@ -210,6 +210,75 @@ describe('AuthService', () => {
     });
   });
 
+  describe('a personal archive', () => {
+    const family = (id: string, memberCount: number) => ({
+      id,
+      name: id,
+      role: 'owner',
+      memberCount,
+    });
+
+    async function loaded(me: Partial<typeof ME>) {
+      const auth = setup();
+      const done = auth.refresh();
+      http.expectOne('/api/v1/me').flush({ ...ME, ...me });
+      await done;
+      return auth;
+    }
+
+    it.each([
+      ['alone in it', [family('f1', 1)], 'f1', true],
+      ['with one more person', [family('f1', 2)], 'f1', false],
+      ['without a family', [], null, false],
+      ['alone in the active one of two', [family('f1', 1), family('f2', 3)], 'f1', true],
+      ['alone in the other one of two', [family('f1', 1), family('f2', 3)], 'f2', false],
+    ])('goes by the active family: %s', async (_name, families, activeFamilyId, personal) => {
+      const auth = await loaded({ families, activeFamilyId });
+      expect(auth.personal()).toBe(personal);
+    });
+
+    it('names those who joined, and forgets them once they were read', async () => {
+      const auth = await loaded({ newcomers: ['Анна'] });
+      expect(auth.newcomers()).toEqual(['Анна']);
+      const done = auth.newcomersSeen();
+      http
+        .expectOne({ method: 'POST', url: '/api/v1/family/newcomers/seen' })
+        .flush(null, { status: 204, statusText: 'No Content' });
+      await vi.waitFor(() => http.expectOne('/api/v1/me').flush(ME));
+      await done;
+      expect(auth.newcomers()).toEqual([]);
+    });
+
+    it('is read again at most once in the time given, failed attempts included', async () => {
+      const auth = await loaded({ families: [family('f1', 1)] });
+      const now = vi.spyOn(Date, 'now');
+      const start = Date.now();
+      now.mockReturnValue(start + 59_000);
+      await auth.refreshIfOlder(60_000);
+      http.expectNone('/api/v1/me');
+      now.mockReturnValue(start + 61_000);
+      const done = auth.refreshIfOlder(60_000);
+      http.expectOne('/api/v1/me').error(new ProgressEvent('offline'));
+      await done;
+      await auth.refreshIfOlder(60_000);
+      http.expectNone('/api/v1/me');
+      now.mockRestore();
+    });
+
+    it.each([0, 503])('stays when reading it again fails with %s', async (status) => {
+      const auth = await loaded({ families: [family('f1', 1)] });
+      const before = auth.me();
+      const done = auth.refresh();
+      const req = http.expectOne('/api/v1/me');
+      if (status === 0) req.error(new ProgressEvent('offline'));
+      else req.flush(null, { status, statusText: 'No' });
+      await done;
+      expect(auth.me()).toBe(before);
+      expect(auth.personal()).toBe(true);
+      expect(auth.signedIn()).toBe(true);
+    });
+  });
+
   describe('switching the family', () => {
     const second = { id: 'f2', name: 'Петровы', role: 'viewer', memberCount: 3 };
     const both = { ...ME, families: [...ME.families, second] };
