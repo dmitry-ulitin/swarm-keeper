@@ -28,7 +28,11 @@ const PHOTO: AssetDetails = {
   video: null,
 };
 
-async function render(details: AssetDetails, lang: 'en' | 'ru' = 'en') {
+async function render(
+  details: AssetDetails,
+  lang: 'en' | 'ru' = 'en',
+  look: { personal?: boolean; own?: boolean } = {},
+) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [provideWebCore(), provideIcons(), fileLoader, provideTranslocoScope('gallery')],
@@ -37,6 +41,7 @@ async function render(details: AssetDetails, lang: 'en' | 'ru' = 'en') {
   const fixture = TestBed.createComponent(InfoPanel);
   fixture.componentRef.setInput('details', details);
   fixture.componentRef.setInput('lang', lang);
+  for (const [name, value] of Object.entries(look)) fixture.componentRef.setInput(name, value);
   await fixture.whenStable();
   await new Promise((resolve) => setTimeout(resolve));
   await fixture.whenStable();
@@ -98,5 +103,22 @@ describe('InfoPanel', () => {
 
   it('has no literal text in its template', () => {
     expect(literalText(`${UI}/info-panel.html`)).toBe('');
+  });
+
+  it('in a personal archive: when it was uploaded, not by whom nor who sees it', async () => {
+    const { row } = await render(PHOTO, 'en', { personal: true, own: true });
+    expect(row('visibility')).toBeNull();
+    expect(row('uploader')).toMatch(/^Uploaded ?December 2, 2026/);
+    expect(row('uploader')).not.toContain('Марина');
+    const ru = await render(PHOTO, 'ru', { personal: true, own: true });
+    expect(ru.row('uploader')).toMatch(/^Загружено ?2 декабря 2026/);
+  });
+
+  it('in a personal archive somebody else’s photo still says whose it is', async () => {
+    const { row } = await render(PHOTO, 'en', { personal: true });
+    expect(row('visibility')).toBeNull();
+    expect(row('uploader')).toContain('Uploaded by Марина');
+    const gone = await render({ ...PHOTO, uploadedBy: null }, 'en', { personal: true });
+    expect(gone.row('uploader')).toContain('Former member');
   });
 });

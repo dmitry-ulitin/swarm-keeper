@@ -87,6 +87,7 @@
     "processing": "Video is processing",
     "failed": "This video can't be played here. Download it to watch.",
     "missing": "This photo isn't available. It may have been deleted, or it is private.",
+    "missingAlone": "This photo isn't available. It may have been deleted.",
     "back": "Back to photos",
     "error": "Couldn't load this photo.",
     "panel": {
@@ -96,6 +97,7 @@
       "size": "Size",
       "file": "File",
       "uploadedBy": "Uploaded by",
+      "uploaded": "Uploaded",
       "formerMember": "Former member",
       "visibleTo": "Visible to",
       "onlyYou": "Only you",
@@ -198,6 +200,7 @@
       "toPhotos": "Go to photos"
     },
     "missing": "This album isn't available. It may have been deleted, or it is private.",
+    "missingAlone": "This album isn't available. It may have been deleted.",
     "toAlbums": "To albums",
     "loadError": "Could not load the album.",
     "removed": "{count, plural, one {# photo removed from the album} other {# photos removed from the album}}",

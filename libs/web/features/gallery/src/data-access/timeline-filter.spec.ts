@@ -35,6 +35,11 @@ describe('timeline filter', () => {
     expect(from('')).toEqual(NO_FILTER);
   });
 
+  it('alone, "Whose" is not read from the address, and the rest is', () => {
+    const params = new URLSearchParams('favorite=yes&show=private&kind=photo');
+    expect(parseFilter(params, true)).toEqual({ ...NO_FILTER, favorite: 'yes', kind: 'photo' });
+  });
+
   it('every choice of the panel is read back from the address', () => {
     for (const { key, values } of FILTER_SECTIONS) {
       for (const value of values) expect(from(`${key}=${value}`)[key]).toBe(value);

@@ -8,7 +8,7 @@
   </span>
   <span class="title" data-test="album-title-text">{{ album().title }}</span>
   <span class="meta">
-    @if (album().visibility === 'private') {
+    @if (locks() && album().visibility === 'private') {
       <mat-icon
         class="lock"
         svgIcon="lock"

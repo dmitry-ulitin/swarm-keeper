@@ -4,6 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
+import { AuthService } from '@swarm-keeper/web-core';
 import { firstValueFrom } from 'rxjs';
 import { type Album, AlbumsApi, MAX_IDS } from '../data-access';
 import {
@@ -50,6 +51,7 @@ export class AddToAlbum {
   private readonly snackBar = inject(MatSnackBar);
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
+  private readonly auth = inject(AuthService);
 
   /** Null when nothing was added: cancelled, or failed (which the snack-bar says). */
   async run(items: readonly AddItem[]): Promise<AddOutcome | null> {
@@ -59,7 +61,7 @@ export class AddToAlbum {
       const albums = (await this.api.list()).filter((album) => album.canAdd);
       const answer = await this.ask<AddToAlbumDialog, AddToAlbumData, AddToAlbumResult>(
         AddToAlbumDialog,
-        { albums },
+        { albums, personal: this.auth.personal() },
       );
       if (!answer) return null;
       const album =
@@ -93,10 +95,13 @@ export class AddToAlbum {
     }
   }
 
-  /** Whether to show the caller's private photos to the family; null when the question is cancelled. */
+  /**
+   * Whether to show the caller's private photos to the family; null when the question is
+   * cancelled. In a personal archive nothing is asked, and they stay as they are.
+   */
   private async askShare(album: Album, items: readonly AddItem[]): Promise<boolean | null> {
     const count = items.filter((item) => item.ownPrivate).length;
-    if (album.visibility !== 'family' || count === 0) return false;
+    if (this.auth.personal() || album.visibility !== 'family' || count === 0) return false;
     const answer = await this.ask<SharePrivateDialog, SharePrivateData, SharePrivateResult>(
       SharePrivateDialog,
       { count, mode: 'add' },

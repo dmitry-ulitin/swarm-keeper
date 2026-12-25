@@ -136,10 +136,15 @@ function fakeStore(items: TimelineItem[], given: Partial<MonthView>[]) {
   };
 }
 
-function fakeAuth(permissions: string[], family: string | null = 'Ивановы') {
+function fakeAuth(
+  permissions: string[],
+  family: string | null = 'Ивановы',
+  personal: () => boolean = () => false,
+) {
   return {
     activeFamily: () => (family ? { id: 'f1', name: family, role: 'member' } : null),
     permissions: () => permissions,
+    personal,
   };
 }
 
@@ -172,6 +177,8 @@ async function render(
     loading?: boolean;
     /** The address, with the filter. */
     url?: string;
+    /** Nobody else is in the family. */
+    personal?: () => boolean;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
@@ -197,6 +204,7 @@ async function render(
         useValue: fakeAuth(
           o.permissions ?? ['asset:read', 'asset:create', 'asset:delete'],
           o.family === undefined ? 'Ивановы' : o.family,
+          o.personal,
         ),
       },
       { provide: MatSnackBar, useValue: { open: snack } },
@@ -1291,6 +1299,85 @@ describe('TimelinePage', () => {
       await click(page, 'filter-favorite-yes');
       await vi.waitFor(() => expect(page.router.url).toBe('/?favorite=yes'));
       expect(page.store.apply).toHaveBeenLastCalledWith({ ...NO_FILTER, favorite: 'yes' });
+    });
+  });
+
+  describe('a personal archive', () => {
+    const PRIVATE = ITEMS.map((i) => ({ ...i, visibility: 'private' as const }));
+    const all = (hook: string) => document.querySelectorAll(`[data-test="${hook}"]`);
+    const settle = async (page: Awaited<ReturnType<typeof render>>) => {
+      for (let i = 0; i < 3; i++) {
+        await new Promise((resolve) => setTimeout(resolve));
+        await page.fixture.whenStable();
+      }
+    };
+    const press = async (page: Awaited<ReturnType<typeof render>>, hook: string) => {
+      document.querySelector<HTMLElement>(`[data-test="${hook}"]`)!.click();
+      await settle(page);
+    };
+
+    it('has no locks and no "Whose"', async () => {
+      const page = await render({
+        items: PRIVATE,
+        personal: () => true,
+        url: '/?show=private&kind=photo',
+      });
+      document.body.append(page.el);
+      expect(page.store.apply.mock.calls).toEqual([[{ ...NO_FILTER, kind: 'photo' }]]);
+      expect(all('photo-tile').length).toBeGreaterThan(0);
+      expect(all('tile-private')).toHaveLength(0);
+      expect(all('filter-chip-show')).toHaveLength(0);
+      expect(all('filter-chip-kind')).toHaveLength(1);
+      await press(page, 'filter');
+      expect(all('filter-kind-photo')).toHaveLength(1);
+      expect(all('filter-show-mine')).toHaveLength(0);
+    });
+
+    it('offers neither to show nor to hide a selection', async () => {
+      const page = await render({
+        items: [PRIVATE[0]!, ITEMS[1]!, ITEMS[2]!],
+        personal: () => true,
+      });
+      document.body.append(page.el);
+      page.store.toggle('a');
+      page.store.toggle('b');
+      await settle(page);
+      await press(page, 'selection-more');
+      expect(all('selection-favorite')).toHaveLength(1);
+      expect(all('selection-share')).toHaveLength(0);
+      expect(all('selection-hide')).toHaveLength(0);
+    });
+
+    it('when somebody joins the locks come back, and the place and selection stay', async () => {
+      mockScroll();
+      const personal = signal(true);
+      const page = await long(PRIVATE, MONTHS, { personal });
+      page.store.toggle('a');
+      window.scrollBy({ top: 300 });
+      await settle(page);
+      const tiles = [...all('photo-tile')];
+      personal.set(false);
+      await settle(page);
+      expect(all('tile-private').length).toBeGreaterThan(0);
+      expect([...all('photo-tile')]).toEqual(tiles);
+      expect(page.store.selected()).toEqual(new Set(['a']));
+      expect(scrollY).toBe(300);
+      expect(page.store.apply).toHaveBeenCalledTimes(1);
+      expect(page.store.load).not.toHaveBeenCalled();
+    });
+
+    it('when everyone has left "Whose" goes, and the other conditions stay', async () => {
+      const personal = signal(false);
+      const page = await render({ personal, url: '/?show=mine&kind=photo' });
+      expect(page.store.apply).toHaveBeenLastCalledWith({
+        ...NO_FILTER,
+        show: 'mine',
+        kind: 'photo',
+      });
+      personal.set(true);
+      await settle(page);
+      expect(page.store.apply).toHaveBeenCalledTimes(2);
+      expect(page.store.apply).toHaveBeenLastCalledWith({ ...NO_FILTER, kind: 'photo' });
     });
   });
 

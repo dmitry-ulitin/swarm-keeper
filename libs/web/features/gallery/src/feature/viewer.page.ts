@@ -84,6 +84,12 @@ export class ViewerPage {
   private readonly adder = inject(AddToAlbum);
   private readonly favorites = inject(FavoriteStar);
   private readonly auth = inject(AuthService);
+  /** Nobody else is in the family: nothing here speaks of private and family. */
+  protected readonly personal = this.auth.personal;
+  /** The caller decides who sees it, and there is somebody to show it to. */
+  protected readonly canChangeVisibility = computed(
+    () => !this.personal() && this.store.details()?.canChangeVisibility === true,
+  );
   protected readonly canAddToAlbum = computed(() =>
     this.auth.permissions().includes('album:create'),
   );

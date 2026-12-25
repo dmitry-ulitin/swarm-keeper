@@ -29,7 +29,7 @@
 
   <div class="grid">
     @for (album of store.albums(); track album.id) {
-      <sk-album-card [album]="album" />
+      <sk-album-card [album]="album" [locks]="!personal()" />
     }
   </div>
 </section>

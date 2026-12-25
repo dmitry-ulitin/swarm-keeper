@@ -72,6 +72,7 @@ async function render(
     selected?: boolean;
     selecting?: boolean;
     starrable?: boolean;
+    locks?: boolean;
   } = {},
 ) {
   configure(lang);
@@ -169,6 +170,16 @@ describe('PhotoTile', () => {
     expect(el.querySelector('[data-test="tile-private"]')).toBeNull();
     const { el: unknown } = await render(tile('u', '2024-03-02T10:00:00.000'));
     expect(unknown.querySelector('[data-test="tile-private"]')).toBeNull();
+  });
+
+  it('without locks a private tile has none, and a star keeps its place', async () => {
+    const item = tile('p', '2024-03-02T10:00:00.000', { visibility: 'private' });
+    const { el } = await render(item, 'en', { locks: false });
+    expect(el.querySelector('[data-test="tile-private"]')).toBeNull();
+    expect(el.querySelector('.marks')).toBeNull();
+    const { el: starred } = await render({ ...item, favorite: true }, 'en', { locks: false });
+    expect(starred.querySelector('[data-test="tile-private"]')).toBeNull();
+    expect(starred.querySelector('[data-test="tile-favorite"]')).not.toBeNull();
   });
 
   const at = '2024-03-02T10:00:00.000';

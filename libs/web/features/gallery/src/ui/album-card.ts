@@ -22,6 +22,8 @@ export interface AlbumCardData {
 })
 export class AlbumCard {
   readonly album = input.required<AlbumCardData>();
+  /** A private album carries a lock: off where nobody else is in the family. */
+  readonly locks = input(true);
   protected readonly cover = computed(() => {
     const id = this.album().coverAssetId;
     return id ? `/api/v1/assets/${id}/thumb?size=512` : null;

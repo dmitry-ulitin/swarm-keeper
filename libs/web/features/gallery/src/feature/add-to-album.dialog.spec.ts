@@ -8,7 +8,7 @@ import type { Album } from '../data-access';
 import { AddToAlbumDialog } from '../ui';
 import { UI, anAlbum, fileLoader, literalText } from './testing';
 
-async function render(albums: Album[]) {
+async function render(albums: Album[], personal = false) {
   TestBed.resetTestingModule();
   const close = vi.fn();
   TestBed.configureTestingModule({
@@ -17,7 +17,7 @@ async function render(albums: Album[]) {
       provideIcons(),
       fileLoader,
       provideTranslocoScope('gallery'),
-      { provide: MAT_DIALOG_DATA, useValue: { albums } },
+      { provide: MAT_DIALOG_DATA, useValue: { albums, personal } },
       { provide: MatDialogRef, useValue: { close } },
     ],
   });
@@ -82,5 +82,20 @@ describe('AddToAlbumDialog', () => {
 
   it('templates have no literal text', () => {
     expect(literalText(`${UI}/add-to-album.dialog.html`)).toBe('');
+  });
+
+  it('in a personal archive albums have no lock, and a new one is private unasked', async () => {
+    const { q, el, close, fixture, type } = await render(
+      [anAlbum('b', { visibility: 'private' })],
+      true,
+    );
+    expect(q('album-private')).toBeNull();
+    q('add-new')!.click();
+    await fixture.whenStable();
+    expect(el.querySelector('mat-radio-group')).toBeNull();
+    await type('Trip');
+    q('add-create')!.click();
+    await fixture.whenStable();
+    expect(close).toHaveBeenCalledWith({ create: { title: 'Trip', visibility: 'private' } });
   });
 });

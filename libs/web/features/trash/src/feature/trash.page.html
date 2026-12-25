@@ -127,6 +127,7 @@
                   [selectable]="true"
                   [selected]="store.selected().has(tile.item.id)"
                   [selecting]="true"
+                  [locks]="!personal()"
                   [checkTab]="keys.tileTab(tile.item.id)"
                 />
                 <span class="days" data-test="trash-days-left">

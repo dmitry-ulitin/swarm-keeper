@@ -29,6 +29,7 @@ async function render(
     permissions?: string[];
     lang?: 'en' | 'ru';
     confirm?: boolean;
+    personal?: boolean;
     nextCursor?: string;
   } = {},
 ) {
@@ -58,6 +59,7 @@ async function render(
         useValue: {
           activeFamily: () => ({ id: 'f1', name: 'Ивановы', role: 'member' }),
           permissions: () => o.permissions ?? MEMBER,
+          personal: () => o.personal ?? false,
         },
       },
       { provide: MatDialog, useValue: { open: dialog } },
@@ -81,6 +83,15 @@ async function render(
 }
 
 describe('TrashPage', () => {
+  it('in a personal archive a private item has no lock', async () => {
+    const items = [{ ...ITEMS[0]!, visibility: 'private' as const }];
+    const together = await render({ items });
+    expect(together.q('tile-private')).not.toBeNull();
+    const alone = await render({ items, personal: true });
+    expect(alone.q('trash-tile')).not.toBeNull();
+    expect(alone.q('tile-private')).toBeNull();
+  });
+
   it('groups tiles under the day they were deleted', async () => {
     const { el } = await render();
     const headings = Array.from(el.querySelectorAll('[data-test="trash-day"]')).map((h) =>

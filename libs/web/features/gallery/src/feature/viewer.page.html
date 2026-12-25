@@ -115,7 +115,7 @@
             <mat-icon svgIcon="description" />
           </button>
         }
-        @if (store.details()?.canChangeVisibility) {
+        @if (canChangeVisibility()) {
           @if (store.details()?.visibility === 'private') {
             <button
               class="labelled"
@@ -181,7 +181,7 @@
             <mat-icon svgIcon="wallpaper" />{{ 'gallery.viewer.makeCover' | transloco }}
           </button>
         }
-        @if (store.details()?.canChangeVisibility) {
+        @if (canChangeVisibility()) {
           @if (store.details()?.visibility === 'private') {
             <button mat-menu-item type="button" (click)="changeVisibility('family')">
               <mat-icon svgIcon="group" />{{ 'gallery.viewer.share' | transloco }}
@@ -216,7 +216,11 @@
       @switch (store.status()) {
         @case ('missing') {
           <div class="message" data-test="viewer-missing" role="alert">
-            <p>{{ 'gallery.viewer.missing' | transloco }}</p>
+            <p>
+              {{
+                (personal() ? 'gallery.viewer.missingAlone' : 'gallery.viewer.missing') | transloco
+              }}
+            </p>
             <button matButton="filled" type="button" data-test="viewer-back" (click)="close()">
               {{ 'gallery.viewer.back' | transloco }}
             </button>
@@ -263,7 +267,14 @@
     </div>
     @if (store.panelOpen()) {
       @if (store.details(); as details) {
-        <sk-info-panel class="panel" data-test="info-panel" [details]="details" [lang]="lang()" />
+        <sk-info-panel
+          class="panel"
+          data-test="info-panel"
+          [details]="details"
+          [lang]="lang()"
+          [personal]="personal()"
+          [own]="details.canChangeVisibility"
+        />
       }
     }
   </div>
