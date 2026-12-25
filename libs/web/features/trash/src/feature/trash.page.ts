@@ -14,15 +14,28 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
-import { PhotoTile, TileSizeService, justify, loadNearEnd, tokenPx } from '@swarm-keeper/web-ui';
+import { AppearanceService, AuthService, type Gathered } from '@swarm-keeper/web-core';
+import {
+  GroupRing,
+  type GroupState,
+  type KeyRows,
+  PhotoTile,
+  TileKeys,
+  TileSizeService,
+  groupState,
+  justify,
+  keepBarFocus,
+  loadNearEnd,
+  pageKey,
+  tokenPx,
+} from '@swarm-keeper/web-ui';
 import { firstValueFrom } from 'rxjs';
 import { type TrashItem, TrashStore } from '../data-access';
 import { ConfirmPurgeDialog, type ConfirmPurgeData } from '../ui';
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
- * t(trash.restored, trash.alreadyLive, trash.purged, trash.failed)
+ * t(trash.restored, trash.alreadyLive, trash.purged, trash.failed, trash.selection.failed)
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -37,13 +50,13 @@ const FALLBACK_WIDTH = 960;
  */
 @Component({
   selector: 'sk-trash-page',
-  imports: [MatButtonModule, MatIconModule, PhotoTile, TranslocoPipe],
+  imports: [GroupRing, MatButtonModule, MatIconModule, PhotoTile, TranslocoPipe],
   templateUrl: './trash.page.html',
   styleUrl: './trash.page.scss',
   // The store lives and dies with the page: a later visit (another account) starts empty.
   providers: [TrashStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown.escape)': 'store.clearSelection()' },
+  host: { '(document:keydown)': 'key($event)' },
 })
 export class TrashPage {
   protected readonly store = inject(TrashStore);
@@ -57,7 +70,9 @@ export class TrashPage {
   protected readonly canPurge = computed(() =>
     this.auth.permissions().includes('archive:purge-trash'),
   );
-  protected readonly selecting = computed(() => this.store.selectedCount() > 0);
+  protected readonly selecting = computed(
+    () => this.store.selectedCount() > 0 || this.store.gathering(),
+  );
   /** A request is under way: the actions wait for it. */
   protected readonly busy = signal(false);
   protected readonly empty = computed(
@@ -65,6 +80,8 @@ export class TrashPage {
   );
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
+  private readonly canvas = viewChild<ElementRef<HTMLElement>>('canvas');
+  private readonly bar = viewChild<ElementRef<HTMLElement>>('bar');
   /** Read as an element: the button is a Material component, and that is what a bare ref gives. */
   private readonly sentinel = viewChild('sentinel', { read: ElementRef<HTMLElement> });
   private readonly width = signal(0);
@@ -98,6 +115,45 @@ export class TrashPage {
     });
   });
 
+  /** How much of each day is selected; never all of it while some is not loaded. */
+  protected readonly days = computed<ReadonlyMap<string, GroupState>>(() => {
+    const selected = this.store.selected();
+    return new Map(
+      this.store.groups().map(({ day, items, complete }) => {
+        const count = items.filter((item) => selected.has(item.id)).length;
+        return [day, groupState(count, complete ? items.length : Infinity)];
+      }),
+    );
+  });
+
+  /** The keyboard's place is the tile's check ring: tiles do not open here. */
+  protected readonly keys = new TileKeys({
+    canvas: this.canvas,
+    rows: computed<KeyRows>(() => {
+      const rows = this.sections().flatMap((section) =>
+        section.rows.map((row) => ({
+          tiles: row.tiles.map((tile) => ({ id: tile.item.id, width: tile.width })),
+        })),
+      );
+      return this.store.nextCursor() ? [...rows, null] : rows;
+    }),
+    gap: this.gap,
+    focusable: checkOf,
+    canSelect: () => true,
+    toggle: (id) => this.store.toggle(id),
+    stretch: (from, to, fresh) => this.store.stretch(from, to, fresh),
+    edge: () =>
+      this.bar()?.nativeElement.getBoundingClientRect().bottom ?? tokenPx('--shell-bar-h', 0),
+    more: () => void this.store.loadMore(),
+  });
+  /** The day of the tile with the focus: its ring is the tab stop before the tile. */
+  protected readonly focusedDay = computed(() => {
+    const id = this.keys.inside() ? this.keys.current() : null;
+    if (id === null) return null;
+    const holds = (item: TrashItem) => item.id === id;
+    return this.store.groups().find((group) => group.items.some(holds))?.day ?? null;
+  });
+
   constructor() {
     void this.store.load();
     loadNearEnd({
@@ -105,17 +161,39 @@ export class TrashPage {
       items: this.store.items,
       loadMore: () => this.store.loadMore(),
     });
+    keepBarFocus({
+      state: () => [this.selecting(), this.store.gathering()],
+      bar: this.bar,
+      canvas: this.canvas,
+    });
     const destroyRef = inject(DestroyRef);
-    // A click anywhere on a tile toggles it; the check ring (the keyboard's control) handles its
-    // own clicks and stops them.
+    destroyRef.onDestroy(() => this.store.stopGathering());
+    // A click anywhere on a tile toggles it, and with Shift selects up to it. It is caught on its
+    // way down, before the check ring would handle it a second time.
     const host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
+    const tileOf = (event: Event) =>
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>('[data-test="trash-tile"]')
+        : null;
     const onClick = (event: MouseEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      const id = target?.closest('[data-test="trash-tile"]')?.getAttribute('data-id');
-      if (id) this.store.toggle(id);
+      const tile = tileOf(event);
+      const id = tile?.dataset['id'];
+      if (!tile || !id) return;
+      event.stopPropagation();
+      if (event.shiftKey) void this.gathered(this.store.selectTo(id));
+      else this.store.toggle(id);
+      checkOf(tile)?.focus({ preventScroll: true });
     };
-    host.addEventListener('click', onClick);
-    destroyRef.onDestroy(() => host.removeEventListener('click', onClick));
+    // Shift+click would mark the text between two clicks.
+    const onDown = (event: MouseEvent) => {
+      if (event.shiftKey && tileOf(event)) event.preventDefault();
+    };
+    host.addEventListener('click', onClick, true);
+    host.addEventListener('mousedown', onDown, true);
+    destroyRef.onDestroy(() => {
+      host.removeEventListener('click', onClick, true);
+      host.removeEventListener('mousedown', onDown, true);
+    });
     afterNextRender(() => {
       const container = this.container()?.nativeElement;
       if (container && typeof ResizeObserver !== 'undefined') {
@@ -126,6 +204,24 @@ export class TrashPage {
         destroyRef.onDestroy(() => resize.disconnect());
       }
     });
+  }
+
+  /** Delete and Esc, wherever the focus is. */
+  protected key(event: KeyboardEvent): void {
+    const key = pageKey(event);
+    if (key === 'escape') {
+      if (this.store.gathering()) this.store.stopGathering();
+      else this.store.clearSelection();
+    } else if (key === 'delete' && this.canPurge() && this.store.selectedCount() > 0) {
+      if (this.busy() || this.store.gathering()) return;
+      event.preventDefault();
+      void this.purge();
+    }
+  }
+
+  /** Says so when the rest of a day could not be loaded. */
+  protected async gathered(ending: Promise<Gathered>): Promise<void> {
+    if ((await ending) === 'failed') this.say(this.text('trash.selection.failed'));
   }
 
   protected async restore(): Promise<void> {
@@ -181,6 +277,11 @@ export class TrashPage {
   private text(key: string, params?: Record<string, unknown>): string {
     return this.transloco.translate(key, params);
   }
+}
+
+/** The check ring of a tile. */
+function checkOf(tile: HTMLElement): HTMLElement | null {
+  return tile.querySelector<HTMLElement>('[data-test="tile-check"]');
 }
 
 /** Whole days until the nightly purge takes it, rounded down; 0 on its last day. */

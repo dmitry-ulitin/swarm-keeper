@@ -45,6 +45,12 @@ export class SelectionBar {
   readonly canMakeDocument = input(false);
   /** Offer Download (whoever sees the items: viewers too). */
   readonly canDownload = input(false);
+  /** Photos are being read for a range or a group: Cancel stands in place of the actions. */
+  readonly gathering = input(false);
+  /** Offer Select all (an album). */
+  readonly canSelectAll = input(false);
+  readonly stop = output<void>();
+  readonly selectAll = output<void>();
   readonly clear = output<void>();
   readonly delete = output<void>();
   readonly share = output<void>();
@@ -60,6 +66,10 @@ export class SelectionBar {
       .observe('(min-width: 37.5em)')
       .pipe(map((state) => state.matches)),
     { initialValue: true },
+  );
+  /** On a phone the progress takes the count's place, or the bar would grow and move the photos. */
+  protected readonly counted = computed(
+    () => this.count() > 0 && (this.wide() || !this.gathering()),
   );
 
   /**

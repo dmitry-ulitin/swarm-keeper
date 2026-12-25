@@ -23,3 +23,12 @@
   flex: 1 0 auto;
   font-weight: var(--type-body-strong-weight);
 }
+
+.gathering {
+  flex: 1 1 auto;
+}
+
+// Beside the progress the count takes only its own width.
+.count:has(+ .gathering) {
+  flex-grow: 0;
+}

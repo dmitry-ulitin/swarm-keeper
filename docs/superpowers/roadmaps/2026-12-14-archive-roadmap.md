@@ -173,6 +173,11 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - **Settled** (design `docs/superpowers/specs/2026-12-24-timeline-whole-archive-design.md`, plan `docs/superpowers/plans/2026-12-24-timeline-whole-archive.md`): the timeline loads by month and renders only what is near the screen; a scale of years and months stands in for the scrollbar, and is a handle on phones; closing the viewer goes to the photo shown last. `pnpm db:demo` makes a synthetic archive to try it on.
 - **Deferred:** the overview with one tile per year or month (A11f); the same rendering for albums and the trash, which keep loading by pages; unloading months left far behind.
 
+#### A11b. Selection and keyboard
+
+- **Settled** (design `docs/superpowers/specs/2026-12-25-timeline-selection-design.md`, plan `docs/superpowers/plans/2026-12-25-timeline-selection.md`): Shift+click ranges over months that are not loaded yet, a ring that selects a whole month (a day in the trash), Select all in an album, and the arrow keys, Space, Enter and Delete on tiles, in the timeline, albums and the trash.
+- **Deferred:** selecting by dragging over tiles; selecting the whole archive at once.
+
 ## Carried items
 
 The deferred minors of the Better Auth steps (listed in their designs and PRs) go into whichever step touches their code. Those of steps 4 and 7a that touch deployment (SMTP timeouts, the role-check window at start-up) go into A5.

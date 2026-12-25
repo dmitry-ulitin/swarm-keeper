@@ -21,14 +21,18 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { AppearanceService, AuthService, DownloadHub } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, DownloadHub, type Gathered } from '@swarm-keeper/web-core';
 import {
+  type KeyRows,
   PhotoTile,
+  TileKeys,
   TileSizeService,
   TileSizeSwitch,
   justify,
   holdPlace,
+  keepBarFocus,
   loadNearEnd,
+  pageKey,
   tokenPx,
 } from '@swarm-keeper/web-ui';
 import { firstValueFrom, map } from 'rxjs';
@@ -53,6 +57,7 @@ import { TilePress } from './tile-press';
  * t(gallery.album.removed, gallery.album.failed, gallery.album.othersPhotos)
  * t(gallery.trash.moved, gallery.trash.undo, gallery.trash.failed, gallery.trash.restoreFailed)
  * t(gallery.visibility.shared, gallery.visibility.hidden, gallery.visibility.failed)
+ * t(gallery.selection.failed)
  */
 
 /** Snack-bars with an Undo stay this long (as on the timeline). */
@@ -87,7 +92,7 @@ function errorCode(error: unknown): string | null {
   templateUrl: './album.page.html',
   styleUrl: './album.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown.escape)': 'escape()' },
+  host: { '(document:keydown)': 'key($event)' },
 })
 export class AlbumPage {
   protected readonly store = inject(AlbumStore);
@@ -106,7 +111,9 @@ export class AlbumPage {
   );
   /** Tiles can be selected by whoever sees them: viewers too, to download them. */
   protected readonly canSelect = computed(() => this.auth.permissions().includes('asset:read'));
-  protected readonly selecting = computed(() => this.store.selectedCount() > 0);
+  protected readonly selecting = computed(
+    () => this.store.selectedCount() > 0 || this.store.gathering(),
+  );
   protected readonly hasMenu = computed(() => {
     const album = this.store.album();
     return (
@@ -118,10 +125,15 @@ export class AlbumPage {
     canSelect: () => this.canSelect(),
     selecting: () => this.selecting(),
     toggle: (id) => this.store.toggle(id),
+    selectTo: (id) => void this.gathered(this.store.selectTo(id)),
   });
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  private readonly bar = viewChild(SelectionBar, { read: ElementRef<HTMLElement> });
+  private readonly canvas = viewChild<ElementRef<HTMLElement>>('canvas');
+  /** The viewer over the album. */
+  private readonly outlet = viewChild(RouterOutlet);
   /** Read as an element: the button is a Material component, and that is what a bare ref gives. */
   private readonly sentinel = viewChild('sentinel', { read: ElementRef<HTMLElement> });
   private readonly width = signal(0);
@@ -141,10 +153,39 @@ export class AlbumPage {
     }));
   });
 
+  protected readonly keys = new TileKeys({
+    canvas: this.canvas,
+    rows: computed<KeyRows>(() => {
+      const rows = this.rows().map((row) => ({
+        tiles: row.tiles.map((tile) => ({ id: tile.item.id, width: tile.width })),
+      }));
+      return this.store.nextCursor() ? [...rows, null] : rows;
+    }),
+    gap: this.gapPx,
+    canSelect: () => this.canSelect(),
+    toggle: (id) => this.store.toggle(id),
+    stretch: (from, to, fresh) => this.store.stretch(from, to, fresh),
+    open: (id) =>
+      void this.router.navigate(['/albums', this.albumId(), 'photos', id], {
+        state: { fromAlbum: true },
+      }),
+    edge: () => {
+      const head = this.bar() ?? this.heading();
+      return head?.nativeElement.getBoundingClientRect().bottom ?? 0;
+    },
+    more: () => void this.store.loadMore(),
+  });
+
   constructor() {
     effect(() => {
       const id = this.albumId();
       untracked(() => void this.store.open(id));
+    });
+    keepBarFocus({
+      state: () => [this.selecting(), this.store.gathering()],
+      heading: this.heading,
+      bar: this.bar,
+      canvas: this.canvas,
     });
     holdPlace({
       container: this.container,
@@ -157,6 +198,8 @@ export class AlbumPage {
       loadMore: () => this.store.loadMore(),
     });
     const destroyRef = inject(DestroyRef);
+    // The store belongs to the route and outlives the page.
+    destroyRef.onDestroy(() => this.store.stopGathering());
     afterNextRender(() => {
       const container = this.container()?.nativeElement;
       if (container && typeof ResizeObserver !== 'undefined') {
@@ -169,8 +212,25 @@ export class AlbumPage {
     });
   }
 
-  protected escape(): void {
-    if (this.selecting()) this.store.clearSelection();
+  /** Delete and Esc, wherever the focus is; the open photo has them to itself. */
+  protected key(event: KeyboardEvent): void {
+    const key = this.outlet()?.isActivated ? null : pageKey(event);
+    if (key === 'escape') {
+      if (this.store.gathering()) this.store.stopGathering();
+      else if (this.selecting()) this.store.clearSelection();
+    } else if (key === 'delete' && !this.store.gathering() && this.store.canDeleteSelection()) {
+      event.preventDefault();
+      void this.deleteSelection();
+    }
+  }
+
+  protected selectAll(): void {
+    void this.gathered(this.store.selectAll());
+  }
+
+  /** Says so when the rest of the photos could not be loaded. */
+  private async gathered(ending: Promise<Gathered>): Promise<void> {
+    if ((await ending) === 'failed') this.say(this.text('gallery.selection.failed'));
   }
 
   protected async rename(): Promise<void> {
@@ -235,7 +295,11 @@ export class AlbumPage {
     this.downloads.request({ albumId: this.albumId() });
   }
 
+  /** A deletion is under way: the key pressed again would send the same photos. */
+  private deleting = false;
+
   protected async deleteSelection(): Promise<void> {
+    if (this.deleting) return;
     // Several items ask first: a stray tile in a selection is easy to miss. One goes at once.
     const count = this.store.selectedCount();
     if (count > 1) {
@@ -245,6 +309,7 @@ export class AlbumPage {
       );
       if (sure !== true) return;
     }
+    this.deleting = true;
     try {
       const ids = await this.store.deleteSelected();
       this.snackBar
@@ -259,6 +324,8 @@ export class AlbumPage {
         });
     } catch {
       this.say(this.text('gallery.trash.failed'));
+    } finally {
+      this.deleting = false;
     }
   }
 

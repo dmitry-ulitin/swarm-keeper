@@ -193,6 +193,17 @@ describe('PhotoTile', () => {
     expect(literalText('../../libs/web/ui/src/tiles/photo-tile.html')).toBe('');
   });
 
+  it('the ring is no tab stop, unless the page makes it one', async () => {
+    const { el, fixture } = await render(tile('id1', '2024-03-02T10:00:00.000'), 'en', {
+      selectable: true,
+    });
+    const ring = el.querySelector<HTMLElement>('[data-test="tile-check"]')!;
+    expect(ring.tabIndex).toBe(-1);
+    fixture.componentRef.setInput('checkTab', 0);
+    await settle(fixture);
+    expect(ring.tabIndex).toBe(0);
+  });
+
   it('shows a check ring when selectable and selecting', async () => {
     const { el } = await render(tile('a', '2024-03-02T10:00:00.000'), 'en', {
       selectable: true,

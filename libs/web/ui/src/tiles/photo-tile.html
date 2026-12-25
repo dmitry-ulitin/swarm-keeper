@@ -51,6 +51,7 @@
       type="button"
       class="check"
       data-test="tile-check"
+      [tabindex]="checkTab()"
       [attr.aria-pressed]="selected()"
       [attr.aria-label]="'tiles.select' | transloco"
       (click)="onCheck($event)"

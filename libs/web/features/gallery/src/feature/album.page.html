@@ -21,6 +21,10 @@
     @if (selecting()) {
       <sk-selection-bar
         [count]="store.selectedCount()"
+        [gathering]="store.gathering()"
+        (stop)="store.stopGathering()"
+        [canSelectAll]="!store.allSelected()"
+        (selectAll)="selectAll()"
         [canDownload]="true"
         (download)="downloadSelection()"
         [canRemove]="store.canRemoveSelection()"
@@ -76,6 +80,16 @@
             <mat-icon svgIcon="more_vert" />
           </button>
           <mat-menu #menu="matMenu" xPosition="before">
+            @if (album.count > 0 && canSelect()) {
+              <button
+                mat-menu-item
+                type="button"
+                data-test="album-select-all"
+                (click)="selectAll()"
+              >
+                <mat-icon svgIcon="check_circle" />{{ 'gallery.selection.all' | transloco }}
+              </button>
+            }
             @if (album.count > 0) {
               <button mat-menu-item type="button" data-test="album-download" (click)="download()">
                 <mat-icon svgIcon="download" />{{ 'gallery.album.download' | transloco }}
@@ -126,36 +140,45 @@
       </div>
     }
 
-    @for (row of rows(); track $index) {
-      <div class="row" [style.block-size.px]="row.height" [style.gap.px]="gapPx">
-        @for (tile of row.tiles; track tile.item.id) {
-          <a
-            class="tile-link"
-            data-test="photo-link"
-            [attr.data-id]="tile.item.id"
-            [routerLink]="['/albums', albumId(), 'photos', tile.item.id]"
-            [state]="{ fromAlbum: true }"
-            [style.inline-size.px]="tile.width"
-            (pointerdown)="press.start($event, tile.item.id)"
-            (pointermove)="press.move($event)"
-            (pointerup)="press.cancel()"
-            (pointercancel)="press.cancel()"
-            (pointerleave)="press.cancel()"
-            (contextmenu)="press.contextMenu($event)"
-          >
-            <sk-photo-tile
-              [item]="tile.item"
-              [rowHeight]="row.height"
-              [lang]="lang()"
-              [selectable]="canSelect()"
-              [selected]="store.selected().has(tile.item.id)"
-              [selecting]="selecting()"
-              (toggled)="store.toggle(tile.item.id)"
-            />
-          </a>
-        }
-      </div>
-    }
+    <div
+      #canvas
+      data-test="canvas"
+      role="group"
+      [attr.aria-label]="'tiles.photos' | transloco"
+      [tabindex]="rows().length ? keys.canvasTab() : -1"
+    >
+      @for (row of rows(); track $index) {
+        <div class="row" [style.block-size.px]="row.height" [style.gap.px]="gapPx">
+          @for (tile of row.tiles; track tile.item.id) {
+            <a
+              class="tile-link"
+              data-test="photo-link"
+              [attr.data-id]="tile.item.id"
+              [tabindex]="keys.tileTab(tile.item.id)"
+              [routerLink]="['/albums', albumId(), 'photos', tile.item.id]"
+              [state]="{ fromAlbum: true }"
+              [style.inline-size.px]="tile.width"
+              (pointerdown)="press.start($event, tile.item.id)"
+              (pointermove)="press.move($event)"
+              (pointerup)="press.cancel()"
+              (pointercancel)="press.cancel()"
+              (pointerleave)="press.cancel()"
+              (contextmenu)="press.contextMenu($event)"
+            >
+              <sk-photo-tile
+                [item]="tile.item"
+                [rowHeight]="row.height"
+                [lang]="lang()"
+                [selectable]="canSelect()"
+                [selected]="store.selected().has(tile.item.id)"
+                [selecting]="selecting()"
+                (toggled)="store.toggle(tile.item.id)"
+              />
+            </a>
+          }
+        </div>
+      }
+    </div>
 
     @if (store.nextCursor()) {
       <button

@@ -48,8 +48,25 @@
   font-size: var(--fa-fs-caption);
 }
 
+.gathering {
+  flex: 1 1 auto;
+}
+
+// Beside the progress the count takes only its own width.
+.count:has(+ .gathering) {
+  flex: none;
+}
+
+// The day's ring always shows here, like the tiles' own.
 .heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: var(--space-4) 0 var(--space-2);
+}
+
+.heading h2 {
+  margin: 0;
   font-size: var(--fa-fs-title);
   line-height: var(--fa-lh-title);
 }

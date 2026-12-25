@@ -1,4 +1,4 @@
-import { computed, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -9,16 +9,17 @@ import {
   AppearanceService,
   AuthService,
   DownloadHub,
+  type Gathered,
   UploadHub,
   provideWebCore,
 } from '@swarm-keeper/web-core';
-import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
+import { ActionSnackBar, TileSizeService, provideIcons } from '@swarm-keeper/web-ui';
 import { EMPTY, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
-import { TimelinePage } from './timeline.page';
+import { LONG_PRESS_MS, TimelinePage } from './timeline.page';
 import { AddToAlbum } from './add-to-album';
 
 /** The months of `items`, all loaded, with other counts or states where `months` gives them. */
@@ -68,6 +69,19 @@ function fakeStore(items: TimelineItem[], given: Partial<MonthView>[]) {
       selected.set(next);
     }),
     clearSelection: vi.fn(() => selected.set(new Set())),
+    gathering: signal(false),
+    pickedByMonth: computed(() => {
+      const counts = new Map<string, number>();
+      for (const item of list().filter((other) => selected().has(other.id))) {
+        const month = item.sortAt.slice(0, 7);
+        counts.set(month, (counts.get(month) ?? 0) + 1);
+      }
+      return counts;
+    }),
+    selectTo: vi.fn<(id: string) => Promise<Gathered>>(async () => 'done'),
+    toggleMonth: vi.fn<(month: string) => Promise<Gathered>>(async () => 'done'),
+    stretch: vi.fn<(from: string, to: string, fresh: boolean) => void>(),
+    stopGathering: vi.fn(),
     deleteSelected: vi.fn(async () => {
       const ids = [...selected()];
       list.set(list().filter((item) => !ids.includes(item.id)));
@@ -132,6 +146,9 @@ const MONTHS = [
   { month: '2023-12', photos: 1, videos: 0 },
 ];
 
+@Component({ template: '' })
+class Viewer {}
+
 async function render(
   o: {
     items?: TimelineItem[];
@@ -156,7 +173,7 @@ async function render(
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
-      provideRouter([]),
+      provideRouter([{ path: 'photos/:id', component: Viewer }]),
       provideIcons(),
       fileLoader,
       provideTranslocoScope('gallery'),
@@ -191,6 +208,55 @@ async function render(
     fixture,
     router,
   };
+}
+
+const many = (month: string, count: number) =>
+  Array.from({ length: count }, (_, i) => tile(`${month}-${i}`, `${month}-02T10:00:00.000`));
+const idle = (month: string, photos: number): Partial<MonthView> => ({
+  month,
+  photos,
+  ratio: photos * 1.5,
+  status: 'idle',
+});
+
+let scrollY = 0;
+
+/** The window scrolls, though jsdom lays nothing out. */
+function mockScroll(): void {
+  scrollY = 0;
+  vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
+  vi.spyOn(window, 'scrollBy').mockImplementation(((options: ScrollToOptions) => {
+    scrollY = Math.max(scrollY + options.top!, 0);
+    window.dispatchEvent(new Event('scroll'));
+  }) as typeof window.scrollBy);
+}
+
+/** A page in the document that scrolls: use with `mockScroll`. */
+async function long(
+  items: TimelineItem[],
+  months: Partial<MonthView>[],
+  o: Parameters<typeof render>[0] = {},
+) {
+  const page = await render({ items, months, ...o });
+  document.body.append(page.el);
+  const canvas = page.el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+  vi.spyOn(canvas, 'getBoundingClientRect').mockImplementation(
+    () => ({ top: -scrollY }) as DOMRect,
+  );
+  const reveal = async (id: string, month: string) => {
+    page.store.revealing.set({ id, month });
+    await page.fixture.whenStable();
+  };
+  const focused = () => (document.activeElement as HTMLElement).dataset['id'];
+  /** Where the focused tile's row is on the screen. */
+  const rowTop = () => {
+    const row = document.activeElement!.closest<HTMLElement>('.row')!;
+    const month = row.closest<HTMLElement>('[data-test="month"]')!;
+    return (
+      parseFloat(month.style.insetBlockStart) + parseFloat(row.style.insetBlockStart) - scrollY
+    );
+  };
+  return { ...page, reveal, focused, rowTop };
 }
 
 describe('TimelinePage', () => {
@@ -248,21 +314,126 @@ describe('TimelinePage', () => {
     store.loaded.set(true);
     await fixture.whenStable();
     expect(el.querySelector('[data-test="timeline-empty"]')).not.toBeNull();
+    // With no photos there is nothing for Tab to stop at.
+    expect(el.querySelector<HTMLElement>('[data-test="canvas"]')!.tabIndex).toBe(-1);
     store.states.set([{ month: '2024-03', status: 'idle', photos: 5, ratio: 5 }]);
     await fixture.whenStable();
     expect(el.querySelector('[data-test="timeline-empty"]')).toBeNull();
   });
 
-  describe('a long archive', () => {
-    const many = (month: string, count: number) =>
-      Array.from({ length: count }, (_, i) => tile(`${month}-${i}`, `${month}-02T10:00:00.000`));
-    const idle = (month: string, photos: number): Partial<MonthView> => ({
-      month,
-      photos,
-      ratio: photos * 1.5,
-      status: 'idle',
+  describe('ranges and months', () => {
+    /** Two whole months: a, b and c. */
+    const whole = (o: Parameters<typeof render>[0] = {}) => render({ months: [], ...o });
+    const link = (el: HTMLElement, id: string) =>
+      el.querySelector<HTMLElement>(`[data-test="photo-link"][data-id="${id}"]`)!;
+    const mouse = (on: HTMLElement, type: string, o: MouseEventInit = {}) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...o });
+      on.dispatchEvent(event);
+      return event;
+    };
+    const rings = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll<HTMLElement>('sk-month-heading [data-test="group-ring"]'));
+
+    it('Shift+click selects to the photo, on the tile and on its ring, and never opens it', async () => {
+      const { el, store, router } = await whole();
+      const go = vi.spyOn(router, 'navigateByUrl');
+      expect(mouse(link(el, 'c'), 'click', { shiftKey: true }).defaultPrevented).toBe(true);
+      const ring = link(el, 'b').querySelector<HTMLElement>('[data-test="tile-check"]')!;
+      expect(mouse(ring, 'click', { shiftKey: true }).defaultPrevented).toBe(true);
+      expect(store.selectTo.mock.calls).toEqual([['c'], ['b']]);
+      expect(store.toggle).not.toHaveBeenCalled();
+      expect(go).not.toHaveBeenCalled();
     });
 
+    it('a slow Shift+click is no long press: it still selects to the photo', async () => {
+      const { el, store } = await whole();
+      vi.useFakeTimers();
+      try {
+        for (const key of ['shiftKey', 'ctrlKey', 'metaKey']) {
+          link(el, 'c').dispatchEvent(
+            Object.assign(new Event('pointerdown', { bubbles: true }), { button: 0, [key]: true }),
+          );
+          vi.advanceTimersByTime(LONG_PRESS_MS * 2);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(store.toggle).not.toHaveBeenCalled();
+      mouse(link(el, 'c'), 'click', { shiftKey: true });
+      expect(store.selectTo.mock.calls).toEqual([['c']]);
+    });
+
+    it('Shift+mousedown marks no text', async () => {
+      const { el } = await whole();
+      expect(mouse(link(el, 'a'), 'mousedown', { shiftKey: true }).defaultPrevented).toBe(true);
+      expect(mouse(link(el, 'a'), 'mousedown').defaultPrevented).toBe(false);
+    });
+
+    it('Ctrl+click and Cmd+click are left to the browser, also while selecting', async () => {
+      const { el, store, fixture } = await whole();
+      // jsdom cannot open tabs: what matters is that the page takes no part.
+      el.addEventListener('click', (event) => event.preventDefault());
+      mouse(link(el, 'a'), 'click', { ctrlKey: true });
+      store.selected.set(new Set(['b']));
+      await fixture.whenStable();
+      mouse(link(el, 'a'), 'click', { metaKey: true });
+      expect(store.toggle).not.toHaveBeenCalled();
+      expect(store.selectTo).not.toHaveBeenCalled();
+    });
+
+    it("the month's ring selects the month and shows none, some and all", async () => {
+      const { el, store, fixture } = await whole();
+      const states = () => rings(el).map((ring) => ring.getAttribute('aria-pressed'));
+      expect(states()).toEqual(['false', 'false']);
+      expect(rings(el)[0]!.getAttribute('aria-label')).toBe('Select March 2024');
+      rings(el)[0]!.click();
+      expect(store.toggleMonth.mock.calls).toEqual([['2024-03']]);
+      store.selected.set(new Set(['a', 'c']));
+      await fixture.whenStable();
+      expect(states()).toEqual(['mixed', 'true']);
+      // All that is loaded, but not all there is.
+      store.states.set([{ month: '2023-12', status: 'idle', photos: 1, videos: 0 }]);
+      await fixture.whenStable();
+      expect(states()).toEqual(['mixed', 'mixed']);
+    });
+
+    it('without asset:read there are no rings, and Shift+click selects nothing', async () => {
+      const { el, store } = await whole({ permissions: [] });
+      expect(rings(el)).toEqual([]);
+      el.addEventListener('click', (event) => event.preventDefault());
+      mouse(link(el, 'a'), 'click', { shiftKey: true });
+      expect(store.selectTo).not.toHaveBeenCalled();
+    });
+
+    it('the bar shows while gathering with nothing selected, and Cancel stops it', async () => {
+      const { el, store, fixture } = await whole();
+      expect(el.querySelector('[data-test="selection-bar"]')).toBeNull();
+      store.gathering.set(true);
+      await fixture.whenStable();
+      el.querySelector<HTMLElement>('[data-test="selection-stop"]')!.click();
+      expect(store.stopGathering).toHaveBeenCalledTimes(1);
+    });
+
+    it('a failed range or month says so, a cancelled one does not', async () => {
+      const { el, store, snack } = await whole();
+      store.selectTo.mockResolvedValueOnce('cancelled');
+      mouse(link(el, 'c'), 'click', { shiftKey: true });
+      await Promise.resolve();
+      expect(snack).not.toHaveBeenCalled();
+      store.selectTo.mockResolvedValueOnce('failed');
+      mouse(link(el, 'c'), 'click', { shiftKey: true });
+      store.toggleMonth.mockResolvedValueOnce('failed');
+      rings(el)[0]!.click();
+      await vi.waitFor(() => expect(snack).toHaveBeenCalledTimes(2));
+      expect(snack).toHaveBeenCalledWith(
+        'Could not load all the photos. The selection has not changed',
+        undefined,
+        expect.anything(),
+      );
+    });
+  });
+
+  describe('a long archive', () => {
     it('renders only the rows near the screen', async () => {
       const { el } = await render({ items: many('2024-03', 2000), months: [] });
       const tiles = el.querySelectorAll('[data-test="photo-tile"]').length;
@@ -633,48 +804,8 @@ describe('TimelinePage', () => {
   });
 
   describe('the photo closed in the viewer', () => {
-    const many = (month: string, count: number) =>
-      Array.from({ length: count }, (_, i) => tile(`${month}-${i}`, `${month}-02T10:00:00.000`));
-    const idle = (month: string, photos: number): Partial<MonthView> => ({
-      month,
-      photos,
-      ratio: photos * 1.5,
-      status: 'idle',
-    });
-    let scrollY = 0;
-
-    beforeEach(() => {
-      scrollY = 0;
-      vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
-      vi.spyOn(window, 'scrollBy').mockImplementation(((options: ScrollToOptions) => {
-        scrollY = Math.max(scrollY + options.top!, 0);
-        window.dispatchEvent(new Event('scroll'));
-      }) as typeof window.scrollBy);
-    });
+    beforeEach(mockScroll);
     afterEach(() => vi.restoreAllMocks());
-
-    async function long(items: TimelineItem[], months: Partial<MonthView>[]) {
-      const page = await render({ items, months });
-      document.body.append(page.el);
-      const canvas = page.el.querySelector<HTMLElement>('[data-test="canvas"]')!;
-      vi.spyOn(canvas, 'getBoundingClientRect').mockImplementation(
-        () => ({ top: -scrollY }) as DOMRect,
-      );
-      const reveal = async (id: string, month: string) => {
-        page.store.revealing.set({ id, month });
-        await page.fixture.whenStable();
-      };
-      const focused = () => (document.activeElement as HTMLElement).dataset['id'];
-      /** Where the focused tile's row is on the screen. */
-      const rowTop = () => {
-        const row = document.activeElement!.closest<HTMLElement>('.row')!;
-        const month = row.closest<HTMLElement>('[data-test="month"]')!;
-        return (
-          parseFloat(month.style.insetBlockStart) + parseFloat(row.style.insetBlockStart) - scrollY
-        );
-      };
-      return { ...page, reveal, focused, rowTop };
-    }
 
     it('only gets the focus when its tile is fully on the screen', async () => {
       const { reveal, focused, store } = await long(many('2024-03', 500), []);
@@ -745,6 +876,266 @@ describe('TimelinePage', () => {
       store.loaded.set(true);
       await fixture.whenStable();
       expect(focused()).toBe('2024-03-300');
+    });
+  });
+
+  describe('the keyboard', () => {
+    beforeEach(mockScroll);
+    afterEach(() => vi.restoreAllMocks());
+
+    const press = (key: string, o: KeyboardEventInit = {}, on: EventTarget | null = null) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...o });
+      (on ?? document.activeElement!).dispatchEvent(event);
+      return event;
+    };
+    const canvasOf = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+    const stops = (el: HTMLElement) =>
+      Array.from(canvasOf(el).querySelectorAll<HTMLElement>('a, button')).filter(
+        (stop) => stop.tabIndex === 0,
+      );
+
+    it('the tiles are one tab stop, and no check ring is one', async () => {
+      const { el, fixture, focused } = await long(ITEMS, []);
+      const canvas = canvasOf(el);
+      expect(canvas.getAttribute('role')).toBe('group');
+      expect(canvas.getAttribute('aria-label')).toBe('Photos');
+      expect(canvas.tabIndex).toBe(0);
+      expect(stops(el)).toEqual([]);
+      canvas.focus();
+      await fixture.whenStable();
+      expect(focused()).toBe('a');
+      expect(canvas.tabIndex).toBe(-1);
+      expect(
+        stops(el)
+          .filter((stop) => stop.matches('a'))
+          .map((a) => a.dataset['id']),
+      ).toEqual(['a']);
+      expect(stops(el).filter((stop) => stop.matches('[data-test="tile-check"]'))).toEqual([]);
+    });
+
+    it("Shift+Tab reaches the ring of the focused tile's month only", async () => {
+      const { el, fixture } = await long(ITEMS, []);
+      const rings = () =>
+        Array.from(el.querySelectorAll<HTMLElement>('[data-test="group-ring"]')).map(
+          (ring) => ring.tabIndex,
+        );
+      expect(rings()).toEqual([-1, -1]);
+      canvasOf(el).focus();
+      await fixture.whenStable();
+      expect(rings()).toEqual([0, -1]);
+      press('ArrowRight');
+      press('ArrowRight');
+      await fixture.whenStable();
+      expect(rings()).toEqual([-1, 0]);
+    });
+
+    it('arrows cross into the next month', async () => {
+      const { el, fixture, focused } = await long(ITEMS, []);
+      canvasOf(el).focus();
+      for (const id of ['b', 'c', 'c']) {
+        press('ArrowRight');
+        await fixture.whenStable();
+        expect(focused()).toBe(id);
+      }
+      press('ArrowUp');
+      await fixture.whenStable();
+      expect(['a', 'b']).toContain(focused());
+    });
+
+    it('at a month still loading the focus stays and the page scrolls on, never past it', async () => {
+      const items = [...many('2024-03', 200), ...many('2024-01', 200)];
+      const { fixture, focused, reveal, el } = await long(items, [idle('2024-02', 400)]);
+      const rest = () => {
+        const gap = el.querySelector<HTMLElement>('[data-test="month-rest"]')!;
+        const month = gap.closest<HTMLElement>('[data-test="month"]')!;
+        const top = parseFloat(month.style.insetBlockStart) + parseFloat(gap.style.insetBlockStart);
+        return { top, end: top + parseFloat(gap.style.blockSize) };
+      };
+      await reveal('2024-03-199', '2024-03');
+      let before = scrollY;
+      press('ArrowDown');
+      await fixture.whenStable();
+      expect(scrollY - before).toBeCloseTo(window.innerHeight / 2, 0);
+      for (let i = 0; i < 5; i++) press('ArrowDown');
+      await fixture.whenStable();
+      expect(scrollY).toBeCloseTo(rest().top, 0);
+      expect(focused()).toBe('2024-03-199');
+
+      await reveal('2024-01-0', '2024-01');
+      before = scrollY;
+      press('ArrowUp');
+      await fixture.whenStable();
+      expect(before - scrollY).toBeCloseTo(window.innerHeight / 2, 0);
+      for (let i = 0; i < 5; i++) press('ArrowUp');
+      await fixture.whenStable();
+      expect(scrollY).toBeCloseTo(rest().end - window.innerHeight, 0);
+      expect(focused()).toBe('2024-01-0');
+    });
+
+    it('goes to tiles that are not rendered yet, and keeps each whole on the screen', async () => {
+      const { el, fixture, focused, rowTop } = await long(many('2024-03', 2000), []);
+      canvasOf(el).focus();
+      const seen = new Set<string>();
+      for (let i = 0; i < 40; i++) {
+        press('ArrowDown');
+        await fixture.whenStable();
+        seen.add(focused()!);
+        const height = parseFloat(
+          document.activeElement!.closest<HTMLElement>('.row')!.style.blockSize,
+        );
+        expect(rowTop()).toBeGreaterThanOrEqual(-0.5);
+        expect(rowTop() + height).toBeLessThanOrEqual(window.innerHeight + 0.5);
+      }
+      expect(seen.size).toBe(40);
+      expect(scrollY).toBeGreaterThan(5000);
+      for (let i = 0; i < 10; i++) {
+        press('ArrowUp');
+        await fixture.whenStable();
+        expect(rowTop()).toBeGreaterThanOrEqual(-0.5);
+      }
+    });
+
+    it('Space selects, and Shift+arrow selects on the way', async () => {
+      const { el, store, fixture, focused } = await long(ITEMS, []);
+      canvasOf(el).focus();
+      press(' ');
+      expect(store.toggle.mock.calls).toEqual([['a']]);
+      press('ArrowRight', { shiftKey: true });
+      await fixture.whenStable();
+      press('ArrowRight', { shiftKey: true });
+      await fixture.whenStable();
+      expect(store.stretch.mock.calls).toEqual([
+        ['a', 'b', true],
+        ['a', 'c', false],
+      ]);
+      expect(focused()).toBe('c');
+    });
+
+    it('Enter opens the photo while selecting too, as the timeline does', async () => {
+      const { el, store, fixture, router } = await long(ITEMS, []);
+      const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      store.toggle('b');
+      await fixture.whenStable();
+      store.toggle.mockClear();
+      canvasOf(el).focus();
+      expect(press('Enter').defaultPrevented).toBe(true);
+      expect(go).toHaveBeenCalledWith(['/photos', 'a'], { state: { fromTimeline: true } });
+      expect(store.toggle).not.toHaveBeenCalled();
+    });
+
+    it.each(['Delete', 'Backspace'])('%s moves the selection to the trash', async (key) => {
+      const { store, fixture, dialog, snack } = await long(ITEMS, []);
+      press(key, {}, document.body);
+      expect(store.deleteSelected).not.toHaveBeenCalled();
+      store.toggle('a');
+      await fixture.whenStable();
+      press(key, {}, document.body);
+      await vi.waitFor(() => expect(snack).toHaveBeenCalled());
+      expect(dialog).not.toHaveBeenCalled();
+      expect(store.deleteSelected).toHaveBeenCalledTimes(1);
+      store.toggle('b');
+      store.toggle('c');
+      await fixture.whenStable();
+      press(key, {}, document.body);
+      expect(dialog).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(store.deleteSelected).toHaveBeenCalledTimes(2));
+    });
+
+    it('a second Delete waits for the first', async () => {
+      const { store, fixture, dialog } = await long(ITEMS, []);
+      store.toggle('a');
+      store.toggle('b');
+      await fixture.whenStable();
+      let answer!: (ids: string[]) => void;
+      store.deleteSelected.mockImplementationOnce(
+        () => new Promise<string[]>((resolve) => (answer = resolve)),
+      );
+      press('Delete', {}, document.body);
+      await vi.waitFor(() => expect(store.deleteSelected).toHaveBeenCalledTimes(1));
+      press('Delete', {}, document.body);
+      await fixture.whenStable();
+      expect(dialog).toHaveBeenCalledTimes(1);
+      answer(['a', 'b']);
+      await fixture.whenStable();
+      press('Delete', {}, document.body);
+      expect(dialog).toHaveBeenCalledTimes(2);
+    });
+
+    it('Cancel gives the keyboard back to the photos', async () => {
+      const { el, store, fixture, focused } = await long(ITEMS, []);
+      store.gathering.set(true);
+      await fixture.whenStable();
+      el.querySelector<HTMLElement>('[data-test="selection-stop"]')!.focus();
+      store.gathering.set(false);
+      await fixture.whenStable();
+      expect(focused()).toBe('a');
+    });
+
+    it('Delete does nothing without the right to all of them, or while more is loading', async () => {
+      const items = [tile('a', '2024-03-02T10:00:00.000', { canDelete: false }), ITEMS[1]!];
+      const { store, fixture, dialog } = await long(items, []);
+      store.toggle('a');
+      store.toggle('b');
+      await fixture.whenStable();
+      press('Delete', {}, document.body);
+      store.toggle('a');
+      store.gathering.set(true);
+      await fixture.whenStable();
+      press('Delete', {}, document.body);
+      expect(dialog).not.toHaveBeenCalled();
+      expect(store.deleteSelected).not.toHaveBeenCalled();
+    });
+
+    it('Esc stops gathering first, then clears the selection', async () => {
+      const { store } = await long(ITEMS, []);
+      store.toggle('a');
+      store.gathering.set(true);
+      press('Escape', {}, document.body);
+      expect(store.stopGathering).toHaveBeenCalledTimes(1);
+      expect(store.clearSelection).not.toHaveBeenCalled();
+      store.gathering.set(false);
+      press('Escape', {}, document.body);
+      expect(store.clearSelection).toHaveBeenCalledTimes(1);
+    });
+
+    it('Esc and Delete in the open photo leave the selection alone', async () => {
+      const { store, router, fixture } = await long(ITEMS, []);
+      store.toggle('a');
+      await router.navigateByUrl('/photos/b');
+      await fixture.whenStable();
+      press('Escape', {}, document.body);
+      press('Delete', {}, document.body);
+      expect(store.clearSelection).not.toHaveBeenCalled();
+      expect(store.deleteSelected).not.toHaveBeenCalled();
+      await router.navigateByUrl('/');
+      await fixture.whenStable();
+      press('Escape', {}, document.body);
+      expect(store.clearSelection).toHaveBeenCalledTimes(1);
+    });
+
+    it('the focus stays on its photo when a month above loads and when the tile size changes', async () => {
+      const page = await long(many('2024-01', 300), [idle('2024-03', 50)]);
+      const { store, fixture, focused, reveal } = page;
+      await reveal('2024-01-40', '2024-01');
+      store.states.set([]);
+      store.items.set([...many('2024-03', 80), ...many('2024-01', 300)]);
+      await fixture.whenStable();
+      expect(focused()).toBe('2024-01-40');
+      TestBed.inject(TileSizeService).set('small');
+      await fixture.whenStable();
+      expect(focused()).toBe('2024-01-40');
+    });
+
+    it('the focus goes to the next photo when its own is deleted', async () => {
+      const { el, store, fixture, focused } = await long(ITEMS, []);
+      canvasOf(el).focus();
+      press('ArrowRight');
+      await fixture.whenStable();
+      press(' ');
+      press('Delete');
+      await vi.waitFor(() => expect(store.deleteSelected).toHaveBeenCalled());
+      await fixture.whenStable();
+      expect(focused()).toBe('c');
     });
   });
 

@@ -9,6 +9,8 @@
     @if (selecting()) {
       <sk-selection-bar
         [count]="store.selectedCount()"
+        [gathering]="store.gathering()"
+        (stop)="store.stopGathering()"
         [canDownload]="true"
         (download)="downloadSelection()"
         [canAddToAlbum]="canAddToAlbum()"
@@ -72,8 +74,9 @@
       [style.block-size.px]="layout().height"
       [style.margin-inline-end.px]="inset()"
       [style.--head-end.px]="view.start()"
-      (focusin)="focusTile($event)"
-      (focusout)="focused.set(null)"
+      role="group"
+      [attr.aria-label]="'tiles.photos' | transloco"
+      [tabindex]="layout().blocks.length ? keys.canvasTab() : -1"
     >
       @for (block of blocks(); track block.month) {
         <section
@@ -87,6 +90,11 @@
             [photos]="block.photos"
             [videos]="block.videos"
             [lang]="lang()"
+            [selectable]="canSelect()"
+            [selecting]="selecting()"
+            [state]="monthState(block)"
+            [ringTab]="block.month === focusedMonth() ? 0 : -1"
+            (toggled)="gathered(store.toggleMonth(block.month))"
           />
           @for (row of block.rows; track row.index) {
             <div
@@ -100,6 +108,7 @@
                   class="tile-link"
                   data-test="photo-link"
                   [attr.data-id]="tile.item.id"
+                  [tabindex]="keys.tileTab(tile.item.id)"
                   [routerLink]="['/photos', tile.item.id]"
                   [state]="{ fromTimeline: true }"
                   [style.inline-size.px]="tile.width"

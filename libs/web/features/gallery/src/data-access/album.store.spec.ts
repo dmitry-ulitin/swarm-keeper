@@ -161,4 +161,127 @@ describe('AlbumStore', () => {
     expect(store.items().map((i) => i.visibility)).toEqual(['family', 'private']);
     expect(api.get).toHaveBeenCalledTimes(2);
   });
+
+  describe('ranges and Select all', () => {
+    const picked = (store: { selected(): ReadonlySet<string> }) => new Set(store.selected());
+
+    /** Holds the next page back; call the result to let it through, or fail it. */
+    function hold(): (fail?: boolean) => void {
+      let settle!: (fail?: boolean) => void;
+      const page = api.page.getMockImplementation()!;
+      api.page.mockImplementationOnce(
+        (id, cursor) =>
+          new Promise((resolve, reject) => {
+            settle = (fail) =>
+              fail ? reject(new Error('offline')) : page(id, cursor).then(resolve, reject);
+          }),
+      );
+      return (fail) => settle(fail);
+    }
+
+    beforeEach(() => {
+      api.pages = {
+        first: { items: [item('a'), item('b')], nextCursor: 'c1' },
+        c1: { items: [item('c')], nextCursor: 'c2' },
+        c2: { items: [item('d')], nextCursor: null },
+      };
+    });
+
+    it('selectAll loads the remaining pages, then selects everything', async () => {
+      const store = setup();
+      await store.open('x');
+      store.toggle('b');
+      const done = store.selectAll();
+      expect(store.gathering()).toBe(true);
+      expect(picked(store)).toEqual(new Set(['b']));
+      expect(await done).toBe('done');
+      expect(picked(store)).toEqual(new Set(['a', 'b', 'c', 'd']));
+      expect(store.allSelected()).toBe(true);
+      expect(store.gathering()).toBe(false);
+    });
+
+    it('selectAll waits for a page already loading instead of asking twice', async () => {
+      const store = setup();
+      await store.open('x');
+      const release = hold();
+      void store.loadMore();
+      const done = store.selectAll();
+      release();
+      expect(await done).toBe('done');
+      expect(api.page.mock.calls.map((call) => call[1])).toEqual([undefined, 'c1', 'c2']);
+      expect(store.selectedCount()).toBe(4);
+    });
+
+    it('selectAll fails when a page fails, and leaves the selection', async () => {
+      const store = setup();
+      await store.open('x');
+      store.toggle('b');
+      const release = hold();
+      const done = store.selectAll();
+      release(true);
+      expect(await done).toBe('failed');
+      expect(picked(store)).toEqual(new Set(['b']));
+      expect(store.gathering()).toBe(false);
+      expect(await store.selectAll()).toBe('done');
+      expect(store.selectedCount()).toBe(4);
+    });
+
+    it.each(['stopGathering', 'clearSelection'] as const)(
+      '%s stops at the page being read',
+      async (stop) => {
+        const store = setup();
+        await store.open('x');
+        store.toggle('b');
+        const release = hold();
+        const done = store.selectAll();
+        store[stop]();
+        expect(await done).toBe('cancelled');
+        release();
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(api.page).toHaveBeenCalledTimes(2);
+        expect(store.selectedCount()).toBe(stop === 'clearSelection' ? 0 : 1);
+        expect(store.gathering()).toBe(false);
+      },
+    );
+
+    it('opening another album ends gathering', async () => {
+      const store = setup();
+      await store.open('x');
+      const release = hold();
+      const done = store.selectAll();
+      const opened = store.open('y');
+      expect(await done).toBe('cancelled');
+      release();
+      await opened;
+      expect(store.selectedCount()).toBe(0);
+      expect(store.gathering()).toBe(false);
+      expect(store.items().map((i) => i.id)).toEqual(['a', 'b']);
+    });
+
+    it('selectTo selects between two loaded photos in either direction', async () => {
+      const store = setup();
+      await store.open('x');
+      await store.loadMore();
+      store.toggle('c');
+      expect(await store.selectTo('a')).toBe('done');
+      expect(picked(store)).toEqual(new Set(['a', 'b', 'c']));
+      store.clearSelection();
+      store.toggle('a');
+      await store.selectTo('b');
+      expect(picked(store)).toEqual(new Set(['a', 'b']));
+      await store.drop(['b']);
+      await store.selectTo('c');
+      expect(picked(store)).toEqual(new Set(['a', 'c']));
+    });
+
+    it('a stretch follows the focus there and back', async () => {
+      const store = setup();
+      await store.open('x');
+      await store.loadMore();
+      store.stretch('a', 'b', true);
+      store.stretch('a', 'c', false);
+      store.stretch('a', 'b', false);
+      expect(picked(store)).toEqual(new Set(['a', 'b']));
+    });
+  });
 });

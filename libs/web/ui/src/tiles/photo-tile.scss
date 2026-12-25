@@ -1,6 +1,8 @@
 // Sized by the row it sits in; tokens only.
 :host {
   display: block;
+  // What lies over the photo stays below the page's sticky bars.
+  isolation: isolate;
 }
 
 .tile {
@@ -71,7 +73,11 @@ img {
   position: absolute;
   inset-block-start: var(--space-1);
   inset-inline-start: var(--space-1);
-  display: none;
+  z-index: 2;
+  display: flex;
+  // Out of sight it takes no taps, but the keyboard can still go there.
+  opacity: 0;
+  pointer-events: none;
   align-items: center;
   justify-content: center;
   inline-size: var(--space-6);
@@ -92,8 +98,25 @@ img {
 
 :host(.selectable:hover) .check,
 :host(.selectable:focus-within) .check,
-:host(.selecting) .check {
-  display: flex;
+:host(.selecting) .check,
+:host-context(a:focus-visible) .check {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+// The keyboard's place, over the photo and inside the selection border: a ring between two bands
+// of the page's colour stands out on any photo, in both themes.
+:host-context(a:focus-visible) .tile::after,
+.tile:has(.check:focus-visible)::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: calc(var(--selection-width) + var(--focus-ring-width));
+  border: var(--focus-ring-width) solid var(--focus-ring);
+  box-shadow:
+    0 0 0 var(--focus-ring-width) var(--surface-000),
+    inset 0 0 0 var(--focus-ring-width) var(--surface-000);
+  pointer-events: none;
 }
 
 :host(.selected) .tile {

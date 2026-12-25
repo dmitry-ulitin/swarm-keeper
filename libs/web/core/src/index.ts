@@ -15,6 +15,17 @@ export { onAccountChange } from './auth/on-account-change';
 export { safeReturnUrl } from './auth/return-url';
 export { filesFromDrop, isArchive, isZip } from './files-from-drop';
 export { HttpTranslocoLoader, provideI18n } from './i18n';
+export {
+  type Gathered,
+  NO_PICKS,
+  type Picks,
+  between,
+  dropPicks,
+  pickRange,
+  pickStretch,
+  toggleGroup,
+  togglePick,
+} from './picks';
 export { provideWebCore } from './provide-web-core';
 export { DownloadHub, type DownloadTarget } from './download-hub';
 export { UploadHub, type UploadRequest } from './upload-hub';

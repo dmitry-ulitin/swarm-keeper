@@ -229,6 +229,194 @@ describe('TrashPage', () => {
     expect(a.querySelector('sk-photo-tile')?.getAttribute('aria-selected')).toBe('false');
   });
 
+  describe('ranges, whole days and the keyboard', () => {
+    const press = (key: string, on: EventTarget = document.activeElement!, shiftKey = false) => {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      on.dispatchEvent(event);
+      return event;
+    };
+    const selected = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll<HTMLElement>('[data-test="trash-tile"]'))
+        .filter((t) => t.querySelector('sk-photo-tile')?.getAttribute('aria-selected') === 'true')
+        .map((t) => t.dataset['id']);
+    const rings = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll<HTMLElement>('[data-test="group-ring"]'));
+    const check = (tile: HTMLElement) =>
+      tile.querySelector<HTMLElement>('[data-test="tile-check"]')!;
+    const focused = () =>
+      document.activeElement?.closest<HTMLElement>('[data-test="trash-tile"]')?.dataset['id'];
+
+    /** The page in the document, with the focus on its first photo. */
+    async function entered(o: Parameters<typeof render>[0] = {}) {
+      const page = await render(o);
+      document.body.append(page.el);
+      page.q('canvas')!.focus();
+      await page.settle();
+      return page;
+    }
+
+    it("a day's ring shows none, some and all; a day not loaded whole is never 'all'", async () => {
+      const { el, tile, settle } = await render({ nextCursor: 'next' });
+      const states = () => rings(el).map((ring) => ring.getAttribute('aria-pressed'));
+      expect(states()).toEqual(['false', 'false']);
+      expect(rings(el)[0]!.getAttribute('aria-label')).toMatch(/^Select December 15/);
+      tile('a').click();
+      tile('c').click();
+      await settle();
+      expect(states()).toEqual(['mixed', 'mixed']);
+      rings(el)[0]!.click();
+      await settle();
+      expect(states()).toEqual(['true', 'mixed']);
+      rings(el)[1]!.click();
+      await settle();
+      // The rest of the day turned out to be empty, and c was selected already.
+      expect(selected(el)).toEqual(['a', 'b']);
+    });
+
+    it('the focus is on the rings: arrows move, Space and Enter toggle once', async () => {
+      const { el, q, tile, settle } = await entered();
+      expect(q('canvas')!.getAttribute('aria-label')).toBe('Photos');
+      expect(document.activeElement).toBe(check(tile('a')));
+      press('ArrowRight');
+      await settle();
+      expect(document.activeElement).toBe(check(tile('b')));
+      expect(
+        Array.from(q('canvas')!.querySelectorAll<HTMLElement>('button')).filter(
+          (button) => button.tabIndex === 0,
+        ),
+      ).toEqual([rings(el)[0], check(tile('b'))]);
+      for (const key of [' ', 'Enter']) {
+        // The browser clicks a button for these keys, unless the page takes them.
+        expect(press(key).defaultPrevented).toBe(false);
+        (document.activeElement as HTMLElement).click();
+        await settle();
+        expect(selected(el)).toEqual(key === ' ' ? ['b'] : []);
+      }
+      press('ArrowRight', document.activeElement!, true);
+      await settle();
+      expect(selected(el)).toEqual(['b', 'c']);
+      expect(focused()).toBe('c');
+    });
+
+    it('Shift+click selects to the tile, on the tile and on its ring', async () => {
+      const { el, tile, settle } = await render();
+      const shift = (on: HTMLElement) =>
+        on.dispatchEvent(
+          new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }),
+        );
+      tile('a').click();
+      shift(tile('c'));
+      await settle();
+      expect(selected(el)).toEqual(['a', 'b', 'c']);
+      tile('b').click();
+      check(tile('a')).click();
+      await settle();
+      expect(selected(el)).toEqual(['c']);
+      tile('b').click();
+      shift(check(tile('a')));
+      await settle();
+      expect(selected(el)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('Delete deletes forever after its question, and only with archive:purge-trash', async () => {
+      const member = await render();
+      member.tile('a').click();
+      press('Delete', document.body);
+      await member.settle();
+      expect(member.dialog).not.toHaveBeenCalled();
+      const admin = await render({ permissions: ADMIN });
+      press('Delete', document.body);
+      await admin.settle();
+      expect(admin.dialog).not.toHaveBeenCalled();
+      admin.tile('a').click();
+      press('Delete', document.body);
+      await admin.settle();
+      expect(admin.dialog).toHaveBeenCalledWith(ConfirmPurgeDialog, {
+        data: { count: 1, all: false },
+      });
+      expect(admin.api.purge).toHaveBeenCalledWith(['a']);
+      const declined = await render({ permissions: ADMIN, confirm: false });
+      declined.tile('a').click();
+      press('Backspace', document.body);
+      await declined.settle();
+      expect(declined.dialog).toHaveBeenCalledTimes(1);
+      expect(declined.api.purge).not.toHaveBeenCalled();
+    });
+
+    it('Esc stops gathering first, then clears, and leaves the selection behind an open dialog', async () => {
+      const { el, q, api, tile, settle } = await render({ nextCursor: 'next' });
+      tile('a').click();
+      api.page.mockImplementationOnce(() => new Promise<Page>(() => undefined));
+      rings(el)[1]!.click();
+      await settle();
+      expect(q('trash-gathering')?.textContent?.trim()).toBe('Adding the rest…');
+      expect(q('trash-restore')).toBeNull();
+      press('Escape', document.body);
+      await settle();
+      expect(q('trash-gathering')).toBeNull();
+      expect(selected(el)).toEqual(['a']);
+      const overlay = document.createElement('div');
+      overlay.className = 'cdk-overlay-container';
+      overlay.innerHTML = '<div class="cdk-overlay-backdrop"></div>';
+      document.body.append(overlay);
+      press('Escape', document.body);
+      overlay.remove();
+      expect(q('trash-restore')).not.toBeNull();
+      press('Escape', document.body);
+      await settle();
+      expect(selected(el)).toEqual([]);
+    });
+
+    it('Cancel gives the keyboard back to the photos', async () => {
+      const { el, q, api, settle } = await render({ nextCursor: 'next' });
+      document.body.append(el);
+      api.page.mockImplementationOnce(() => new Promise<Page>(() => undefined));
+      rings(el)[1]!.click();
+      await settle();
+      q('trash-stop')!.focus();
+      q('trash-stop')!.click();
+      await settle();
+      expect(focused()).toBe('a');
+    });
+
+    it('leaving the trash reads no further and says nothing', async () => {
+      const { el, api, snack, settle, fixture } = await render({ nextCursor: 'next' });
+      let fail!: (error: Error) => void;
+      api.page.mockImplementationOnce(() => new Promise<Page>((_, reject) => (fail = reject)));
+      rings(el)[1]!.click();
+      await settle();
+      fixture.destroy();
+      fail(new Error('offline'));
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(snack).not.toHaveBeenCalled();
+    });
+
+    it('Cancel stops gathering, and a failure says so', async () => {
+      const { el, q, api, snack, settle } = await render({ nextCursor: 'next' });
+      api.page.mockImplementationOnce(() => new Promise<Page>(() => undefined));
+      rings(el)[1]!.click();
+      await settle();
+      q('trash-stop')!.click();
+      await settle();
+      expect(q('trash-selection')).toBeNull();
+      const failing = await render({ nextCursor: 'next' });
+      failing.api.page.mockRejectedValueOnce(new Error('offline'));
+      rings(failing.el)[1]!.click();
+      await failing.settle();
+      expect(snack).not.toHaveBeenCalled();
+      expect(failing.snack).toHaveBeenCalledWith(
+        'Could not load all the photos. The selection has not changed',
+        undefined,
+        { duration: 5000 },
+      );
+    });
+  });
+
   it('has no literal text in its templates', () => {
     expect(literalText(`${FEATURE}/trash.page.html`)).toBe('');
     expect(literalText(`${UI}/confirm-purge.dialog.html`)).toBe('');
