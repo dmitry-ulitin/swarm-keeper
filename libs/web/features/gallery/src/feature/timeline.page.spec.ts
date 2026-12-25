@@ -844,6 +844,82 @@ describe('TimelinePage', () => {
     });
   });
 
+  describe('opening at a place', () => {
+    beforeEach(() => mockScroll());
+    afterEach(() => vi.restoreAllMocks());
+
+    const YEARS = ['2024-03', '2021-08', '2021-06', '1978-05'];
+    const top = (el: HTMLElement, month: string) => {
+      const block = Array.from(el.querySelectorAll<HTMLElement>('[data-test="month"]')).find((m) =>
+        m.querySelector('.name')?.textContent?.includes(month),
+      );
+      return block && parseFloat(block.style.insetBlockStart);
+    };
+    /** The page at `url`; its months become known once the canvas can be measured. */
+    const open = async (url: string, o: { loading?: boolean } = {}) => {
+      const months = YEARS.map((month) => idle(month, 300));
+      const page = await long([], months, { url, loading: true });
+      page.store.loaded.set(!o.loading);
+      await page.fixture.whenStable();
+      return page;
+    };
+
+    it('opens at the month in the address', async () => {
+      const { el, fixture, store } = await open('/?at=2021-06');
+      expect(scrollY).toBeGreaterThan(0);
+      expect(scrollY).toBeCloseTo(top(el, 'June 2021')!, 0);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await fixture.whenStable();
+      // The newest months were never asked for on the way.
+      expect(store.want.mock.calls.flatMap(([months]) => months)).not.toContain('2024-03');
+      expect(store.want.mock.lastCall![0][0]).toBe('2021-06');
+    });
+
+    it('a year opens at its newest month', async () => {
+      const { el } = await open('/?at=2021');
+      expect(scrollY).toBeCloseTo(top(el, 'August 2021')!, 0);
+    });
+
+    it('opens at the nearest older month when that one is not there', async () => {
+      const { el } = await open('/?at=2023-01&favorite=yes');
+      expect(scrollY).toBeCloseTo(top(el, 'August 2021')!, 0);
+    });
+
+    it('waits for the months to be known, and goes there once', async () => {
+      const { el, store, fixture } = await open('/?at=2021-06', { loading: true });
+      expect(scrollY).toBe(0);
+      store.loaded.set(true);
+      await fixture.whenStable();
+      expect(scrollY).toBeCloseTo(top(el, 'June 2021')!, 0);
+      scrollY = 0;
+      window.dispatchEvent(new Event('scroll'));
+      store.states.set(YEARS.map((month) => idle(month, 310)));
+      await fixture.whenStable();
+      expect(scrollY).toBe(0);
+    });
+
+    it('nonsense opens at the top, and reads what is there', async () => {
+      const { store } = await open('/?at=2021-13');
+      expect(scrollY).toBe(0);
+      expect(store.want.mock.lastCall![0][0]).toBe('2024-03');
+    });
+
+    it('a filter that leaves nothing does not stop the next one', async () => {
+      const { store, fixture } = await long([], [], { url: '/?at=2021&favorite=yes' });
+      store.states.set(YEARS.map((month) => idle(month, 300)));
+      await fixture.whenStable();
+      expect(scrollY).toBe(0);
+      expect(store.want.mock.lastCall![0][0]).toBe('2024-03');
+    });
+
+    it('changing the filter drops the place from the address', async () => {
+      const { el, fixture, router } = await open('/?at=2021&favorite=yes');
+      el.querySelector<HTMLElement>('[data-test="filter-chip-favorite"]')!.click();
+      await fixture.whenStable();
+      expect(router.url).toBe('/');
+    });
+  });
+
   describe('the photo closed in the viewer', () => {
     beforeEach(mockScroll);
     afterEach(() => vi.restoreAllMocks());

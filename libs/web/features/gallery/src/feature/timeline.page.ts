@@ -22,7 +22,7 @@ import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { AppearanceService, AuthService, DownloadHub, type Gathered } from '@swarm-keeper/web-core';
-import { TimelineStore } from '../data-access';
+import { TimelineStore, nearestPeriod } from '../data-access';
 import {
   ActionSnackBar,
   PhotoTile,
@@ -52,6 +52,7 @@ import { FavoriteStar } from './favorite-star';
 import { PhotosDrop } from './photos-drop';
 import { PhotosFilter } from './photos-filter';
 import { PhotosHeading } from './photos-heading';
+import { type HeldPlace, keepPlace, openingPlace } from './photos-place';
 import { TilePress } from './tile-press';
 import {
   type LayoutOptions,
@@ -243,8 +244,10 @@ export class TimelinePage {
     }
     return placeAt(layout, top);
   });
-  /** The person is moving along the scale: nothing loads until it rests. */
-  private readonly passing = signal(false);
+  /** Where the page opens, if not at the top; known months are needed to go there. */
+  private opening = openingPlace();
+  /** The person is moving along the scale, or the page is not where it opens yet: nothing loads. */
+  private readonly passing = signal(this.opening !== null);
   private rest: ReturnType<typeof setTimeout> | undefined;
   /** The photo being revealed, and whether the page has gone to its month already. */
   private sought: { id: string; month: string } | null = null;
@@ -353,6 +356,17 @@ export class TimelinePage {
     this.view.onUserScroll(() => {
       this.asked.set(null);
       this.store.revealed();
+    });
+    effect(() => {
+      if (!this.store.loaded() || !this.opening) return;
+      const place = this.opening;
+      this.opening = null;
+      untracked(() => this.openAt(place));
+    });
+    keepPlace(() => {
+      const { index, part } = this.current();
+      const at = this.layout().blocks[index]?.month;
+      return at === undefined ? null : { at, part };
     });
     effect(() => this.reveal());
     keepBarFocus({
@@ -473,6 +487,14 @@ export class TimelinePage {
       if (rest)
         this.goTo(Math.min(Math.max(top - height / 2, rest.top + rest.height - height), top));
     }
+  }
+
+  /** Goes to the place, or to what is left nearest to it. */
+  private openAt({ at, part }: HeldPlace): void {
+    const months = this.layout().blocks.map((block) => block.month);
+    const month = nearestPeriod(months, at);
+    if (month === null) this.passing.set(false);
+    else this.jump({ index: months.indexOf(month), part: month === at ? part : 0 });
   }
 
   /** Goes to a place on the scale. */

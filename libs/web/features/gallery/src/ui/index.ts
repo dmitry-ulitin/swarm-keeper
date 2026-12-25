@@ -1,4 +1,4 @@
-export { type Level } from './level-switch';
+export { type Level, LevelSwitch } from './level-switch';
 export { MonthHeading } from './month-heading';
 export { NothingMatches } from './nothing-matches';
 export { TimelineScale } from './timeline-scale';

@@ -52,7 +52,8 @@ export class PhotosFilter {
 
   private go(filter: TimelineFilter): void {
     void this.router.navigate([LEVEL_PATH[this.level()]], {
-      queryParams: filterParams(filter),
+      // The page keeps its place by itself: the one in the address was for opening it.
+      queryParams: { ...filterParams(filter), at: null },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
