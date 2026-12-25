@@ -372,6 +372,30 @@ describe('TrashPage', () => {
       expect(selected(el)).toEqual([]);
     });
 
+    it('Cancel gives the keyboard back to the photos', async () => {
+      const { el, q, api, settle } = await render({ nextCursor: 'next' });
+      document.body.append(el);
+      api.page.mockImplementationOnce(() => new Promise<Page>(() => undefined));
+      rings(el)[1]!.click();
+      await settle();
+      q('trash-stop')!.focus();
+      q('trash-stop')!.click();
+      await settle();
+      expect(focused()).toBe('a');
+    });
+
+    it('leaving the trash reads no further and says nothing', async () => {
+      const { el, api, snack, settle, fixture } = await render({ nextCursor: 'next' });
+      let fail!: (error: Error) => void;
+      api.page.mockImplementationOnce(() => new Promise<Page>((_, reject) => (fail = reject)));
+      rings(el)[1]!.click();
+      await settle();
+      fixture.destroy();
+      fail(new Error('offline'));
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(snack).not.toHaveBeenCalled();
+    });
+
     it('Cancel stops gathering, and a failure says so', async () => {
       const { el, q, api, snack, settle } = await render({ nextCursor: 'next' });
       api.page.mockImplementationOnce(() => new Promise<Page>(() => undefined));

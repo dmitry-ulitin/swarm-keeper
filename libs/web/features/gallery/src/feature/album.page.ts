@@ -30,6 +30,7 @@ import {
   TileSizeSwitch,
   justify,
   holdPlace,
+  keepBarFocus,
   loadNearEnd,
   pageKey,
   tokenPx,
@@ -180,6 +181,12 @@ export class AlbumPage {
       const id = this.albumId();
       untracked(() => void this.store.open(id));
     });
+    keepBarFocus({
+      state: () => [this.selecting(), this.store.gathering()],
+      heading: this.heading,
+      bar: this.bar,
+      canvas: this.canvas,
+    });
     holdPlace({
       container: this.container,
       heading: this.heading,
@@ -191,6 +198,8 @@ export class AlbumPage {
       loadMore: () => this.store.loadMore(),
     });
     const destroyRef = inject(DestroyRef);
+    // The store belongs to the route and outlives the page.
+    destroyRef.onDestroy(() => this.store.stopGathering());
     afterNextRender(() => {
       const container = this.container()?.nativeElement;
       if (container && typeof ResizeObserver !== 'undefined') {
@@ -286,7 +295,11 @@ export class AlbumPage {
     this.downloads.request({ albumId: this.albumId() });
   }
 
+  /** A deletion is under way: the key pressed again would send the same photos. */
+  private deleting = false;
+
   protected async deleteSelection(): Promise<void> {
+    if (this.deleting) return;
     // Several items ask first: a stray tile in a selection is easy to miss. One goes at once.
     const count = this.store.selectedCount();
     if (count > 1) {
@@ -296,6 +309,7 @@ export class AlbumPage {
       );
       if (sure !== true) return;
     }
+    this.deleting = true;
     try {
       const ids = await this.store.deleteSelected();
       this.snackBar
@@ -310,6 +324,8 @@ export class AlbumPage {
         });
     } catch {
       this.say(this.text('gallery.trash.failed'));
+    } finally {
+      this.deleting = false;
     }
   }
 

@@ -53,6 +53,8 @@ export class TilePress {
     // menu) must not swallow this press's click.
     this.longPressed = false;
     this.cancel();
+    // With a modifier key it is a click of its own, however slow.
+    if (event.shiftKey || event.ctrlKey || event.metaKey) return;
     this.press = {
       x: event.clientX ?? 0,
       y: event.clientY ?? 0,

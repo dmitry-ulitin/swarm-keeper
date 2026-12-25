@@ -4,6 +4,7 @@ export { type JustifiedRow, type JustifiedTile, justify } from './tiles/justify'
 export { holdPlace } from './tiles/hold-place';
 export { loadNearEnd } from './tiles/near-end';
 export { TileSizeService, type TileSize } from './tiles/tile-size.service';
+export { keepBarFocus } from './tiles/keep-bar-focus';
 export { GroupRing, type GroupState, groupState } from './tiles/group-ring';
 export { TileSizeSwitch } from './tiles/tile-size-switch';
 export {

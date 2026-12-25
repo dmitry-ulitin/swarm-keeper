@@ -284,7 +284,7 @@ it('a photo dropped by re-reading its month leaves the selection and the anchor'
 ```
 
 - [ ] **Step 2: Run the store spec.** Expected: the new tests FAIL, `selectTo is not a function`.
-- [ ] **Step 3: Implement.** A `needed` set joins `wanted` in `pump` (after it) and in the loop condition of `read`. A range needs every month from the newer photo's to the one before the older photo's to be `ready`; stale months count as ready. Needed months that are `failed` go back to `idle` first. Whether it is complete is checked after every reading of a month or the summary; months gone from the summary are no longer needed. The order for `pickRange` is taken when it is complete.
+- [ ] **Step 3: Implement.** A `needed` set joins `wanted` in `pump` (after it) and in the loop condition of `read`. A range needs every month from the newer photo's to the one before the older photo's to be `ready`; stale months are read again, the older photo's own month included (corrected by the final review: they counted as ready, and a range after an upload quietly lacked the new photos). Needed months that are `failed` go back to `idle` first. Whether it is complete is checked after every reading of a month or the summary; months gone from the summary are no longer needed. The order for `pickRange` is taken when it is complete.
 - [ ] **Step 4: Run the store spec.** Expected: PASS, the old tests included.
 - [ ] **Step 5: Commit** `feat(web): the timeline store selects ranges and whole months`.
 

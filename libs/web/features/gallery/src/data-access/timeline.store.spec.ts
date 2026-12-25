@@ -641,6 +641,95 @@ describe('TimelineStore', () => {
       expect(picked(store)).toEqual(new Set(['b', 'new', 'x', 'y', 'c']));
     });
 
+    describe('after an upload into months already loaded', () => {
+      /** All three months are loaded, then one photo comes to each; nothing is on the screen. */
+      async function uploaded() {
+        const { store } = await opened('2024-03', '2024-01', '2023-12');
+        store.want([]);
+        store.toggle('b');
+        api.data['2024-03']![0]!.push(tile('b2', '2024-03-01T09:00:00.000'));
+        api.data['2024-01']![0]!.push(tile('x2', '2024-01-08T20:00:00.000'));
+        api.data['2023-12']![0]!.unshift(tile('c0', '2023-12-25T10:00:00.000'));
+        await store.load();
+        await settle();
+        api.monthPage.mockClear();
+        return store;
+      }
+
+      it('a range has the new photos of every month, the older end included', async () => {
+        const store = await uploaded();
+        const done = store.selectTo('c');
+        expect(store.gathering()).toBe(true);
+        await settle();
+        expect(await done).toBe('done');
+        expect(picked(store)).toEqual(new Set(['b', 'b2', 'x', 'x2', 'y', 'c0', 'c']));
+      });
+
+      it('a whole month has them too', async () => {
+        const store = await uploaded();
+        const done = store.toggleMonth('2024-01');
+        await settle();
+        expect(await done).toBe('done');
+        expect(picked(store)).toEqual(new Set(['b', 'x', 'x2', 'y']));
+      });
+
+      it('a month that cannot be read again fails the range, and a second try reads it', async () => {
+        const store = await uploaded();
+        const release = api.hold();
+        const done = store.selectTo('c');
+        release(true);
+        await settle();
+        expect(await done).toBe('failed');
+        expect(picked(store)).toEqual(new Set(['b']));
+        const again = store.selectTo('c');
+        await settle();
+        expect(await again).toBe('done');
+        expect(store.selectedCount()).toBe(7);
+      });
+
+      it('ends though uploads elsewhere keep coming: no month is read over and over', async () => {
+        const store = await uploaded();
+        const releases = [api.hold(), api.hold(), api.hold()];
+        const done = store.selectTo('c');
+        for (const release of releases) {
+          release();
+          await settle();
+          await store.load();
+          await settle();
+        }
+        expect(await done).toBe('done');
+        expect(asked()).toHaveLength(4);
+        expect(store.selectedCount()).toBe(7);
+      });
+
+      it('a month wholly selected is taken out at once, without reading it again', async () => {
+        const { store } = await opened('2024-03', '2023-12');
+        store.want([]);
+        await store.toggleMonth('2024-03');
+        await store.load();
+        api.monthPage.mockClear();
+        expect(await store.toggleMonth('2024-03')).toBe('done');
+        expect(store.selectedCount()).toBe(0);
+        expect(api.monthPage).not.toHaveBeenCalled();
+      });
+    });
+
+    it('reads nothing more once the page is gone', async () => {
+      for (const month of ['2023-08', '2023-09', '2023-10', '2023-11']) {
+        api.data[month] = [[tile(`m${month}`, `${month}-05T10:00:00.000`)]];
+      }
+      const { store } = await opened('2024-03', '2023-08');
+      store.toggle('b');
+      const releases = Array.from({ length: MAX_LOADS }, () => api.hold());
+      const done = store.selectTo('m2023-08');
+      api.monthPage.mockClear();
+      TestBed.resetTestingModule();
+      expect(await done).toBe('cancelled');
+      for (const release of releases) release();
+      await settle();
+      expect(api.monthPage).not.toHaveBeenCalled();
+    });
+
     it('a month that cannot be read fails the range and leaves the selection', async () => {
       const { store } = await opened('2024-03', '2023-12');
       store.toggle('b');

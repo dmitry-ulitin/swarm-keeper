@@ -160,6 +160,8 @@ export const TimelineStore = signalStore(
       lacks: () => string[];
       finish: () => void;
       end: (how: Gathered) => void;
+      /** Months read whole since it began. */
+      had: Set<string>;
     } | null = null;
 
     const order = () => store.items().map((item) => item.id);
@@ -206,15 +208,14 @@ export const TimelineStore = signalStore(
         if (cursor === null) {
           const items = find(name)?.items ?? [];
           patchState(store, { chosen: reconcileSelection(store.chosen(), name, items) });
+          gather?.had.add(name);
           advance();
         }
       } catch {
+        const needed = gather?.lacks().includes(name);
         if (again) refused.add(name);
-        else {
-          const needed = gather?.lacks().includes(name);
-          setStatus(name, 'failed');
-          if (needed) endGathering('failed');
-        }
+        else setStatus(name, 'failed');
+        if (needed) endGathering('failed');
       }
     }
 
@@ -302,16 +303,28 @@ export const TimelineStore = signalStore(
         return Promise.resolve('done');
       }
       return new Promise((end) => {
-        gather = { lacks, finish, end };
-        for (const name of now) if (find(name)?.status === 'failed') setStatus(name, 'idle');
+        gather = { lacks, finish, end, had: new Set() };
+        for (const name of now) {
+          refused.delete(name);
+          if (find(name)?.status === 'failed') setStatus(name, 'idle');
+        }
         patchState(store, { gathering: true });
         pump();
       });
     }
 
     /**
+     * The month may hold photos we do not know of: it changed since it was read. Every upload
+     * makes all months stale, so once read for the selection under way, a month is read again only
+     * when it is short of photos; else a long import would never let the selection end.
+     */
+    function outdated({ month, stale, items, photos, videos }: MonthView): boolean {
+      return stale && !(gather?.had.has(month) && items.length >= photos + videos);
+    }
+
+    /**
      * The months a range between two photos lacks. Months load from their newest photo on, so the
-     * older photo's own month needs no more than what is loaded of it.
+     * older photo's own month needs no more than what is loaded of it, unless that is out of date.
      */
     function lackedBetween(a: string, b: string): string[] {
       const months = store.months();
@@ -320,8 +333,10 @@ export const TimelineStore = signalStore(
       const [from, to] = [at(a), at(b)];
       if (from < 0 || to < 0) return [];
       return months
-        .slice(Math.min(from, to), Math.max(from, to))
-        .filter((month) => month.status !== 'ready')
+        .slice(Math.min(from, to), Math.max(from, to) + 1)
+        .filter((month, i, { length }) =>
+          i === length - 1 ? outdated(month) : month.status !== 'ready' || outdated(month),
+        )
         .map((month) => month.month);
     }
 
@@ -461,10 +476,15 @@ export const TimelineStore = signalStore(
 
       /** Selects the whole month, or takes it out when all of it is selected. */
       toggleMonth(name: string): Promise<Gathered> {
+        const now = find(name);
+        // As its ring shows it: all of it is selected, so it only goes.
+        const whole =
+          now?.status === 'ready' &&
+          (store.pickedByMonth().get(name) ?? 0) >= now.photos + now.videos;
         return gatherFor(
           () => {
-            const month = find(name);
-            return month && month.status !== 'ready' ? [name] : [];
+            const month = whole ? undefined : find(name);
+            return month && (month.status !== 'ready' || outdated(month)) ? [name] : [];
           },
           () => pick(toggleGroup(picks(), find(name)?.items.map((item) => item.id) ?? [])),
         );
@@ -599,6 +619,8 @@ export const TimelineStore = signalStore(
       inject(DestroyRef).onDestroy(() => {
         clearInterval(timer);
         store.cancelRefresh();
+        store.stopGathering();
+        store.want([]);
       });
     },
   }),

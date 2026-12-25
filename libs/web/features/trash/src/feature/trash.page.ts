@@ -24,6 +24,7 @@ import {
   TileSizeService,
   groupState,
   justify,
+  keepBarFocus,
   loadNearEnd,
   pageKey,
   tokenPx,
@@ -160,7 +161,13 @@ export class TrashPage {
       items: this.store.items,
       loadMore: () => this.store.loadMore(),
     });
+    keepBarFocus({
+      state: () => [this.selecting(), this.store.gathering()],
+      bar: this.bar,
+      canvas: this.canvas,
+    });
     const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => this.store.stopGathering());
     // A click anywhere on a tile toggles it, and with Shift selects up to it. It is caught on its
     // way down, before the check ring would handle it a second time.
     const host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;

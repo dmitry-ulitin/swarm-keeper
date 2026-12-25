@@ -40,6 +40,7 @@ import {
   type KeyRows,
   TileKeys,
   groupState,
+  keepBarFocus,
   pageKey,
   tokenPx,
 } from '@swarm-keeper/web-ui';
@@ -312,6 +313,11 @@ export class TimelinePage {
       this.store.revealed();
     });
     effect(() => this.reveal());
+    keepBarFocus({
+      state: () => [this.selecting(), this.store.gathering()],
+      bar: this.bar,
+      canvas: this.canvas,
+    });
     // The page ended before the asked place: try again whenever the layout changes.
     let short = false;
     effect(() => {
@@ -487,10 +493,15 @@ export class TimelinePage {
     this.downloads.request({ assetIds: [...this.store.selected()] });
   }
 
+  /** A deletion is under way: the key pressed again would send the same photos. */
+  private deleting = false;
+
   protected async deleteSelection(): Promise<void> {
+    if (this.deleting) return;
     // Several items ask first: a stray tile in a selection is easy to miss. One goes at once.
     const count = this.store.selectedCount();
     if (count > 1 && !(await this.confirmTrash({ count }))) return;
+    this.deleting = true;
     try {
       const ids = await this.store.deleteSelected();
       // Someone else had deleted them all.
@@ -505,6 +516,8 @@ export class TimelinePage {
         .subscribe(() => void this.undo(ids));
     } catch {
       this.snackBar.open(this.text('gallery.trash.failed'), undefined, { duration: UNDO_MS });
+    } finally {
+      this.deleting = false;
     }
   }
 

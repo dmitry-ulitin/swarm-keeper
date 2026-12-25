@@ -518,6 +518,60 @@ describe('AlbumPage', () => {
       expect(r.store.deleteSelected).toHaveBeenCalledTimes(1);
     });
 
+    it('a second Delete waits for the first', async () => {
+      const r = await render({ items: three(), ...READ });
+      r.store.toggle('x');
+      await r.settle();
+      let answer!: (ids: string[]) => void;
+      r.store.deleteSelected.mockImplementationOnce(
+        () => new Promise<string[]>((resolve) => (answer = resolve)),
+      );
+      press('Delete', {}, document.body);
+      press('Delete', {}, document.body);
+      expect(r.store.deleteSelected).toHaveBeenCalledTimes(1);
+      answer(['x']);
+      await r.settle();
+      expect(r.snack).toHaveBeenCalledTimes(1);
+      press('Delete', {}, document.body);
+      expect(r.store.deleteSelected).toHaveBeenCalledTimes(2);
+    });
+
+    it('the keyboard keeps its place as the bar comes, changes and goes', async () => {
+      const r = await render({ items: three(), ...READ });
+      document.body.append(r.harness.fixture.nativeElement as HTMLElement);
+      r.store.selectAll.mockImplementationOnce(async () => {
+        r.store.gathering.set(true);
+        return 'done';
+      });
+      r.q('album-menu')!.focus();
+      await r.click('album-menu');
+      await r.click('album-select-all');
+      expect(document.activeElement).toBe(r.q('selection-stop'));
+      r.store.gathering.set(false);
+      r.store.selected.set(new Set(['x', 'y', 'z']));
+      await r.settle();
+      expect(document.activeElement).toBe(r.q('selection-clear'));
+      await r.click('selection-clear');
+      expect(focused()).toBe('x');
+    });
+
+    it('a bar that comes while the focus is elsewhere does not take it', async () => {
+      const r = await entered();
+      r.store.gathering.set(true);
+      await r.settle();
+      expect(focused()).toBe('x');
+      (document.activeElement as HTMLElement).blur();
+      r.store.gathering.set(false);
+      await r.settle();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('leaving the album stops gathering', async () => {
+      const r = await render({ items: three(), ...READ });
+      r.harness.fixture.destroy();
+      expect(r.store.stopGathering).toHaveBeenCalledTimes(1);
+    });
+
     it('Esc stops gathering, then clears; the open photo has the keys to itself', async () => {
       const r = await render({ items: three(), ...READ });
       r.store.toggle('x');

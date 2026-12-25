@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
-import { TimelinePage } from './timeline.page';
+import { LONG_PRESS_MS, TimelinePage } from './timeline.page';
 import { AddToAlbum } from './add-to-album';
 
 /** The months of `items`, all loaded, with other counts or states where `months` gives them. */
@@ -343,6 +343,24 @@ describe('TimelinePage', () => {
       expect(store.selectTo.mock.calls).toEqual([['c'], ['b']]);
       expect(store.toggle).not.toHaveBeenCalled();
       expect(go).not.toHaveBeenCalled();
+    });
+
+    it('a slow Shift+click is no long press: it still selects to the photo', async () => {
+      const { el, store } = await whole();
+      vi.useFakeTimers();
+      try {
+        for (const key of ['shiftKey', 'ctrlKey', 'metaKey']) {
+          link(el, 'c').dispatchEvent(
+            Object.assign(new Event('pointerdown', { bubbles: true }), { button: 0, [key]: true }),
+          );
+          vi.advanceTimersByTime(LONG_PRESS_MS * 2);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(store.toggle).not.toHaveBeenCalled();
+      mouse(link(el, 'c'), 'click', { shiftKey: true });
+      expect(store.selectTo.mock.calls).toEqual([['c']]);
     });
 
     it('Shift+mousedown marks no text', async () => {
@@ -1021,6 +1039,36 @@ describe('TimelinePage', () => {
       press(key, {}, document.body);
       expect(dialog).toHaveBeenCalledTimes(1);
       await vi.waitFor(() => expect(store.deleteSelected).toHaveBeenCalledTimes(2));
+    });
+
+    it('a second Delete waits for the first', async () => {
+      const { store, fixture, dialog } = await long(ITEMS, []);
+      store.toggle('a');
+      store.toggle('b');
+      await fixture.whenStable();
+      let answer!: (ids: string[]) => void;
+      store.deleteSelected.mockImplementationOnce(
+        () => new Promise<string[]>((resolve) => (answer = resolve)),
+      );
+      press('Delete', {}, document.body);
+      await vi.waitFor(() => expect(store.deleteSelected).toHaveBeenCalledTimes(1));
+      press('Delete', {}, document.body);
+      await fixture.whenStable();
+      expect(dialog).toHaveBeenCalledTimes(1);
+      answer(['a', 'b']);
+      await fixture.whenStable();
+      press('Delete', {}, document.body);
+      expect(dialog).toHaveBeenCalledTimes(2);
+    });
+
+    it('Cancel gives the keyboard back to the photos', async () => {
+      const { el, store, fixture, focused } = await long(ITEMS, []);
+      store.gathering.set(true);
+      await fixture.whenStable();
+      el.querySelector<HTMLElement>('[data-test="selection-stop"]')!.focus();
+      store.gathering.set(false);
+      await fixture.whenStable();
+      expect(focused()).toBe('a');
     });
 
     it('Delete does nothing without the right to all of them, or while more is loading', async () => {
