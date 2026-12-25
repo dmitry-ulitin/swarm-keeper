@@ -26,7 +26,7 @@
     } @else {
       <header #heading class="head">
         <h1 class="title">{{ 'gallery.title' | transloco }}</h1>
-        @if (store.items().length > 0) {
+        @if (store.months().length > 0) {
           <sk-tile-size-switch />
         }
       </header>
@@ -64,58 +64,104 @@
       </div>
     }
 
-    @for (section of sections(); track section.month) {
-      <section class="month" data-test="month">
-        <sk-month-heading
-          [month]="section.month"
-          [photos]="section.photos"
-          [videos]="section.videos"
-          [lang]="lang()"
-        />
-        @for (row of section.rows; track $index) {
-          <div class="row" [style.block-size.px]="row.height" [style.gap.px]="gapPx">
-            @for (tile of row.tiles; track tile.item.id) {
-              <a
-                class="tile-link"
-                data-test="photo-link"
-                [attr.data-id]="tile.item.id"
-                [routerLink]="['/photos', tile.item.id]"
-                [state]="{ fromTimeline: true }"
-                [style.inline-size.px]="tile.width"
-                (pointerdown)="press.start($event, tile.item.id)"
-                (pointermove)="press.move($event)"
-                (pointerup)="press.cancel()"
-                (pointercancel)="press.cancel()"
-                (pointerleave)="press.cancel()"
-                (contextmenu)="press.contextMenu($event)"
-              >
-                <sk-photo-tile
-                  [item]="tile.item"
-                  [rowHeight]="row.height"
-                  [lang]="lang()"
-                  [selectable]="canSelect()"
-                  [selected]="store.selected().has(tile.item.id)"
-                  [selecting]="selecting()"
-                  (toggled)="store.toggle(tile.item.id)"
-                />
-              </a>
-            }
-          </div>
-        }
-      </section>
-    }
-
-    @if (store.nextCursor()) {
-      <button
-        #sentinel
-        class="more"
-        matButton="text"
-        type="button"
-        data-test="load-more"
-        (click)="store.loadMore()"
-      >
-        {{ 'gallery.loadMore' | transloco }}
-      </button>
+    <div #probe class="probe" aria-hidden="true"></div>
+    <div
+      #canvas
+      class="canvas"
+      data-test="canvas"
+      [style.block-size.px]="layout().height"
+      [style.margin-inline-end.px]="inset()"
+      [style.--head-end.px]="view.start()"
+      (focusin)="focusTile($event)"
+      (focusout)="focused.set(null)"
+    >
+      @for (block of blocks(); track block.month) {
+        <section
+          class="month"
+          data-test="month"
+          [style.inset-block-start.px]="block.top"
+          [style.block-size.px]="block.height"
+        >
+          <sk-month-heading
+            [month]="block.month"
+            [photos]="block.photos"
+            [videos]="block.videos"
+            [lang]="lang()"
+          />
+          @for (row of block.rows; track row.index) {
+            <div
+              class="row"
+              [style.inset-block-start.px]="row.top - block.top"
+              [style.block-size.px]="row.height"
+              [style.gap.px]="gapPx"
+            >
+              @for (tile of row.tiles; track tile.item.id) {
+                <a
+                  class="tile-link"
+                  data-test="photo-link"
+                  [attr.data-id]="tile.item.id"
+                  [routerLink]="['/photos', tile.item.id]"
+                  [state]="{ fromTimeline: true }"
+                  [style.inline-size.px]="tile.width"
+                  (pointerdown)="press.start($event, tile.item.id)"
+                  (pointermove)="press.move($event)"
+                  (pointerup)="press.cancel()"
+                  (pointercancel)="press.cancel()"
+                  (pointerleave)="press.cancel()"
+                  (contextmenu)="press.contextMenu($event)"
+                >
+                  <sk-photo-tile
+                    [item]="tile.item"
+                    [rowHeight]="row.height"
+                    [lang]="lang()"
+                    [selectable]="canSelect()"
+                    [selected]="store.selected().has(tile.item.id)"
+                    [selecting]="selecting()"
+                    (toggled)="store.toggle(tile.item.id)"
+                  />
+                </a>
+              }
+            </div>
+          }
+          @if (block.rest; as rest) {
+            <div
+              class="rest"
+              data-test="month-rest"
+              [style.inset-block-start.px]="rest.top - block.top"
+              [style.block-size.px]="rest.height"
+              [style.background-size]="placeholder()"
+            >
+              @if (block.status === 'failed') {
+                <p class="note danger failed" role="alert" data-test="month-failed">
+                  {{ 'gallery.month.failed' | transloco }}
+                  <button
+                    matButton="text"
+                    type="button"
+                    data-test="month-retry"
+                    (click)="store.retry(block.month)"
+                  >
+                    {{ 'gallery.retry' | transloco }}
+                  </button>
+                </p>
+              }
+            </div>
+          }
+        </section>
+      }
+    </div>
+    @if (scaled()) {
+      <sk-timeline-scale
+        class="scale"
+        [months]="store.months()"
+        [current]="current()"
+        [height]="view.height() - 2 * scaleGap()"
+        [minYear]="yearHeight()"
+        [handle]="phone()"
+        [lang]="lang()"
+        [style.inset-block-start.px]="view.start() + scaleGap()"
+        (jump)="jump($event)"
+        (dragging)="drag($event)"
+      />
     }
   } @else {
     <p data-test="no-family">{{ 'gallery.noFamily' | transloco }}</p>

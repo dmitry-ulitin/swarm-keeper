@@ -52,6 +52,7 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Favorites | Избранное | A member's personal picks: each member has their own. |
 | Invitation | Приглашение | An email with a link to join the family. |
 | Tile size: Small · Medium · Large | Размер плиток: мелкие · средние · крупные | How big photos are in the timeline, albums and the trash, on this device. |
+| Timeline scale | Шкала ленты | The years and months along the edge of the timeline; press or drag to go there. |
 | Interface size: Compact · Large | Размер интерфейса: компактный · крупный | The size mode in settings. |
 
 Dates, numbers and sizes are formatted by the user's language through `Intl`, never by hand: "July 12, 2025", "1,284 photos", "3.4 MB" — «12 июля 2025», «1 284 фото», «3,4 МБ». Plurals use ICU plural rules (Russian has three forms: «1 фото», «3 дубликата», «5 дубликатов»).
@@ -194,4 +195,4 @@ The tokens are fed into the M3 system variables (`--mat-sys-*`) via `mat.theme-o
 | [Toast](components/Toast/README.md) | A message with Undo and an error message. |
 | [EmptyState](components/EmptyState/README.md) | An empty screen with an action. |
 
-Not yet described: the photo viewer, the search and filter bar, the invitation dialog, the sign-in page (passkey, password, 2FA), the timeline year scrubber.
+Not yet described: the photo viewer, the search and filter bar, the invitation dialog, the sign-in page (passkey, password, 2FA).

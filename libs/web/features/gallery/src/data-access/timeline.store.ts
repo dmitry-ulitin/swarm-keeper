@@ -7,9 +7,20 @@ import {
   withMethods,
   withState,
 } from '@ngrx/signals';
-import type { TimelineItem, TimelineMonth } from '@swarm-keeper/api-client';
+import type { TimelineItem } from '@swarm-keeper/api-client';
 import { UploadHub } from '@swarm-keeper/web-core';
 import { TimelineApi } from './timeline-api';
+import {
+  type MonthView,
+  addPage,
+  dropItems,
+  mergeSummary,
+  patchItems,
+  placeItem,
+  reconcileSelection,
+  replaceItems,
+  monthOf,
+} from './timeline-months';
 
 /** Processing tiles are checked this often, at most this many at a time. */
 export const POLL_MS = 5000;
@@ -18,6 +29,8 @@ export const POLL_MAX = 20;
 export const REFRESH_MS = 2000;
 /** The most ids one delete or restore request carries. */
 export const MAX_IDS = 500;
+/** The most months read at the same time. */
+export const MAX_LOADS = 3;
 
 export function chunks<T>(list: readonly T[], size: number): T[][] {
   const out: T[][] = [];
@@ -25,84 +38,60 @@ export function chunks<T>(list: readonly T[], size: number): T[][] {
   return out;
 }
 
-type Visibility = TimelineItem['visibility'];
-
-export interface TimelineGroup {
-  /** `YYYY-MM` of the items' `sortAt`. */
-  month: string;
-  items: TimelineItem[];
+/** The photo a refusal is about, when it is there no more: someone else deleted or hid it. */
+function goneId(failure: unknown): string | null {
+  const error = (failure as { error?: { code?: string; params?: { id?: string } } } | null)?.error;
+  return error?.code === 'NOT_FOUND' ? (error.params?.id ?? null) : null;
 }
 
+type Visibility = TimelineItem['visibility'];
+
 interface TimelineState {
-  items: TimelineItem[];
-  nextCursor: string | null;
-  months: TimelineMonth[];
-  loading: boolean;
+  /** Every month of the archive, newest first, loaded or not. */
+  months: MonthView[];
+  /** The summary has been read: `months` is the whole archive. */
+  loaded: boolean;
+  /** The summary could not be read. A month that fails says so itself. */
   error: boolean;
-  /** Every page is loaded. */
-  done: boolean;
-  /** Ids of the selected tiles, in the order they were selected; kept across pages. */
-  selected: ReadonlySet<string>;
+  /** The selected items, in the order they were selected, whatever months are loaded. */
+  chosen: ReadonlyMap<string, TimelineItem>;
+  /** The photo the page should bring to the screen, or null. */
+  revealing: { id: string; month: string } | null;
 }
 
 const initial: TimelineState = {
-  items: [],
-  nextCursor: null,
   months: [],
-  loading: false,
+  loaded: false,
   error: false,
-  done: false,
-  selected: new Set<string>(),
+  chosen: new Map(),
+  revealing: null,
 };
 
-/** Timeline order, as the API's keyset walks it: `(sortAt, id)` descending. */
-function before(a: TimelineItem, b: TimelineItem): boolean {
-  return a.sortAt > b.sortAt || (a.sortAt === b.sortAt && a.id > b.id);
-}
+/** The month is not complete, or what is shown of it may be out of date. */
+const needsReading = (month: MonthView) =>
+  month.status === 'idle' || (month.status === 'ready' && month.stale);
 
 /**
- * Puts `moved` into `items` (which is in timeline order) where their dates place them. Unless
- * every page is loaded, one that sorts after the last loaded item is left out: the page that
- * holds it brings it.
+ * The timeline of the active family: the size of every month, the items of those that came near
+ * the screen, the selection, and tiles still processing.
  */
-function placeAll(items: TimelineItem[], moved: readonly TimelineItem[], done: boolean) {
-  const out = [...items];
-  for (const item of moved) {
-    const last = out.at(-1);
-    if (!done && (!last || before(last, item))) continue;
-    const at = out.findIndex((other) => before(item, other));
-    out.splice(at === -1 ? out.length : at, 0, item);
-  }
-  return out;
-}
-
-/** Consecutive items of one month, in timeline order. */
-function groupByMonth(items: readonly TimelineItem[]): TimelineGroup[] {
-  const groups: TimelineGroup[] = [];
-  for (const item of items) {
-    const month = item.sortAt.slice(0, 7);
-    const last = groups.at(-1);
-    if (last?.month === month) last.items.push(item);
-    else groups.push({ month, items: [item] });
-  }
-  return groups;
-}
-
-/** The timeline of the active family: pages, month counts, and tiles still processing. */
 export const TimelineStore = signalStore(
   withState(initial),
-  withComputed(({ items, selected }) => ({
-    groups: computed(() => groupByMonth(items())),
-    selectedCount: computed(() => selected().size),
+  withComputed(({ months, chosen }) => ({
+    /** Every loaded item, in timeline order. */
+    items: computed(() => months().flatMap((month) => month.items)),
+    selected: computed<ReadonlySet<string>>(() => new Set(chosen().keys())),
+    selectedItems: computed(() => [...chosen().values()]),
+    selectedCount: computed(() => chosen().size),
+  })),
+  withComputed(({ items, selectedItems }) => ({
     /** Something is selected, and the caller may delete every selected item. */
-    canDeleteSelection: computed(() => {
-      if (selected().size === 0) return false;
-      const byId = new Map(items().map((item) => [item.id, item]));
-      return [...selected()].every((id) => byId.get(id)?.canDelete !== false);
-    }),
+    canDeleteSelection: computed(
+      () => selectedItems().length > 0 && selectedItems().every((item) => item.canDelete),
+    ),
     /** What the selection allows: changing who sees it only when the caller owns every item. */
     selectionVisibility: computed(() => {
-      const chosen = items().filter((item) => selected().has(item.id));
+      const chosen = selectedItems();
       return {
         canChange: chosen.length > 0 && chosen.every((item) => item.canChangeVisibility),
         anyPrivate: chosen.some((item) => item.visibility === 'private'),
@@ -110,14 +99,11 @@ export const TimelineStore = signalStore(
       };
     }),
     /** Every selected item is the caller's own photo: it may become a document. */
-    canMakeDocumentSelection: computed(() => {
-      if (selected().size === 0) return false;
-      const byId = new Map(items().map((item) => [item.id, item]));
-      return [...selected()].every((id) => {
-        const item = byId.get(id);
-        return item?.kind === 'photo' && item.canChangeVisibility;
-      });
-    }),
+    canMakeDocumentSelection: computed(
+      () =>
+        selectedItems().length > 0 &&
+        selectedItems().every((item) => item.kind === 'photo' && item.canChangeVisibility),
+    ),
     processingIds: computed(() =>
       items()
         .filter((item) => item.status === 'processing')
@@ -128,56 +114,166 @@ export const TimelineStore = signalStore(
   withMethods((store, api = inject(TimelineApi)) => {
     let lastRefresh = Number.NEGATIVE_INFINITY;
     let trailing: ReturnType<typeof setTimeout> | null = null;
-    /** Bumped by every load from the top: a page requested before it is stale and dropped. */
-    let generation = 0;
+    /** Bumped by every reading of the summary: the answer to an earlier one is dropped. */
+    let summaries = 0;
+    /** The next summary may differ in anything, not only in what we changed ourselves. */
+    let reloading = false;
+    /** Bumped when the archive may have changed: a month asked for before that is read again. */
+    let epoch = 0;
+    /** Months near the screen, most wanted first. */
+    let wanted: string[] = [];
+    const reading = new Set<string>();
+    /** Bumped by every request to reveal a photo, and by giving it up. */
+    let reveals = 0;
+    /** Stale months that could not be read again: they wait for the next reading of the summary. */
+    const refused = new Set<string>();
 
-    /** Reads from the top as far down as was shown: a reload never pulls the page from under a scroll. */
-    async function load(): Promise<void> {
-      const mine = ++generation;
-      const depth = store.items().length;
-      patchState(store, { loading: true, error: false });
-      try {
-        const [summary, first] = await Promise.all([api.summary(), api.page(null)]);
-        const items = [...first.items];
-        let nextCursor = first.nextCursor;
-        while (mine === generation && nextCursor !== null && items.length < depth) {
-          const page = await api.page(nextCursor);
-          items.push(...page.items);
-          nextCursor = page.nextCursor;
-        }
-        if (mine !== generation) return;
-        patchState(store, {
-          items,
-          nextCursor,
-          months: summary.months,
-          done: nextCursor === null,
-          loading: false,
+    const find = (name: string) => store.months().find((month) => month.month === name);
+
+    /** Starts reading wanted months, as many as may be read at once. */
+    function pump(): void {
+      for (const name of wanted) {
+        if (reading.size >= MAX_LOADS) return;
+        const month = find(name);
+        if (!month || reading.has(name) || refused.has(name) || !needsReading(month)) continue;
+        reading.add(name);
+        void read(month).finally(() => {
+          reading.delete(name);
+          pump();
         });
-      } catch {
-        if (mine === generation) patchState(store, { loading: false, error: true });
       }
     }
 
-    /** Drops items from the timeline and from the selection, without a request. */
-    function removeLocally(ids: readonly string[]): void {
-      const gone = new Set(ids);
+    /**
+     * Reads what is missing of a month, or all of a stale one, which stays as it was until the
+     * new reading is whole. Stops between pages when the month is no longer wanted.
+     */
+    async function read({ month: name, status, cursor: from }: MonthView): Promise<void> {
+      const mine = epoch;
+      const again = status === 'ready';
+      const fresh: TimelineItem[] = [];
+      let cursor = again ? null : from;
+      try {
+        do {
+          const page = await api.monthPage(name, cursor);
+          fresh.push(...page.items);
+          const stale = mine !== epoch;
+          if (!again) {
+            patchState(store, { months: addPage(store.months(), name, page, stale) });
+          } else if (page.nextCursor === null) {
+            patchState(store, { months: replaceItems(store.months(), name, fresh, stale) });
+          }
+          cursor = page.nextCursor;
+        } while (cursor !== null && wanted.includes(name));
+        if (cursor === null) {
+          const items = find(name)?.items ?? [];
+          patchState(store, { chosen: reconcileSelection(store.chosen(), name, items) });
+        }
+      } catch {
+        if (again) refused.add(name);
+        else setStatus(name, 'failed');
+      }
+    }
+
+    function setStatus(name: string, status: MonthView['status']): void {
       patchState(store, {
-        items: store.items().filter((item) => !gone.has(item.id)),
-        selected: new Set([...store.selected()].filter((id) => !gone.has(id))),
+        months: store
+          .months()
+          .map((month) => (month.month === name ? { ...month, status } : month)),
       });
     }
 
-    /** Re-reads the month counts, after items left the timeline. */
-    async function refreshSummary(): Promise<void> {
+    /**
+     * Reads the summary and takes it over. A reload overtaken by a recount is not lost: whichever
+     * answer comes counts as a reload then.
+     */
+    async function readSummary(): Promise<void> {
+      const mine = ++summaries;
       const summary = await api.summary().catch(() => null);
-      if (summary) patchState(store, { months: summary.months });
+      if (mine !== summaries) return;
+      if (!summary) {
+        if (reloading) patchState(store, { error: true });
+        return;
+      }
+      const mode = reloading ? 'reload' : 'recount';
+      if (reloading) {
+        epoch++;
+        refused.clear();
+      }
+      reloading = false;
+      const before = store.months();
+      const months = mergeSummary(before, summary.months, mode);
+      const left = new Set(months.map((month) => month.month));
+      let chosen = store.chosen();
+      for (const { month } of before) {
+        if (!left.has(month)) chosen = reconcileSelection(chosen, month, []);
+      }
+      patchState(store, { months, chosen, loaded: true, error: false });
+      pump();
+    }
+
+    /** Reads everything again; what is loaded stays on the screen until it is read again too. */
+    async function load(): Promise<void> {
+      reloading = true;
+      patchState(store, { error: false });
+      await readSummary();
+    }
+
+    /** Re-reads the month counts, after we changed something. */
+    const refreshSummary = readSummary;
+
+    /** Drops items from the timeline and from the selection, without a request. */
+    function removeLocally(ids: readonly string[]): void {
+      if (ids.length === 0) return;
+      epoch++;
+      const gone = new Set(ids);
+      patchState(store, {
+        months: dropItems(store.months(), gone),
+        chosen: new Map([...store.chosen()].filter(([id]) => !gone.has(id))),
+      });
+    }
+
+    /**
+     * Sends `ids`, at most MAX_IDS per request. The server takes a request whole or not at all, so
+     * a photo that is there no more is taken out here and the others are sent again. Returns
+     * whether there were any such; other failures are rethrown.
+     */
+    async function sendAll(
+      ids: readonly string[],
+      send: (part: string[]) => Promise<void>,
+    ): Promise<boolean> {
+      let someGone = false;
+      for (const part of chunks(ids, MAX_IDS)) {
+        let left = part;
+        while (left.length > 0) {
+          try {
+            await send(left);
+            break;
+          } catch (failure) {
+            const gone = goneId(failure);
+            if (gone === null || !left.includes(gone)) throw failure;
+            someGone = true;
+            removeLocally([gone]);
+            left = left.filter((id) => id !== gone);
+          }
+        }
+      }
+      return someGone;
     }
 
     /** Sets `visibility` on the loaded items among `ids`; others are ignored. */
     function patchVisibility(ids: readonly string[], visibility: Visibility): void {
+      if (ids.length === 0) return;
+      epoch++;
       const changed = new Set(ids);
       patchState(store, {
-        items: store.items().map((item) => (changed.has(item.id) ? { ...item, visibility } : item)),
+        months: patchItems(store.months(), changed, { visibility }),
+        chosen: new Map(
+          [...store.chosen()].map(([id, item]) => [
+            id,
+            changed.has(id) ? { ...item, visibility } : item,
+          ]),
+        ),
       });
     }
 
@@ -187,6 +283,38 @@ export const TimelineStore = signalStore(
       refreshSummary,
       patchVisibility,
 
+      /** The months near the screen, most wanted first; the others waiting are let go. */
+      want(months: readonly string[]): void {
+        wanted = [...months];
+        pump();
+      },
+
+      /** Asks the page to bring a photo to the screen; one that is gone reveals nothing. */
+      async reveal(id: string): Promise<void> {
+        const mine = ++reveals;
+        const known = store.items().find((item) => item.id === id);
+        patchState(store, { revealing: known ? { id, month: monthOf(known) } : null });
+        if (known) return;
+        const item = await api.asset(id).catch(() => null);
+        if (item && mine === reveals) {
+          patchState(store, { revealing: { id, month: monthOf(item) } });
+        }
+      },
+
+      /** The photo is on the screen, or no longer looked for. */
+      revealed(): void {
+        reveals++;
+        patchState(store, { revealing: null });
+      },
+
+      /** Reads a failed month again, before the others. */
+      retry(name: string): void {
+        if (find(name)?.status !== 'failed') return;
+        setStatus(name, 'idle');
+        wanted = [name, ...wanted.filter((month) => month !== name)];
+        pump();
+      },
+
       /**
        * Changes who sees `ids`, at most MAX_IDS per request, and returns the ids that changed.
        * A failed request rethrows; what earlier requests changed is patched first.
@@ -194,9 +322,10 @@ export const TimelineStore = signalStore(
       async setVisibility(ids: readonly string[], visibility: Visibility): Promise<string[]> {
         const changed: string[] = [];
         try {
-          for (const part of chunks(ids, MAX_IDS)) {
+          const someGone = await sendAll(ids, async (part) => {
             changed.push(...(await api.setVisibility(part, visibility)).changed);
-          }
+          });
+          if (someGone) void refreshSummary();
         } finally {
           patchVisibility(changed, visibility);
         }
@@ -204,13 +333,14 @@ export const TimelineStore = signalStore(
       },
 
       toggle(id: string): void {
-        const next = new Set(store.selected());
-        if (!next.delete(id)) next.add(id);
-        patchState(store, { selected: next });
+        const chosen = new Map(store.chosen());
+        const item = store.items().find((other) => other.id === id);
+        if (!chosen.delete(id) && item) chosen.set(id, item);
+        patchState(store, { chosen });
       },
 
       clearSelection(): void {
-        patchState(store, { selected: new Set<string>() });
+        patchState(store, { chosen: new Map() });
       },
 
       /**
@@ -221,13 +351,13 @@ export const TimelineStore = signalStore(
         const ids = [...store.selected()];
         const deleted: string[] = [];
         try {
-          for (const part of chunks(ids, MAX_IDS)) {
+          await sendAll(ids, async (part) => {
             await api.deleteAssets(part);
             deleted.push(...part);
-          }
+          });
         } finally {
           removeLocally(deleted);
-          if (deleted.length > 0) await refreshSummary();
+          await refreshSummary();
         }
         return deleted;
       },
@@ -240,51 +370,29 @@ export const TimelineStore = signalStore(
         const ids = [...store.selected()];
         const changed: string[] = [];
         try {
-          for (const part of chunks(ids, MAX_IDS)) {
+          await sendAll(ids, async (part) => {
             changed.push(...(await api.setKind(part, 'document')).changed);
-          }
+          });
         } finally {
           removeLocally(changed);
-          if (changed.length > 0) await refreshSummary();
+          await refreshSummary();
         }
         return changed;
       },
 
-      /** Makes documents photos again, then reloads the timeline from the top. */
+      /** Makes documents photos again, then reads the timeline again. */
       async undoDocuments(ids: readonly string[]): Promise<void> {
         for (const part of chunks(ids, MAX_IDS)) await api.setKind(part, 'photo');
         await load();
       },
 
-      /** Brings items back from the trash, then reloads the timeline from the top. */
+      /** Brings items back from the trash, then reads the timeline again. */
       async restore(ids: readonly string[]): Promise<void> {
         for (const part of chunks(ids, MAX_IDS)) await api.restoreAssets(part);
         await load();
       },
 
-      async loadMore(): Promise<void> {
-        const cursor = store.nextCursor();
-        if (store.loading() || store.done() || !cursor) return;
-        const mine = generation;
-        patchState(store, { loading: true });
-        try {
-          const page = await api.page(cursor);
-          if (mine !== generation) return;
-          // An item already shown higher up (it moved when it was processed) keeps only this copy.
-          const fresh = new Set(page.items.map((item) => item.id));
-          patchState(store, {
-            items: [...store.items().filter((item) => !fresh.has(item.id)), ...page.items],
-            nextCursor: page.nextCursor,
-            done: page.nextCursor === null,
-            loading: false,
-            error: false,
-          });
-        } catch {
-          if (mine === generation) patchState(store, { loading: false, error: true });
-        }
-      },
-
-      /** Reloads from the top, at most once per REFRESH_MS (a later call runs at the end). */
+      /** Reads the timeline again, at most once per REFRESH_MS (a later call runs at the end). */
       refresh(): void {
         const wait = lastRefresh + REFRESH_MS - Date.now();
         if (wait <= 0) {
@@ -308,19 +416,21 @@ export const TimelineStore = signalStore(
         const ids = store.processingIds();
         if (ids.length === 0) return;
         const fresh = await Promise.all(ids.map((id) => api.asset(id).catch(() => null)));
-        const byId = new Map(fresh.filter((item) => item !== null).map((item) => [item.id, item]));
-        const moved: TimelineItem[] = [];
-        const kept: TimelineItem[] = [];
-        let changed = false;
-        for (const item of store.items()) {
-          const next = byId.get(item.id) ?? item;
-          changed ||= JSON.stringify(next) !== JSON.stringify(item);
-          (next.sortAt === item.sortAt ? kept : moved).push(next);
+        const shown = new Map(store.items().map((item) => [item.id, item]));
+        let months = store.months();
+        let moved = false;
+        const chosen = new Map(store.chosen());
+        for (const item of fresh) {
+          const old = item && shown.get(item.id);
+          if (!old || JSON.stringify(old) === JSON.stringify(item)) continue;
+          months = placeItem(months, item);
+          moved ||= old.sortAt !== item.sortAt;
+          if (chosen.has(item.id)) chosen.set(item.id, item);
         }
-        // The same tiles stay the same array: a new one asks for the next page again.
-        if (!changed) return;
-        patchState(store, { items: placeAll(kept, moved, store.done()) });
-        if (moved.length > 0) await refreshSummary();
+        // The same tiles stay the same arrays: their rows are not laid out again.
+        if (months === store.months()) return;
+        patchState(store, { months, chosen });
+        if (moved) await refreshSummary();
       },
 
       cancelRefresh(): void {

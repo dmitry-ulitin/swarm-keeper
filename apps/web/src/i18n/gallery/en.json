@@ -11,8 +11,12 @@
     "upload": "Upload photos"
   },
   "month": {
+    "failed": "Could not load this month.",
     "photos": "{count, plural, one {# photo} other {# photos}}",
     "videos": "{count, plural, one {# video} other {# videos}}"
+  },
+  "scale": {
+    "label": "Years and months"
   },
   "dropped": "{count, plural, one {Uploading # file} other {Uploading # files}}",
   "archives": "{count, plural, one {{name} is an archive: unpack it and drop the folder} other {# archives skipped: unpack them and drop the folders}}",

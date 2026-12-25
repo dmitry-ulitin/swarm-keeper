@@ -174,8 +174,13 @@ export class ViewerPage {
       root.style.overflow = '';
       root.style.background = '';
       const shown = this.store.id();
-      // Once the timeline is back, focus returns to the tile of what was shown last.
-      const href = this.path(shown ?? '').join('/');
+      if (!shown) return;
+      // The page beneath goes back to what was shown last. The timeline may have to load it.
+      if (this.timeline && !this.albumId) {
+        void this.timeline.reveal(shown);
+        return;
+      }
+      const href = this.path(shown).join('/');
       setTimeout(() =>
         document.querySelector<HTMLElement>(`a[data-test="photo-link"][href="${href}"]`)?.focus(),
       );

@@ -199,11 +199,16 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
   },
   TimelineMonth: {
     type: 'object',
-    required: ['month', 'photos', 'videos'],
+    required: ['month', 'photos', 'videos', 'ratio'],
     properties: {
       month: { type: 'string', example: '2024-03' },
       photos: { type: 'integer' },
       videos: { type: 'integer' },
+      ratio: {
+        type: 'number',
+        description:
+          'Sum of width / height over the items, each at most 4, and 1 for one without a size',
+      },
     },
   },
   TimelineSummary: {

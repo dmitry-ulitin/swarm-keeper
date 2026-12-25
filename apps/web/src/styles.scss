@@ -141,6 +141,13 @@ html {
   scrollbar-gutter: stable;
 }
 
+// The timeline's scale of years stands where the scrollbar would be and does its work
+// (TimelinePage sets the class while the scale shows).
+html.sk-own-scroll {
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+}
+
 body {
   margin: 0;
   background: var(--surface-100);

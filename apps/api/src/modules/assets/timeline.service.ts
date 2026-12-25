@@ -38,6 +38,11 @@ export interface TimelineMonth {
   month: string;
   photos: number;
   videos: number;
+  /**
+   * The sum of the items' `width / height`, each at most 4, and 1 for one without a size: what the
+   * web needs to know how tall a month is before it loads.
+   */
+  ratio: number;
 }
 
 export interface TimelineSummary {
@@ -48,6 +53,7 @@ const DEFAULT_LIMIT = 200;
 const MAX_LIMIT = 500;
 /** `YYYY-MM-DDTHH:mm:ss.SSS`, the wire format of local times. */
 export const LOCAL_TEXT = 'YYYY-MM-DD"T"HH24:MI:SS.MS';
+const MONTH = /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/;
 const LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}$/;
 
 export interface Cursor {
@@ -64,6 +70,13 @@ export function parseLimit(value: unknown): number {
   const limit = Number(value);
   if (limit < 1 || limit > MAX_LIMIT) throw invalid('limit');
   return limit;
+}
+
+/** `YYYY-MM`, or null when not asked for. */
+export function parseMonth(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== 'string' || !MONTH.test(value)) throw invalid('month');
+  return value;
 }
 
 export function parseCursor(value: unknown): Cursor | null {
@@ -99,12 +112,13 @@ export class TimelineService {
 
   async page(
     ctx: FamilyContext,
-    query: { cursor?: unknown; limit?: unknown },
+    query: { cursor?: unknown; limit?: unknown; month?: unknown },
   ): Promise<TimelinePage> {
     const limit = parseLimit(query.limit);
     const cursor = parseCursor(query.cursor);
+    const month = parseMonth(query.month);
     const { rows, rights } = await this.familyDb.run(ctx, async (trx) => ({
-      rows: await this.pageQuery(trx, ctx, cursor, limit + 1).execute(),
+      rows: await this.pageQuery(trx, ctx, cursor, limit + 1, month).execute(),
       rights: await deleteRights(trx, ctx),
     }));
     const items = rows
@@ -119,11 +133,16 @@ export class TimelineService {
   async summary(ctx: FamilyContext): Promise<TimelineSummary> {
     const rows = await this.familyDb.run(ctx, (trx) =>
       visibleAssets(trx, ctx)
+        .innerJoin('blob', 'blob.id', 'asset.blobId')
         .where('asset.kind', 'in', ['photo', 'video'])
         .select([
           sql<string>`to_char(asset.sort_at, 'YYYY-MM')`.as('month'),
           sql<number>`count(*) filter (where asset.kind = 'photo')::int`.as('photos'),
           sql<number>`count(*) filter (where asset.kind = 'video')::int`.as('videos'),
+          sql<number>`round(sum(case
+            when blob.width > 0 and blob.height > 0
+              then least(blob.width::numeric / blob.height, 4)
+            else 1 end), 3)::float8`.as('ratio'),
         ])
         .groupBy(sql`to_char(asset.sort_at, 'YYYY-MM')`)
         .orderBy('month', 'desc')
@@ -142,13 +161,25 @@ export class TimelineService {
     return toItem(row, mayDelete(rights, ctx, row), mayChangeVisibility(ctx, row));
   }
 
-  /** One page of the timeline, in index order; exposed for the plan test. */
-  pageQuery(trx: Transaction<DB>, ctx: FamilyContext, cursor: Cursor | null, limit: number) {
+  /** One page of the timeline or of one month, in index order; exposed for the plan test. */
+  pageQuery(
+    trx: Transaction<DB>,
+    ctx: FamilyContext,
+    cursor: Cursor | null,
+    limit: number,
+    month: string | null = null,
+  ) {
     let query = timelineItems(trx, ctx);
     if (cursor) {
       query = query.where(
         sql<boolean>`(asset.sort_at, asset.id) < (${cursor.sortAt}::timestamp, ${cursor.id}::uuid)`,
       );
+    }
+    if (month) {
+      const start = sql`${`${month}-01`}::timestamp`;
+      query = query
+        .where(sql<boolean>`asset.sort_at >= ${start}`)
+        .where(sql<boolean>`asset.sort_at < ${start} + interval '1 month'`);
     }
     return query
       .where('asset.familyId', '=', ctx.familyId)

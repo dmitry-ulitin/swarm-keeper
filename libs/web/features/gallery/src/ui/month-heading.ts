@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { monthName } from './month-name';
 
 /** A month group's heading: its name in the interface language and how much it holds. */
 @Component({
@@ -20,6 +21,13 @@ import { TranslocoPipe } from '@jsverse/transloco';
     :host {
       display: block;
       margin-block: var(--space-4) var(--space-2);
+      // The timeline lays months out by this height: one line each.
+      white-space: nowrap;
+    }
+    .name,
+    .counts {
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .name {
       margin: 0;
@@ -46,18 +54,5 @@ export class MonthHeading {
   readonly videos = input(0);
   readonly lang = input('en');
 
-  /** "March 2024", "Март 2024": month and year only, the first letter capitalised. */
-  protected readonly name = computed(() => {
-    const [year, month] = this.month().split('-').map(Number);
-    const parts = new Intl.DateTimeFormat(this.lang(), {
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).formatToParts(new Date(Date.UTC(year!, month! - 1, 1)));
-    const text = parts
-      .filter((part) => part.type === 'month' || part.type === 'year')
-      .map((part) => part.value)
-      .join(' ');
-    return text.charAt(0).toLocaleUpperCase(this.lang()) + text.slice(1);
-  });
+  protected readonly name = computed(() => monthName(this.month(), this.lang()));
 }

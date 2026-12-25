@@ -17,6 +17,7 @@
     "db:types": "kysely-codegen --dialect postgres --camel-case --exclude-pattern \"pgboss.*\" --type-mapping \"{\\\"timestamp\\\":\\\"string\\\",\\\"date\\\":\\\"string\\\"}\" --url \"${DATABASE_OWNER_URL:-postgres://swarm:swarm@127.0.0.1:5432/swarm_keeper}\" --out-file src/database/schema.ts",
     "db:roles": "pnpm build && node dist/apps/api/src/db-roles.js",
     "db:seed": "pnpm build && node dist/apps/api/src/seed.js",
+    "db:demo": "pnpm build && node dist/apps/api/src/demo-archive.js",
     "family": "pnpm build && node dist/apps/api/src/family.js",
     "s3:cors": "pnpm build && node dist/apps/api/src/s3-cors.js",
     "openapi": "pnpm build && node dist/apps/api/src/openapi-cli.js"

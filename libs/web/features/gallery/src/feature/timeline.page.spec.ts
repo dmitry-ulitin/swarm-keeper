@@ -4,7 +4,7 @@ import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import type { TimelineItem, TimelineMonth } from '../data-access';
+import type { MonthView, TimelineItem } from '../data-access';
 import {
   AppearanceService,
   AuthService,
@@ -14,15 +14,43 @@ import {
 } from '@swarm-keeper/web-core';
 import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { EMPTY, of } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
 import { TimelinePage } from './timeline.page';
 import { AddToAlbum } from './add-to-album';
 
-function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
+/** The months of `items`, all loaded, with other counts or states where `months` gives them. */
+function monthsOf(items: TimelineItem[], months: Partial<MonthView>[]): MonthView[] {
+  const names = new Set([
+    ...items.map((i) => i.sortAt.slice(0, 7)),
+    ...months.map((m) => m.month!),
+  ]);
+  return [...names]
+    .sort()
+    .reverse()
+    .map((month) => {
+      const own = items.filter((item) => item.sortAt.startsWith(month));
+      const videos = own.filter((item) => item.kind === 'video').length;
+      return {
+        month,
+        photos: own.length - videos,
+        videos,
+        ratio: own.length * 1.5,
+        items: own,
+        status: 'ready',
+        cursor: null,
+        stale: false,
+        ...months.find((m) => m.month === month),
+      };
+    });
+}
+
+function fakeStore(items: TimelineItem[], given: Partial<MonthView>[]) {
   const list = signal(items);
+  const states = signal(given);
+  const revealing = signal<{ id: string; month: string } | null>(null);
   const selected = signal<ReadonlySet<string>>(new Set());
   return {
     selected,
@@ -73,22 +101,17 @@ function fakeStore(items: TimelineItem[], months: TimelineMonth[]) {
       return ids;
     }),
     undoDocuments: vi.fn<(ids: readonly string[]) => Promise<void>>(async () => undefined),
+    selectedItems: computed(() => list().filter((item) => selected().has(item.id))),
     items: list,
-    months: signal(months),
-    loading: signal(false),
+    states,
+    months: computed(() => monthsOf(list(), states())),
+    loaded: signal(true),
     error: signal(false),
-    nextCursor: signal<string | null>(null),
-    groups: () => {
-      const out: { month: string; items: TimelineItem[] }[] = [];
-      for (const item of list()) {
-        const month = item.sortAt.slice(0, 7);
-        if (out.at(-1)?.month !== month) out.push({ month, items: [] });
-        out.at(-1)!.items.push(item);
-      }
-      return out;
-    },
+    revealing,
+    revealed: vi.fn(() => revealing.set(null)),
+    want: vi.fn<(months: readonly string[]) => void>(),
+    retry: vi.fn<(month: string) => void>(),
     load: vi.fn(async () => undefined),
-    loadMore: vi.fn(async () => undefined),
   };
 }
 
@@ -112,7 +135,7 @@ const MONTHS = [
 async function render(
   o: {
     items?: TimelineItem[];
-    months?: TimelineMonth[];
+    months?: Partial<MonthView>[];
     permissions?: string[];
     lang?: 'en' | 'ru';
     family?: string | null;
@@ -121,12 +144,12 @@ async function render(
     add?: { run: ReturnType<typeof vi.fn> };
     /** Which action of a two-action snack is taken (its index), if any. */
     choose?: number;
-    /** There is another page (none by default). */
-    nextCursor?: string;
+    /** The summary is still on its way. */
+    loading?: boolean;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
-  store.nextCursor.set(o.nextCursor ?? null);
+  store.loaded.set(!o.loading);
   const snack = vi.fn(() => ({ onAction: () => of(undefined) }));
   const actions = vi.fn(() => (o.choose === undefined ? EMPTY : of(o.choose)));
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
@@ -219,33 +242,510 @@ describe('TimelinePage', () => {
     expect(empty.el.querySelector('[data-test="tile-size"]')).toBeNull();
   });
 
-  it('is not empty while there is more to load', async () => {
-    const { el } = await render({ items: [], nextCursor: 'next' });
+  it('is empty only once the summary says there is nothing', async () => {
+    const { el, store, fixture } = await render({ items: [], months: [], loading: true });
     expect(el.querySelector('[data-test="timeline-empty"]')).toBeNull();
-    expect(el.querySelector('[data-test="load-more"]')).not.toBeNull();
+    store.loaded.set(true);
+    await fixture.whenStable();
+    expect(el.querySelector('[data-test="timeline-empty"]')).not.toBeNull();
+    store.states.set([{ month: '2024-03', status: 'idle', photos: 5, ratio: 5 }]);
+    await fixture.whenStable();
+    expect(el.querySelector('[data-test="timeline-empty"]')).toBeNull();
   });
 
-  it('loads the next page when the end comes near', async () => {
-    // The browser reports the button as soon as it is watched: it is in view.
-    const watched: unknown[] = [];
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
-        observe(el: unknown) {
-          watched.push(el);
-          queueMicrotask(() => this.report([{ isIntersecting: true }]));
-        }
-        disconnect() {}
-      },
-    );
-    try {
-      const { el, store } = await render({ nextCursor: 'next' });
-      expect(watched).toEqual([el.querySelector('[data-test="load-more"]')]);
-      expect(store.loadMore).toHaveBeenCalled();
-    } finally {
-      vi.unstubAllGlobals();
+  describe('a long archive', () => {
+    const many = (month: string, count: number) =>
+      Array.from({ length: count }, (_, i) => tile(`${month}-${i}`, `${month}-02T10:00:00.000`));
+    const idle = (month: string, photos: number): Partial<MonthView> => ({
+      month,
+      photos,
+      ratio: photos * 1.5,
+      status: 'idle',
+    });
+
+    it('renders only the rows near the screen', async () => {
+      const { el } = await render({ items: many('2024-03', 2000), months: [] });
+      const tiles = el.querySelectorAll('[data-test="photo-tile"]').length;
+      expect(tiles).toBeGreaterThan(10);
+      expect(tiles).toBeLessThan(200);
+      const canvas = el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+      expect(parseFloat(canvas.style.blockSize)).toBeGreaterThan(50_000);
+    });
+
+    it('shows a month that is not loaded with its counts and placeholders', async () => {
+      const { el } = await render({ items: [], months: [idle('2024-03', 40)] });
+      const month = el.querySelector('[data-test="month"]')!;
+      expect(month.querySelector('.name')?.textContent?.trim()).toBe('March 2024');
+      expect(month.querySelector('.count')?.textContent?.trim()).toBe('40 photos');
+      const rest = month.querySelector<HTMLElement>('[data-test="month-rest"]')!;
+      expect(parseFloat(rest.style.blockSize)).toBeGreaterThan(400);
+      expect(month.querySelector('[data-test="month-failed"]')).toBeNull();
+    });
+
+    it('asks for the months near the screen, those on it first, and again when one is stale', async () => {
+      const months = [
+        idle('2024-03', 5),
+        idle('2024-02', 5),
+        idle('2024-01', 5),
+        idle('2001-01', 900),
+      ];
+      const { store, fixture } = await render({
+        items: [],
+        months: [...months, idle('1999-01', 9)],
+      });
+      expect(store.want).toHaveBeenCalledExactlyOnceWith([
+        '2024-03',
+        '2024-02',
+        '2024-01',
+        '2001-01',
+      ]);
+      store.states.update((all) =>
+        all.map((m) => (m.month === '2024-03' ? { ...m, status: 'ready', stale: true } : m)),
+      );
+      await fixture.whenStable();
+      store.states.update((all) =>
+        all.map((m) => (m.month === '2024-03' ? { ...m, stale: false } : m)),
+      );
+      await fixture.whenStable();
+      expect(store.want).toHaveBeenLastCalledWith(['2024-02', '2024-01', '2001-01']);
+    });
+
+    it('after a scroll it asks for the months on the screen before their neighbours', async () => {
+      const names = ['2024-03', '2024-02', '2024-01', '2001-01'];
+      const { el, store, fixture } = await render({
+        items: [],
+        months: [...names.slice(0, 3).map((name) => idle(name, 5)), idle('2001-01', 900)],
+      });
+      const rect = vi
+        .spyOn(el.querySelector('[data-test="canvas"]')!, 'getBoundingClientRect')
+        .mockReturnValue({ top: -1000 } as DOMRect);
+      window.dispatchEvent(new Event('scroll'));
+      await fixture.whenStable();
+      expect(store.want).toHaveBeenLastCalledWith(['2024-01', '2001-01', '2024-03', '2024-02']);
+      rect.mockRestore();
+    });
+
+    it('a failed month says so in its place, and Try again asks for it', async () => {
+      const { el, store } = await render({
+        items: many('2024-02', 3),
+        months: [{ ...idle('2024-03', 5), status: 'failed' }],
+      });
+      const [failed, other] = Array.from(el.querySelectorAll('[data-test="month"]'));
+      const message = failed!.querySelector('[data-test="month-failed"]')!;
+      expect(message.textContent).toContain('Could not load this month.');
+      expect(other!.querySelector('[data-test="month-failed"]')).toBeNull();
+      expect(other!.querySelectorAll('[data-test="photo-tile"]')).toHaveLength(3);
+      expect(store.want).not.toHaveBeenCalledWith(expect.arrayContaining(['2024-03']));
+      message.querySelector<HTMLElement>('[data-test="month-retry"]')!.click();
+      expect(store.retry).toHaveBeenCalledWith('2024-03');
+    });
+
+    it('a new photo at the very top is on the screen, and nothing scrolls', async () => {
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+      try {
+        const { el, store, fixture } = await render({ items: many('2024-03', 300), months: [] });
+        store.items.update((items) => [tile('new', '2024-04-02T10:00:00.000'), ...items]);
+        await fixture.whenStable();
+        expect(el.querySelector('a[data-test="photo-link"]')?.getAttribute('data-id')).toBe('new');
+        expect(scrollBy).not.toHaveBeenCalled();
+      } finally {
+        scrollBy.mockRestore();
+      }
+    });
+
+    it('the tile that holds the focus stays, however far the page scrolls', async () => {
+      const { el, fixture } = await render({ items: many('2024-03', 2000), months: [] });
+      const first = el.querySelector<HTMLElement>('a[data-test="photo-link"]')!;
+      document.body.append(el);
+      first.focus();
+      await fixture.whenStable();
+      const canvas = el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+      const rect = vi
+        .spyOn(canvas, 'getBoundingClientRect')
+        .mockReturnValue({ top: -30_000 } as DOMRect);
+      window.dispatchEvent(new Event('scroll'));
+      await fixture.whenStable();
+      const shown = () =>
+        Array.from(el.querySelectorAll('a[data-test="photo-link"]')).map((a) =>
+          a.getAttribute('data-id'),
+        );
+      expect(shown()[0]).toBe('2024-03-0');
+      expect(document.activeElement).toBe(first);
+      expect(shown().length).toBeGreaterThan(20);
+      first.blur();
+      await fixture.whenStable();
+      expect(shown()).not.toContain('2024-03-0');
+      rect.mockRestore();
+    });
+  });
+
+  describe('the scale', () => {
+    const idle = (month: string, photos: number): Partial<MonthView> => ({
+      month,
+      photos,
+      ratio: photos * 1.5,
+      status: 'idle',
+    });
+    /** Three long months, and a last one far shorter than the screen. */
+    const LONG = [
+      idle('2024-03', 300),
+      idle('2023-07', 300),
+      idle('2020-01', 300),
+      idle('2004-05', 2),
+    ];
+    let scrollY = 0;
+    let limit = Infinity;
+
+    beforeEach(() => {
+      scrollY = 0;
+      limit = Infinity;
+      vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
+      vi.spyOn(window, 'scrollBy').mockImplementation(((options: ScrollToOptions) => {
+        scrollY = Math.min(Math.max(scrollY + options.top!, 0), limit);
+        window.dispatchEvent(new Event('scroll'));
+      }) as typeof window.scrollBy);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    async function long(o: Parameters<typeof render>[0] = {}) {
+      const page = await render({ items: [], months: LONG, ...o });
+      const canvas = page.el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+      vi.spyOn(canvas, 'getBoundingClientRect').mockImplementation(
+        () => ({ top: -scrollY }) as DOMRect,
+      );
+      limit = parseFloat(canvas.style.blockSize) - window.innerHeight;
+      const scale = () => page.el.querySelector<HTMLElement>('[data-test="timeline-scale"]')!;
+      const named = () => scale().getAttribute('aria-valuetext');
+      const key = async (name: string) => {
+        scale().dispatchEvent(new KeyboardEvent('keydown', { key: name, cancelable: true }));
+        await page.fixture.whenStable();
+      };
+      const pointer = (type: string, y: number) =>
+        scale().dispatchEvent(
+          Object.assign(new Event(type, { cancelable: true }), { button: 0, clientY: y }),
+        );
+      const topOf = (month: string) =>
+        Array.from(page.el.querySelectorAll<HTMLElement>('[data-test="month"]'))
+          .filter((section) => section.textContent!.includes(month))
+          .map((section) => parseFloat(section.style.insetBlockStart))[0];
+      return { ...page, scale, named, key, pointer, topOf };
     }
+
+    it('shows from two months and two screens up, also while selecting', async () => {
+      const { scale, store, fixture } = await long();
+      expect(scale()).not.toBeNull();
+      store.selected.set(new Set(['x']));
+      await fixture.whenStable();
+      expect(scale()).not.toBeNull();
+      store.selected.set(new Set());
+      store.states.set([idle('2024-03', 900)]);
+      await fixture.whenStable();
+      expect(scale()).toBeNull();
+      store.states.set([idle('2024-03', 3), idle('2024-02', 3)]);
+      await fixture.whenStable();
+      expect(scale()).toBeNull();
+    });
+
+    it('a jump goes to the month, and the scale names it', async () => {
+      const { named, key, topOf, store } = await long();
+      expect(named()).toBe('March 2024');
+      await key('ArrowDown');
+      expect(named()).toBe('July 2023');
+      expect(scrollY).toBeCloseTo(topOf('July 2023')!, 0);
+      expect(scrollY).toBeGreaterThan(1000);
+      await vi.waitFor(() => expect(store.want).toHaveBeenLastCalledWith(['2023-07', '2024-03']));
+    });
+
+    it('a held key loads only the month it stops at', async () => {
+      const { scale, store } = await long();
+      const loaded = () => store.want.mock.calls.map(([m]) => m).filter((m) => m.length > 0);
+      vi.useFakeTimers();
+      try {
+        store.want.mockClear();
+        for (let i = 0; i < 2; i++) {
+          scale().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+          await vi.advanceTimersByTimeAsync(60);
+        }
+        expect(loaded()).toEqual([]);
+        await vi.advanceTimersByTimeAsync(150);
+        expect(loaded()).toEqual([['2020-01', '2023-07']]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a jump gives up the photo still being looked for', async () => {
+      const { key, store, fixture } = await long();
+      store.revealing.set({ id: 'x', month: '2020-01' });
+      await fixture.whenStable();
+      expect(scrollY).toBeGreaterThan(1000);
+      await key('Home');
+      expect(scrollY).toBe(0);
+      expect(store.revealing()).toBeNull();
+    });
+
+    it('does not come and go with the room of the scrollbar it replaces', async () => {
+      const root = document.documentElement;
+      const own = () => root.classList.contains('sk-own-scroll');
+      const resized: (() => void)[] = [];
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            resized.push(callback);
+          }
+          observe(): void {}
+          disconnect(): void {}
+        },
+      );
+      // 15 px of scrollbar beside the page, as on Windows, until the scale takes its place.
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() =>
+        own() ? window.innerWidth : window.innerWidth - 15,
+      );
+      try {
+        const { store, fixture } = await long();
+        const settle = async () => {
+          for (const callback of resized) callback();
+          await fixture.whenStable();
+        };
+        const seen = new Set<boolean>();
+        const unsteady: number[] = [];
+        // From well under two screens to well over, in steps finer than 15 px of width.
+        for (let ratio = 5; ratio < 40; ratio += 0.1) {
+          store.states.set(
+            ['2024-03', '2024-02', '2024-01'].map((month) => ({ ...idle(month, 10), ratio })),
+          );
+          await fixture.whenStable();
+          await settle();
+          const shown = own();
+          seen.add(shown);
+          await settle();
+          if (own() !== shown) unsteady.push(ratio);
+        }
+        expect(seen.size).toBe(2);
+        expect(unsteady).toEqual([]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('follows the page as the person scrolls', async () => {
+      const { named, key, fixture } = await long();
+      await key('ArrowDown');
+      scrollY -= 200;
+      window.dispatchEvent(new Event('scroll'));
+      await fixture.whenStable();
+      expect(named()).toBe('March 2024');
+    });
+
+    it('End names the oldest month though it cannot reach the top, and Up goes on from it', async () => {
+      const { named, key } = await long();
+      await key('End');
+      expect(scrollY).toBe(limit);
+      expect(named()).toBe('May 2004');
+      await key('ArrowUp');
+      expect(named()).toBe('January 2020');
+    });
+
+    it('stays at the end while the months above it load and grow', async () => {
+      const { el, named, key, store, fixture } = await long();
+      await key('End');
+      store.states.update((all) =>
+        all.map((m) => (m.month === '2020-01' ? { ...m, ratio: m.ratio! * 2 } : m)),
+      );
+      const canvas = el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+      limit = Infinity;
+      await fixture.whenStable();
+      // Now it can get there, and does.
+      const last = Array.from(el.querySelectorAll<HTMLElement>('[data-test="month"]')).at(-1)!;
+      expect(last.textContent).toContain('May 2004');
+      expect(scrollY).toBeCloseTo(parseFloat(last.style.insetBlockStart), 0);
+      expect(scrollY).toBeGreaterThan(parseFloat(canvas.style.blockSize) - window.innerHeight);
+      expect(named()).toBe('May 2004');
+    });
+
+    it('scrolled to the very bottom, it names the oldest month', async () => {
+      const { named, fixture } = await long();
+      scrollY = limit;
+      window.dispatchEvent(new Event('scroll'));
+      await fixture.whenStable();
+      expect(named()).toBe('May 2004');
+    });
+
+    it('loads nothing while it is dragged, and what is under it 150 ms after it rests', async () => {
+      const { pointer, store } = await long();
+      const loaded = () => store.want.mock.calls.map(([m]) => m).filter((m) => m.length > 0);
+      vi.useFakeTimers();
+      try {
+        store.want.mockClear();
+        pointer('pointerdown', 100);
+        await vi.advanceTimersByTimeAsync(100);
+        pointer('pointermove', 600);
+        await vi.advanceTimersByTimeAsync(140);
+        expect(loaded()).toEqual([]);
+        await vi.advanceTimersByTimeAsync(60);
+        expect(loaded()).toHaveLength(1);
+        expect(loaded()[0]).not.toContain('2024-03');
+        store.want.mockClear();
+        pointer('pointermove', 10);
+        await vi.advanceTimersByTimeAsync(20);
+        expect(loaded()).toEqual([]);
+        // Let go: no waiting.
+        pointer('pointerup', 10);
+        await vi.advanceTimersByTimeAsync(20);
+        expect(loaded()).toEqual([['2024-03']]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('takes the place of the browser’s scrollbar, only while it shows', async () => {
+      const root = document.documentElement.classList;
+      const { store, fixture } = await long();
+      expect(root).toContain('sk-own-scroll');
+      store.states.set([idle('2024-03', 3)]);
+      await fixture.whenStable();
+      expect(root).not.toContain('sk-own-scroll');
+      store.states.set(LONG);
+      await fixture.whenStable();
+      expect(root).toContain('sk-own-scroll');
+      fixture.destroy();
+      expect(root).not.toContain('sk-own-scroll');
+    });
+
+    it('is a handle on a phone', async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(max-width: 37.5em)',
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        // Angular Material still uses the old names.
+        addListener: () => undefined,
+        removeListener: () => undefined,
+      }));
+      try {
+        const { el, scale } = await long();
+        expect(scale()).toBeNull();
+        expect(el.querySelector('[data-test="scale-handle"]')).not.toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  });
+
+  describe('the photo closed in the viewer', () => {
+    const many = (month: string, count: number) =>
+      Array.from({ length: count }, (_, i) => tile(`${month}-${i}`, `${month}-02T10:00:00.000`));
+    const idle = (month: string, photos: number): Partial<MonthView> => ({
+      month,
+      photos,
+      ratio: photos * 1.5,
+      status: 'idle',
+    });
+    let scrollY = 0;
+
+    beforeEach(() => {
+      scrollY = 0;
+      vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
+      vi.spyOn(window, 'scrollBy').mockImplementation(((options: ScrollToOptions) => {
+        scrollY = Math.max(scrollY + options.top!, 0);
+        window.dispatchEvent(new Event('scroll'));
+      }) as typeof window.scrollBy);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    async function long(items: TimelineItem[], months: Partial<MonthView>[]) {
+      const page = await render({ items, months });
+      document.body.append(page.el);
+      const canvas = page.el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+      vi.spyOn(canvas, 'getBoundingClientRect').mockImplementation(
+        () => ({ top: -scrollY }) as DOMRect,
+      );
+      const reveal = async (id: string, month: string) => {
+        page.store.revealing.set({ id, month });
+        await page.fixture.whenStable();
+      };
+      const focused = () => (document.activeElement as HTMLElement).dataset['id'];
+      /** Where the focused tile's row is on the screen. */
+      const rowTop = () => {
+        const row = document.activeElement!.closest<HTMLElement>('.row')!;
+        const month = row.closest<HTMLElement>('[data-test="month"]')!;
+        return (
+          parseFloat(month.style.insetBlockStart) + parseFloat(row.style.insetBlockStart) - scrollY
+        );
+      };
+      return { ...page, reveal, focused, rowTop };
+    }
+
+    it('only gets the focus when its tile is fully on the screen', async () => {
+      const { reveal, focused, store } = await long(many('2024-03', 500), []);
+      await reveal('2024-03-2', '2024-03');
+      expect(focused()).toBe('2024-03-2');
+      expect(scrollY).toBe(0);
+      expect(store.revealed).toHaveBeenCalled();
+    });
+
+    it('is scrolled to the middle and focused when it is elsewhere', async () => {
+      const { reveal, focused, rowTop } = await long(many('2024-03', 500), []);
+      await reveal('2024-03-300', '2024-03');
+      expect(focused()).toBe('2024-03-300');
+      expect(rowTop()).toBeGreaterThan(window.innerHeight / 4);
+      expect(rowTop()).toBeLessThan(window.innerHeight / 2);
+    });
+
+    it('in a month not loaded: goes to the month, and to the tile once it loads', async () => {
+      const { reveal, focused, rowTop, store, fixture } = await long(many('2024-03', 100), [
+        idle('2020-01', 200),
+      ]);
+      await reveal('2020-01-150', '2020-01');
+      expect(scrollY).toBeGreaterThan(3000);
+      expect(store.want).toHaveBeenLastCalledWith(['2020-01']);
+      expect(store.revealed).not.toHaveBeenCalled();
+      store.items.update((items) => [...items, ...many('2020-01', 200)]);
+      store.states.set([]);
+      await fixture.whenStable();
+      expect(focused()).toBe('2020-01-150');
+      expect(rowTop()).toBeGreaterThan(0);
+      expect(rowTop()).toBeLessThan(window.innerHeight);
+      expect(store.revealed).toHaveBeenCalled();
+    });
+
+    it('is given up when the month fails or no longer holds it', async () => {
+      const { reveal, store, fixture } = await long(many('2024-03', 100), [idle('2020-01', 200)]);
+      await reveal('2020-01-x', '2020-01');
+      store.states.set([{ ...idle('2020-01', 200), status: 'failed' }]);
+      await fixture.whenStable();
+      expect(store.revealed).toHaveBeenCalledTimes(1);
+      const before = scrollY;
+      await reveal('2024-03-x', '2024-03');
+      expect(store.revealed).toHaveBeenCalledTimes(2);
+      await reveal('1999-01-x', '1999-01');
+      expect(store.revealed).toHaveBeenCalledTimes(3);
+      expect(scrollY).toBe(before);
+    });
+
+    it('is given up when the person scrolls first', async () => {
+      const { reveal, store, fixture } = await long(many('2024-03', 100), [idle('2020-01', 200)]);
+      await reveal('2020-01-150', '2020-01');
+      scrollY = 500;
+      window.dispatchEvent(new Event('scroll'));
+      await fixture.whenStable();
+      expect(store.revealed).toHaveBeenCalled();
+      store.items.update((items) => [...items, ...many('2020-01', 200)]);
+      store.states.set([]);
+      await fixture.whenStable();
+      expect(scrollY).toBe(500);
+    });
+
+    it('waits for the summary when the viewer was opened from a link', async () => {
+      const { reveal, focused, store, fixture } = await long([], []);
+      store.loaded.set(false);
+      await reveal('2024-03-300', '2024-03');
+      expect(store.revealed).not.toHaveBeenCalled();
+      store.items.set(many('2024-03', 500));
+      store.loaded.set(true);
+      await fixture.whenStable();
+      expect(focused()).toBe('2024-03-300');
+    });
   });
 
   it('tiles link to /photos/<id>', async () => {
@@ -752,11 +1252,13 @@ describe('TimelinePage', () => {
     vi.useFakeTimers();
     try {
       const api = {
-        page: vi.fn(async () => ({
+        monthPage: vi.fn(async () => ({
           items: [tile('p', '2024-03-02T10:00:00.000', { status: 'processing' })],
           nextCursor: null,
         })),
-        summary: vi.fn(async () => ({ months: [] })),
+        summary: vi.fn(async () => ({
+          months: [{ month: '2024-03', photos: 1, videos: 0, ratio: 1 }],
+        })),
         asset: vi.fn(async (id: string) =>
           tile(id, '2024-03-02T10:00:00.000', { status: 'processing' }),
         ),
@@ -773,7 +1275,7 @@ describe('TimelinePage', () => {
         ],
       });
       const first = TestBed.createComponent(TimelinePage);
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(100);
       const store = first.componentRef.injector.get(TimelineStore);
       expect(store.items()).toHaveLength(1);
       first.destroy();

@@ -1,0 +1,64 @@
+<div
+  #slider
+  class="slider"
+  role="slider"
+  tabindex="0"
+  aria-orientation="vertical"
+  aria-valuemin="0"
+  [class.handle]="handle()"
+  [class.awake]="awake()"
+  [class.held]="held()"
+  [attr.data-test]="handle() ? 'scale-handle' : 'timeline-scale'"
+  [attr.aria-label]="'gallery.scale.label' | transloco"
+  [attr.aria-valuemax]="months().length - 1"
+  [attr.aria-valuenow]="current().index"
+  [attr.aria-valuetext]="currentName()"
+  [style.inset-block-start.px]="handle() ? mark() : null"
+  (keydown)="key($event)"
+  (pointerdown)="press($event)"
+  (pointermove)="move($event)"
+  (pointerup)="release()"
+  (pointercancel)="release()"
+  (pointerleave)="leave()"
+  (focus)="focused.set(true)"
+  (blur)="focused.set(false)"
+>
+  @if (handle()) {
+    <mat-icon svgIcon="unfold_more" aria-hidden="true" />
+  } @else {
+    @for (year of geometry().years; track year.year) {
+      @if (year.label) {
+        <span
+          class="year"
+          data-test="scale-year"
+          [class.current]="year.year === currentYear()"
+          [style.inset-block-start.px]="year.top"
+          >{{ year.year }}</span
+        >
+      }
+    }
+    @for (month of geometry().months; track month.month) {
+      @if (month.tick) {
+        <span class="tick" [style.inset-block-start.px]="month.top"></span>
+      }
+    }
+    <span class="mark" [style.inset-block-start.px]="mark()"></span>
+  }
+</div>
+
+@if (bubble(); as bubble) {
+  <div
+    class="bubble"
+    data-test="scale-bubble"
+    aria-hidden="true"
+    [style.--bubble-at.px]="bubble.top"
+  >
+    <span class="name">{{ bubble.name }}</span>
+    @if (bubble.photos > 0) {
+      <span class="count">{{ 'gallery.month.photos' | transloco: { count: bubble.photos } }}</span>
+    }
+    @if (bubble.videos > 0) {
+      <span class="count">{{ 'gallery.month.videos' | transloco: { count: bubble.videos } }}</span>
+    }
+  </div>
+}

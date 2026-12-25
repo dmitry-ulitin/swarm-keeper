@@ -3,10 +3,15 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
+  type Signal,
   afterNextRender,
+  afterRenderEffect,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -16,7 +21,6 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import type { TimelineItem } from '../data-access';
 import {
   AppearanceService,
   AuthService,
@@ -31,14 +35,29 @@ import {
   PhotoTile,
   TileSizeService,
   TileSizeSwitch,
-  justify,
-  holdPlace,
-  loadNearEnd,
   tokenPx,
 } from '@swarm-keeper/web-ui';
-import { ConfirmTrashDialog, type ConfirmTrashData, MonthHeading, SelectionBar } from '../ui';
+import {
+  ConfirmTrashDialog,
+  type ConfirmTrashData,
+  MonthHeading,
+  SelectionBar,
+  TimelineScale,
+} from '../ui';
 import { AddToAlbum } from './add-to-album';
 import { TilePress } from './tile-press';
+import {
+  type LayoutOptions,
+  type Place,
+  type TimelineLayout,
+  estimateHeight,
+  findRow,
+  layoutTimeline,
+  placeAt,
+  topOf,
+  visibleBlocks,
+} from './timeline-layout';
+import { TimelineView } from './timeline-view';
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
@@ -54,10 +73,19 @@ const UNDO_MS = 8000;
 
 /** Until the container is measured (and in tests), rows are laid out for this width. */
 const FALLBACK_WIDTH = 960;
+/** The same for a month's heading. */
+const FALLBACK_HEADING = 84;
+/** Moving along the scale loads what is under it once it rests this long. */
+const REST_MS = 150;
+/** The scale is a handle in windows up to this width. */
+const PHONE = '(max-width: 37.5em)';
+/** On the root element while the scale stands in for the browser's scrollbar (styles.scss). */
+const OWN_SCROLL = 'sk-own-scroll';
 
 /**
- * `/`: the family's photos and videos by month, in justified rows; drop files to upload. A tile
- * opens the viewer (`/photos/:id`) in the outlet, over the timeline.
+ * `/`: the family's photos and videos by month, in justified rows; drop files to upload. The whole
+ * archive has its place on one tall canvas; only what is near the screen is loaded and rendered.
+ * A tile opens the viewer (`/photos/:id`) in the outlet, over the timeline.
  */
 @Component({
   selector: 'sk-timeline-page',
@@ -70,6 +98,7 @@ const FALLBACK_WIDTH = 960;
     RouterOutlet,
     SelectionBar,
     TileSizeSwitch,
+    TimelineScale,
     TranslocoPipe,
   ],
   templateUrl: './timeline.page.html',
@@ -92,6 +121,7 @@ export class TimelinePage {
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
   private readonly addToAlbum = inject(AddToAlbum);
+  private readonly injector = inject(Injector);
 
   protected readonly lang = this.appearance.lang;
   protected readonly family = computed(() => this.auth.activeFamily());
@@ -110,75 +140,268 @@ export class TimelinePage {
   });
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
+  private readonly canvas = viewChild<ElementRef<HTMLElement>>('canvas');
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
-  /** Read as an element: the button is a Material component, and that is what a bare ref gives. */
-  private readonly sentinel = viewChild('sentinel', { read: ElementRef<HTMLElement> });
+  private readonly bar = viewChild(SelectionBar, { read: ElementRef<HTMLElement> });
+  /** As tall as a month's heading, which follows the size mode. */
+  private readonly probe = viewChild<ElementRef<HTMLElement>>('probe');
+  /** The full width for tiles, and how far from the window's right edge it ends. */
   private readonly width = signal(0);
+  private readonly edge = signal(0);
+  /** The same width beside the browser's scrollbar, also while the scale stands in for it. */
+  private readonly narrow = signal(0);
+  private readonly headingHeight = signal(0);
   private readonly rowHeight = inject(TileSizeService).rowHeight;
   private readonly gap = tokenPx('--space-0', 2);
   protected readonly gapPx = this.gap;
+  protected readonly phone = signal(false);
+  /** The width of the scale with its distance to the tiles, and the height of a year on it. */
+  private readonly scaleSpace = signal(0);
+  protected readonly yearHeight = signal(16);
+  /**
+   * Free above and below the scale: unscrolled, the page's heading reaches a little lower, and
+   * the phone's handle stands out by half its height.
+   */
+  protected readonly scaleGap = computed(
+    () => tokenPx('--space-4', 16) + (this.phone() ? tokenPx('--space-12', 48) / 2 : 0),
+  );
 
-  /** Month groups with their counts and justified rows. */
-  protected readonly sections = computed(() => {
-    const months = new Map(this.store.months().map((m) => [m.month, m]));
-    const width = this.width() || FALLBACK_WIDTH;
-    return this.store.groups().map((group) => ({
-      month: group.month,
-      photos: months.get(group.month)?.photos ?? 0,
-      videos: months.get(group.month)?.videos ?? 0,
-      rows: justify(group.items, width, this.rowHeight(), this.gap).map((row) => ({
-        height: row.height,
-        tiles: row.tiles.map((tile) => ({
-          item: group.items[tile.index] as TimelineItem,
-          width: tile.width,
-        })),
-      })),
-    }));
+  /** Sizes at the full width: the scale's own place must not decide whether it shows. */
+  private readonly full = computed<LayoutOptions>(() => ({
+    width: this.width() || FALLBACK_WIDTH,
+    rowHeight: this.rowHeight(),
+    gap: this.gap,
+    heading: this.headingHeight() || FALLBACK_HEADING,
+  }));
+
+  protected readonly layout: Signal<TimelineLayout> = computed(() =>
+    layoutTimeline(this.store.months(), {
+      ...this.full(),
+      width: this.full().width - this.inset(),
+    }),
+  );
+  protected readonly view: TimelineView = new TimelineView({
+    canvas: this.canvas,
+    head: computed(() => this.bar() ?? this.heading()),
+    layout: this.layout,
   });
 
+  /** The archive has several months and is over two screens long: worth a scale. */
+  protected readonly scaled = computed(() => {
+    const months = this.store.months();
+    if (months.length < 2) return false;
+    // Hiding the scrollbar widens the page: that must not decide whether the scale shows.
+    const full = { ...this.full(), width: this.narrow() || FALLBACK_WIDTH };
+    const height = months.reduce(
+      (sum, month) =>
+        sum + full.heading + estimateHeight(month.ratio, month.photos + month.videos, full),
+      0,
+    );
+    return height > 2 * (this.view.start() + this.view.height());
+  });
+  /** What the scale takes from the tiles; the phone's handle floats over them. */
+  protected readonly inset = computed(() =>
+    this.scaled() && !this.phone() ? Math.max(this.scaleSpace() - this.edge(), 0) : 0,
+  );
+  /**
+   * Where the scale was asked to go, until the person scrolls: the last months may be too short
+   * to reach the top of the screen, and what is above them may still grow.
+   */
+  private readonly asked = signal<{ month: string; part: number } | null>(null);
+  private readonly askedPlace = computed<Place | null>(() => {
+    const asked = this.asked();
+    const index = this.layout().blocks.findIndex((block) => block.month === asked?.month);
+    return asked && index !== -1 ? { index, part: asked.part } : null;
+  });
+  protected readonly current = computed<Place>(() => {
+    const asked = this.askedPlace();
+    if (asked) return asked;
+    const [layout, top] = [this.layout(), this.view.top()];
+    // At the very bottom it is the oldest month, wherever that is on the screen.
+    if (top > 0 && top + this.view.height() >= layout.height - 1) {
+      return { index: layout.blocks.length - 1, part: 1 };
+    }
+    return placeAt(layout, top);
+  });
+  /** The person is moving along the scale: nothing loads until it rests. */
+  private readonly passing = signal(false);
+  private rest: ReturnType<typeof setTimeout> | undefined;
+  /** The photo being revealed, and whether the page has gone to its month already. */
+  private sought: { id: string; month: string } | null = null;
+  private gone = false;
+
+  /** The photo whose tile holds the focus: its row stays, or the keyboard would lose its place. */
+  protected readonly focused = signal<string | null>(null);
+  /** What is rendered: a screen above and a screen below what is seen. */
+  protected readonly blocks = computed(() => {
+    const [top, height] = [this.view.top(), this.view.height()];
+    return visibleBlocks(this.layout(), top - height, top + 2 * height, this.focused());
+  });
+  /** Rendered months with something to read, those on the screen first. */
+  private readonly wanted = computed(
+    () => {
+      if (this.passing()) return [];
+      const [top, bottom] = [this.view.top(), this.view.top() + this.view.height()];
+      const missing = new Set(
+        this.store
+          .months()
+          .filter((month) => month.status === 'idle' || (month.status === 'ready' && month.stale))
+          .map((month) => month.month),
+      );
+      const near = this.blocks().filter((block) => missing.has(block.month));
+      const seen = near.filter((block) => block.top < bottom && block.top + block.height > top);
+      return [...new Set([...seen, ...near])].map((block) => block.month);
+    },
+    { equal: (a, b) => a.length === b.length && a.every((month, i) => month === b[i]) },
+  );
+  /** Placeholders are 3:2 tiles of the chosen size. */
+  protected readonly placeholder = computed(
+    () => `${this.rowHeight() * 1.5 + this.gap}px ${this.rowHeight() + this.gap}px`,
+  );
+
   protected readonly empty = computed(
-    () =>
-      !this.store.loading() &&
-      !this.store.error() &&
-      this.store.items().length === 0 &&
-      !this.store.nextCursor(),
+    () => this.store.loaded() && !this.store.error() && this.store.months().length === 0,
   );
 
   constructor() {
     if (this.family()) void this.store.load();
-    holdPlace({
-      container: this.container,
-      heading: this.heading,
-      rowHeight: this.rowHeight,
+    effect(() => {
+      const months = this.wanted();
+      untracked(() => this.store.want(months));
     });
-    loadNearEnd({
-      sentinel: this.sentinel,
-      items: this.store.items,
-      loadMore: () => this.store.loadMore(),
+    this.view.onUserScroll(() => {
+      this.asked.set(null);
+      this.store.revealed();
+    });
+    effect(() => this.reveal());
+    // The page ended before the asked place: try again whenever the layout changes.
+    let short = false;
+    effect(() => {
+      const layout = this.layout();
+      const place = untracked(this.askedPlace);
+      if (short && place) untracked(() => this.view.scrollTo(topOf(layout, place)));
+    });
+    afterRenderEffect(() => {
+      const place = this.askedPlace();
+      short = place !== null && topOf(this.layout(), place) - this.view.top() > 1;
     });
     const destroyRef = inject(DestroyRef);
+    const root = document.documentElement.classList;
+    effect(() => root.toggle(OWN_SCROLL, this.scaled()));
+    destroyRef.onDestroy(() => {
+      root.remove(OWN_SCROLL);
+      clearTimeout(this.rest);
+    });
+    const phone = typeof matchMedia === 'function' ? matchMedia(PHONE) : null;
+    if (phone) {
+      const follow = () => this.phone.set(phone.matches);
+      follow();
+      phone.addEventListener('change', follow);
+      destroyRef.onDestroy(() => phone.removeEventListener('change', follow));
+    }
     afterNextRender(() => {
       const container = this.container()?.nativeElement;
-      if (container && typeof ResizeObserver !== 'undefined') {
-        const resize = new ResizeObserver(([entry]) =>
-          this.width.set(entry?.contentRect.width ?? 0),
-        );
-        resize.observe(container);
-        destroyRef.onDestroy(() => resize.disconnect());
+      const probe = this.probe()?.nativeElement;
+      if (!container || typeof ResizeObserver === 'undefined') return;
+      let scrollbar = 0;
+      const resize = new ResizeObserver(() => {
+        const own = root.contains(OWN_SCROLL);
+        if (!own) scrollbar = window.innerWidth - document.documentElement.clientWidth;
+        this.width.set(container.clientWidth);
+        this.narrow.set(container.clientWidth - (own ? scrollbar : 0));
+        this.edge.set(window.innerWidth - container.getBoundingClientRect().right);
+        this.scaleSpace.set(tokenPx('--fa-timeline-scale', 56) + tokenPx('--space-2', 8));
+        this.yearHeight.set(tokenPx('--fa-lh-caption', 16));
+        this.headingHeight.set(probe?.offsetHeight ?? 0);
+      });
+      resize.observe(container);
+      if (probe) resize.observe(probe);
+      destroyRef.onDestroy(() => resize.disconnect());
+    });
+  }
+
+  /** Brings the photo the viewer showed last to the screen, loading its month first if need be. */
+  private reveal(): void {
+    const target = this.store.revealing();
+    if (target !== this.sought) this.gone = false;
+    this.sought = target;
+    if (!target || !this.store.loaded()) return;
+    const layout = this.layout();
+    const month = this.store.months().find((other) => other.month === target.month);
+    const row = findRow(layout, target.id);
+    untracked(() => {
+      if (row) {
+        const [top, height] = [this.view.top(), this.view.height()];
+        if (row.top < top || row.top + row.height > top + height) {
+          this.goTo(row.top + row.height / 2 - height / 2);
+        }
+        this.focusPhoto(target.id);
+        this.store.revealed();
+      } else if (
+        !month ||
+        month.status === 'failed' ||
+        (month.status === 'ready' && !month.stale)
+      ) {
+        this.store.revealed();
+      } else if (!this.gone) {
+        // Near the screen it loads, and this runs again.
+        this.gone = true;
+        this.goTo(layout.blocks.find((block) => block.month === month.month)?.top ?? 0);
       }
     });
   }
 
+  private goTo(top: number): void {
+    this.asked.set(null);
+    this.view.scrollTo(top);
+  }
+
+  private focusPhoto(id: string): void {
+    this.focused.set(id);
+    afterNextRender(
+      () =>
+        this.canvas()
+          ?.nativeElement.querySelector<HTMLElement>(`a[data-id="${CSS.escape(id)}"]`)
+          ?.focus({ preventScroll: true }),
+      { injector: this.injector },
+    );
+  }
+
+  /** Goes to a place on the scale. */
+  protected jump(place: Place): void {
+    const layout = this.layout();
+    const block = layout.blocks[place.index];
+    if (!block) return;
+    // Going elsewhere: the photo closed in the viewer is no longer looked for.
+    this.store.revealed();
+    this.asked.set({ month: block.month, part: place.part });
+    this.view.scrollTo(topOf(layout, place));
+    this.pass();
+  }
+
+  protected drag(dragging: boolean): void {
+    clearTimeout(this.rest);
+    if (dragging) this.pass();
+    else this.passing.set(false);
+  }
+
+  private pass(): void {
+    clearTimeout(this.rest);
+    this.passing.set(true);
+    this.rest = setTimeout(() => this.passing.set(false), REST_MS);
+  }
+
+  protected focusTile(event: FocusEvent): void {
+    const link = (event.target as HTMLElement).closest<HTMLElement>('[data-id]');
+    this.focused.set(link?.dataset['id'] ?? null);
+  }
+
   /** Adds the selection to an album; photos shown to the family on the way flip here too. */
   protected async addSelection(): Promise<void> {
-    const selected = this.store.selected();
-    const items = this.store
-      .items()
-      .filter((item) => selected.has(item.id))
-      .map((item) => ({
-        id: item.id,
-        ownPrivate: item.canChangeVisibility && item.visibility === 'private',
-      }));
+    const items = this.store.selectedItems().map((item) => ({
+      id: item.id,
+      ownPrivate: item.canChangeVisibility && item.visibility === 'private',
+    }));
     const outcome = await this.addToAlbum.run(items);
     if (!outcome) return;
     if (outcome.shared.length > 0) this.store.patchVisibility(outcome.shared, 'family');
@@ -200,6 +423,8 @@ export class TimelinePage {
     if (count > 1 && !(await this.confirmTrash({ count }))) return;
     try {
       const ids = await this.store.deleteSelected();
+      // Someone else had deleted them all.
+      if (ids.length === 0) return;
       this.snackBar
         .open(
           this.text('gallery.trash.moved', { count: ids.length }),

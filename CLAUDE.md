@@ -95,6 +95,7 @@ pnpm db:migrate:down   undo the last migration
 pnpm db:new <name>     create a migration file
 pnpm db:types          regenerate apps/api/src/database/schema.ts from the dev database (as the owner)
 pnpm db:seed           create the first owner and family (SEED_OWNER_EMAIL, SEED_OWNER_PASSWORD, SEED_FAMILY_NAME)
+pnpm db:demo --email <member's email> [--count 50000]   add a synthetic archive of private photos, 1978 to 2026 (NODE_ENV=development only)
 ```
 
 - Run `pnpm db:types` after every migration and commit `schema.ts`; never edit it by hand.
