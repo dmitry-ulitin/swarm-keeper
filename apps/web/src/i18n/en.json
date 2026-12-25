@@ -95,6 +95,7 @@
       "medium": "Medium",
       "large": "Large"
     },
-    "selectGroup": "Select {name}"
+    "selectGroup": "Select {name}",
+    "photos": "Photos"
   }
 }

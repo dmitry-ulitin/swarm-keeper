@@ -154,7 +154,7 @@ Material Symbols Rounded (outline, weight 400, no fill) as SVG via `<mat-icon sv
 ## Accessibility
 
 - Text is at least 4.5:1 against its background in both themes; large text, icons and control borders at least 3:1. Each text token's note says which backgrounds it is readable on.
-- Keyboard focus is always visible: `focus-ring`, `focus-ring-width` thick, 2px offset.
+- Keyboard focus is always visible: `focus-ring`, `focus-ring-width` thick, 2px offset. On a photo tile the ring lies over the photo, inside the selection border, between two bands of `surface-000`: a photo can be any color.
 - State is never conveyed by color alone: statuses have a word, selection has a check mark, roles have a label.
 - Animations are short (up to 200 ms) and turn off with `prefers-reduced-motion`.
 - The gallery is fully keyboard-operable: arrows move between tiles, Enter opens, Space selects.

@@ -95,6 +95,7 @@
       "medium": "Средние",
       "large": "Крупные"
     },
-    "selectGroup": "Выбрать: {name}"
+    "selectGroup": "Выбрать: {name}",
+    "photos": "Фотографии"
   }
 }

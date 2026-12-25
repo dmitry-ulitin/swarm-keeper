@@ -3,7 +3,6 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  Injector,
   type Signal,
   afterNextRender,
   afterRenderEffect,
@@ -36,8 +35,12 @@ import {
   PhotoTile,
   TileSizeService,
   TileSizeSwitch,
+  type Arrow,
   type GroupState,
+  type KeyRows,
+  TileKeys,
   groupState,
+  pageKey,
   tokenPx,
 } from '@swarm-keeper/web-ui';
 import {
@@ -60,6 +63,7 @@ import {
   topOf,
   visibleBlocks,
   type MonthBlock,
+  type PlacedRow,
 } from './timeline-layout';
 import { TimelineView } from './timeline-view';
 
@@ -111,7 +115,7 @@ const OWN_SCROLL = 'sk-own-scroll';
   providers: [TimelineStore],
   styleUrl: './timeline.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown.escape)': 'escape()' },
+  host: { '(document:keydown)': 'key($event)' },
 })
 export class TimelinePage {
   protected readonly store = inject(TimelineStore);
@@ -125,7 +129,6 @@ export class TimelinePage {
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
   private readonly addToAlbum = inject(AddToAlbum);
-  private readonly injector = inject(Injector);
 
   protected readonly lang = this.appearance.lang;
   protected readonly family = computed(() => this.auth.activeFamily());
@@ -237,8 +240,36 @@ export class TimelinePage {
   private sought: { id: string; month: string } | null = null;
   private gone = false;
 
+  protected readonly keys: TileKeys = new TileKeys({
+    canvas: this.canvas,
+    rows: computed<KeyRows>(() =>
+      this.layout().blocks.flatMap((block) => {
+        const rows = block.rows.map((row) => ({
+          tiles: row.tiles.map((tile) => ({ id: tile.item.id, width: tile.width })),
+        }));
+        return block.rest ? [...rows, null] : rows;
+      }),
+    ),
+    gap: this.gap,
+    canSelect: () => this.canSelect(),
+    toggle: (id) => this.store.toggle(id),
+    stretch: (from, to, fresh) => this.store.stretch(from, to, fresh),
+    open: (id) => void this.router.navigate(['/photos', id], { state: { fromTimeline: true } }),
+    edge: () => this.view.start(),
+    show: (id) => this.show(id),
+    more: (arrow) => this.goOn(arrow),
+  });
   /** The photo whose tile holds the focus: its row stays, or the keyboard would lose its place. */
-  protected readonly focused = signal<string | null>(null);
+  private readonly focused = computed(() => (this.keys.inside() ? this.keys.current() : null));
+  /** The month of the tile with the focus: its ring is the tab stop before the tile. */
+  protected readonly focusedMonth = computed(() => {
+    const id = this.focused();
+    if (id === null) return null;
+    const holds = (row: PlacedRow) => row.tiles.some((tile) => tile.item.id === id);
+    return this.blocks().find((block) => block.rows.some(holds))?.month ?? null;
+  });
+  /** The viewer over the timeline. */
+  private readonly outlet = viewChild(RouterOutlet);
   /** What is rendered: a screen above and a screen below what is seen. */
   protected readonly blocks = computed(() => {
     const [top, height] = [this.view.top(), this.view.height()];
@@ -342,7 +373,7 @@ export class TimelinePage {
         if (row.top < top || row.top + row.height > top + height) {
           this.goTo(row.top + row.height / 2 - height / 2);
         }
-        this.focusPhoto(target.id);
+        this.keys.focus(target.id);
         this.store.revealed();
       } else if (
         !month ||
@@ -363,15 +394,31 @@ export class TimelinePage {
     this.view.scrollTo(top);
   }
 
-  private focusPhoto(id: string): void {
-    this.focused.set(id);
-    afterNextRender(
-      () =>
-        this.canvas()
-          ?.nativeElement.querySelector<HTMLElement>(`a[data-id="${CSS.escape(id)}"]`)
-          ?.focus({ preventScroll: true }),
-      { injector: this.injector },
-    );
+  /** Scrolls no more than it takes to see the photo's row whole. */
+  private show(id: string): void {
+    const row = findRow(this.layout(), id);
+    if (!row) return;
+    const [top, height] = [this.view.top(), this.view.height()];
+    const under = row.top + row.height - height;
+    if (row.top < top) this.goTo(row.top);
+    else if (under > top) this.goTo(Math.min(under, row.top));
+  }
+
+  /** The arrow ran into photos not loaded yet: goes half a screen on, but never past them. */
+  private goOn(arrow: Arrow): void {
+    const id = this.keys.current();
+    const row = id === null ? null : findRow(this.layout(), id);
+    if (!row) return;
+    const rests = this.layout().blocks.flatMap((block) => (block.rest ? [block.rest] : []));
+    const [top, height] = [this.view.top(), this.view.height()];
+    if (arrow === 'ArrowDown' || arrow === 'ArrowRight') {
+      const rest = rests.find((other) => other.top > row.top);
+      if (rest) this.goTo(Math.max(Math.min(top + height / 2, rest.top), top));
+    } else {
+      const rest = rests.findLast((other) => other.top < row.top);
+      if (rest)
+        this.goTo(Math.min(Math.max(top - height / 2, rest.top + rest.height - height), top));
+    }
   }
 
   /** Goes to a place on the scale. */
@@ -396,11 +443,6 @@ export class TimelinePage {
     clearTimeout(this.rest);
     this.passing.set(true);
     this.rest = setTimeout(() => this.passing.set(false), REST_MS);
-  }
-
-  protected focusTile(event: FocusEvent): void {
-    const link = (event.target as HTMLElement).closest<HTMLElement>('[data-id]');
-    this.focused.set(link?.dataset['id'] ?? null);
   }
 
   /** Adds the selection to an album; photos shown to the family on the way flip here too. */
@@ -428,8 +470,16 @@ export class TimelinePage {
     }
   }
 
-  protected escape(): void {
-    if (this.selecting()) this.store.clearSelection();
+  /** Delete and Esc, wherever the focus is; the open photo has them to itself. */
+  protected key(event: KeyboardEvent): void {
+    const key = this.outlet()?.isActivated ? null : pageKey(event);
+    if (key === 'escape') {
+      if (this.store.gathering()) this.store.stopGathering();
+      else if (this.selecting()) this.store.clearSelection();
+    } else if (key === 'delete' && !this.store.gathering() && this.store.canDeleteSelection()) {
+      event.preventDefault();
+      void this.deleteSelection();
+    }
   }
 
   /** The selection stays: the person may still change their mind in the dialog. */

@@ -696,6 +696,13 @@ describe('TimelineStore', () => {
       expect(picked(store)).toEqual(new Set(['c']));
     });
 
+    it('a photo deleted in the viewer leaves the selection, the rest stays', async () => {
+      const { store } = await opened('2024-03', '2023-12');
+      for (const id of ['a', 'b', 'c']) store.toggle(id);
+      store.removeLocally(['b']);
+      expect(picked(store)).toEqual(new Set(['a', 'c']));
+    });
+
     it('toggleMonth loads the month, selects it, then takes it out', async () => {
       const { store } = await opened('2024-03');
       store.toggle('a');
