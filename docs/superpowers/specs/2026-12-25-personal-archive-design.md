@@ -1,8 +1,8 @@
 # A personal archive (A12)
 
-**Status:** draft, waiting for the owner's approval.
+**Status:** approved 2026-12-25.
 
-The owner asked for this and picked what happens when a second person joins. The rest was played back to them in the conversation and they raised nothing against it. Items marked *(call)* are Claude's own decisions; those marked *(new call)* were made while writing this down and have not been seen by the owner yet.
+The owner asked for this and picked what happens when a second person joins. The rest was played back to them in the conversation and they raised nothing against it. Items marked *(call)* are Claude's own decisions; those marked *(new call)* were made while writing this down and approved with it.
 
 ## Why
 
