@@ -5,6 +5,7 @@ import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { sql } from 'kysely';
 import { DATABASE, type Database } from '../../database/index.js';
 import { ApiErrors, ref } from './openapi.js';
+import { newcomersOf } from './newcomers.js';
 import { hasPassword } from './require-permission.js';
 import { permissionsOf, twoFactorRequired } from './rules.js';
 
@@ -25,6 +26,8 @@ export interface MeResponse {
   role: FamilyRole | null;
   permissions: string[];
   twoFactorRequired: boolean;
+  /** Who joined the active family since the caller was alone in it, until they have read it. */
+  newcomers: string[];
 }
 
 /** How many people the joined `organization` row has. */
@@ -149,6 +152,7 @@ export class MeController {
       role,
       permissions: role ? permissionsOf(role) : [],
       twoFactorRequired: isAdmin && twoFactorRequired(user, password),
+      newcomers: activeFamilyId ? await newcomersOf(this.db, activeFamilyId, userId) : [],
     };
   }
 

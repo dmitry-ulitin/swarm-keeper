@@ -33,6 +33,11 @@ export class InfoPanel {
   /** The interface language, for dates and sizes. */
   readonly lang = input('en');
 
+  /** Nobody else is in the family: who sees it is not said. */
+  readonly personal = input(false);
+  /** The caller's own, which a personal archive need not say either. */
+  readonly own = input(false);
+
   protected readonly taken = computed(() => {
     const takenAt = this.details().takenAt;
     return takenAt ? formatTaken(takenAt, this.lang()) : null;

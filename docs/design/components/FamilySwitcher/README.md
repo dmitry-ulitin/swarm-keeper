@@ -2,7 +2,7 @@
 
 A button with the active family's name at the right of the header, next to the user menu; it opens the family menu. The logo keeps the left corner.
 
-**Button:** the family sign (first letter, `brand` / `on-brand`, `radius-xs`) + the name in `body` 600 + a chevron. Hover and the open menu use a `surface-200` background. With only one family there is no chevron, and the button leads to the family page.
+**Button:** the family sign (first letter, `brand` / `on-brand`, `radius-xs`) + the name in `body` 600 + a chevron. Hover and the open menu use a `surface-200` background. With only one family there is no chevron, and the button leads to the family page. Someone who is in one family, alone (a personal archive), has no button; in one of several families it stays, the only way between them.
 
 **Menu** (`mat-menu`): `surface-000`, `border`, `radius-md`, `shadow-md`. Each item has the sign, the name, a `caption` line (role and member count) and a `brand` check mark on the active family. Below a divider — "Members and invitations" (owners and admins only).
 

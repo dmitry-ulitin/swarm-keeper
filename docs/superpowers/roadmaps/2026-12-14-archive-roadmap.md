@@ -191,15 +191,8 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 ### A12. A personal archive
 
-- Asked for by the owner on 2026-12-25, during the design of A11d. Its place in the order is open, and it gets its own design.
-- **What:** while the family has no other members, every private/family control goes: the lock on photos, the filter's conditions, the family switcher and so on. The interface looks like a personal archive.
-- **Where private and family show today:** the lock on tiles, document cards and album cards; Show to family and Make private in the selection bar, the viewer, an album and a document; "Whose" in the filter; who sees a new album; the question about private photos on the way into an album; the uploader and who sees it in the information panel; the family archive in Downloads; the family's name in the header.
-- **For its design to settle:**
-  - what someone who belongs to several families sees, one of them with nobody else: the switcher is their only way between them;
-  - where to invite the first relative from, once the family's name is gone from the header;
-  - whether a pending invitation already ends the personal look;
-  - what the owner is told when a second member joins. Uploads are private until shown, so a newcomer sees none of them by accident, but whatever was shown to the family earlier (before the others left) would be visible to them at once.
-- **Until then:** new features do not lean on private and family being on the screen.
+- **Settled** (design `docs/superpowers/specs/2026-12-25-personal-archive-design.md`, plan `docs/superpowers/plans/2026-12-25-personal-archive.md`): while the active family has one member, everything about private and family goes from the interface, and new albums are private. Someone who is in several families keeps the switcher. Relatives are invited from the user menu, and a pending invitation changes nothing. When somebody joins, everything comes back by itself and the person who was alone is told once. What the family already sees is said in the invitation dialog, with a button that makes it private.
+- **For new features:** ask `AuthService.personal` before saying anything of private or family.
 
 ## Carried items
 

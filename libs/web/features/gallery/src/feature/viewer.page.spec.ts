@@ -104,6 +104,7 @@ async function open(
     lang?: 'en' | 'ru';
     canEdit?: boolean;
     permissions?: string[];
+    personal?: boolean;
     add?: { run: ReturnType<typeof vi.fn> };
     /** The timeline's filter. */
     query?: FilterQuery;
@@ -161,7 +162,10 @@ async function open(
       { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
       {
         provide: AuthService,
-        useValue: { permissions: () => o.permissions ?? ['asset:delete', 'album:create'] },
+        useValue: {
+          permissions: () => o.permissions ?? ['asset:delete', 'album:create'],
+          personal: () => o.personal ?? false,
+        },
       },
     ],
   });
@@ -456,6 +460,37 @@ describe('ViewerPage', () => {
       (v.q('viewer-hide') as HTMLElement).click();
       await v.settle();
       expect(v.snack).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('in a personal archive', () => {
+    it.each(['private', 'family'] as const)(
+      'a %s photo is neither shown nor hidden, in the bar and in More',
+      async (visibility) => {
+        const api = new FakeApi();
+        api.detailsOf['a'] = async () => details('a', { visibility });
+        const v = await open('/photos/a', { api, personal: true });
+        await v.more();
+        expect(v.q('viewer-delete')).not.toBeNull();
+        expect(v.q('viewer-make-document')).not.toBeNull();
+        expect(v.q('viewer-share')).toBeNull();
+        expect(v.q('viewer-hide')).toBeNull();
+        expect(document.querySelector('.mat-mdc-menu-panel')?.textContent).not.toMatch(
+          /family|private/i,
+        );
+        // Whether the panel is open is remembered from the viewer before.
+        if (!v.q('info-panel')) await v.key('i');
+        expect(v.q('info-visibility')).toBeNull();
+        expect(v.q('info-uploader')?.textContent).not.toContain('Uploaded by');
+      },
+    );
+
+    it('a missing photo may only have been deleted', async () => {
+      const api = new FakeApi();
+      api.detailsOf['gone'] = () => Promise.reject({ status: 404 });
+      const v = await open('/photos/gone', { api, personal: true });
+      expect(v.q('viewer-missing')?.textContent).toContain('may have been deleted');
+      expect(v.q('viewer-missing')?.textContent).not.toContain('private');
     });
   });
 

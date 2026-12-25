@@ -15,9 +15,11 @@
           </button>
         }
       </span>
-      <span class="meta" data-test="family-role">
-        {{ 'family.role' | transloco }} {{ 'family.roles.' + current.role | transloco }}
-      </span>
+      @if (shared()) {
+        <span class="meta" data-test="family-role">
+          {{ 'family.role' | transloco }} {{ 'family.roles.' + current.role | transloco }}
+        </span>
+      }
     </span>
     @if (canInvite() && !blocked()) {
       <button matButton="filled" type="button" data-test="invite" (click)="invite()">
@@ -33,73 +35,75 @@
     </p>
   }
 
-  <section class="section">
-    <h2 class="section-title">{{ 'family.members.title' | transloco }}</h2>
-    @if (members.error()) {
-      <p class="note danger load-error" role="alert" data-test="members-error">
-        {{ 'family.loadError' | transloco }}
-        <button matButton="text" type="button" (click)="members.reload()">
-          {{ 'family.retry' | transloco }}
-        </button>
-      </p>
-    }
-    <ul class="rows">
-      @for (member of members.hasValue() ? members.value() : []; track member.id) {
-        <li class="row" data-test="member">
-          <span class="main">
-            <span class="name">
-              {{ member.name }}
-              @if (isSelf(member)) {
-                <span class="muted">{{ 'family.members.you' | transloco }}</span>
+  @if (shared()) {
+    <section class="section">
+      <h2 class="section-title">{{ 'family.members.title' | transloco }}</h2>
+      @if (members.error()) {
+        <p class="note danger load-error" role="alert" data-test="members-error">
+          {{ 'family.loadError' | transloco }}
+          <button matButton="text" type="button" (click)="members.reload()">
+            {{ 'family.retry' | transloco }}
+          </button>
+        </p>
+      }
+      <ul class="rows">
+        @for (member of members.hasValue() ? members.value() : []; track member.id) {
+          <li class="row" data-test="member">
+            <span class="main">
+              <span class="name">
+                {{ member.name }}
+                @if (isSelf(member)) {
+                  <span class="muted">{{ 'family.members.you' | transloco }}</span>
+                }
+              </span>
+              <small>{{ member.email }}</small>
+              @if (member.birthday; as day) {
+                <small data-test="birthday">{{
+                  'family.birthday' | transloco: { date: birthday(day) }
+                }}</small>
               }
             </span>
-            <small>{{ member.email }}</small>
-            @if (member.birthday; as day) {
-              <small data-test="birthday">{{
-                'family.birthday' | transloco: { date: birthday(day) }
-              }}</small>
+            <sk-role-badge [role]="member.role" />
+            <span class="meta">{{
+              'family.members.since' | transloco: { date: date(member.createdAt) }
+            }}</span>
+            @if (manageable(member)) {
+              <button
+                matIconButton
+                type="button"
+                data-test="member-menu"
+                [matMenuTriggerFor]="menu"
+                [attr.aria-label]="'family.members.menu' | transloco: { name: member.name }"
+              >
+                <mat-icon svgIcon="more_vert" />
+              </button>
+              <mat-menu #menu="matMenu" xPosition="before">
+                <button
+                  mat-menu-item
+                  type="button"
+                  data-test="change-role"
+                  (click)="changeRole(member)"
+                >
+                  {{ 'family.members.changeRole' | transloco }}
+                </button>
+                <button
+                  mat-menu-item
+                  class="danger"
+                  type="button"
+                  data-test="remove-member"
+                  (click)="remove(member)"
+                >
+                  {{ 'family.members.remove' | transloco }}
+                </button>
+              </mat-menu>
+            } @else {
+              <span class="menu-space" aria-hidden="true"></span>
             }
-          </span>
-          <sk-role-badge [role]="member.role" />
-          <span class="meta">{{
-            'family.members.since' | transloco: { date: date(member.createdAt) }
-          }}</span>
-          @if (manageable(member)) {
-            <button
-              matIconButton
-              type="button"
-              data-test="member-menu"
-              [matMenuTriggerFor]="menu"
-              [attr.aria-label]="'family.members.menu' | transloco: { name: member.name }"
-            >
-              <mat-icon svgIcon="more_vert" />
-            </button>
-            <mat-menu #menu="matMenu" xPosition="before">
-              <button
-                mat-menu-item
-                type="button"
-                data-test="change-role"
-                (click)="changeRole(member)"
-              >
-                {{ 'family.members.changeRole' | transloco }}
-              </button>
-              <button
-                mat-menu-item
-                class="danger"
-                type="button"
-                data-test="remove-member"
-                (click)="remove(member)"
-              >
-                {{ 'family.members.remove' | transloco }}
-              </button>
-            </mat-menu>
-          } @else {
-            <span class="menu-space" aria-hidden="true"></span>
-          }
-        </li>
-      }
-    </ul>
-  </section>
+          </li>
+        }
+      </ul>
+    </section>
+  }
 
   @if (canInvite()) {
     <section class="section" data-test="invitations">
@@ -157,24 +161,26 @@
     </section>
   }
 
-  <section class="section">
-    <h2 class="section-title">{{ 'family.leave.heading' | transloco }}</h2>
-    @if (preview.hasValue() && preview.value().lastOwner) {
-      <p class="note" data-test="last-owner">{{ 'family.leave.lastOwner' | transloco }}</p>
-    } @else {
-      <p class="hint">{{ 'family.leave.hint' | transloco }}</p>
-      <button
-        matButton="outlined"
-        class="danger"
-        type="button"
-        data-test="leave"
-        [disabled]="!preview.hasValue()"
-        (click)="leave()"
-      >
-        {{ 'family.leave.button' | transloco: { family: current.name } }}
-      </button>
-    }
-  </section>
+  @if (shared()) {
+    <section class="section">
+      <h2 class="section-title">{{ 'family.leave.heading' | transloco }}</h2>
+      @if (preview.hasValue() && preview.value().lastOwner) {
+        <p class="note" data-test="last-owner">{{ 'family.leave.lastOwner' | transloco }}</p>
+      } @else {
+        <p class="hint">{{ 'family.leave.hint' | transloco }}</p>
+        <button
+          matButton="outlined"
+          class="danger"
+          type="button"
+          data-test="leave"
+          [disabled]="!preview.hasValue()"
+          (click)="leave()"
+        >
+          {{ 'family.leave.button' | transloco: { family: current.name } }}
+        </button>
+      }
+    </section>
+  }
 } @else {
   <p class="hint" data-test="no-family">{{ 'family.none' | transloco }}</p>
 }

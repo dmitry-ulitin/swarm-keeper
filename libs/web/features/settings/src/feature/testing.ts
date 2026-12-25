@@ -42,6 +42,7 @@ export const ME: MeResponse = {
   role: 'owner',
   permissions: ['member:create'],
   twoFactorRequired: true,
+  newcomers: [],
 };
 
 /** A stand-in AuthService: every method is a vi.fn, signals are writable. */
@@ -51,6 +52,8 @@ export function fakeAuth(me: MeResponse = ME) {
     state,
     user: () => state()?.user ?? null,
     role: () => state()?.role ?? null,
+    personal: () =>
+      state()?.families.find((f) => f.id === state()?.activeFamilyId)?.memberCount === 1,
     activeFamily: () => {
       const me = state();
       return me?.families.find((f) => f.id === me.activeFamilyId) ?? null;

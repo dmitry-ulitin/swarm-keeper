@@ -1,7 +1,7 @@
-<h2 mat-dialog-title>{{ 'downloads.archive.' + kind + 'Title' | transloco }}</h2>
+<h2 mat-dialog-title>{{ title | transloco }}</h2>
 <mat-dialog-content>
-  <p class="text">{{ 'downloads.archive.' + kind + 'Text' | transloco }}</p>
-  @if (kind === 'family') {
+  <p class="text">{{ text | transloco }}</p>
+  @if (othersNote) {
     <p class="text" data-test="archive-family-note">
       {{ 'downloads.archive.familyNote' | transloco }}
     </p>

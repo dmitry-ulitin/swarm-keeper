@@ -119,6 +119,24 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
     required: ['removed'],
     properties: { removed: { type: 'array', items: { type: 'string', format: 'uuid' } } },
   },
+  Shown: {
+    type: 'object',
+    required: ['photos', 'documents', 'albums', 'trash', 'canHide'],
+    properties: {
+      photos: { type: 'integer', description: 'Photos and videos the family sees' },
+      documents: { type: 'integer' },
+      albums: { type: 'integer' },
+      trash: {
+        type: 'integer',
+        description:
+          "The caller's own in the trash that the family saw; whoever manages the archive sees them there",
+      },
+      canHide: {
+        type: 'boolean',
+        description: "Some of it is the caller's own and may become private",
+      },
+    },
+  },
   AlbumNeighbors: {
     type: 'object',
     required: ['previous', 'next', 'canRemove', 'isCover'],

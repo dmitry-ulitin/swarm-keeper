@@ -1317,6 +1317,13 @@
             },
             "type": "array"
           },
+          "newcomers": {
+            "description": "Names of those who joined since the caller was alone in the active family",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "permissions": {
             "example": [
               "asset:read"
@@ -1388,7 +1395,8 @@
           "activeFamilyId",
           "role",
           "permissions",
-          "twoFactorRequired"
+          "twoFactorRequired",
+          "newcomers"
         ],
         "type": "object"
       },
@@ -1676,6 +1684,36 @@
           "createdAt",
           "updatedAt",
           "current"
+        ],
+        "type": "object"
+      },
+      "Shown": {
+        "properties": {
+          "albums": {
+            "type": "integer"
+          },
+          "canHide": {
+            "description": "Some of it is the caller's own and may become private",
+            "type": "boolean"
+          },
+          "documents": {
+            "type": "integer"
+          },
+          "photos": {
+            "description": "Photos and videos the family sees",
+            "type": "integer"
+          },
+          "trash": {
+            "description": "The caller's own in the trash that the family saw; whoever manages the archive sees them there",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "photos",
+          "documents",
+          "albums",
+          "trash",
+          "canHide"
         ],
         "type": "object"
       },
@@ -4566,6 +4604,105 @@
           }
         },
         "summary": "Change a member’s role",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/v1/family/newcomers/seen": {
+      "post": {
+        "operationId": "markNewcomersSeen",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Read"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The caller has read who joined the family they were alone in",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/v1/family/shown": {
+      "get": {
+        "operationId": "getShownToFamily",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shown"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "How much of the archive everyone in the family sees",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/v1/family/shown/hide": {
+      "post": {
+        "operationId": "hideShownFromFamily",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shown"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Make the caller’s own shown items private, while they are alone in the family",
         "tags": [
           "family"
         ]

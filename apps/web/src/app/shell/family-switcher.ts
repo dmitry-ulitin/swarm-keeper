@@ -7,7 +7,7 @@ import { AuthService, CanDirective } from '@swarm-keeper/web-core';
 
 /**
  * The active family in the header (docs/design/components/FamilySwitcher). With several families
- * it opens a menu to pick another; with one it links to the family page; without any it is empty.
+ * it opens a menu to pick another; with one it links to the family page; without any, or alone in the only one, it is empty.
  */
 @Component({
   selector: 'sk-family-switcher',

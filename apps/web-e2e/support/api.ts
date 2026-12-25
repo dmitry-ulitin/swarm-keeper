@@ -37,7 +37,7 @@ export async function signIn(
 export const signInOwner = () => signIn(OWNER.email, OWNER.password, ownerSecret());
 
 /** The owner's session with one of their families active. */
-async function ownerIn(name: string) {
+export async function ownerIn(name: string) {
   const ctx = await signInOwner();
   const me = (await (await ctx.get('/api/v1/me')).json()) as {
     families: { id: string; name: string }[];
@@ -97,16 +97,44 @@ export async function createMember(
   locale: string,
   role = 'member',
 ) {
-  const id = await invite({ email, locale, role });
+  await signUp({ id: await invite({ email, locale, role }), email, password, locale });
+}
+
+/** Signs up from an invitation with a password, as its form does. */
+export async function signUp(o: {
+  id: string;
+  email: string;
+  password: string;
+  locale: string;
+  name?: string;
+}) {
+  const { id, email, password, locale, name = 'Пётр' } = o;
   const ctx = await request.newContext({
     baseURL: BASE_URL,
     extraHTTPHeaders: { origin: BASE_URL, 'x-forwarded-for': clientIp() },
   });
   const res = await ctx.post('/api/auth/sign-up/email', {
-    data: { email, password, name: 'Пётр', inviteToken: id, locale },
+    data: { email, password, name, inviteToken: id, locale },
   });
   expect(res.ok(), await res.text()).toBe(true);
   await ctx.dispose();
+}
+
+/** A new family with nobody in it yet, and the invitation of its owner; returns the invitation's id. */
+export async function createFamily(name: string, email: string, locale: string): Promise<string> {
+  const { rows } = await sql(
+    `with family as (
+       insert into organization (name, slug, created_at)
+       values ($1, 'e2e-' || md5($2), now()) returning id
+     )
+     insert into invitation
+       (organization_id, inviter_id, email, role, status, expires_at, locale, ui_size)
+     select family.id, u.id, $2, 'owner', 'pending', now() + interval '7 days', $3, 'compact'
+     from family, "user" u where u.email = $4
+     returning id`,
+    [name, email, locale, OWNER.email],
+  );
+  return rows[0].id;
 }
 
 export async function sql(text: string, values: unknown[] = []) {

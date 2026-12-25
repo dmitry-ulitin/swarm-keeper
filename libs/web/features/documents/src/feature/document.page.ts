@@ -19,7 +19,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { AppearanceService, UploadHub } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, UploadHub } from '@swarm-keeper/web-core';
 import { FileSizePipe, LocaleDateAdapter, fromIsoDate, toIsoDate } from '@swarm-keeper/web-ui';
 import {
   type DocumentDetail,
@@ -89,6 +89,8 @@ export class DocumentPage {
   private readonly transloco = inject(TranslocoService);
   private readonly dates = inject(DateAdapter<Date>);
   protected readonly lang = inject(AppearanceService).lang;
+  /** Nobody else is in the family: nothing here speaks of private and family. */
+  protected readonly personal = inject(AuthService).personal;
 
   protected readonly resource = documentResource(() => this.id());
   protected readonly doc = computed(() =>

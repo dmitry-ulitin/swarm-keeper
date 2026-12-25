@@ -77,4 +77,13 @@ describe('AlbumFormDialog', () => {
     await fixture.whenStable();
     expect(close).toHaveBeenCalledWith({ title: 'Trip 2025', visibility: 'private' });
   });
+
+  it('in a personal archive nobody is asked who sees it: only its author does', async () => {
+    const { el, close, type, save, fixture } = await render({ mode: 'create', personal: true });
+    expect(el.querySelector('[data-test="album-visibility"]')).toBeNull();
+    await type('Trip');
+    save().click();
+    await fixture.whenStable();
+    expect(close).toHaveBeenCalledWith({ title: 'Trip', visibility: 'private' });
+  });
 });

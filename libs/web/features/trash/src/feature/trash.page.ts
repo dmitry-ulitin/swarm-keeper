@@ -67,6 +67,8 @@ export class TrashPage {
   private readonly transloco = inject(TranslocoService);
 
   protected readonly lang = this.appearance.lang;
+  /** Nobody else is in the family: no locks. */
+  protected readonly personal = this.auth.personal;
   protected readonly canPurge = computed(() =>
     this.auth.permissions().includes('archive:purge-trash'),
   );

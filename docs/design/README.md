@@ -41,6 +41,7 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Owner · Admin · Member · Viewer | Владелец · Админ · Участник · Просмотр | Member roles. |
 | Person · People | Человек · Люди | `person` — someone named in the archive (a great-grandfather, a child); may have no account. |
 | Timeline | Лента | All of the family's photos and videos by date. |
+| Personal archive | Личный архив | The archive while its family has one member: the interface shows nothing about private and family. |
 | Album | Альбом | A hand-picked collection of photos. |
 | Family album · Private album | Семейный альбом · Личный альбом | Who sees an album: the whole family, or only its author. |
 | Make cover | Сделать обложкой | Pick the photo shown on an album's card. |

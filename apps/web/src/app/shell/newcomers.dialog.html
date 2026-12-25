@@ -1,0 +1,13 @@
+<h2 mat-dialog-title>{{ 'shell.newcomers.title' | transloco: { count, names: names() } }}</h2>
+<mat-dialog-content>
+  <p class="locked">
+    <mat-icon svgIcon="lock" aria-hidden="true" />
+    <span>{{ 'shell.newcomers.locked' | transloco }}</span>
+  </p>
+  <p>{{ 'shell.newcomers.how' | transloco }}</p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="filled" type="button" data-test="newcomers-ok" [mat-dialog-close]="true">
+    {{ 'shell.newcomers.ok' | transloco }}
+  </button>
+</mat-dialog-actions>

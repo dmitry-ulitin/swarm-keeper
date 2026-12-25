@@ -1,0 +1,33 @@
+@if (what() || trash() > 0) {
+  <div class="note warning" data-test="shown-note">
+    @if (what(); as what) {
+      <p>{{ 'family.shown.text' | transloco: { what } }}</p>
+    }
+    @if (trash(); as count) {
+      <p data-test="shown-trash">{{ 'family.shown.trash' | transloco: { count } }}</p>
+    }
+    @if (failure(); as key) {
+      <p data-test="shown-error">{{ 'family.shown.' + key | transloco }}</p>
+    }
+    @if (canHide()) {
+      <button
+        matButton="outlined"
+        type="button"
+        data-test="shown-hide"
+        [disabled]="working()"
+        (click)="hide()"
+      >
+        {{ 'family.shown.hide' | transloco }}
+      </button>
+    } @else if (othersOnly()) {
+      <p>{{ 'family.shown.others' | transloco }}</p>
+    }
+  </div>
+} @else if (loadFailed()) {
+  <div class="note warning" data-test="shown-load-error">
+    <p>{{ 'family.shown.loadFailed' | transloco }}</p>
+    <button matButton="outlined" type="button" data-test="shown-retry" (click)="load()">
+      {{ 'family.retry' | transloco }}
+    </button>
+  </div>
+}

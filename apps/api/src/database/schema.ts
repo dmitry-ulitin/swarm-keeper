@@ -222,6 +222,7 @@ export interface Invitation {
 }
 
 export interface Member {
+  aloneUntil: Timestamp | null;
   createdAt: Timestamp;
   id: Generated<string>;
   organizationId: string;

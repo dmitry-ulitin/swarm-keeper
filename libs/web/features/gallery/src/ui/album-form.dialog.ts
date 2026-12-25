@@ -13,6 +13,8 @@ export interface AlbumFormData {
   mode: 'create' | 'rename';
   title?: string;
   visibility?: Visibility;
+  /** Nobody else is in the family: a new album is its author's, and who sees it is not asked. */
+  personal?: boolean;
 }
 
 export interface AlbumFormResult {
@@ -53,7 +55,9 @@ export class AlbumFormDialog {
     maxLength(path.title, ALBUM_TITLE_MAX);
   });
   protected readonly max = ALBUM_TITLE_MAX;
-  protected readonly visibility = signal<Visibility>(this.data.visibility ?? 'family');
+  protected readonly visibility = signal<Visibility>(
+    this.data.visibility ?? (this.data.personal ? 'private' : 'family'),
+  );
   private readonly trimmed = computed(() => this.model().title.trim());
   protected readonly tooLong = computed(() => this.trimmed().length > ALBUM_TITLE_MAX);
   protected readonly canSave = computed(() => {

@@ -57,6 +57,7 @@ export type Profile = Schemas['Profile'];
 export type FamilyMember = Schemas['FamilyMember'];
 export type FamilyNameInput = Schemas['FamilyNameInput'];
 export type FamilyName = Schemas['FamilyName'];
+export type Shown = Schemas['Shown'];
 export type TrashItem = Schemas['TrashItem'];
 export type TrashPage = Schemas['TrashPage'];
 export type PurgeResult = Schemas['PurgeResult'];

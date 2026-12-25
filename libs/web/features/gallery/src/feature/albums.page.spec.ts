@@ -17,6 +17,7 @@ async function render(
     albums?: Album[];
     permissions?: string[];
     status?: 'loading' | 'ready' | 'error';
+    personal?: boolean;
     answer?: { title: string; visibility: 'private' | 'family' } | undefined;
   } = {},
 ) {
@@ -39,7 +40,10 @@ async function render(
       provideTranslocoScope('gallery'),
       {
         provide: AuthService,
-        useValue: { permissions: () => o.permissions ?? ['album:read', 'album:create'] },
+        useValue: {
+          permissions: () => o.permissions ?? ['album:read', 'album:create'],
+          personal: () => o.personal ?? false,
+        },
       },
       { provide: MatDialog, useValue: { open: dialog } },
     ],
@@ -95,6 +99,20 @@ describe('AlbumsPage', () => {
     expect(dialog).toHaveBeenCalledWith(AlbumFormDialog, expect.anything());
     expect(store.create).toHaveBeenCalledWith({ title: 'Trip', visibility: 'family' });
     expect(navigate).toHaveBeenCalledWith(['/albums', 'new']);
+  });
+
+  it('in a personal archive cards have no lock, and the form asks only for a title', async () => {
+    const { el, dialog, fixture } = await render({
+      albums: [anAlbum('a', { visibility: 'private' })],
+      personal: true,
+    });
+    expect(el.querySelector('[data-test="album-card"]')).not.toBeNull();
+    expect(el.querySelector('[data-test="album-private"]')).toBeNull();
+    (el.querySelector('[data-test="new-album"]') as HTMLElement).click();
+    await fixture.whenStable();
+    expect(dialog).toHaveBeenCalledWith(expect.anything(), {
+      data: { mode: 'create', personal: true },
+    });
   });
 
   it('Cancel creates nothing', async () => {

@@ -53,6 +53,7 @@ describe('GET /me', () => {
       role: 'viewer',
       permissions: ['album:read', 'asset:read'],
       twoFactorRequired: false,
+      newcomers: [],
     });
   });
 

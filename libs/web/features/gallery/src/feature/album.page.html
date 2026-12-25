@@ -3,7 +3,9 @@
     @case ('missing') {
       <div class="message" data-test="album-missing" role="alert">
         <mat-icon svgIcon="photo_album" aria-hidden="true" />
-        <p>{{ 'gallery.album.missing' | transloco }}</p>
+        <p>
+          {{ (personal() ? 'gallery.album.missingAlone' : 'gallery.album.missing') | transloco }}
+        </p>
         <a matButton="filled" routerLink="/albums">{{ 'gallery.album.toAlbums' | transloco }}</a>
       </div>
     }
@@ -29,8 +31,16 @@
         (download)="downloadSelection()"
         [canRemove]="store.canRemoveSelection()"
         [canDelete]="store.canDeleteSelection()"
-        [canShare]="store.selectionVisibility().canChange && store.selectionVisibility().anyPrivate"
-        [canHide]="store.selectionVisibility().canChange && store.selectionVisibility().anyFamily"
+        [canShare]="
+          !personal() &&
+          store.selectionVisibility().canChange &&
+          store.selectionVisibility().anyPrivate
+        "
+        [canHide]="
+          !personal() &&
+          store.selectionVisibility().canChange &&
+          store.selectionVisibility().anyFamily
+        "
         [canFavorite]="true"
         [allFavorite]="store.allFavoriteSelection()"
         (favorite)="starSelection($event)"
@@ -54,7 +64,7 @@
         <div class="heading">
           <h1 class="title" data-test="album-title">{{ album.title }}</h1>
           <p class="meta">
-            @if (album.visibility === 'private') {
+            @if (!personal() && album.visibility === 'private') {
               <mat-icon
                 class="lock"
                 svgIcon="lock"
@@ -103,7 +113,7 @@
                 <mat-icon svgIcon="edit" />{{ 'gallery.album.rename' | transloco }}
               </button>
             }
-            @if (album.canChangeVisibility) {
+            @if (album.canChangeVisibility && !personal()) {
               @if (album.visibility === 'private') {
                 <button
                   mat-menu-item
@@ -176,6 +186,7 @@
                 [selected]="store.selected().has(tile.item.id)"
                 [selecting]="selecting()"
                 [starrable]="canSelect()"
+                [locks]="!personal()"
                 (toggled)="store.toggle(tile.item.id)"
                 (starred)="star(tile.item.id)"
               />

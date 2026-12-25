@@ -7,7 +7,7 @@ import {
 import type { Transaction } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
-import { parseIds } from './trash/ids-input.js';
+import { MAX_IDS, parseIds } from './trash/ids-input.js';
 import { type Visibility, mayChangeVisibility, visibleAssets } from './visibility.js';
 
 export interface VisibilityResult {
@@ -67,21 +67,56 @@ export async function setVisibilityIn(
     }
   }
   const changed = ids.filter((id) => found.get(id)!.visibility !== visibility);
-  if (changed.length === 0) return changed;
+  await write(trx, ctx, changed, visibility);
+  return changed;
+}
+
+/** The caller's own family assets in the trash: whoever manages the archive finds them there. */
+export const ownTrashedFamily = (trx: Transaction<DB>, ctx: FamilyContext) =>
+  trx
+    .selectFrom('asset')
+    .where('asset.familyId', '=', ctx.familyId)
+    .where('asset.ownerId', '=', ctx.userId)
+    .where('asset.visibility', '=', 'family')
+    .where('asset.deletedAt', 'is not', null);
+
+/**
+ * Makes the caller's own assets in the trash private. One by one that takes a restore first; this
+ * is for someone taking back everything at once.
+ */
+export async function hideOwnTrashedIn(trx: Transaction<DB>, ctx: FamilyContext): Promise<void> {
+  const rows = await ownTrashedFamily(trx, ctx)
+    .select('asset.id')
+    .orderBy('asset.id')
+    .forUpdate()
+    .execute();
+  const ids = rows.map((row) => row.id);
+  for (let i = 0; i < ids.length; i += MAX_IDS) {
+    await write(trx, ctx, ids.slice(i, i + MAX_IDS), 'private');
+  }
+}
+
+/** Changes assets that are at the other visibility now, with an audit event for each. */
+async function write(
+  trx: Transaction<DB>,
+  ctx: FamilyContext,
+  ids: string[],
+  visibility: Visibility,
+): Promise<void> {
+  if (ids.length === 0) return;
   await trx
     .updateTable('asset')
     .set({ visibility, updatedAt: new Date() })
-    .where('id', 'in', changed)
+    .where('id', 'in', ids)
     .execute();
-  for (const id of changed) {
+  for (const id of ids) {
     await recordAuditEvent(trx, {
       familyId: ctx.familyId,
       actorId: ctx.userId,
       action: 'asset.visibility',
       targetType: 'asset',
       targetId: id,
-      params: { from: found.get(id)!.visibility, to: visibility },
+      params: { from: visibility === 'private' ? 'family' : 'private', to: visibility },
     });
   }
-  return changed;
 }

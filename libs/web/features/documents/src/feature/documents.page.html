@@ -97,7 +97,7 @@
     <div class="empty" data-test="documents-empty">
       <mat-icon svgIcon="description" aria-hidden="true" />
       <h2>{{ 'documents.empty.title' | transloco }}</h2>
-      <p>{{ 'documents.empty.text' | transloco }}</p>
+      <p>{{ (personal() ? 'documents.empty.textAlone' : 'documents.empty.text') | transloco }}</p>
       <button
         *skCan="['asset', 'create']"
         matButton="filled"
@@ -112,7 +112,7 @@
 
   <div class="grid" aria-live="polite" [attr.aria-busy]="store.status() === 'loading'">
     @for (doc of store.items(); track doc.id) {
-      <sk-document-card [doc]="doc" [lang]="lang()" />
+      <sk-document-card [doc]="doc" [lang]="lang()" [locks]="!personal()" />
     }
   </div>
 

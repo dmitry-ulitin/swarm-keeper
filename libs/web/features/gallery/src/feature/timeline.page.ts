@@ -152,6 +152,8 @@ export class TimelinePage {
 
   protected readonly lang = this.appearance.lang;
   protected readonly family = computed(() => this.auth.activeFamily());
+  /** Nobody else is in the family: nothing here speaks of private and family. */
+  protected readonly personal = this.auth.personal;
   protected readonly canUpload = computed(() => this.auth.permissions().includes('asset:create'));
   /** Tiles can be selected by whoever sees them: viewers too, to download them. */
   protected readonly canSelect = computed(() => this.auth.permissions().includes('asset:read'));
@@ -164,12 +166,15 @@ export class TimelinePage {
 
   /** The address holds the filter: it survives a reload, and the viewer goes by the same. */
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
-  private readonly filter = computed<TimelineFilter>(() => parseFilter(this.params()), {
-    equal: sameFilter,
-  });
+  private readonly filter = computed<TimelineFilter>(
+    () => parseFilter(this.params(), this.personal()),
+    { equal: sameFilter },
+  );
   protected readonly conditions = computed(() => activeConditions(this.filter()));
   protected readonly sections = computed(() =>
-    FILTER_SECTIONS.filter((section) => !section.uploaders || this.canUpload()),
+    FILTER_SECTIONS.filter(
+      ({ uploaders, family }) => (!uploaders || this.canUpload()) && (!family || !this.personal()),
+    ),
   );
 
   protected readonly press = new TilePress({

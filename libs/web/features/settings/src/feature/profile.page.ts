@@ -48,6 +48,8 @@ const EARLIEST = '1900-01-01';
 })
 export class ProfilePage {
   private readonly auth = inject(AuthService);
+  /** Nobody else is in the family: nobody to say sees the birthday. */
+  protected readonly personal = this.auth.personal;
   private readonly api = inject(SettingsApi);
   private readonly snackBar = inject(MatSnackBar);
   private readonly transloco = inject(TranslocoService);

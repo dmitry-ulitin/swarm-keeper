@@ -86,4 +86,5 @@ export const ME: MeResponse = {
   role: 'admin',
   permissions: [],
   twoFactorRequired: false,
+  newcomers: [],
 };

@@ -98,6 +98,7 @@ async function render(
     answers?: unknown[];
     permissions?: string[];
     nextCursor?: string;
+    personal?: boolean;
   } = {},
 ) {
   TestBed.resetTestingModule();
@@ -132,6 +133,7 @@ async function render(
         provide: AuthService,
         useValue: {
           permissions: () => o.permissions ?? ['asset:delete', 'album:create'],
+          personal: () => o.personal ?? false,
         },
       },
     ],
@@ -203,6 +205,40 @@ describe('AlbumPage', () => {
       album: anAlbum('a', { canEdit: false, canDelete: false, canChangeVisibility: false }),
     });
     expect(r.q('album-menu')).toBeNull();
+  });
+
+  describe('in a personal archive', () => {
+    const own = { canEdit: true, canDelete: true, canChangeVisibility: true, count: 1 };
+
+    it.each(['private', 'family'] as const)('a %s album says nothing of who sees it', async (v) => {
+      const items = [item('p1', { visibility: v })];
+      const { q, click, el } = await render({
+        personal: true,
+        album: anAlbum('a', { ...own, visibility: v }),
+        items,
+        permissions: ['asset:read', 'asset:delete', 'album:create'],
+      });
+      expect(q('album-private')).toBeNull();
+      expect(el.querySelector('[data-test="tile-private"]')).toBeNull();
+      await click('album-menu');
+      expect(q('album-rename')).not.toBeNull();
+      expect(q('album-make-family')).toBeNull();
+      expect(q('album-make-private')).toBeNull();
+    });
+
+    it('an album with nothing else to do has no menu', async () => {
+      const { q } = await render({
+        personal: true,
+        album: anAlbum('a', { count: 0, canEdit: false, canDelete: false }),
+      });
+      expect(q('album-menu')).toBeNull();
+    });
+
+    it('a missing album may only have been deleted', async () => {
+      const { q } = await render({ personal: true, album: null, status: 'missing' });
+      expect(q('album-missing')?.textContent).toContain('may have been deleted');
+      expect(q('album-missing')?.textContent).not.toContain('private');
+    });
   });
 
   it('the album menu downloads the album, for a viewer too, unless it is empty', async () => {

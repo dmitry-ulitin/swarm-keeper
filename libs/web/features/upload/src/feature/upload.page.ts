@@ -3,7 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { AppearanceService, filesFromDrop } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, filesFromDrop } from '@swarm-keeper/web-core';
 import { UploadQueue } from '../data-access';
 import { UploadItem } from '../ui';
 import { shareLastRun } from './share-run';
@@ -34,10 +34,14 @@ export class UploadPage {
   protected readonly hasProblems = computed(
     () => this.hasFailures() || (this.finished() && this.summary().unopened.length > 0),
   );
-  /** The finished run uploaded new files, which are private until shown to the family. */
+  private readonly auth = inject(AuthService);
+  /**
+   * The finished run uploaded new files, which are private until shown to the family; alone there
+   * is nobody to show them to.
+   */
   protected readonly canShare = computed(() => {
     const run = this.queue.lastRun();
-    return run !== null && run.assetIds.length > 0 && !run.shared;
+    return !this.auth.personal() && run !== null && run.assetIds.length > 0 && !run.shared;
   });
   private readonly snackBar = inject(MatSnackBar);
   private readonly transloco = inject(TranslocoService);

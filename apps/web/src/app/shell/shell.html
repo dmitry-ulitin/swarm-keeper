@@ -55,6 +55,16 @@
       <span class="email">{{ user.email }}</span>
     </div>
   }
+  @if (auth.personal()) {
+    <a
+      *skCan="['invitation', 'create']"
+      mat-menu-item
+      routerLink="/settings/family"
+      data-test="menu-invite"
+    >
+      <mat-icon svgIcon="person_add" />{{ 'shell.invite' | transloco }}
+    </a>
+  }
   <a mat-menu-item routerLink="/settings" data-test="menu-settings">
     <mat-icon svgIcon="settings" />{{ 'shell.settings' | transloco }}
   </a>

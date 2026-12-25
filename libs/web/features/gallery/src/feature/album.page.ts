@@ -107,6 +107,8 @@ export class AlbumPage {
   private readonly favorites = inject(FavoriteStar);
 
   protected readonly lang = this.appearance.lang;
+  /** Nobody else is in the family: nothing here speaks of private and family. */
+  protected readonly personal = this.auth.personal;
   protected readonly albumId = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('albumId') ?? '')),
     { requireSync: true },
@@ -119,7 +121,11 @@ export class AlbumPage {
   protected readonly hasMenu = computed(() => {
     const album = this.store.album();
     return (
-      !!album && (album.count > 0 || album.canEdit || album.canDelete || album.canChangeVisibility)
+      !!album &&
+      (album.count > 0 ||
+        album.canEdit ||
+        album.canDelete ||
+        (album.canChangeVisibility && !this.personal()))
     );
   });
 

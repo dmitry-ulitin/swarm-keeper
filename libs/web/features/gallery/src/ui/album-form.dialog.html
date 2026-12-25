@@ -13,7 +13,7 @@
         <mat-error>{{ 'gallery.albumForm.tooLong' | transloco: { max: max } }}</mat-error>
       }
     </mat-form-field>
-    @if (data.mode === 'create') {
+    @if (data.mode === 'create' && !data.personal) {
       <mat-radio-group
         class="choices"
         data-test="album-visibility"

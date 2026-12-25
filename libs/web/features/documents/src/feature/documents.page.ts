@@ -18,7 +18,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { AppearanceService, CanDirective, UploadHub } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, CanDirective, UploadHub } from '@swarm-keeper/web-core';
 import { DocumentsStore, PeopleApi, type Person } from '../data-access';
 import { DocumentCard } from '../ui';
 
@@ -54,6 +54,8 @@ export class DocumentsPage implements OnInit {
   private readonly hub = inject(UploadHub);
   private readonly peopleApi = inject(PeopleApi);
   protected readonly lang = inject(AppearanceService).lang;
+  /** Nobody else is in the family: nothing here speaks of private and family. */
+  protected readonly personal = inject(AuthService).personal;
 
   protected readonly people = signal<Person[]>([]);
   /** The search box; the store keeps the search while a document is open, so it starts there. */

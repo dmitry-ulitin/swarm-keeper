@@ -4,7 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { CanDirective } from '@swarm-keeper/web-core';
+import { AuthService, CanDirective } from '@swarm-keeper/web-core';
 import { firstValueFrom } from 'rxjs';
 import { AlbumsStore } from '../data-access';
 import { AlbumCard, AlbumFormDialog, type AlbumFormData, type AlbumFormResult } from '../ui';
@@ -21,6 +21,8 @@ export class AlbumsPage {
   protected readonly store = inject(AlbumsStore);
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
+  /** Nobody else is in the family: no locks, and new albums are private. */
+  protected readonly personal = inject(AuthService).personal;
 
   constructor() {
     void this.store.load();
@@ -30,7 +32,7 @@ export class AlbumsPage {
     const answer = await firstValueFrom(
       this.dialog
         .open<AlbumFormDialog, AlbumFormData, AlbumFormResult | undefined>(AlbumFormDialog, {
-          data: { mode: 'create' },
+          data: { mode: 'create', personal: this.personal() },
         })
         .afterClosed(),
     );

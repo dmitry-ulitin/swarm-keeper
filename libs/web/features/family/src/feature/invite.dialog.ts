@@ -7,6 +7,7 @@ import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '@swarm-keeper/web-core';
 import { codeOf, errorKey, inviteRoles } from '../data-access';
+import { ShownNote } from './shown-note';
 
 /**
  * t(family.roleHints.owner, family.roleHints.admin, family.roleHints.member, family.roleHints.viewer, family.languages.en, family.languages.ru)
@@ -23,6 +24,7 @@ const LANGS = ['en', 'ru'] as const;
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
+    ShownNote,
     TranslocoPipe,
   ],
   templateUrl: './invite.dialog.html',
@@ -33,6 +35,11 @@ export class InviteDialog {
   private readonly auth = inject(AuthService);
   private readonly ref = inject(MatDialogRef<InviteDialog, boolean>);
 
+  /**
+   * Alone when the dialog opened: what the family already sees is said, and stays said if somebody
+   * joins meanwhile.
+   */
+  protected readonly alone = this.auth.personal();
   protected readonly langs = LANGS;
   protected readonly roles = computed(() => inviteRoles(this.auth.role()));
   protected readonly busy = signal(false);

@@ -29,30 +29,37 @@
     <dt>{{ 'gallery.viewer.panel.file' | transloco }}</dt>
     <dd class="name">{{ details().originalName }}</dd>
   </div>
-  <div class="row" data-test="info-visibility">
-    <mat-icon
-      [svgIcon]="details().visibility === 'private' ? 'lock' : 'group'"
-      aria-hidden="true"
-    />
-    <dt>{{ 'gallery.viewer.panel.visibleTo' | transloco }}</dt>
-    <dd>
-      @if (details().visibility === 'private') {
-        {{ 'gallery.viewer.panel.onlyYou' | transloco }}
-      } @else {
-        {{ 'gallery.viewer.panel.wholeFamily' | transloco }}
-      }
-    </dd>
-  </div>
+  @if (!personal()) {
+    <div class="row" data-test="info-visibility">
+      <mat-icon
+        [svgIcon]="details().visibility === 'private' ? 'lock' : 'group'"
+        aria-hidden="true"
+      />
+      <dt>{{ 'gallery.viewer.panel.visibleTo' | transloco }}</dt>
+      <dd>
+        @if (details().visibility === 'private') {
+          {{ 'gallery.viewer.panel.onlyYou' | transloco }}
+        } @else {
+          {{ 'gallery.viewer.panel.wholeFamily' | transloco }}
+        }
+      </dd>
+    </div>
+  }
   <div class="row" data-test="info-uploader">
-    <mat-icon svgIcon="person" aria-hidden="true" />
-    <dt>{{ 'gallery.viewer.panel.uploadedBy' | transloco }}</dt>
-    <dd>
-      @if (details().uploadedBy; as by) {
-        {{ by.name }}
-      } @else {
-        {{ 'gallery.viewer.panel.formerMember' | transloco }}
-      }
-      <span class="sub">{{ uploadedAt() }}</span>
-    </dd>
+    <mat-icon [svgIcon]="personal() && own() ? 'upload' : 'person'" aria-hidden="true" />
+    @if (personal() && own()) {
+      <dt>{{ 'gallery.viewer.panel.uploaded' | transloco }}</dt>
+      <dd>{{ uploadedAt() }}</dd>
+    } @else {
+      <dt>{{ 'gallery.viewer.panel.uploadedBy' | transloco }}</dt>
+      <dd>
+        @if (details().uploadedBy; as by) {
+          {{ by.name }}
+        } @else {
+          {{ 'gallery.viewer.panel.formerMember' | transloco }}
+        }
+        <span class="sub">{{ uploadedAt() }}</span>
+      </dd>
+    }
   </div>
 </dl>

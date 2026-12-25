@@ -23,6 +23,8 @@ export interface AddToAlbumOption {
 export interface AddToAlbumData {
   /** The albums the caller may add to. */
   albums: AddToAlbumOption[];
+  /** Nobody else is in the family: no locks, and a new album is private without a question. */
+  personal?: boolean;
 }
 
 /** An album picked from the list, or a new one to create first; `undefined` cancels. */
@@ -58,7 +60,7 @@ export class AddToAlbumDialog {
     maxLength(path.title, ALBUM_TITLE_MAX);
   });
   protected readonly max = ALBUM_TITLE_MAX;
-  protected readonly visibility = signal<Visibility>('family');
+  protected readonly visibility = signal<Visibility>(this.data.personal ? 'private' : 'family');
   private readonly trimmed = computed(() => this.model().title.trim());
   protected readonly tooLong = computed(() => this.trimmed().length > ALBUM_TITLE_MAX);
   protected readonly canCreate = computed(

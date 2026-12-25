@@ -10,7 +10,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { AppearanceService, CanDirective } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, CanDirective } from '@swarm-keeper/web-core';
 import { formatFileSize } from '@swarm-keeper/web-ui';
 import {
   type ArchiveKind,
@@ -27,7 +27,8 @@ import { ArchiveDialog, type ArchiveDialogData } from './archive.dialog';
  * Keys built in code, listed for transloco-keys-manager:
  * t(downloads.page.items, downloads.page.itemsSize, downloads.page.format.original, downloads.page.format.jpeg, downloads.page.state.queued,
  *   downloads.page.state.building, downloads.page.state.ready, downloads.page.state.failed,
- *   downloads.page.state.cancelled, downloads.page.kind.mine, downloads.page.kind.family)
+ *   downloads.page.state.cancelled, downloads.page.kind.mine, downloads.page.kind.family,
+ *   downloads.page.kind.all)
  */
 
 const isArchive = (e: Export) => e.kind === 'mine' || e.kind === 'family';
@@ -48,7 +49,10 @@ export class DownloadsPage {
   private readonly api = inject(ExportsApi);
   private readonly queue = inject(ExportQueue);
   private readonly dialog = inject(MatDialog);
+  private readonly auth = inject(AuthService);
   protected readonly lang = inject(AppearanceService).lang;
+  /** Nobody else is in the family: there is one archive, and it is all theirs. */
+  protected readonly personal = this.auth.personal;
   protected readonly list = exportsResource();
   /** The last list that loaded, kept through a failed poll; null until one has. */
   protected readonly loaded = linkedSignal<Export[] | null, Export[] | null>({
@@ -70,7 +74,7 @@ export class DownloadsPage {
 
   /** The key of an archive's name; null for a ZIP, which is called by its file name. */
   protected archiveName(e: Export): string | null {
-    return isArchive(e) ? `downloads.page.kind.${e.kind}` : null;
+    return isArchive(e) ? `downloads.page.kind.${this.personal() ? 'all' : e.kind}` : null;
   }
 
   /** Links to an archive's parts, by number. */
@@ -79,9 +83,21 @@ export class DownloadsPage {
       new Map(this.exports().map((e) => [e.id, (n: number) => this.api.partUrl(e.id, n)] as const)),
   );
 
+  /**
+   * Alone, everything there is. The server lets only who has a second factor export a family's
+   * archive; without it one still gets everything of one's own.
+   */
+  protected prepareAll(): void {
+    const whole =
+      this.auth.permissions().includes('archive:export') && !this.auth.twoFactorRequired();
+    this.prepare(whole ? 'family' : 'mine');
+  }
+
   protected prepare(kind: ArchiveKind): void {
     this.dialog
-      .open<ArchiveDialog, ArchiveDialogData, Export>(ArchiveDialog, { data: { kind } })
+      .open<ArchiveDialog, ArchiveDialogData, Export>(ArchiveDialog, {
+        data: { kind, personal: this.personal() },
+      })
       .afterClosed()
       .subscribe((created) => {
         if (created) this.list.reload();

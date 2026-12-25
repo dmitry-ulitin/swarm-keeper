@@ -1,9 +1,10 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
-import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
 import { Subject, firstValueFrom, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Album, AlbumsApi } from '../data-access';
@@ -34,11 +35,13 @@ describe('AddToAlbum', () => {
   let dialog: ReturnType<typeof vi.fn<(c: unknown, config: { data: unknown }) => unknown>>;
   let snack: ReturnType<typeof vi.fn>;
   let open: Subject<void>;
+  const alone = signal(false);
 
   beforeEach(async () => {
     TestBed.resetTestingModule();
     api = new FakeAlbumsApi();
     answers = [];
+    alone.set(false);
     open = new Subject<void>();
     dialog = vi.fn(() => ({ afterClosed: () => of(answers.shift()) }));
     snack = vi.fn(() => ({ onAction: () => open }));
@@ -49,6 +52,7 @@ describe('AddToAlbum', () => {
         fileLoader,
         provideTranslocoScope('gallery'),
         { provide: AlbumsApi, useValue: api },
+        { provide: AuthService, useValue: { personal: alone } },
         { provide: MatDialog, useValue: { open: dialog } },
         { provide: MatSnackBar, useValue: { open: snack } },
       ],
@@ -151,5 +155,15 @@ describe('AddToAlbum', () => {
     expect(snack).toHaveBeenCalledWith('Could not add to the album. Try again', undefined, {
       duration: 8000,
     });
+  });
+
+  it('in a personal archive private photos go into any album without a question', async () => {
+    alone.set(true);
+    answers = [{ albumId: 'fam' }];
+    const outcome = await run([{ id: 'p1', ownPrivate: true }]);
+    expect(dialog).toHaveBeenCalledTimes(1);
+    expect(dialog.mock.calls[0]?.[1].data).toMatchObject({ personal: true });
+    expect(api.add).toHaveBeenCalledWith('fam', ['p1'], false);
+    expect(outcome).toEqual({ albumId: 'fam', shared: [], complete: true });
   });
 });

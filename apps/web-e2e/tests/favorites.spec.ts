@@ -72,8 +72,11 @@ test('the viewer pages through favorites', async ({ page, lang }) => {
   const button = page.locator(hook('viewer-favorite'));
   await expect(button).toHaveClass(/favorite/);
   const reread = page.waitForResponse(/\/timeline\/summary/);
-  await page.keyboard.press('f');
-  await expect(button).not.toHaveClass(/favorite/);
+  // The address changes a moment before the photo does, and until then F is not for this photo.
+  await expect(async () => {
+    await page.keyboard.press('f');
+    await expect(button).not.toHaveClass(/favorite/, { timeout: 1000 });
+  }).toPass();
   // Saved, and the counts are read again: from now on the arrows pass it by.
   await reread;
   await expect(page).toHaveURL(`/photos/${second}?favorite=yes`);

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import { UploadQueue } from '../data-access';
 import { FEATURE, fakeQueue, fileLoader, item, literalText } from './testing';
 import { UploadPage } from './upload.page';
 
-async function render(queue = fakeQueue(), lang: 'en' | 'ru' = 'en') {
+async function render(queue = fakeQueue(), lang: 'en' | 'ru' = 'en', personal = false) {
   const snack = vi.fn(() => ({ onAction: () => of<void>() }));
   TestBed.configureTestingModule({
     providers: [
@@ -21,6 +21,7 @@ async function render(queue = fakeQueue(), lang: 'en' | 'ru' = 'en') {
       provideTranslocoScope('upload'),
       { provide: UploadQueue, useValue: queue },
       { provide: MatSnackBar, useValue: { open: snack } },
+      { provide: AuthService, useValue: { personal: () => personal } },
     ],
   });
   TestBed.inject(AppearanceService).setLang(lang);
@@ -123,6 +124,13 @@ describe('UploadPage', () => {
     });
     await fixture.whenStable();
     expect(button()).toBeNull();
+  });
+
+  it('no Show to family in a personal archive', async () => {
+    const queue = fakeQueue([item({ id: 'a', step: 'done', assetId: 'asset-a' })]);
+    const { el } = await render(queue, 'en', true);
+    expect(el.querySelector('[data-test="upload-summary"]')).not.toBeNull();
+    expect(el.querySelector('[data-test="upload-share"]')).toBeNull();
   });
 
   it('no Show to family without new files', async () => {

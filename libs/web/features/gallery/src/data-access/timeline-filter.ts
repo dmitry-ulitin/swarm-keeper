@@ -21,14 +21,18 @@ export const NO_FILTER: TimelineFilter = {
   kind: null,
 };
 
-/** The panel's sections in order. `uploaders`: of use only to who may upload. */
+/**
+ * The panel's sections in order. `uploaders`: of use only to who may upload. `family`: only with
+ * others in the family.
+ */
 export const FILTER_SECTIONS: readonly {
   key: FilterKey;
   values: readonly string[];
   uploaders?: true;
+  family?: true;
 }[] = [
   { key: 'favorite', values: ['yes'] },
-  { key: 'show', values: ['mine', 'private'], uploaders: true },
+  { key: 'show', values: ['mine', 'private'], uploaders: true, family: true },
   { key: 'uploaded', values: ['day', 'week', 'month'] },
   { key: 'kind', values: ['photo', 'video'] },
 ];
@@ -36,10 +40,16 @@ export const FILTER_SECTIONS: readonly {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PERIODS = { day: DAY_MS, week: 7 * DAY_MS, month: 30 * DAY_MS };
 
-/** The filter an address asks for; what it does not know is ignored. */
-export function parseFilter(params: { get(name: string): string | null }): TimelineFilter {
-  const known = FILTER_SECTIONS.map(({ key, values }) => {
-    const value = params.get(key);
+/**
+ * The filter an address asks for; what it does not know is ignored, and so is what a personal
+ * archive has no use for.
+ */
+export function parseFilter(
+  params: { get(name: string): string | null },
+  personal = false,
+): TimelineFilter {
+  const known = FILTER_SECTIONS.map(({ key, values, family }) => {
+    const value = personal && family ? null : params.get(key);
     return [key, value !== null && values.includes(value) ? value : null];
   });
   return Object.fromEntries(known) as unknown as TimelineFilter;

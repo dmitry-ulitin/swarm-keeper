@@ -12,7 +12,8 @@
   "loadMore": "Show more",
   "empty": {
     "title": "No documents yet",
-    "text": "Upload scans and PDFs: passports, certificates, old letters. Only you see them until you show them to the family."
+    "text": "Upload scans and PDFs: passports, certificates, old letters. Only you see them until you show them to the family.",
+    "textAlone": "Upload scans and PDFs: passports, certificates, old letters."
   },
   "noMatch": {
     "title": "Nothing matches these filters",
@@ -69,7 +70,8 @@
     "saved": "Saved",
     "notFound": {
       "title": "There is no such document",
-      "text": "It was deleted, or it is someone's private document."
+      "text": "It was deleted, or it is someone's private document.",
+      "textAlone": "It may have been deleted."
     },
     "titleRequired": "Enter a title",
     "titleTooLong": "At most 300 characters"

@@ -14,6 +14,7 @@ async function render(
   o: {
     page?: DocumentPage;
     tags?: { name: string; count: number }[];
+    personal?: boolean;
     permissions?: string[];
     lang?: 'en' | 'ru';
     fail?: boolean;
@@ -47,6 +48,7 @@ async function render(
           user: () => ({ id: 'u1' }),
           activeFamily: () => ({ id: 'f1', name: 'Ивановы', role: 'member' }),
           permissions: () => o.permissions ?? MEMBER,
+          personal: () => o.personal ?? false,
         },
       },
     ],
@@ -82,6 +84,20 @@ describe('DocumentsPage', () => {
     const { q } = await render({ page: { items: [], nextCursor: null }, tags: [] });
     expect(q('documents-empty')?.textContent).toContain('No documents yet');
     expect(q('documents-empty')?.querySelector('[data-test="documents-upload"]')).not.toBeNull();
+  });
+
+  it('in a personal archive cards have no lock, and an empty one does not speak of family', async () => {
+    const page = { items: [doc('a', { visibility: 'private' })], nextCursor: null };
+    const together = await render({ page });
+    expect(together.q('document-private')).not.toBeNull();
+    TestBed.resetTestingModule();
+    const alone = await render({ page, personal: true });
+    expect(alone.q('document-card')).not.toBeNull();
+    expect(alone.q('document-private')).toBeNull();
+    TestBed.resetTestingModule();
+    const empty = await render({ page: { items: [], nextCursor: null }, tags: [], personal: true });
+    expect(empty.q('documents-empty')?.textContent).toContain('passports, certificates');
+    expect(empty.q('documents-empty')?.textContent).not.toMatch(/family|only you/i);
   });
 
   it('says nothing matches when a filter leaves no documents', async () => {

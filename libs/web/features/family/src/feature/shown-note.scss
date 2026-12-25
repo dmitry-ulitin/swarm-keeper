@@ -1,0 +1,18 @@
+:host {
+  display: block;
+  outline: none;
+}
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+p {
+  margin: 0;
+}
+
+button {
+  align-self: flex-end;
+}

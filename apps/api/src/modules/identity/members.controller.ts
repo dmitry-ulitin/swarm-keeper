@@ -1,5 +1,11 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
-import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { FamilyContext } from '../../database/index.js';
 import { Family } from './family-context.js';
 import { MembersService, parseFamilyName, parseRole } from './members.service.js';
@@ -61,6 +67,19 @@ export class MembersController {
   @ApiErrors(403, 404, 409)
   remove(@Family() ctx: FamilyContext, @Param('memberId') memberId: string) {
     return this.members.remove(ctx, memberId);
+  }
+
+  @Post('newcomers/seen')
+  @HttpCode(204)
+  @RequirePermission('asset', 'read')
+  @ApiOperation({
+    operationId: 'markNewcomersSeen',
+    summary: 'The caller has read who joined the family they were alone in',
+  })
+  @ApiNoContentResponse({ description: 'Read' })
+  @ApiErrors(403)
+  newcomersSeen(@Family() ctx: FamilyContext): Promise<void> {
+    return this.members.newcomersSeen(ctx);
   }
 
   @Post('leave')

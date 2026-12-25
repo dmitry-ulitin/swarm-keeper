@@ -9,6 +9,8 @@ import { type ArchiveEstimate, type ArchiveKind, type Export, ExportsApi } from 
 
 export interface ArchiveDialogData {
   kind: ArchiveKind;
+  /** Nobody else is in the family: it is called just an archive, whichever kind it is. */
+  personal?: boolean;
 }
 
 /** Error codes the dialog explains; anything else is `unknown`. */
@@ -16,7 +18,8 @@ const KNOWN = new Set(['EXPORT_BUSY', 'EXPORT_EMPTY']);
 
 /**
  * Keys built in code, listed for transloco-keys-manager:
- * t(downloads.archive.mineTitle, downloads.archive.familyTitle, downloads.archive.mineText,
+ * t(downloads.archive.allTitle, downloads.archive.allText, downloads.archive.allMineText,
+ *   downloads.archive.mineTitle, downloads.archive.familyTitle, downloads.archive.mineText,
  *   downloads.archive.familyText, downloads.archive.errors.EXPORT_BUSY,
  *   downloads.archive.errors.EXPORT_EMPTY, downloads.archive.errors.unknown,
  *   downloads.archive.start, downloads.archive.retry)
@@ -36,7 +39,14 @@ const KNOWN = new Set(['EXPORT_BUSY', 'EXPORT_EMPTY']);
   host: { 'data-test': 'archive-dialog' },
 })
 export class ArchiveDialog {
-  protected readonly kind = inject<ArchiveDialogData>(MAT_DIALOG_DATA).kind;
+  private readonly data = inject<ArchiveDialogData>(MAT_DIALOG_DATA);
+  protected readonly kind = this.data.kind;
+  /** Only with others in the family are there private files of theirs to speak of. */
+  protected readonly othersNote = this.kind === 'family' && !this.data.personal;
+  protected readonly title = `downloads.archive.${this.data.personal ? 'all' : this.kind}Title`;
+  protected readonly text = this.data.personal
+    ? `downloads.archive.${this.kind === 'family' ? 'allText' : 'allMineText'}`
+    : `downloads.archive.${this.kind}Text`;
   private readonly api = inject(ExportsApi);
   private readonly ref = inject<MatDialogRef<ArchiveDialog, Export>>(MatDialogRef);
   private readonly lang = inject(AppearanceService).lang;

@@ -7,7 +7,12 @@
     <div class="empty" data-test="doc-not-found">
       <mat-icon svgIcon="description" aria-hidden="true" />
       <h1>{{ 'documents.page.notFound.title' | transloco }}</h1>
-      <p>{{ 'documents.page.notFound.text' | transloco }}</p>
+      <p>
+        {{
+          (personal() ? 'documents.page.notFound.textAlone' : 'documents.page.notFound.text')
+            | transloco
+        }}
+      </p>
     </div>
   } @else if (resource.error()) {
     <p class="note danger-note" role="alert" data-test="doc-error">
@@ -137,16 +142,20 @@
                 }
               </dd>
             }
-            <dt>{{ 'documents.page.whoSees' | transloco }}</dt>
-            <dd class="who">
-              @if (doc.visibility === 'private') {
-                <mat-icon svgIcon="lock" aria-hidden="true" />{{ 'documents.private' | transloco }}
-              } @else {
-                <mat-icon svgIcon="group" aria-hidden="true" />{{
-                  'documents.page.family' | transloco
-                }}
-              }
-            </dd>
+            @if (!personal()) {
+              <dt>{{ 'documents.page.whoSees' | transloco }}</dt>
+              <dd class="who" data-test="doc-who-sees">
+                @if (doc.visibility === 'private') {
+                  <mat-icon svgIcon="lock" aria-hidden="true" />{{
+                    'documents.private' | transloco
+                  }}
+                } @else {
+                  <mat-icon svgIcon="group" aria-hidden="true" />{{
+                    'documents.page.family' | transloco
+                  }}
+                }
+              </dd>
+            }
           </dl>
 
           <div class="actions">
@@ -171,7 +180,7 @@
             }
           </div>
           <div class="actions secondary">
-            @if (doc.canChangeVisibility) {
+            @if (doc.canChangeVisibility && !personal()) {
               @if (doc.visibility === 'private') {
                 <button
                   matButton="outlined"

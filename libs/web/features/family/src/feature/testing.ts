@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { signal } from '@angular/core';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
-import type { FamilyMember } from '../data-access';
+import type { FamilyMember, Shown } from '../data-access';
 import type { InvitationRow, MeResponse } from '@swarm-keeper/web-core';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
@@ -54,6 +54,7 @@ export const ME: MeResponse = {
     'organization:update',
   ],
   twoFactorRequired: false,
+  newcomers: [],
 };
 
 export const MEMBERS: FamilyMember[] = [
@@ -83,11 +84,21 @@ export const PREVIEW = {
   filesDeleteAt: '2027-01-15T10:00:00.000Z',
 };
 
+/** The same person with nobody else in the family. */
+export const ALONE: MeResponse = {
+  ...ME,
+  families: [{ id: 'f1', name: 'Ивановы', role: 'owner', memberCount: 1 }],
+};
+
+export const NOTHING: Shown = { photos: 0, documents: 0, albums: 0, trash: 0, canHide: false };
+
 /** A stand-in FamilyApi and MembersApi in one: every method is a vi.fn. */
 export function fakeApi(preview = PREVIEW) {
   return {
     list: vi.fn(async () => MEMBERS),
     leavePreview: vi.fn(async () => preview),
+    shown: vi.fn(async () => NOTHING),
+    hideShown: vi.fn(async () => NOTHING),
     leave: vi.fn(async () => ({ left: true, filesDeleteAt: preview.filesDeleteAt })),
     rename: vi.fn(async (name: string) => ({ id: 'f1', name })),
     setRole: vi.fn(async (id: string, role: string) => ({ id, role })),
@@ -139,6 +150,8 @@ export function fakeAuth(me: MeResponse = ME) {
     user: () => state()?.user ?? null,
     role: () => state()?.role ?? null,
     activeFamily: () => state()?.families.find((f) => f.id === state()?.activeFamilyId) ?? null,
+    personal: () =>
+      state()?.families.find((f) => f.id === state()?.activeFamilyId)?.memberCount === 1,
     permissions: () => state()?.permissions ?? [],
     twoFactorRequired: () => state()?.twoFactorRequired ?? false,
     refresh: vi.fn(async () => undefined),
@@ -156,7 +169,7 @@ export function literalText(path: string): string {
     .replace(/@let\s[^;]*;/g, '')
     .replace(/\{\{[\s\S]*?\}\}/g, '')
     .replace(/<[^>]*>/g, '')
-    .replace(/@[a-z]+\s*(\((?:[^()]|\([^()]*\))*\))?\s*\{/gi, '')
+    .replace(/@(?:else\s+if|[a-z]+)\s*(\((?:[^()]|\([^()]*\))*\))?\s*\{/gi, '')
     .replace(/[{}]/g, '')
     .trim();
 }

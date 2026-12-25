@@ -18,21 +18,23 @@
           }}</mat-error>
         }
       </mat-form-field>
-      <mat-radio-group
-        class="choices"
-        [value]="visibility()"
-        (change)="visibility.set($event.value)"
-        [attr.aria-label]="'gallery.albumForm.who' | transloco"
-      >
-        <mat-radio-button value="family">
-          <span class="choice">{{ 'gallery.albumForm.family' | transloco }}</span>
-          <small class="hint">{{ 'gallery.albumForm.familyHint' | transloco }}</small>
-        </mat-radio-button>
-        <mat-radio-button value="private" data-test="add-private-choice">
-          <span class="choice">{{ 'gallery.albumForm.private' | transloco }}</span>
-          <small class="hint">{{ 'gallery.albumForm.privateHint' | transloco }}</small>
-        </mat-radio-button>
-      </mat-radio-group>
+      @if (!data.personal) {
+        <mat-radio-group
+          class="choices"
+          [value]="visibility()"
+          (change)="visibility.set($event.value)"
+          [attr.aria-label]="'gallery.albumForm.who' | transloco"
+        >
+          <mat-radio-button value="family">
+            <span class="choice">{{ 'gallery.albumForm.family' | transloco }}</span>
+            <small class="hint">{{ 'gallery.albumForm.familyHint' | transloco }}</small>
+          </mat-radio-button>
+          <mat-radio-button value="private" data-test="add-private-choice">
+            <span class="choice">{{ 'gallery.albumForm.private' | transloco }}</span>
+            <small class="hint">{{ 'gallery.albumForm.privateHint' | transloco }}</small>
+          </mat-radio-button>
+        </mat-radio-group>
+      }
     } @else {
       @if (data.albums.length === 0) {
         <p class="empty" data-test="add-empty">{{ 'gallery.addToAlbum.empty' | transloco }}</p>
@@ -56,7 +58,7 @@
               <span class="text">
                 <span class="name">{{ album.title }}</span>
                 <small class="meta">
-                  @if (album.visibility === 'private') {
+                  @if (!data.personal && album.visibility === 'private') {
                     <mat-icon
                       class="lock"
                       svgIcon="lock"

@@ -18,7 +18,7 @@ export interface TileView {
   takenAt: { local: string; offset: number | null } | null;
   sortAt: string;
   originalName: string;
-  /** `private`: only its owner sees it, so the tile carries a lock. */
+  /** `private`: only its owner sees it, so the tile carries a lock (see `locks`). */
   visibility?: 'private' | 'family';
   /** The caller's own favorite: the tile carries a star. */
   favorite?: boolean;
@@ -65,6 +65,9 @@ export class PhotoTile {
   readonly selecting = input(false);
   /** The `tabindex` of the ring: tiles are one tab stop together (`TileKeys`). */
   readonly checkTab = input<0 | -1>(-1);
+  /** Private items carry a lock: off where nobody else is in the family, and it tells nothing. */
+  readonly locks = input(true);
+  protected readonly locked = computed(() => this.locks() && this.item().visibility === 'private');
   /** The star can be pressed, unless the page is selecting. A favorite shows it anyway. */
   readonly starrable = input(false);
   /** The star was pressed. */

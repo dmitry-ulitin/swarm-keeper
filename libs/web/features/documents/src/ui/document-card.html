@@ -13,9 +13,9 @@
     @if (caption()) {
       <span class="caption" data-test="document-caption">{{ caption() }}</span>
     }
-    @if (date() || doc().visibility === 'private') {
+    @if (date() || locked()) {
       <span class="meta">
-        @if (doc().visibility === 'private') {
+        @if (locked()) {
           <mat-icon
             class="lock"
             svgIcon="lock"

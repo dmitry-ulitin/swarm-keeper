@@ -29,6 +29,8 @@ export interface MeResponse {
   role: string | null;
   permissions: string[];
   twoFactorRequired: boolean;
+  /** Who joined the active family since the person was alone in it, until they have read it. */
+  newcomers: string[];
 }
 
 /** A failed auth call; `code` is Better Auth's or ours (`errors.auth.<code>`). */
@@ -53,6 +55,8 @@ export class AuthService {
   private readonly loaded = signal(false);
   private readonly failed = signal(false);
   private pending: Promise<void> | null = null;
+  /** When /me was last asked for. */
+  private askedAt = 0;
 
   readonly me = this.state.asReadonly();
   /** True once /me has answered at least once. */
@@ -64,6 +68,13 @@ export class AuthService {
     const me = this.state();
     return me?.families.find((f) => f.id === me.activeFamilyId) ?? null;
   });
+  /**
+   * The active family has nobody else in it: the app looks like one person's archive, and nothing
+   * on the screen speaks of private and family (A12). An invitation on its way does not end it.
+   */
+  readonly personal = computed(() => this.activeFamily()?.memberCount === 1);
+  /** Names of those who joined since the person was alone in the active family. */
+  readonly newcomers = computed(() => this.state()?.newcomers ?? []);
   readonly role = computed(() => this.state()?.role ?? null);
   readonly permissions = computed(() => this.state()?.permissions ?? []);
   readonly twoFactorRequired = computed(() => this.state()?.twoFactorRequired ?? false);
@@ -75,6 +86,7 @@ export class AuthService {
    * and sets `loadError`. Concurrent calls share one request.
    */
   refresh(): Promise<void> {
+    if (!this.pending) this.askedAt = Date.now();
     this.pending ??= firstValueFrom(this.http.get<MeResponse>('/api/v1/me'))
       .then((me) => {
         this.state.set(me);
@@ -95,6 +107,17 @@ export class AuthService {
         this.pending = null;
       });
     return this.pending;
+  }
+
+  /** Loads /me again when it was last asked for at least `ms` ago, whatever came of that. */
+  async refreshIfOlder(ms: number): Promise<void> {
+    if (Date.now() - this.askedAt >= ms) await this.refresh();
+  }
+
+  /** The person has read who joined their archive: no device of theirs says it again. */
+  async newcomersSeen(): Promise<void> {
+    await firstValueFrom(this.http.post<void>('/api/v1/family/newcomers/seen', {}));
+    await this.refresh();
   }
 
   /** Loads /me once if it never has. */
