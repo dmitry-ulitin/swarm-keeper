@@ -60,6 +60,8 @@ export class PhotoTile {
   readonly selected = input(false);
   /** Something on the page is selected: the ring stays visible on every tile. */
   readonly selecting = input(false);
+  /** The `tabindex` of the ring: tiles are one tab stop together (`TileKeys`). */
+  readonly checkTab = input<0 | -1>(-1);
   /** The check ring was pressed. */
   readonly toggled = output<void>();
 
