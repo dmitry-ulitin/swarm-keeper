@@ -9,6 +9,8 @@ export interface DemoItem {
   /** Uploaded by another member, always for the family. */
   others: boolean;
   uploadedDaysAgo: number;
+  /** A favorite of the member the archive is made for. */
+  favorite: boolean;
 }
 
 /** 3:2, 4:3, 3:4, 16:9, 9:16, 1:1, 5:2. */
@@ -31,6 +33,7 @@ const OTHERS_SHARE = 0.25;
 /** Uploaded in the last 24 hours, and in the last 30 days; the rest within two years. */
 const DAY_SHARE = 0.01;
 const MONTH_SHARE = 0.05;
+const FAVORITE_SHARE = 0.04;
 
 const FIRST_YEAR = 1978;
 const LAST_YEAR = 2026;
@@ -75,8 +78,9 @@ function uploaded(next: () => number): number {
 /** The same list every time, oldest year first: 1978 to 2026, uneven, with empty years. */
 export function demoPlan(count: number): DemoItem[] {
   const next = random(1978);
-  // A stream of its own: the dates and shapes stay what they were without it.
+  // Streams of their own: everything else stays what it was without them.
   const access = random(2026);
+  const stars = random(4);
   const years = Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, i) => FIRST_YEAR + i);
   const all = years.reduce((sum, year) => sum + yearWeight(year), 0);
   const items: DemoItem[] = [];
@@ -106,6 +110,7 @@ export function demoPlan(count: number): DemoItem[] {
         family,
         others: family && access() < OTHERS_SHARE,
         uploadedDaysAgo: uploaded(access),
+        favorite: stars() < FAVORITE_SHARE,
       });
     }
   }

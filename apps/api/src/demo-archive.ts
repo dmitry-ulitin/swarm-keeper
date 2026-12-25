@@ -1,8 +1,9 @@
 // pnpm db:demo --email <member's email> [--count 50000] — a synthetic archive to look at a long
 // timeline and its filters with: photos of one member, 1978 to 2026, private and the family's, some
-// from another member, uploaded over two years; it adds to what is there. Development only. The
-// photos share a few plain previews under demo/<family id>/ in storage, so deleting some of them
-// forever takes the previews of the rest along; `pnpm infra:reset` cleans everything up.
+// from another member, some the member's favorites, uploaded over two years; it adds to what is
+// there. Development only. The photos share a few plain previews under demo/<family id>/ in
+// storage, so deleting some of them forever takes the previews of the rest along; `pnpm
+// infra:reset` cleans everything up.
 import { createHash, randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
@@ -144,7 +145,7 @@ try {
           ),
         )
         .execute();
-      await trx
+      const assets = await trx
         .insertInto('asset')
         .values(
           chunk.map(({ item, n, sha256 }) => ({
@@ -159,7 +160,15 @@ try {
             createdAt: new Date(now - item.uploadedDaysAgo * DAY_MS),
           })),
         )
+        .returning(['id', 'blobId'])
         .execute();
+      const starred = new Set(
+        chunk.flatMap(({ item, sha256 }) => (item.favorite ? [blobIds.get(sha256)!] : [])),
+      );
+      const favorites = assets
+        .filter((asset) => starred.has(asset.blobId))
+        .map((asset) => ({ familyId, userId, assetId: asset.id, marked: true }));
+      if (favorites.length > 0) await trx.insertInto('favorite').values(favorites).execute();
     });
   }
   console.log(`Added ${plan.length} demo photos of ${email} to "${member.name}"`);
