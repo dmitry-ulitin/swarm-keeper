@@ -184,6 +184,11 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - **Settled** (design `docs/superpowers/specs/2026-12-25-timeline-filters-design.md`, plan `docs/superpowers/plans/2026-12-25-timeline-filters.md`): a Filter button on the photos page with Mine or Private, uploaded in the last 24 hours, 7 or 30 days, and photos or videos; the conditions that are on show under the heading and in the address. The server filters, so the counts, the scale and the viewer's arrows agree. The conditions are described in one place for favorites, people and tags to join.
 - **Deferred:** "new to me" (an old photo shown to the family today is not recent); telling one import from another; filters in albums, documents and the trash.
 
+#### A11d. Favorites
+
+- **Settled** (design `docs/superpowers/specs/2026-12-25-favorites-design.md`, plan `docs/superpowers/plans/2026-12-25-favorites.md`): a personal star, pressed on the tile under a mouse, in the viewer, with F, or for a selection; on a touch screen the tile only shows it. Favorites are looked at through a condition of the filter, not on a page of their own. Marks taken off are kept as rows for the native app's sync (A9).
+- **Deferred:** favorites of documents and albums; a filter in albums; favorites in the archive export.
+
 ### A12. A personal archive
 
 - Asked for by the owner on 2026-12-25, during the design of A11d. Its place in the order is open, and it gets its own design.
