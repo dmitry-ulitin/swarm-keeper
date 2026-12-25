@@ -22,7 +22,7 @@
 - Run lint after tests and builds, never beside them.
 - Commits: Conventional Commits, ending with the attribution lines of the session.
 
-API specs need `pnpm infra:up`; run one from `apps/api`: `pnpm exec vitest run src/modules/assets/<name>.spec.ts`. Run a web spec from `apps/web`: `pnpm exec ng test --watch=false --include=../../libs/web/<path>.spec.ts`. A component spec needs a second `--include` of any other component spec to run.
+API specs need `pnpm infra:up`; run one from `apps/api`: `pnpm exec vitest run src/modules/assets/<name>.spec.ts`. Run a web spec from `apps/web`: `pnpm exec ng test --watch=false --include=../../../libs/web/<path>.spec.ts`. A component spec needs a second `--include` of any other component spec to run.
 
 ## Review Focus
 
