@@ -1,6 +1,6 @@
 # Photos: overview by year and month (A11f)
 
-**Status:** awaiting the owner's approval.
+**Status:** approved 2026-12-25.
 
 The owner picked the levels, the look of the tiles and the way covers are chosen, and confirmed the behaviour described to them in the conversation. Items marked *(call)* are Claude's own decisions made while writing this down.
 
@@ -69,14 +69,14 @@ December   August     June
 - Newest first, as in the timeline. Years and months with nothing in them are not shown.
 - A caption is the year or the month's name, then the counts, worded as in the timeline's month headings.
 - Going from the timeline to Months shows the month that was on the screen, and to Years its year; from Months to Years, the year that was on the screen. *(the last two are a call)*
-- With only one month in the archive there is no switch. This goes by the archive without the filter *(call)*, or a condition could take the switch away while the person is on Months.
+- With only one month in the archive there is no switch. This goes by the archive without the filter *(call)*, or a condition could take the switch away while the person is on Months. Someone who opens Years or Months by a link always has it, or they could not leave.
 - While photos are selected, the selection bar stands in for the heading, and the switch with it, as today.
 - The tile size switch and the scale are not shown on Years and Months.
 
 ### Back and reload
 
 - The level is in the address, next to the filter's conditions, so it survives a reload and can be linked to.
-- Every press on a tile or the switch is a step in the browser's history. Back returns to the level and the place the person left.
+- Every press on a tile or the switch is a step in the browser's history. Back returns to the level and the place the person left. This also holds after a visit to another section, such as Albums. *(call)*
 
 ### The filter
 
@@ -135,7 +135,7 @@ One additive route; no migration.
 - **API:** each step of the cover order, the busiest day, the tie, the middle photo; another member's private photo is never a cover, nor does another member's star count; every filter condition; documents, the trash and files without a preview are left out; another family's data; a malformed parameter is refused.
 - **Unit (Vitest):** grouping by year, captions, the states above, the switch hidden for one month, the address for each level with and without conditions.
 - **End to end (en and ru):** Years → a year → a month → its photos, and Back all the way; a condition kept across the levels; from the timeline to Months at the month on the screen; a reload on Months.
-- **On the synthetic archive** (`pnpm db:demo`, 50,000 items, in a family of its own, never the owner's): covers answer within 500 ms locally *(call)*, and the timeline opens as fast as before.
+- **On the synthetic archive** (`pnpm db:demo`, 50,000 items, in a throwaway database, never the owner's family): covers answer within 500 ms locally *(call)*, and the timeline opens as fast as before.
 - The UI verification from `CLAUDE.md` in both themes and both interface sizes at 1440px and 375px: years, months, loading, covers failed, nothing matches, a period without a preview.
 
 ## Documents to update in the same change
