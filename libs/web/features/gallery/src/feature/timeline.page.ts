@@ -67,6 +67,7 @@ import {
   TimelineScale,
 } from '../ui';
 import { AddToAlbum } from './add-to-album';
+import { FavoriteStar } from './favorite-star';
 import { TilePress } from './tile-press';
 import {
   type LayoutOptions,
@@ -147,6 +148,7 @@ export class TimelinePage {
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
   private readonly addToAlbum = inject(AddToAlbum);
+  private readonly favorites = inject(FavoriteStar);
 
   protected readonly lang = this.appearance.lang;
   protected readonly family = computed(() => this.auth.activeFamily());
@@ -288,6 +290,9 @@ export class TimelinePage {
         state: { fromTimeline: true },
         queryParamsHandling: 'preserve',
       }),
+    star: (id) => {
+      if (!this.selecting()) this.star(id);
+    },
     edge: () => this.view.start(),
     show: (id) => this.show(id),
     more: (arrow) => this.goOn(arrow),
@@ -525,6 +530,25 @@ export class TimelinePage {
     clearTimeout(this.rest);
     this.passing.set(true);
     this.rest = setTimeout(() => this.passing.set(false), REST_MS);
+  }
+
+  /** Marks the photo as a favorite, or takes the mark off. */
+  protected star(id: string): void {
+    const item = this.store.items().find((other) => other.id === id);
+    if (item) void this.favorites.set([id], !item.favorite, this.leaves(!item.favorite));
+  }
+
+  protected starSelection(favorite: boolean): void {
+    void this.favorites.forSelection(
+      () => this.store.starSelected(favorite),
+      favorite,
+      this.leaves(favorite),
+    );
+  }
+
+  /** Under the Favorites condition a photo leaves the page with its star. */
+  private leaves(favorite: boolean): boolean {
+    return !favorite && this.store.query().favorite === true;
   }
 
   /** Adds the selection to an album; photos shown to the family on the way flip here too. */

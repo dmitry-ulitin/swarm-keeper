@@ -24,6 +24,10 @@
   color: var(--on-viewer);
 }
 
+.top .favorite {
+  color: var(--accent);
+}
+
 .wide {
   display: flex;
   align-items: center;

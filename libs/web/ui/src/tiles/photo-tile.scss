@@ -50,6 +50,8 @@ img {
   position: absolute;
   inset-block-start: var(--space-1);
   inset-inline-end: var(--space-1);
+  // Like the check ring, above the keyboard's ring.
+  z-index: 2;
   display: flex;
   gap: var(--space-1);
 }
@@ -77,27 +79,40 @@ img {
   }
 }
 
-.favorite {
+// Opaque: over a bright photo the accent would be lost on the scrim.
+.mark.favorite {
+  background: var(--viewer-bg);
   color: var(--accent);
 }
 
-// The star of a photo that is no favorite is out of sight until the pointer or the keyboard is on
-// the tile. A finger never presses a star: the tap goes through it to the link.
+// The star of a photo that is no favorite is out of sight, and takes no place beside the lock,
+// until the pointer or the keyboard is on the tile. A finger never presses a star: the tap goes
+// through it to the link.
 .star {
   border: 0;
-  opacity: 0;
   pointer-events: none;
   cursor: pointer;
 
-  &.favorite,
-  :host-context(a:focus-visible) & {
+  &:not(.favorite) {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    opacity: 0;
+  }
+
+  :host-context(a:focus-visible) &:not(.favorite) {
+    position: static;
     opacity: 1;
   }
 }
 
 @media (hover: hover) {
-  .star.favorite,
+  .star.favorite {
+    pointer-events: auto;
+  }
+
   :host(:hover) .star {
+    position: static;
     opacity: 1;
     pointer-events: auto;
   }

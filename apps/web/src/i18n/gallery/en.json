@@ -18,6 +18,10 @@
   "scale": {
     "label": "Years and months"
   },
+  "favorites": {
+    "removed": "Removed from favorites: {count}",
+    "failed": "Could not change favorites. Try again"
+  },
   "filter": {
     "button": "Filter",
     "buttonActive": "{count, plural, one {Filter, # condition} other {Filter, # conditions}}",
@@ -72,6 +76,8 @@
   "archives": "{count, plural, one {{name} is an archive: unpack it and drop the folder} other {# archives skipped: unpack them and drop the folders}}",
   "show": "Show",
   "viewer": {
+    "favorite": "Add to favorites",
+    "unfavorite": "Remove from favorites",
     "title": "Viewer",
     "close": "Close",
     "previous": "Previous",

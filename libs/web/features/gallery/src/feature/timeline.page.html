@@ -23,6 +23,9 @@
           [canHide]="store.selectionVisibility().canChange && store.selectionVisibility().anyFamily"
           [canMakeDocument]="store.canMakeDocumentSelection()"
           (makeDocument)="makeDocumentSelection()"
+          [canFavorite]="true"
+          [allFavorite]="store.allFavoriteSelection()"
+          (favorite)="starSelection($event)"
           (clear)="store.clearSelection()"
           (addToAlbum)="addSelection()"
           (delete)="deleteSelection()"
@@ -158,7 +161,9 @@
                     [selectable]="canSelect()"
                     [selected]="store.selected().has(tile.item.id)"
                     [selecting]="selecting()"
+                    [starrable]="canSelect()"
                     (toggled)="store.toggle(tile.item.id)"
+                    (starred)="star(tile.item.id)"
                   />
                 </a>
               }

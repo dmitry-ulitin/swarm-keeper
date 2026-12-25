@@ -15,7 +15,13 @@ import {
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type Album, type AlbumItem, type AlbumStatus, AlbumStore } from '../data-access';
+import {
+  type Album,
+  type AlbumItem,
+  type AlbumStatus,
+  AlbumStore,
+  FavoriteMarks,
+} from '../data-access';
 import { ConfirmAlbumDeleteDialog, ConfirmTrashDialog, SharePrivateDialog } from '../ui';
 import { AlbumPage } from './album.page';
 import { FEATURE, UI, anAlbum, fileLoader, literalText, tile } from './testing';
@@ -51,6 +57,8 @@ function fakeStore(o: {
       anyPrivate: chosen().some((i) => i.visibility === 'private'),
       anyFamily: chosen().some((i) => i.visibility === 'family'),
     })),
+    allFavoriteSelection: computed(() => chosen().length > 0 && chosen().every((i) => i.favorite)),
+    starSelected: vi.fn<(favorite: boolean) => Promise<string[]>>(async () => [...selected()]),
     open: vi.fn(async () => undefined),
     reload: vi.fn(async () => undefined),
     loadMore: vi.fn(async () => undefined),
@@ -99,7 +107,10 @@ async function render(
     () => ({ afterClosed: () => of(answers.shift()) }),
   );
   const action = new Subject<void>();
-  const snack = vi.fn(() => ({ onAction: () => action }));
+  const snack = vi.fn(() => ({ onAction: () => action, dismiss: vi.fn() }));
+  const marks = vi.fn<(ids: readonly string[], favorite: boolean) => Promise<string[]>>(
+    async (ids) => [...ids],
+  );
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
@@ -116,6 +127,7 @@ async function render(
       { provide: AlbumStore, useValue: store },
       { provide: MatDialog, useValue: { open: dialog } },
       { provide: MatSnackBar, useValue: { open: snack } },
+      { provide: FavoriteMarks, useValue: { set: marks } },
       {
         provide: AuthService,
         useValue: {
@@ -142,7 +154,7 @@ async function render(
     q(test)!.click();
     await settle();
   };
-  return { store, dialog, snack, action, navigate, el, q, click, settle, harness };
+  return { store, dialog, snack, marks, action, navigate, el, q, click, settle, harness };
 }
 
 describe('AlbumPage', () => {
@@ -404,6 +416,24 @@ describe('AlbumPage', () => {
       await page.settle();
       return page;
     }
+
+    it('stars tiles, with F too, and a selection; never with an Undo', async () => {
+      const r = await entered({ items: [item('x', { favorite: true }), item('y')] });
+      r.el.querySelector<HTMLElement>('[data-id="y"] [data-test="tile-star"]')!.click();
+      press('f', { code: 'KeyF' });
+      expect(r.marks.mock.calls).toEqual([
+        [['y'], true],
+        [['x'], false],
+      ]);
+      r.store.toggle('x');
+      await r.settle();
+      press('f', { code: 'KeyF' }, r.el.querySelector('[data-id="x"]')!);
+      expect(r.marks).toHaveBeenCalledTimes(2);
+      await r.click('selection-more');
+      await r.click('selection-favorite');
+      expect(r.store.starSelected.mock.calls).toEqual([[false]]);
+      expect(r.snack).not.toHaveBeenCalled();
+    });
 
     it('Select all is in the album menu, for a viewer too, unless the album is empty', async () => {
       const album = { canEdit: false, canDelete: false, canChangeVisibility: false };

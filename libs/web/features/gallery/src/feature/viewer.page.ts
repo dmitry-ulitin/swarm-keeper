@@ -25,8 +25,9 @@ import { map } from 'rxjs';
 import { AlbumStore, type FilterQuery, TimelineStore, ViewerStore } from '../data-access';
 import { InfoPanel, type MediaItem, MediaView, formatOffset, formatTaken } from '../ui';
 import { AddToAlbum } from './add-to-album';
+import { FavoriteStar } from './favorite-star';
 
-/** Keys the viewer answers to, unless a field or a playing video has focus. */
+/** Keys the viewer answers to, besides F on any keyboard layout, unless a field or a playing video has focus. */
 const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Escape', 'i', 'I', 'Delete']);
 /** The trash snack-bar, with its Undo, stays this long (as on the timeline). */
 const UNDO_MS = 8000;
@@ -81,6 +82,7 @@ export class ViewerPage {
   private readonly actions = inject(ActionSnackBar);
   private readonly transloco = inject(TranslocoService);
   private readonly adder = inject(AddToAlbum);
+  private readonly favorites = inject(FavoriteStar);
   private readonly auth = inject(AuthService);
   protected readonly canAddToAlbum = computed(() =>
     this.auth.permissions().includes('album:create'),
@@ -214,17 +216,32 @@ export class ViewerPage {
   }
 
   protected key(event: KeyboardEvent): void {
-    if (!KEYS.has(event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
+    const star = event.code === 'KeyF';
+    if (!(star || KEYS.has(event.key)) || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
     // A focused video seeks with the arrows.
     if (target?.closest('video') && event.key.startsWith('Arrow')) return;
     event.preventDefault();
-    if (event.key === 'ArrowLeft') this.previous();
+    if (star) {
+      if (!event.repeat) this.star();
+    } else if (event.key === 'ArrowLeft') this.previous();
     else if (event.key === 'ArrowRight') this.next();
     else if (event.key === 'Escape') this.close();
     else if (event.key === 'Delete') void this.remove();
     else this.store.togglePanel();
+  }
+
+  /**
+   * Marks the shown photo as a favorite, or takes the mark off. Under the Favorites condition it
+   * stays on the screen, and an Undo is offered: on the timeline beneath it is gone.
+   */
+  protected star(): void {
+    const details = this.store.details();
+    if (!details || details.id !== this.id()) return;
+    const favorite = !details.favorite;
+    const leaves = !favorite && this.store.query().favorite === true;
+    void this.favorites.set([details.id], favorite, leaves);
   }
 
   /** Shows the asset to the family or makes it private, with an Undo; the timeline follows. */
