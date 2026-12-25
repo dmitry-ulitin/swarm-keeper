@@ -26,6 +26,7 @@ import {
   trashPrivateFiles,
 } from './member-files.js';
 import { LAST_OWNER, checkManage } from './member-rules.js';
+import { newcomersSeen } from './newcomers.js';
 import { MAILER, type Mailer } from './mailer.js';
 import { permissionsOf } from './rules.js';
 import { SINGLE_ROLE_REQUIRED } from './organization-hooks.js';
@@ -304,6 +305,11 @@ export class MembersService {
         .execute(),
     );
     return rows.map((row) => ({ ...row, createdAt: new Date(row.createdAt).toISOString() }));
+  }
+
+  /** The caller has read who joined them: `/me` stops naming the newcomers. */
+  async newcomersSeen(ctx: FamilyContext): Promise<void> {
+    await newcomersSeen(this.db, ctx.familyId, ctx.userId);
   }
 
   /** Renames the active family; an unchanged name writes nothing. */

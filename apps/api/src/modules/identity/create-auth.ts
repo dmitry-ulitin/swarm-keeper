@@ -6,6 +6,7 @@ import { getAuthTables } from 'better-auth/db';
 import { bearer, organization, twoFactor } from 'better-auth/plugins';
 import { type Database, FamilyDb } from '../../database/index.js';
 import { restoreMemberFiles } from './member-files.js';
+import { noteJoin } from './newcomers.js';
 import type { AuthEnv } from './auth-env.js';
 import { inviteOnlyHooks } from './invite-only.js';
 import { passkeySignUp } from './passkey-sign-up.js';
@@ -99,6 +100,7 @@ function buildOptions(env: AuthEnv, mailer: Mailer, map: Mapping, db?: Database)
                       `Restoring files of returning user ${member.userId} failed: ${String(error)}`,
                     );
                   }
+                  await noteJoin(db, family.id, member.userId);
                 },
               },
             }

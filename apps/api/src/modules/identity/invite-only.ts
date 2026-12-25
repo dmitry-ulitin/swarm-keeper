@@ -1,6 +1,7 @@
 import { APIError } from 'better-auth/api';
 import type { BetterAuthOptions } from 'better-auth';
 import type { Database } from '../../database/index.js';
+import { noteJoin } from './newcomers.js';
 import { passkeySignUpOf } from './passkey-sign-up.js';
 
 /** Error code of a sign-up without a valid invitation. */
@@ -92,33 +93,39 @@ export function inviteOnlyHooks(db: Database): NonNullable<BetterAuthOptions['da
             },
           };
         },
+        // Better Auth runs this once its transaction has committed. A passkey sign-up has written
+        // the membership in there and accepted the invitation; a password sign-up joins here.
         after: async (user, ctx) => {
-          // A passkey sign-up writes the membership itself, in the registration transaction.
-          if (passkeySignUpOf(ctx)) {
-            return;
-          }
-          const invitation = await findPendingInvitation(db, user.email, inviteToken(ctx));
-          if (!invitation) {
-            return;
-          }
-          await db.transaction().execute(async (trx) => {
-            await trx
-              .insertInto('member')
-              .values({
-                organizationId: invitation.organizationId,
-                userId: user.id,
-                role: invitation.role ?? 'member',
-                createdAt: new Date(),
-              })
-              .execute();
-            await trx
-              .updateTable('invitation')
-              .set({ status: 'accepted' })
-              .where('id', '=', invitation.id)
-              .execute();
-          });
+          await join(user, ctx);
+          await noteJoin(db, null, user.id);
         },
       },
     },
   };
+
+  async function join(user: { id: string; email: string }, ctx: HookContext): Promise<void> {
+    if (passkeySignUpOf(ctx)) {
+      return;
+    }
+    const invitation = await findPendingInvitation(db, user.email, inviteToken(ctx));
+    if (!invitation) {
+      return;
+    }
+    await db.transaction().execute(async (trx) => {
+      await trx
+        .insertInto('member')
+        .values({
+          organizationId: invitation.organizationId,
+          userId: user.id,
+          role: invitation.role ?? 'member',
+          createdAt: new Date(),
+        })
+        .execute();
+      await trx
+        .updateTable('invitation')
+        .set({ status: 'accepted' })
+        .where('id', '=', invitation.id)
+        .execute();
+    });
+  }
 }

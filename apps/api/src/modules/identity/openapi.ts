@@ -18,7 +18,15 @@ export function ApiErrors(...statuses: number[]) {
 export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
   Me: {
     type: 'object',
-    required: ['user', 'families', 'activeFamilyId', 'role', 'permissions', 'twoFactorRequired'],
+    required: [
+      'user',
+      'families',
+      'activeFamilyId',
+      'role',
+      'permissions',
+      'twoFactorRequired',
+      'newcomers',
+    ],
     properties: {
       user: {
         type: 'object',
@@ -60,6 +68,11 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
       role: { type: 'string', enum: [...FAMILY_ROLES], nullable: true },
       permissions: { type: 'array', items: { type: 'string' }, example: ['asset:read'] },
       twoFactorRequired: { type: 'boolean' },
+      newcomers: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Names of those who joined since the caller was alone in the active family',
+      },
     },
   },
   MemberRoleInput: {

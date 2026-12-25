@@ -1317,6 +1317,13 @@
             },
             "type": "array"
           },
+          "newcomers": {
+            "description": "Names of those who joined since the caller was alone in the active family",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "permissions": {
             "example": [
               "asset:read"
@@ -1388,7 +1395,8 @@
           "activeFamilyId",
           "role",
           "permissions",
-          "twoFactorRequired"
+          "twoFactorRequired",
+          "newcomers"
         ],
         "type": "object"
       },
@@ -4566,6 +4574,31 @@
           }
         },
         "summary": "Change a member’s role",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/v1/family/newcomers/seen": {
+      "post": {
+        "operationId": "markNewcomersSeen",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Read"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The caller has read who joined the family they were alone in",
         "tags": [
           "family"
         ]
