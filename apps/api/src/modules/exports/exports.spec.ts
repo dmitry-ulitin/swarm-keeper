@@ -74,11 +74,21 @@ describe('POST /exports/estimate', () => {
       code: 'EXPORT_TOO_LARGE',
       params: { maxItems: 5000, maxBytes: 50 * GiB },
     });
-    // 5000 ids (~195 kB of JSON) reach the service; one more is refused as input.
+    // 5000 ids (~195 kB of JSON) reach the service; one more says how many are allowed.
     const ids = Array.from({ length: 5000 }, () => crypto.randomUUID());
     const most = await me.post('/exports/estimate', { assetIds: ids }).expect(422);
     expect(most.body.code).toBe('EXPORT_EMPTY');
-    await me.post('/exports/estimate', { assetIds: [...ids, crypto.randomUUID()] }).expect(400);
+    const more = [...ids, crypto.randomUUID()];
+    const tooMany = { code: 'EXPORT_TOO_LARGE', params: { maxItems: 5000, maxBytes: 50 * GiB } };
+    const estimated = await me.post('/exports/estimate', { assetIds: more }).expect(422);
+    expect(estimated.body).toEqual(tooMany);
+    const created = await create(me, { assetIds: more, format: 'original' }).expect(422);
+    expect(created.body).toEqual(tooMany);
+    // The same photo named twice counts once; nothing named is still a malformed request.
+    const twice = await me.post('/exports/estimate', { assetIds: [...ids, ids[0]] }).expect(422);
+    expect(twice.body.code).toBe('EXPORT_EMPTY');
+    const none = await me.post('/exports/estimate', { assetIds: [] }).expect(400);
+    expect(none.body.code).toBe('INVALID_REQUEST');
   });
 
   it('refuses a set the caller sees nothing of with EXPORT_EMPTY', async () => {

@@ -13,7 +13,7 @@ import { visibleAlbums } from '../albums/index.js';
 import { contentDisposition, visibleAssets } from '../assets/index.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
-import type { ExportFormat, ExportTarget } from './export-input.js';
+import { type ExportFormat, type ExportTarget, exportTooLarge } from './export-input.js';
 import {
   type BuildExportJob,
   EXPORT_MAX_ACTIVE,
@@ -171,10 +171,7 @@ async function resolve(
   const rows = await q.orderBy('asset.sortAt', 'asc').orderBy('asset.id', 'asc').execute();
   const bytes = rows.reduce((sum, row) => sum + Number(row.size), 0);
   if (rows.length > EXPORT_MAX_ITEMS || bytes > EXPORT_MAX_BYTES) {
-    throw new UnprocessableEntityException({
-      code: 'EXPORT_TOO_LARGE',
-      params: { maxItems: EXPORT_MAX_ITEMS, maxBytes: EXPORT_MAX_BYTES },
-    });
+    throw exportTooLarge();
   }
   if (rows.length === 0) {
     throw new UnprocessableEntityException({ code: 'EXPORT_EMPTY', params: {} });
