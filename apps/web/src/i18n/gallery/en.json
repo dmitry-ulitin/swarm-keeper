@@ -18,6 +18,45 @@
   "scale": {
     "label": "Years and months"
   },
+  "filter": {
+    "button": "Filter",
+    "buttonActive": "{count, plural, one {Filter, # condition} other {Filter, # conditions}}",
+    "active": "Filter conditions",
+    "show": {
+      "title": "Whose",
+      "mine": "Mine",
+      "private": "Private"
+    },
+    "uploaded": {
+      "title": "Uploaded",
+      "day": "Last 24 hours",
+      "week": "Last week",
+      "month": "Last month"
+    },
+    "kind": {
+      "title": "Type",
+      "photo": "Photos",
+      "video": "Videos"
+    },
+    "chip": {
+      "show": {
+        "mine": "Mine",
+        "private": "Private"
+      },
+      "uploaded": {
+        "day": "Uploaded in the last 24 hours",
+        "week": "Uploaded in the last 7 days",
+        "month": "Uploaded in the last 30 days"
+      },
+      "kind": {
+        "photo": "Photos",
+        "video": "Videos"
+      }
+    },
+    "remove": "Remove: {name}",
+    "clear": "Clear",
+    "done": "Done"
+  },
   "dropped": "{count, plural, one {Uploading # file} other {Uploading # files}}",
   "archives": "{count, plural, one {{name} is an archive: unpack it and drop the folder} other {# archives skipped: unpack them and drop the folders}}",
   "show": "Show",

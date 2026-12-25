@@ -1,0 +1,26 @@
+@if (active().length > 0) {
+  <div class="chips" role="group" [attr.aria-label]="'gallery.filter.active' | transloco">
+    @for (condition of active(); track condition.key) {
+      @let name = 'gallery.filter.chip.' + condition.key + '.' + condition.value | transloco;
+      <button
+        matButton="tonal"
+        type="button"
+        [attr.data-test]="'filter-chip-' + condition.key"
+        [attr.aria-label]="'gallery.filter.remove' | transloco: { name }"
+        [disabled]="disabled()"
+        (click)="removed.emit(condition.key)"
+      >
+        {{ name }}<mat-icon iconPositionEnd svgIcon="close" />
+      </button>
+    }
+    <button
+      matButton="text"
+      type="button"
+      data-test="filter-chips-clear"
+      [disabled]="disabled()"
+      (click)="cleared.emit()"
+    >
+      {{ 'gallery.filter.clear' | transloco }}
+    </button>
+  </div>
+}

@@ -1,0 +1,20 @@
+// Tokens only.
+:host {
+  display: block;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  // While photos are selected the conditions cannot change, but still say what is shown.
+  --mat-button-tonal-disabled-label-text-color: var(--ink-muted);
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  .chips {
+    --mat-button-tonal-container-height: var(--hit-target-touch);
+    --mat-button-text-container-height: var(--hit-target-touch);
+  }
+}

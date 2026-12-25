@@ -1,0 +1,36 @@
+// Tokens only. What holds the panel (a popover or a bottom sheet) gives it its place and surface.
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.title {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+  font-weight: var(--type-body-strong-weight);
+  line-height: var(--fa-lh-caption);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.actions {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  .panel {
+    --mat-button-tonal-container-height: var(--hit-target-touch);
+    --mat-button-outlined-container-height: var(--hit-target-touch);
+    --mat-button-text-container-height: var(--hit-target-touch);
+    --mat-button-filled-container-height: var(--hit-target-touch);
+  }
+}

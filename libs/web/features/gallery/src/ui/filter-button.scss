@@ -1,0 +1,29 @@
+// Tokens only.
+:host {
+  display: block;
+  flex: none;
+}
+
+.count {
+  margin-inline-start: var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.popover {
+  // Its choices wrap in a narrow window instead of widening it.
+  max-inline-size: min(100%, 24rem);
+  margin-block-start: var(--space-1);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-000);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  :host {
+    --mat-button-tonal-container-height: var(--hit-target-touch);
+    --mat-button-outlined-container-height: var(--hit-target-touch);
+  }
+}
