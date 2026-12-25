@@ -1,38 +1,56 @@
 <section #container class="trash" data-test="trash">
   @if (selecting()) {
-    <div class="bar" role="toolbar" data-test="trash-selection">
-      <button
-        matIconButton
-        type="button"
-        data-test="trash-clear"
-        [attr.aria-label]="'trash.selection.clear' | transloco"
-        (click)="store.clearSelection()"
-      >
-        <mat-icon svgIcon="close" />
-      </button>
-      <span class="count" aria-live="polite">
-        {{ 'trash.selection.count' | transloco: { count: store.selectedCount() } }}
-      </span>
-      <button
-        matButton="outlined"
-        type="button"
-        data-test="trash-restore"
-        [disabled]="busy()"
-        (click)="restore()"
-      >
-        <mat-icon svgIcon="restore_from_trash" />{{ 'trash.restore' | transloco }}
-      </button>
-      @if (canPurge()) {
+    <div #bar class="bar" role="toolbar" data-test="trash-selection">
+      @if (!store.gathering()) {
+        <button
+          matIconButton
+          type="button"
+          data-test="trash-clear"
+          [attr.aria-label]="'trash.selection.clear' | transloco"
+          (click)="store.clearSelection()"
+        >
+          <mat-icon svgIcon="close" />
+        </button>
+      }
+      @if (store.selectedCount()) {
+        <span class="count" aria-live="polite">
+          {{ 'trash.selection.count' | transloco: { count: store.selectedCount() } }}
+        </span>
+      }
+      @if (store.gathering()) {
+        <span class="gathering" role="status" data-test="trash-gathering">{{
+          'trash.selection.gathering' | transloco
+        }}</span>
         <button
           matButton="outlined"
-          class="danger"
           type="button"
-          data-test="trash-purge"
-          [disabled]="busy()"
-          (click)="purge()"
+          data-test="trash-stop"
+          (click)="store.stopGathering()"
         >
-          <mat-icon svgIcon="delete_forever" />{{ 'trash.purge' | transloco }}
+          {{ 'trash.selection.stop' | transloco }}
         </button>
+      } @else {
+        <button
+          matButton="outlined"
+          type="button"
+          data-test="trash-restore"
+          [disabled]="busy()"
+          (click)="restore()"
+        >
+          <mat-icon svgIcon="restore_from_trash" />{{ 'trash.restore' | transloco }}
+        </button>
+        @if (canPurge()) {
+          <button
+            matButton="outlined"
+            class="danger"
+            type="button"
+            data-test="trash-purge"
+            [disabled]="busy()"
+            (click)="purge()"
+          >
+            <mat-icon svgIcon="delete_forever" />{{ 'trash.purge' | transloco }}
+          </button>
+        }
       }
     </div>
   } @else {
@@ -72,39 +90,55 @@
     <p class="hint">{{ 'trash.note' | transloco }}</p>
   }
 
-  @for (section of sections(); track section.day) {
-    <section class="day">
-      <h2 class="heading" data-test="trash-day">
-        {{ 'trash.deletedOn' | transloco: { date: section.date } }}
-      </h2>
-      @for (row of section.rows; track $index) {
-        <div class="row" [style.block-size.px]="row.height" [style.gap.px]="gapPx">
-          @for (tile of row.tiles; track tile.item.id) {
-            <!-- The check ring is the keyboard's way in; a click anywhere on the tile toggles. -->
-            <div
-              class="tile"
-              data-test="trash-tile"
-              [attr.data-id]="tile.item.id"
-              [style.inline-size.px]="tile.width"
-            >
-              <sk-photo-tile
-                [item]="tile.item"
-                [rowHeight]="row.height"
-                [lang]="lang()"
-                [selectable]="true"
-                [selected]="store.selected().has(tile.item.id)"
-                [selecting]="true"
-                (toggled)="store.toggle(tile.item.id)"
-              />
-              <span class="days" data-test="trash-days-left">
-                {{ 'trash.daysLeft' | transloco: { count: tile.daysLeft } }}
-              </span>
-            </div>
-          }
+  <div
+    #canvas
+    data-test="canvas"
+    role="group"
+    [attr.aria-label]="'tiles.photos' | transloco"
+    [tabindex]="sections().length ? keys.canvasTab() : -1"
+  >
+    @for (section of sections(); track section.day) {
+      <section class="day">
+        <div class="heading">
+          <sk-group-ring
+            [state]="days().get(section.day) ?? 'none'"
+            [label]="'tiles.selectGroup' | transloco: { name: section.date }"
+            [tab]="section.day === focusedDay() ? 0 : -1"
+            (toggled)="gathered(store.toggleDay(section.day))"
+          />
+          <h2 data-test="trash-day">
+            {{ 'trash.deletedOn' | transloco: { date: section.date } }}
+          </h2>
         </div>
-      }
-    </section>
-  }
+        @for (row of section.rows; track $index) {
+          <div class="row" [style.block-size.px]="row.height" [style.gap.px]="gapPx">
+            @for (tile of row.tiles; track tile.item.id) {
+              <!-- The check ring is the keyboard's place; the page takes every click on the tile. -->
+              <div
+                class="tile"
+                data-test="trash-tile"
+                [attr.data-id]="tile.item.id"
+                [style.inline-size.px]="tile.width"
+              >
+                <sk-photo-tile
+                  [item]="tile.item"
+                  [rowHeight]="row.height"
+                  [lang]="lang()"
+                  [selectable]="true"
+                  [selected]="store.selected().has(tile.item.id)"
+                  [selecting]="true"
+                  [checkTab]="keys.tileTab(tile.item.id)"
+                />
+                <span class="days" data-test="trash-days-left">
+                  {{ 'trash.daysLeft' | transloco: { count: tile.daysLeft } }}
+                </span>
+              </div>
+            }
+          </div>
+        }
+      </section>
+    }
+  </div>
 
   @if (store.nextCursor()) {
     <button

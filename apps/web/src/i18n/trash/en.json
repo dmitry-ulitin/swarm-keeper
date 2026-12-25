@@ -8,7 +8,10 @@
   "purge": "Delete forever",
   "selection": {
     "count": "Selected: {count}",
-    "clear": "Clear selection"
+    "clear": "Clear selection",
+    "gathering": "Adding the rest…",
+    "stop": "Cancel",
+    "failed": "Could not load all the photos. The selection has not changed"
   },
   "empty": {
     "title": "The trash is empty.",

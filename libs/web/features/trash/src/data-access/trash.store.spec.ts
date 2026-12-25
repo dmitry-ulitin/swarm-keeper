@@ -115,4 +115,140 @@ describe('TrashStore', () => {
     await store.load();
     expect(store.status()).toBe('error');
   });
+
+  describe('ranges and whole days', () => {
+    const picked = (store: { selected(): ReadonlySet<string> }) => new Set(store.selected());
+    /** Lets a page be answered by hand. */
+    function hold(): (fail?: boolean) => void {
+      let settle!: (fail?: boolean) => void;
+      api.page.mockImplementationOnce(
+        (cursor) =>
+          new Promise((resolve, reject) => {
+            settle = (fail) => (fail ? reject(new Error('offline')) : resolve(api.pages[cursor!]!));
+          }),
+      );
+      return (fail) => settle(fail);
+    }
+
+    /** December 2 goes on over two more pages; the last one starts another day. */
+    beforeEach(() => {
+      api.pages['first']!.nextCursor = 'n1';
+      api.pages['n1'] = { items: [trashed('d', '2026-12-02T11:00:00.000Z')], nextCursor: 'n2' };
+      api.pages['n2'] = {
+        items: [trashed('e', '2026-12-02T10:00:00.000Z'), trashed('f', '2026-11-20T12:00:00.000Z')],
+        nextCursor: 'n3',
+      };
+    });
+    const DAY = new Date('2026-12-02T12:00:00.000Z').toDateString();
+    const FULL = new Date('2026-12-15T12:00:00.000Z').toDateString();
+
+    async function loaded() {
+      const store = setup();
+      await store.load();
+      return store;
+    }
+
+    it('a day is complete once a later one follows, or no pages are left', async () => {
+      const store = await loaded();
+      expect(store.groups().map((group) => group.complete)).toEqual([true, false]);
+      api.pages['n1']!.nextCursor = null;
+      await store.loadMore();
+      expect(store.groups().map((group) => group.complete)).toEqual([true, true]);
+    });
+
+    it('toggleDay loads until the day is complete, then selects exactly that day', async () => {
+      const store = await loaded();
+      store.toggle('a');
+      const done = store.toggleDay(DAY);
+      expect(store.gathering()).toBe(true);
+      expect(picked(store)).toEqual(new Set(['a']));
+      expect(await done).toBe('done');
+      expect(picked(store)).toEqual(new Set(['a', 'c', 'd', 'e']));
+      expect(store.gathering()).toBe(false);
+      expect(api.page).toHaveBeenCalledTimes(3);
+    });
+
+    it('toggleDay on a wholly selected day takes it out', async () => {
+      const store = await loaded();
+      store.toggle('c');
+      expect(await store.toggleDay(FULL)).toBe('done');
+      expect(picked(store)).toEqual(new Set(['a', 'b', 'c']));
+      await store.toggleDay(FULL);
+      expect(picked(store)).toEqual(new Set(['c']));
+      expect(api.page).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for a page already loading instead of asking twice', async () => {
+      const store = await loaded();
+      const release = hold();
+      void store.loadMore();
+      const done = store.toggleDay(DAY);
+      release();
+      expect(await done).toBe('done');
+      expect(api.page.mock.calls.map((call) => call[0])).toEqual([null, 'n1', 'n2']);
+    });
+
+    it('a failed page leaves the selection, and a second try works', async () => {
+      const store = await loaded();
+      store.toggle('a');
+      const release = hold();
+      const done = store.toggleDay(DAY);
+      release(true);
+      expect(await done).toBe('failed');
+      expect(picked(store)).toEqual(new Set(['a']));
+      expect(store.gathering()).toBe(false);
+      expect(await store.toggleDay(DAY)).toBe('done');
+    });
+
+    it('stopGathering leaves the selection and reads no further', async () => {
+      const store = await loaded();
+      store.toggle('a');
+      const release = hold();
+      const done = store.toggleDay(DAY);
+      store.stopGathering();
+      expect(await done).toBe('cancelled');
+      release();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(picked(store)).toEqual(new Set(['a']));
+      expect(api.page).toHaveBeenCalledTimes(2);
+    });
+
+    it('selectTo selects between two photos across days', async () => {
+      const store = await loaded();
+      store.toggle('c');
+      expect(await store.selectTo('a')).toBe('done');
+      expect(picked(store)).toEqual(new Set(['a', 'b', 'c']));
+    });
+
+    it('after the photo selected last was restored, a range is one photo', async () => {
+      const store = await loaded();
+      store.toggle('a');
+      await store.restoreSelected();
+      await store.selectTo('c');
+      expect(picked(store)).toEqual(new Set(['c']));
+    });
+
+    it('a stretch follows the focus there and back', async () => {
+      const store = await loaded();
+      store.stretch('a', 'b', true);
+      store.stretch('a', 'c', false);
+      store.stretch('a', 'b', false);
+      expect(picked(store)).toEqual(new Set(['a', 'b']));
+    });
+
+    it('emptying the trash ends gathering and the selection', async () => {
+      const store = await loaded();
+      store.toggle('a');
+      const release = hold();
+      const done = store.toggleDay(DAY);
+      await store.empty();
+      expect(await done).toBe('cancelled');
+      release();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(store.items()).toEqual([]);
+      expect(store.selectedCount()).toBe(0);
+      expect(store.gathering()).toBe(false);
+      expect(store.status()).toBe('ready');
+    });
+  });
 });
