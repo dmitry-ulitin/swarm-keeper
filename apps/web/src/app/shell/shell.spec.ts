@@ -451,6 +451,8 @@ describe('Shell', () => {
       expect(list.documents?.getAttribute('aria-current')).toBe('page');
       expect(list.photos?.getAttribute('aria-current')).toBeNull();
       expect(navSection('/documents/x')).toBe('documents');
+      expect(navSection('/years?at=2021')).toBe('photos');
+      expect(navSection('/months')).toBe('photos');
       expect(navSection('/people')).toBe('documents');
       expect(navSection('/documentsx')).toBeNull();
     });
@@ -459,6 +461,8 @@ describe('Shell', () => {
       for (const url of [
         '/',
         '/?from=mail',
+        '/years',
+        '/months?at=2021',
         '/photos/x',
         '/albums',
         '/albums/a',
@@ -475,6 +479,7 @@ describe('Shell', () => {
         '/settings/profile',
         '/upload',
         '/albumsx',
+        '/monthsx',
         '/trashed',
       ]) {
         expect(isWide(url), url).toBe(false);

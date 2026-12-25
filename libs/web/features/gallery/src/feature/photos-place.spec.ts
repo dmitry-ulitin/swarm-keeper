@@ -41,8 +41,8 @@ describe('the place on the photos pages', () => {
   });
 
   it.each([
-    ['/page?at=2021', { at: '2021', part: 0 }],
-    ['/page?at=2021-08', { at: '2021-08', part: 0 }],
+    ['/page?at=2021', { at: '2021', part: null }],
+    ['/page?at=2021-08', { at: '2021-08', part: null }],
     ['/page', null],
     ['/page?at=2021-13', null],
     ['/page?at=x', null],

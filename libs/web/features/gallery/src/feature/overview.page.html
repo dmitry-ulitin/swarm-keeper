@@ -1,0 +1,92 @@
+<section
+  #container
+  class="overview"
+  data-test="overview"
+  (dragover)="files.over($event)"
+  (drop)="files.drop($event)"
+>
+  @if (family()) {
+    <div #head class="head">
+      <sk-photos-heading
+        [filter]="filter"
+        [filterable]="true"
+        [switchable]="true"
+        [at]="at()"
+        [switched]="switched"
+      />
+      <sk-filter-chips
+        [active]="filter.conditions()"
+        (removed)="filter.change({ key: $event, value: null })"
+        (cleared)="filter.clear()"
+        (lastGone)="heading()?.focusFilter()"
+      />
+    </div>
+
+    @if (store.error()) {
+      <p class="note danger" role="alert">
+        {{ 'gallery.loadError' | transloco }}
+        <button matButton="text" type="button" (click)="store.load()">
+          {{ 'gallery.retry' | transloco }}
+        </button>
+      </p>
+    }
+    @if (store.coversError()) {
+      <p class="note danger" role="alert" data-test="covers-failed">
+        {{ 'gallery.overview.coversFailed' | transloco }}
+        <button matButton="text" type="button" data-test="covers-retry" (click)="retryCovers()">
+          {{ 'gallery.retry' | transloco }}
+        </button>
+      </p>
+    }
+
+    <div role="status">
+      @if (unmatched()) {
+        <sk-nothing-matches (cleared)="clearNone()" />
+      }
+    </div>
+
+    @if (level() === 'years') {
+      <div class="grid">
+        @for (year of store.years(); track year.key) {
+          <sk-period-card
+            class="card"
+            data-test="year-card"
+            [attr.data-key]="year.key"
+            [name]="year.key"
+            [photos]="year.photos"
+            [videos]="year.videos"
+            [cover]="store.covers().get(year.key) ?? null"
+            path="/months"
+            [at]="year.key"
+          />
+        }
+      </div>
+    } @else {
+      @for (year of store.years(); track year.key) {
+        <section class="year">
+          <h2 class="year-name" data-test="overview-year" [attr.data-year]="year.key">
+            {{ year.key }}
+          </h2>
+          <div class="grid">
+            @for (month of year.months; track month.key) {
+              <sk-period-card
+                class="card"
+                data-test="month-card"
+                [attr.data-key]="month.key"
+                [name]="nameOf(month.key)"
+                [year]="year.key"
+                [photos]="month.photos"
+                [videos]="month.videos"
+                [cover]="store.covers().get(month.key) ?? null"
+                path="/"
+                [at]="month.key"
+              />
+            }
+          </div>
+        </section>
+      }
+    }
+  } @else {
+    <p data-test="no-family">{{ 'gallery.noFamily' | transloco }}</p>
+  }
+</section>

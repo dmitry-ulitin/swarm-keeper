@@ -52,7 +52,7 @@ import { FavoriteStar } from './favorite-star';
 import { PhotosDrop } from './photos-drop';
 import { PhotosFilter } from './photos-filter';
 import { PhotosHeading } from './photos-heading';
-import { type HeldPlace, keepPlace, openingPlace } from './photos-place';
+import { type HeldPlace, keepPlace, openingPlace, wasSwitched } from './photos-place';
 import { TilePress } from './tile-press';
 import {
   type LayoutOptions,
@@ -229,6 +229,11 @@ export class TimelinePage {
    * to reach the top of the screen, and what is above them may still grow.
    */
   private readonly asked = signal<{ month: string; part: number } | null>(null);
+  /**
+   * The page has opened at a place and nobody has scrolled yet. The buttons that come with the
+   * photos make the heading taller: the place stays under it, or its name would hide there.
+   */
+  private readonly opened = signal(false);
   private readonly askedPlace = computed<Place | null>(() => {
     const asked = this.asked();
     const index = this.layout().blocks.findIndex((block) => block.month === asked?.month);
@@ -244,6 +249,11 @@ export class TimelinePage {
     }
     return placeAt(layout, top);
   });
+  protected readonly currentMonth = computed(
+    () => this.layout().blocks[this.current().index]?.month ?? null,
+  );
+  /** The switch of the levels was pressed to get here; a selection takes the keyboard on. */
+  protected readonly switched = signal(wasSwitched());
   /** Where the page opens, if not at the top; known months are needed to go there. */
   private opening = openingPlace();
   /** The person is moving along the scale, or the page is not where it opens yet: nothing loads. */
@@ -335,6 +345,29 @@ export class TimelinePage {
     }),
     computation: ({ some, empty }, previous) => some || (!empty && previous?.value === true),
   });
+  /**
+   * Years and Months are worth going to: the archive, not what the filter leaves of it, has
+   * several months. Nobody knows while there has always been a filter: rather a switch too many.
+   */
+  protected readonly switchable = computed(() => this.levels().several);
+  private readonly levels = linkedSignal<
+    { months: number; loaded: boolean; filtered: boolean; empty: boolean },
+    { several: boolean; known: boolean }
+  >({
+    source: () => ({
+      months: this.store.months().length,
+      loaded: this.store.loaded(),
+      filtered: this.filter.conditions().length > 0,
+      empty: this.empty(),
+    }),
+    computation: ({ months, loaded, filtered, empty }, previous) => {
+      const before = previous?.value ?? { several: false, known: false };
+      if (filtered) return before.known ? before : { several: true, known: false };
+      if (empty) return { several: false, known: true };
+      // Just after the filter is cleared the months are still those it left.
+      return loaded ? { several: before.several || months > 1, known: true } : before;
+    },
+  });
 
   constructor() {
     // At once: the viewer opened from a link asks for its neighbours by the same filter.
@@ -355,6 +388,7 @@ export class TimelinePage {
     });
     this.view.onUserScroll(() => {
       this.asked.set(null);
+      this.opened.set(false);
       this.store.revealed();
     });
     effect(() => {
@@ -364,9 +398,13 @@ export class TimelinePage {
       untracked(() => this.openAt(place));
     });
     keepPlace(() => {
-      const { index, part } = this.current();
-      const at = this.layout().blocks[index]?.month;
-      return at === undefined ? null : { at, part };
+      const at = this.currentMonth();
+      return at === null ? null : { at, part: this.current().part };
+    });
+    effect(() => {
+      if (!this.selecting()) return;
+      this.switched.set(false);
+      this.opened.set(false);
     });
     effect(() => this.reveal());
     keepBarFocus({
@@ -376,6 +414,12 @@ export class TimelinePage {
     });
     // The page ended before the asked place: try again whenever the layout changes.
     let short = false;
+    effect(() => {
+      this.view.start();
+      const place = untracked(this.askedPlace);
+      if (!place || !untracked(this.opened)) return;
+      untracked(() => this.view.scrollTo(topOf(this.layout(), place)));
+    });
     effect(() => {
       const layout = this.layout();
       const place = untracked(this.askedPlace);
@@ -494,7 +538,10 @@ export class TimelinePage {
     const months = this.layout().blocks.map((block) => block.month);
     const month = nearestPeriod(months, at);
     if (month === null) this.passing.set(false);
-    else this.jump({ index: months.indexOf(month), part: month === at ? part : 0 });
+    else {
+      this.jump({ index: months.indexOf(month), part: month === at ? (part ?? 0) : 0 });
+      this.opened.set(true);
+    }
   }
 
   /** Goes to a place on the scale. */
@@ -504,6 +551,7 @@ export class TimelinePage {
     if (!block) return;
     // Going elsewhere: the photo closed in the viewer is no longer looked for.
     this.store.revealed();
+    this.opened.set(false);
     this.asked.set({ month: block.month, part: place.part });
     this.view.scrollTo(topOf(layout, place));
     this.pass();

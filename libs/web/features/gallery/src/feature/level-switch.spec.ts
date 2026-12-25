@@ -9,7 +9,7 @@ import { fileLoader } from './testing';
 
 @Component({
   imports: [LevelSwitch],
-  template: `<button data-test="before"></button
+  template: `<button>x</button
     ><sk-level-switch [level]="level()" [at]="at()" [focused]="focused()" />`,
 })
 class Host {

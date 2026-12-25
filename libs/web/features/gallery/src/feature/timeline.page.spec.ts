@@ -844,6 +844,49 @@ describe('TimelinePage', () => {
     });
   });
 
+  describe('the switch to Years and Months', () => {
+    beforeEach(() => mockScroll());
+    afterEach(() => vi.restoreAllMocks());
+
+    const months = (el: HTMLElement) => el.querySelector('[data-test="level-months"]');
+
+    it('names the month on the screen', async () => {
+      const { el, fixture } = await long([], [idle('2024-03', 300), idle('2021-08', 300)]);
+      expect(months(el)?.getAttribute('href')).toBe('/months?at=2024-03');
+      scrollY = 20000;
+      window.dispatchEvent(new Event('scroll'));
+      await fixture.whenStable();
+      expect(months(el)?.getAttribute('href')).toBe('/months?at=2021-08');
+      expect(el.querySelector('[data-test="level-all"]')?.getAttribute('aria-current')).toBe(
+        'page',
+      );
+    });
+
+    it('is not there for one month, but stays when a filter leaves one', async () => {
+      const one = await render({ items: [ITEMS[0]!], months: [] });
+      expect(months(one.el)).toBeNull();
+      TestBed.resetTestingModule();
+      const { el, store, fixture, router } = await render();
+      expect(months(el)).not.toBeNull();
+      await router.navigateByUrl('/?favorite=yes');
+      store.items.set([ITEMS[0]!]);
+      store.states.set([]);
+      await fixture.whenStable();
+      expect(months(el)).not.toBeNull();
+      TestBed.resetTestingModule();
+      // The whole archive is not known yet: rather a switch too many.
+      const filtered = await render({ items: [ITEMS[0]!], months: [], url: '/?favorite=yes' });
+      expect(months(filtered.el)).not.toBeNull();
+    });
+
+    it('gives its place to the selection bar', async () => {
+      const { el, store, fixture } = await render();
+      store.toggle('a');
+      await fixture.whenStable();
+      expect(months(el)).toBeNull();
+    });
+  });
+
   describe('opening at a place', () => {
     beforeEach(() => mockScroll());
     afterEach(() => vi.restoreAllMocks());
@@ -896,6 +939,30 @@ describe('TimelinePage', () => {
       store.states.set(YEARS.map((month) => idle(month, 310)));
       await fixture.whenStable();
       expect(scrollY).toBe(0);
+    });
+
+    it('stays at the month while the heading above gets its buttons, until the person scrolls', async () => {
+      const { el, fixture } = await open('/?at=2021-06');
+      const head = el.querySelector<HTMLElement>('.head')!;
+      const canvas = el.querySelector<HTMLElement>('[data-test="canvas"]')!;
+      const grow = async (height: number) => {
+        Object.defineProperty(head, 'offsetHeight', { value: height, configurable: true });
+        // The heading pushes the photos down the page.
+        vi.mocked(canvas.getBoundingClientRect).mockImplementation(
+          () => ({ top: height - scrollY }) as DOMRect,
+        );
+        window.dispatchEvent(new Event('resize'));
+        await fixture.whenStable();
+      };
+      await grow(40);
+      await grow(100);
+      expect(scrollY).toBeCloseTo(top(el, 'June 2021')!, 0);
+      scrollY += 500;
+      window.dispatchEvent(new Event('scroll'));
+      const before = scrollY;
+      await grow(148);
+      // Now it is the photos that stay where they were on the screen.
+      expect(scrollY).toBeCloseTo(before + 48, 0);
     });
 
     it('nonsense opens at the top, and reads what is there', async () => {

@@ -1,0 +1,27 @@
+<a class="card" [routerLink]="path()" [queryParams]="{ at: at() }" queryParamsHandling="merge">
+  <span class="cover">
+    @if (picture(); as src) {
+      <img [src]="src" alt="" loading="lazy" (error)="broken.set(true)" />
+    } @else {
+      <mat-icon svgIcon="photo_library" aria-hidden="true" />
+    }
+  </span>
+  {{ ' ' }}
+  <span class="name">
+    {{ name() }}
+    @if (year(); as year) {
+      <span class="cdk-visually-hidden">{{ year }}</span>
+    }
+  </span>
+  {{ ' ' }}
+  <span class="counts">
+    @if (photos() > 0) {
+      <span class="count">{{ 'gallery.month.photos' | transloco: { count: photos() } }}</span>
+    }
+    @if (videos() > 0) {
+      <span class="count"
+        >{{ ' ' }}{{ 'gallery.month.videos' | transloco: { count: videos() } }}</span
+      >
+    }
+  </span>
+</a>

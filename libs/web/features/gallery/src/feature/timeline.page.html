@@ -39,7 +39,13 @@
           (hide)="changeVisibility('private')"
         />
       } @else {
-        <sk-photos-heading [filter]="filter" [filterable]="filterable()">
+        <sk-photos-heading
+          [filter]="filter"
+          [filterable]="filterable()"
+          [switchable]="switchable()"
+          [at]="currentMonth()"
+          [switched]="switched()"
+        >
           @if (store.months().length > 0) {
             <sk-tile-size-switch />
           }

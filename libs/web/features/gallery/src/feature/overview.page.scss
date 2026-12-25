@@ -1,0 +1,51 @@
+// Tokens only; the grid fits as many cards as the width allows.
+.overview {
+  min-block-size: 50dvh;
+}
+
+// Sticks under the shell's header, as on the timeline.
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  position: sticky;
+  inset-block-start: var(--shell-bar-h, 0);
+  z-index: 1;
+  padding-block: var(--space-2);
+  margin-block-start: calc(-1 * var(--space-2));
+  background: var(--surface-100);
+}
+
+.grid {
+  display: grid;
+  // At least two cards a row, even on a phone in large mode.
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(calc((100% - var(--space-3)) / 2), var(--fa-album-card)), 1fr)
+  );
+  gap: var(--space-4) var(--space-3);
+}
+
+// What is scrolled to, by a press or by the keyboard's focus, stops under the heading.
+.card,
+.year-name {
+  scroll-margin-block-start: calc(var(--head-h, 0px) + var(--space-1));
+}
+
+.year-name {
+  margin-block: var(--space-4) var(--space-2);
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+}
+
+.note {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fa-fs-caption);
+}
+
+.note.danger {
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+}

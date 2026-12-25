@@ -18,6 +18,8 @@ interface OverviewState {
   months: TimelineMonth[];
   /** The asset whose preview stands for a year (`YYYY`) or a month (`YYYY-MM`). */
   covers: ReadonlyMap<string, string>;
+  /** The filter the counts belong to. */
+  shown: TimelineFilter | null;
   /** The counts have been read. */
   loaded: boolean;
   /** The counts could not be read. */
@@ -31,6 +33,7 @@ const NO_COVERS: ReadonlyMap<string, string> = new Map();
 const initial: OverviewState = {
   months: [],
   covers: NO_COVERS,
+  shown: null,
   loaded: false,
   error: false,
   coversError: false,
@@ -47,6 +50,7 @@ export const OverviewStore = signalStore(
   withState(initial),
   withComputed(({ months }) => ({ years: computed(() => yearsOf(months())) })),
   withMethods((store, api = inject(TimelineApi)) => {
+    let filter: TimelineFilter | null = null;
     let query: FilterQuery = {};
     /** Bumped by every reading: the answers to an earlier one are dropped. */
     let turn = 0;
@@ -60,6 +64,7 @@ export const OverviewStore = signalStore(
     /** The counts first; their covers when they come, but never before them. */
     async function read(): Promise<void> {
       const mine = ++turn;
+      const asking = filter;
       const asked = readCovers();
       const summary = await api.summary(query).catch(() => null);
       if (mine !== turn) return;
@@ -71,6 +76,7 @@ export const OverviewStore = signalStore(
       replacing = false;
       patchState(store, {
         months: summary.months,
+        shown: asking,
         loaded: true,
         error: false,
         ...(fresh && { covers: NO_COVERS, coversError: false }),
@@ -90,8 +96,9 @@ export const OverviewStore = signalStore(
     }
 
     return {
-      apply(filter: TimelineFilter): void {
-        query = filterQuery(filter, new Date());
+      apply(next: TimelineFilter): void {
+        filter = next;
+        query = filterQuery(next, new Date());
         replacing = true;
         void read();
       },

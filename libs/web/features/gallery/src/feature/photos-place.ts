@@ -3,10 +3,12 @@ import { inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationStart, Router } from '@angular/router';
 
-/** A place on a photos page: a year (`YYYY`) or a month (`YYYY-MM`), and how far into it (0–1). */
+/** A place on a photos page. */
 export interface HeldPlace {
+  /** A year (`YYYY`) or a month (`YYYY-MM`). */
   at: string;
-  part: number;
+  /** How far into it, as a part of its height; `null` when only the period is known. */
+  part: number | null;
 }
 
 const PERIOD = /^\d{4}(-(0[1-9]|1[0-2]))?$/;
@@ -14,14 +16,32 @@ const PERIOD = /^\d{4}(-(0[1-9]|1[0-2]))?$/;
 const pathOf = (url: string) => url.split(/[?#]/)[0]!;
 
 /**
- * Where the page that is being created should open: the place it was left at, when the person came
- * Back to it, else the one its address names. Call it in an injection context.
+ * Reads where the page should open: the place it was left at, when the person came Back to it,
+ * else the one its address names. Create it in an injection context.
  */
+export function placeReader(): () => HeldPlace | null {
+  const location = inject(Location);
+  const route = inject(ActivatedRoute);
+  return () => {
+    const state = location.getState() as { held?: HeldPlace } | null;
+    if (state?.held) return state.held;
+    const at = route.snapshot.queryParamMap.get('at');
+    return at !== null && PERIOD.test(at) ? { at, part: null } : null;
+  };
+}
+
+/** Where the page that is being created should open. Call it in an injection context. */
 export function openingPlace(): HeldPlace | null {
-  const state = inject(Location).getState() as { held?: HeldPlace } | null;
-  if (state?.held) return state.held;
-  const at = inject(ActivatedRoute).snapshot.queryParamMap.get('at');
-  return at !== null && PERIOD.test(at) ? { at, part: 0 } : null;
+  return placeReader()();
+}
+
+/**
+ * The page is being opened by the switch of the levels, and not by Back to such an entry.
+ * Call it in an injection context.
+ */
+export function wasSwitched(): boolean {
+  const navigation = inject(Router).currentNavigation();
+  return navigation?.trigger === 'imperative' && navigation.extras.state?.['switched'] === true;
 }
 
 /**

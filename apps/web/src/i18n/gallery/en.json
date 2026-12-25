@@ -21,6 +21,9 @@
     "months": "Months",
     "all": "All photos"
   },
+  "overview": {
+    "coversFailed": "Couldn't load the covers."
+  },
   "scale": {
     "label": "Years and months"
   },

@@ -134,6 +134,22 @@ describe('OverviewStore', () => {
     expect(cover(store)).toBe('starred');
   });
 
+  it('says which filter the counts belong to', async () => {
+    const store = open();
+    expect(store.shown()).toBeNull();
+    store.apply(FAVORITES);
+    await settle();
+    expect(store.shown()).toBe(FAVORITES);
+    const counts = later<TimelineSummary>();
+    api.summary.mockReturnValueOnce(counts.answer);
+    store.apply(NO_FILTER);
+    await settle();
+    expect(store.shown()).toBe(FAVORITES);
+    counts.give(summaryOf());
+    await settle();
+    expect(store.shown()).toBe(NO_FILTER);
+  });
+
   it('covers that come first wait for their counts', async () => {
     const store = open();
     store.apply(NO_FILTER);

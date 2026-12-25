@@ -40,7 +40,7 @@ export class PhotosFilter {
     );
   });
 
-  constructor(private readonly level: Signal<Level>) {}
+  constructor(readonly level: Signal<Level>) {}
 
   change({ key, value }: ConditionChange): void {
     this.go({ ...this.value(), [key as FilterKey]: value });
