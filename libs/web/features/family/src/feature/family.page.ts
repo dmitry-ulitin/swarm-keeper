@@ -113,7 +113,8 @@ export class FamilyPage {
 
   protected async invite(): Promise<void> {
     const sent = await firstValueFrom(
-      this.dialog.open(InviteDialog, { autoFocus: 'first-tabbable' }).afterClosed(),
+      // The field, not the first button: the note above it may have one that hides photos.
+      this.dialog.open(InviteDialog, { autoFocus: 'input' }).afterClosed(),
     );
     if (!sent) return;
     await this.say('family.dialog.sent');

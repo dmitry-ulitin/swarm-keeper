@@ -190,7 +190,7 @@ describe('FamilyPage', () => {
   it('opens the invite dialog', async () => {
     const { el, open, click } = await render();
     await click(el.querySelector('[data-test="invite"]'));
-    expect(open).toHaveBeenCalledWith(InviteDialog, expect.anything());
+    expect(open).toHaveBeenCalledWith(InviteDialog, { autoFocus: 'input' });
   });
 
   it('resends an expired invitation even when the old one stays, and reloads', async () => {
