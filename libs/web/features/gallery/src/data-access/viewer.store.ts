@@ -1,6 +1,7 @@
 import { DestroyRef, InjectionToken, computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import type { AssetDetails } from '@swarm-keeper/api-client';
+import type { FilterQuery } from './timeline-filter';
 import { ViewerApi, type ViewerNeighbors } from './viewer-api';
 
 /** A video still being transcoded is asked about this often while it is shown. */
@@ -27,6 +28,8 @@ interface ViewerState {
   status: ViewerStatus;
   /** Set when the viewer pages through an album rather than the timeline. */
   albumId: string | null;
+  /** The timeline's filter: its neighbours are the nearest that match. An album knows none. */
+  query: FilterQuery;
   panelOpen: boolean;
 }
 
@@ -48,11 +51,20 @@ export const ViewerStore = signalStore(
     neighbors: null,
     status: 'loading',
     albumId: null,
+    query: {},
     panelOpen: storedPanel(),
   })),
-  withComputed(({ neighbors, albumId }) => ({
+  withComputed(({ id, details, neighbors, albumId, query }) => ({
     previousId: computed(() => neighbors()?.previous ?? null),
     nextId: computed(() => neighbors()?.next ?? null),
+    /**
+     * Where the timeline goes on closing: the photo shown last. One that has left the filter gives
+     * way to the photo that would come next, else to the previous one.
+     */
+    landing: computed(() => {
+      const left = query().visibility === 'private' && details()?.visibility === 'family';
+      return (left ? (neighbors()?.next ?? neighbors()?.previous) : null) ?? id();
+    }),
     /** In an album: whether the caller may take the shown photo out, and whether it is the cover. */
     albumActions: computed(() => {
       const found = neighbors();
@@ -85,7 +97,9 @@ export const ViewerStore = signalStore(
     const fetchDetails = (id: string) => cached(cache, id, () => api.details(id));
     const fetchNeighbors = (id: string) => {
       const albumId = store.albumId();
-      return cached(neighborCache, `${albumId ?? ''}|${id}`, () => api.neighbors(id, albumId));
+      return cached(neighborCache, `${albumId ?? ''}|${id}`, () =>
+        api.neighbors(id, albumId, store.query()),
+      );
     };
 
     function prefetch(neighbors: ViewerNeighbors): void {
@@ -205,6 +219,8 @@ export const ViewerStore = signalStore(
 
     /** Who sees `ids` changed elsewhere (adding to an album): the shown details and the cache follow. */
     function patchVisibility(ids: readonly string[], visibility: AssetDetails['visibility']): void {
+      // Such photos leave a filter by it, or come back: cached neighbours may be wrong now.
+      if (store.query().visibility) neighborCache.clear();
       for (const id of ids) {
         const details = store.details();
         if (details?.id === id) {
@@ -215,6 +231,13 @@ export const ViewerStore = signalStore(
           cache.delete(id);
         }
       }
+    }
+
+    /** Pages through what matches the timeline's filter; call before `show`. */
+    function setFilter(query: FilterQuery): void {
+      if (query === store.query()) return;
+      neighborCache.clear();
+      patchState(store, { query });
     }
 
     /** Pages through an album (its id) or the timeline (null); call before `show`. */
@@ -246,6 +269,7 @@ export const ViewerStore = signalStore(
     }
 
     return {
+      setFilter,
       show,
       togglePanel,
       remove,
