@@ -50,12 +50,17 @@
     "cancel": "Cancel",
     "kind": {
       "mine": "My archive",
-      "family": "Family archive"
+      "family": "Family archive",
+      "all": "Archive"
     },
     "loadFailed": "Could not load your downloads.",
     "retry": "Try again"
   },
   "archive": {
+    "all": "Download archive",
+    "allTitle": "Archive",
+    "allText": "All the photos, videos and documents in this archive, with their dates, places, albums and tags.",
+    "allMineText": "All your photos, videos and documents, with their dates, places, albums and tags.",
     "mine": "Download everything of mine",
     "family": "Download the family archive",
     "mineTitle": "Everything of mine",

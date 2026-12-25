@@ -8,7 +8,7 @@ import { exported } from '../data-access/testing';
 import { ArchiveDialog } from './archive.dialog';
 import { FEATURE, fileLoader, literalText } from './testing';
 
-async function render(kind: 'mine' | 'family', lang: 'en' | 'ru' = 'en') {
+async function render(kind: 'mine' | 'family', lang: 'en' | 'ru' = 'en', personal?: boolean) {
   TestBed.resetTestingModule();
   const close = vi.fn();
   TestBed.configureTestingModule({
@@ -16,7 +16,7 @@ async function render(kind: 'mine' | 'family', lang: 'en' | 'ru' = 'en') {
       provideWebCore(),
       provideHttpClientTesting(),
       fileLoader,
-      { provide: MAT_DIALOG_DATA, useValue: { kind } },
+      { provide: MAT_DIALOG_DATA, useValue: { kind, personal } },
       { provide: MatDialogRef, useValue: { close } },
     ],
   });
@@ -60,6 +60,20 @@ describe('ArchiveDialog', () => {
     await settle();
     expect(close).toHaveBeenCalledWith(made);
   });
+
+  it.each([
+    ['family', 'All the photos, videos and documents in this archive'],
+    ['mine', 'All your photos, videos and documents, with'],
+  ] as const)(
+    'in a personal archive says nothing of family or private (%s)',
+    async (kind, said) => {
+      const { text, hook } = await render(kind, 'en', true);
+      expect(text()).toContain('Archive');
+      expect(text()).toContain(said);
+      expect(text()).not.toMatch(/family|private/i);
+      expect(hook('archive-family-note')).toBeNull();
+    },
+  );
 
   it("says the family archive leaves out other members' private files", async () => {
     const { hook, estimate, settle } = await render('family', 'ru');

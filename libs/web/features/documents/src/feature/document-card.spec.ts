@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { DocumentCard } from '../ui';
 import { UI, doc, fileLoader, literalText } from './testing';
 
-async function render(value: DocumentSummary, lang: 'en' | 'ru' = 'en') {
+async function render(value: DocumentSummary, lang: 'en' | 'ru' = 'en', locks?: boolean) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -22,6 +22,7 @@ async function render(value: DocumentSummary, lang: 'en' | 'ru' = 'en') {
   TestBed.inject(AppearanceService).setLang(lang);
   const fixture = TestBed.createComponent(DocumentCard);
   fixture.componentRef.setInput('doc', value);
+  if (locks !== undefined) fixture.componentRef.setInput('locks', locks);
   await fixture.whenStable();
   await new Promise((resolve) => setTimeout(resolve));
   await fixture.whenStable();
@@ -103,6 +104,19 @@ describe('DocumentCard', () => {
     expect(snippet.closest('a')?.getAttribute('href')).toBe('/documents/i');
     expect(snippet.textContent).not.toMatch(/p\. 1/);
     expect(snippet.querySelector('mark')?.textContent).toBe('Справка');
+  });
+
+  it('without locks a private card shows its date alone, and nothing when it has none', async () => {
+    const dated = await render(
+      doc('d', { visibility: 'private', date: '1931-03-02' }),
+      'en',
+      false,
+    );
+    expect(dated.querySelector('[data-test="document-private"]')).toBeNull();
+    expect(dated.querySelector('.meta')?.textContent).toContain('1931');
+    const undated = await render(doc('d', { visibility: 'private', date: null }), 'en', false);
+    expect(undated.querySelector('[data-test="document-title"]')).not.toBeNull();
+    expect(undated.querySelector('.meta')).toBeNull();
   });
 
   it('no snippet without a match', async () => {

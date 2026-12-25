@@ -1,16 +1,22 @@
 <div class="archives">
-  <button matButton="outlined" type="button" data-test="archive-mine" (click)="prepare('mine')">
-    {{ 'downloads.archive.mine' | transloco }}
-  </button>
-  <button
-    *skCan="['archive', 'export']"
-    matButton="outlined"
-    type="button"
-    data-test="archive-family"
-    (click)="prepare('family')"
-  >
-    {{ 'downloads.archive.family' | transloco }}
-  </button>
+  @if (personal()) {
+    <button matButton="outlined" type="button" data-test="archive-all" (click)="prepareAll()">
+      {{ 'downloads.archive.all' | transloco }}
+    </button>
+  } @else {
+    <button matButton="outlined" type="button" data-test="archive-mine" (click)="prepare('mine')">
+      {{ 'downloads.archive.mine' | transloco }}
+    </button>
+    <button
+      *skCan="['archive', 'export']"
+      matButton="outlined"
+      type="button"
+      data-test="archive-family"
+      (click)="prepare('family')"
+    >
+      {{ 'downloads.archive.family' | transloco }}
+    </button>
+  }
 </div>
 @if (loaded()?.length === 0) {
   <p class="empty" data-test="downloads-empty">{{ 'downloads.page.empty' | transloco }}</p>

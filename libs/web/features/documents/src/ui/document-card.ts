@@ -37,6 +37,9 @@ export class DocumentCard {
   readonly doc = input.required<DocumentCardData>();
   /** The interface language, for the date. */
   readonly lang = input('en');
+  /** A private document carries a lock: off where nobody else is in the family. */
+  readonly locks = input(true);
+  protected readonly locked = computed(() => this.locks() && this.doc().visibility === 'private');
 
   protected readonly thumb = computed(() =>
     this.doc().status === 'ready' ? `/api/v1/assets/${this.doc().id}/thumb?size=256` : null,

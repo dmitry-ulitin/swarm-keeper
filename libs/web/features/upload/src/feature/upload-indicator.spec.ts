@@ -4,7 +4,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subject, firstValueFrom } from 'rxjs';
-import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
 import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { describe, expect, it, vi } from 'vitest';
 import { UploadQueue } from '../data-access';
@@ -14,7 +14,11 @@ import { FINISHED_MS, UploadIndicator } from './upload-indicator';
 @Component({ template: '' })
 class Blank {}
 
-async function render(queue: ReturnType<typeof fakeQueue>, lang: 'en' | 'ru' = 'en') {
+async function render(
+  queue: ReturnType<typeof fakeQueue>,
+  lang: 'en' | 'ru' = 'en',
+  personal = false,
+) {
   const action = new Subject<void>();
   const snack = { open: vi.fn(() => ({ onAction: () => action })) };
   const choice = new Subject<number>();
@@ -32,6 +36,7 @@ async function render(queue: ReturnType<typeof fakeQueue>, lang: 'en' | 'ru' = '
       { provide: UploadQueue, useValue: queue },
       { provide: MatSnackBar, useValue: snack },
       { provide: ActionSnackBar, useValue: actions },
+      { provide: AuthService, useValue: { personal: () => personal } },
     ],
   });
   TestBed.inject(AppearanceService).setLang(lang);
@@ -334,6 +339,45 @@ describe('UploadIndicator', () => {
     choice.next(0);
     await new Promise((resolve) => setTimeout(resolve));
     expect(queue.shareLastRun).toHaveBeenCalled();
+  });
+
+  it('in a personal archive new files are shown where they are, not to a family', async () => {
+    const queue = fakeQueue([item({ id: 'a', step: 'verifying' })]);
+    const { fixture, snack, action } = await render(queue, 'en', true);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    queue.items.update((items) =>
+      items.map((i) => ({ ...i, step: 'done' as const, assetId: 'asset-a' })),
+    );
+    await fixture.whenStable();
+    expect(snack.open).toHaveBeenCalledWith('1 file uploaded', 'Show', { duration: 6000 });
+    action.next();
+    expect(navigate).toHaveBeenCalledWith('/');
+    expect(queue.shareLastRun).not.toHaveBeenCalled();
+  });
+
+  it('in a personal archive a run with failures offers only its details', async () => {
+    const queue = fakeQueue([
+      item({ id: 'a', step: 'verifying' }),
+      item({ id: 'b', step: 'uploading' }),
+    ]);
+    const { fixture, snack, actions, action } = await render(queue, 'en', true);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    queue.items.update((items) =>
+      items.map((i) =>
+        i.id === 'a'
+          ? { ...i, step: 'done' as const, assetId: 'asset-a' }
+          : { ...i, step: 'failed' as const, error: 'network' as const },
+      ),
+    );
+    await fixture.whenStable();
+    expect(actions.open).not.toHaveBeenCalled();
+    expect(snack.open).toHaveBeenCalledWith(
+      expect.stringContaining('1 file uploaded'),
+      'Details',
+      {},
+    );
+    action.next();
+    expect(navigate).toHaveBeenCalledWith('/upload');
   });
 
   it('does not announce a run that had finished before it appeared', async () => {

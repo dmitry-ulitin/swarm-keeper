@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { AppearanceService, UploadHub, provideWebCore } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, UploadHub, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -29,7 +29,11 @@ const detail = (change: Partial<DocumentDetail> = {}): DocumentDetail => ({
   ...change,
 });
 
-async function render(answer: DocumentDetail | 404 = detail(), lang: 'en' | 'ru' = 'en') {
+async function render(
+  answer: DocumentDetail | 404 = detail(),
+  lang: 'en' | 'ru' = 'en',
+  personal = false,
+) {
   TestBed.resetTestingModule();
   const action = new Subject<void>();
   const snack = { open: vi.fn(() => ({ onAction: () => action })) };
@@ -42,6 +46,7 @@ async function render(answer: DocumentDetail | 404 = detail(), lang: 'en' | 'ru'
       fileLoader,
       provideTranslocoScope('documents'),
       { provide: MatSnackBar, useValue: snack },
+      { provide: AuthService, useValue: { personal: () => personal } },
     ],
   });
   TestBed.inject(AppearanceService).setLang(lang);
@@ -90,6 +95,25 @@ describe('DocumentPage', () => {
     expect(failed.q('doc-preview')).toBeNull();
     expect(failed.el.textContent).toContain('No preview for this file');
     expect(failed.q('doc-download')).not.toBeNull();
+  });
+
+  it('in a personal archive says nothing of who sees it', async () => {
+    const together = await render();
+    expect(together.q('doc-who-sees')?.textContent).toContain('family');
+    for (const visibility of ['private', 'family'] as const) {
+      const { el, q } = await render(detail({ visibility }), 'en', true);
+      expect(q('doc-delete')).not.toBeNull();
+      expect(q('doc-who-sees')).toBeNull();
+      expect(el.textContent).not.toMatch(/who sees|family|private/i);
+      expect(q('doc-share')).toBeNull();
+      expect(q('doc-make-private')).toBeNull();
+    }
+  });
+
+  it('in a personal archive a missing document may only have been deleted', async () => {
+    const { q } = await render(404, 'en', true);
+    expect(q('doc-not-found')?.textContent).toContain('It may have been deleted.');
+    expect(q('doc-not-found')?.textContent).not.toContain('private');
   });
 
   it('tells the text state', async () => {

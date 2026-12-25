@@ -52,6 +52,8 @@ export function fakeAuth(me: MeResponse = ME) {
     state,
     user: () => state()?.user ?? null,
     role: () => state()?.role ?? null,
+    personal: () =>
+      state()?.families.find((f) => f.id === state()?.activeFamilyId)?.memberCount === 1,
     activeFamily: () => {
       const me = state();
       return me?.families.find((f) => f.id === me.activeFamilyId) ?? null;

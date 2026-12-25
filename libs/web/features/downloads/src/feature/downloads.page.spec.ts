@@ -1,9 +1,11 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
+import { EMPTY } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Export, OPEN_DOWNLOAD, POLL_MS } from '../data-access';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
@@ -39,11 +41,14 @@ async function render(
     lang?: 'en' | 'ru';
     fake?: boolean;
     permissions?: string[];
+    personal?: boolean;
+    twoFactorRequired?: boolean;
     failed?: boolean;
   } = {},
 ) {
   TestBed.resetTestingModule();
   const open = vi.fn();
+  const dialog = vi.fn(() => ({ afterClosed: () => EMPTY }));
   if (o.fake) vi.useFakeTimers();
   TestBed.configureTestingModule({
     providers: [
@@ -53,6 +58,7 @@ async function render(
       provideIcons(),
       fileLoader,
       { provide: OPEN_DOWNLOAD, useValue: open },
+      ...(o.personal ? [{ provide: MatDialog, useValue: { open: dialog } }] : []),
       provideTranslocoScope('downloads'),
       {
         provide: AuthService,
@@ -60,6 +66,8 @@ async function render(
           user: () => ({ id: 'u1' }),
           activeFamily: () => ({ id: 'f1' }),
           permissions: () => o.permissions ?? ['asset:read'],
+          personal: () => o.personal ?? false,
+          twoFactorRequired: () => o.twoFactorRequired ?? false,
         },
       },
     ],
@@ -85,7 +93,7 @@ async function render(
   const text = (row: HTMLElement | undefined) => row?.textContent?.replace(/\s+/g, ' ').trim();
   const hook = (row: HTMLElement | undefined, name: string) =>
     row?.querySelector<HTMLElement>(`[data-test="${name}"]`) ?? null;
-  return { el, http, rows, text, hook, settle, open };
+  return { el, http, rows, text, hook, settle, open, dialog };
 }
 
 describe('DownloadsPage', () => {
@@ -194,6 +202,42 @@ describe('DownloadsPage', () => {
     expect(button(member.el, 'archive-family')).toBeNull();
     const owner = await render({ permissions: ['asset:read', 'archive:export'] });
     expect(button(owner.el, 'archive-family')).not.toBeNull();
+  });
+
+  describe('in a personal archive', () => {
+    const OWNER = ['asset:read', 'archive:export'];
+
+    it.each([
+      ['the whole archive', OWNER, false, 'family'],
+      ['with a password and no 2FA it asks for "mine"', OWNER, true, 'mine'],
+      ['who may not export it asks for "mine"', ['asset:read'], false, 'mine'],
+    ] as const)('one button: %s', async (_, permissions, twoFactorRequired, kind) => {
+      const { el, dialog } = await render({
+        personal: true,
+        permissions: [...permissions],
+        twoFactorRequired,
+      });
+      const button = (name: string) => el.querySelector<HTMLElement>(`[data-test="${name}"]`);
+      expect(button('archive-mine')).toBeNull();
+      expect(button('archive-family')).toBeNull();
+      expect(button('archive-all')?.textContent?.trim()).toBe('Download archive');
+      button('archive-all')!.click();
+      expect(dialog).toHaveBeenCalledWith(expect.anything(), { data: { kind, personal: true } });
+    });
+
+    it('calls its archives just that, whichever kind they are', async () => {
+      const { rows } = await render({
+        personal: true,
+        exports: [
+          archive({ status: 'ready' }),
+          { ...archive({ status: 'ready' }), id: 'f', kind: 'family' },
+        ],
+      });
+      expect(rows().map((r) => r.querySelector('.name')?.textContent?.trim())).toEqual([
+        'Archive',
+        'Archive',
+      ]);
+    });
   });
 
   it('a ready archive has a download for each part, and none for the whole', async () => {

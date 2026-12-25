@@ -12,7 +12,9 @@
       [formField]="profileForm.birthday"
       (input)="onBirthdayInput($event)"
     />
-    <mat-hint>{{ 'settings.profile.birthdayHint' | transloco }}</mat-hint>
+    @if (!personal()) {
+      <mat-hint>{{ 'settings.profile.birthdayHint' | transloco }}</mat-hint>
+    }
     @if (model().birthday) {
       <button
         matIconButton

@@ -63,6 +63,16 @@ describe('ProfilePage', () => {
     expect(save().disabled).toBe(true);
   });
 
+  it('says who sees the birthday only when there is somebody to see it', async () => {
+    const { el, auth } = await render();
+    const hint = () => el.querySelector('mat-hint');
+    expect(hint()?.textContent?.trim()).not.toBe('');
+    const [family] = ME.families;
+    auth.state.set({ ...ME, families: [{ ...family!, memberCount: 1 }] });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(hint()).toBeNull();
+  });
+
   it('saves the trimmed name and the ISO birthday', async () => {
     const r = await render(null);
     await r.type('profile-name', '  Мария Иванова ');

@@ -13,6 +13,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { AuthService } from '@swarm-keeper/web-core';
 import { ActionSnackBar } from '@swarm-keeper/web-ui';
 import { filter } from 'rxjs';
 import { type SkipPlace, UploadQueue, type UploadRunResult } from '../data-access';
@@ -127,6 +128,7 @@ const MESSAGE_MS = 6000;
 })
 export class UploadIndicator {
   private readonly queue = inject(UploadQueue);
+  private readonly auth = inject(AuthService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly actions = inject(ActionSnackBar);
   private readonly router = inject(Router);
@@ -194,8 +196,9 @@ export class UploadIndicator {
       parts.push(this.namesText('shell.uploadArchives', run.archives));
     }
     if (run.skipped > 0) parts.push(this.skippedText(run.skipped, run.skippedPlace));
-    // New files are private: showing them to the family is offered whatever else waits.
-    const share = run.assetIds.length > 0 && !run.shared;
+    // New files are private: showing them to the family, where there is somebody to show them
+    // to, is offered whatever else waits.
+    const share = !this.auth.personal() && run.assetIds.length > 0 && !run.shared;
     const message = parts.join(' · ');
     const goTo = () =>
       void this.router.navigateByUrl(details ? '/upload' : run.documents ? '/documents' : '/');
