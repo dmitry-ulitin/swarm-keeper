@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  effect,
+  inject,
+  input,
+  output,
+  untracked,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -17,6 +28,8 @@ import type { Condition } from './filter-panel';
   templateUrl: './filter-chips.html',
   styleUrl: './filter-chips.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Without conditions it takes no place in the heading.
+  host: { '[hidden]': 'active().length === 0' },
 })
 export class FilterChips {
   readonly active = input.required<readonly Condition[]>();
@@ -24,4 +37,28 @@ export class FilterChips {
   /** The key of the condition to take off. */
   readonly removed = output<string>();
   readonly cleared = output<void>();
+  /** The last condition went with the keyboard's focus on it: the page finds it another place. */
+  readonly emptied = output<void>();
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  constructor() {
+    const injector = inject(Injector);
+    // A component's effects run before its template is updated: the old button still has the focus.
+    effect(() => {
+      const left = this.active().length;
+      const active = document.activeElement;
+      const at = Array.from(this.host.querySelectorAll('button')).findIndex((b) => b === active);
+      // A mouse or a finger loses nothing.
+      if (at === -1 || !active!.matches(':focus-visible')) return;
+      afterNextRender(
+        () => {
+          if (this.host.contains(document.activeElement)) return;
+          if (left === 0) untracked(() => this.emptied.emit());
+          else this.host.querySelectorAll('button')[Math.min(at, left - 1)]?.focus();
+        },
+        { injector },
+      );
+    });
+  }
 }

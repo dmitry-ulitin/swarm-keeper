@@ -55,7 +55,11 @@
     },
     "remove": "Remove: {name}",
     "clear": "Clear",
-    "done": "Done"
+    "done": "Done",
+    "none": {
+      "title": "Nothing found",
+      "clear": "Clear filter"
+    }
   },
   "dropped": "{count, plural, one {Uploading # file} other {Uploading # files}}",
   "archives": "{count, plural, one {{name} is an archive: unpack it and drop the folder} other {# archives skipped: unpack them and drop the folders}}",

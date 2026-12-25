@@ -9,15 +9,17 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -29,7 +31,16 @@ import {
   UploadHub,
   type Gathered,
 } from '@swarm-keeper/web-core';
-import { TimelineStore } from '../data-access';
+import {
+  FILTER_SECTIONS,
+  type FilterKey,
+  NO_FILTER,
+  type TimelineFilter,
+  TimelineStore,
+  activeConditions,
+  filterParams,
+  parseFilter,
+} from '../data-access';
 import {
   ActionSnackBar,
   PhotoTile,
@@ -47,6 +58,9 @@ import {
 import {
   ConfirmTrashDialog,
   type ConfirmTrashData,
+  type ConditionChange,
+  FilterButton,
+  FilterChips,
   MonthHeading,
   SelectionBar,
   TimelineScale,
@@ -99,6 +113,8 @@ const OWN_SCROLL = 'sk-own-scroll';
 @Component({
   selector: 'sk-timeline-page',
   imports: [
+    FilterButton,
+    FilterChips,
     MatButtonModule,
     MatIconModule,
     MonthHeading,
@@ -143,6 +159,16 @@ export class TimelinePage {
     this.auth.permissions().includes('album:create'),
   );
 
+  /** The address holds the filter: it survives a reload, and the viewer goes by the same. */
+  private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
+  private readonly filter = computed<TimelineFilter>(() => parseFilter(this.params()), {
+    equal: (a, b) => a.show === b.show && a.uploaded === b.uploaded && a.kind === b.kind,
+  });
+  protected readonly conditions = computed(() => activeConditions(this.filter()));
+  protected readonly sections = computed(() =>
+    FILTER_SECTIONS.filter((section) => !section.uploaders || this.canUpload()),
+  );
+
   protected readonly press = new TilePress({
     canSelect: () => this.canSelect(),
     selecting: () => this.selecting(),
@@ -152,7 +178,8 @@ export class TimelinePage {
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
   private readonly canvas = viewChild<ElementRef<HTMLElement>>('canvas');
-  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  private readonly head = viewChild<ElementRef<HTMLElement>>('head');
+  protected readonly filterButton = viewChild(FilterButton);
   private readonly bar = viewChild(SelectionBar, { read: ElementRef<HTMLElement> });
   /** As tall as a month's heading, which follows the size mode. */
   private readonly probe = viewChild<ElementRef<HTMLElement>>('probe');
@@ -193,7 +220,7 @@ export class TimelinePage {
   );
   protected readonly view: TimelineView = new TimelineView({
     canvas: this.canvas,
-    head: computed(() => this.bar() ?? this.heading()),
+    head: this.head,
     layout: this.layout,
   });
 
@@ -255,7 +282,11 @@ export class TimelinePage {
     canSelect: () => this.canSelect(),
     toggle: (id) => this.store.toggle(id),
     stretch: (from, to, fresh) => this.store.stretch(from, to, fresh),
-    open: (id) => void this.router.navigate(['/photos', id], { state: { fromTimeline: true } }),
+    open: (id) =>
+      void this.router.navigate(['/photos', id], {
+        state: { fromTimeline: true },
+        queryParamsHandling: 'preserve',
+      }),
     edge: () => this.view.start(),
     show: (id) => this.show(id),
     more: (arrow) => this.goOn(arrow),
@@ -298,12 +329,34 @@ export class TimelinePage {
     () => `${this.rowHeight() * 1.5 + this.gap}px ${this.rowHeight() + this.gap}px`,
   );
 
-  protected readonly empty = computed(
+  /** There is nothing to show: no photos yet, or none that match the filter. */
+  private readonly nothing = computed(
     () => this.store.loaded() && !this.store.error() && this.store.months().length === 0,
   );
+  protected readonly empty = computed(() => this.nothing() && this.conditions().length === 0);
+  protected readonly unmatched = computed(() => this.nothing() && this.conditions().length > 0);
+  /** Not for an empty archive. Once there it stays while photos are read: its panel may be open. */
+  protected readonly filterable = linkedSignal<{ some: boolean; empty: boolean }, boolean>({
+    source: () => ({
+      some: this.store.months().length > 0 || this.conditions().length > 0,
+      empty: this.empty(),
+    }),
+    computation: ({ some, empty }, previous) => some || (!empty && previous?.value === true),
+  });
 
   constructor() {
-    if (this.family()) void this.store.load();
+    // At once: the viewer opened from a link asks for its neighbours by the same filter.
+    let applied = this.filter();
+    if (this.family()) this.store.apply(applied);
+    effect(() => {
+      const filter = this.filter();
+      if (filter === applied) return;
+      applied = filter;
+      untracked(() => {
+        this.asked.set(null);
+        if (this.family()) this.store.apply(filter);
+      });
+    });
     effect(() => {
       const months = this.wanted();
       untracked(() => this.store.want(months));
@@ -361,6 +414,28 @@ export class TimelinePage {
       resize.observe(container);
       if (probe) resize.observe(probe);
       destroyRef.onDestroy(() => resize.disconnect());
+    });
+  }
+
+  protected change({ key, value }: ConditionChange): void {
+    this.go({ ...this.filter(), [key as FilterKey]: value });
+  }
+
+  protected clear(): void {
+    this.go(NO_FILTER);
+  }
+
+  /** The button that cleared the filter is gone, and the keyboard's place with it. */
+  protected clearNone(): void {
+    this.clear();
+    this.filterButton()?.focus();
+  }
+
+  private go(filter: TimelineFilter): void {
+    void this.router.navigate(['/'], {
+      queryParams: filterParams(filter),
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
     });
   }
 

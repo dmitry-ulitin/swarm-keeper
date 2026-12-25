@@ -1155,6 +1155,20 @@ describe('TimelineStore', () => {
       expect(store.selectedCount()).toBe(0);
     });
 
+    it('after a filter that found nothing, the next one is not empty before its counts are in', async () => {
+      api.family.add('a').add('b').add('c');
+      const { store } = setup();
+      store.apply(PRIVATE);
+      await settle();
+      expect([store.loaded(), months(store)]).toEqual([true, []]);
+      const release = holdSummary();
+      store.apply(NO_FILTER);
+      expect(store.loaded()).toBe(false);
+      release();
+      await settle();
+      expect(store.loaded()).toBe(true);
+    });
+
     it('the same filter again reads nothing', async () => {
       const { store } = setup();
       store.apply(PRIVATE);

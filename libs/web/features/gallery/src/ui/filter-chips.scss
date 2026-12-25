@@ -1,14 +1,25 @@
 // Tokens only.
-:host {
-  display: block;
-}
-
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
   // While photos are selected the conditions cannot change, but still say what is shown.
   --mat-button-tonal-disabled-label-text-color: var(--ink-muted);
+}
+
+// On a phone one line, which scrolls sideways: more would take the screen from the photos.
+@media (max-width: 37.5em) {
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    // Room for the focus ring, which would be cut off.
+    padding: var(--space-1);
+    margin: calc(-1 * var(--space-1));
+  }
+  .chips > button {
+    flex: none;
+  }
 }
 
 // Never too small for a finger.

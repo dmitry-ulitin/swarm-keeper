@@ -26,6 +26,7 @@ import { UI, fileLoader, literalText } from './testing';
       [disabled]="disabled()"
       (removed)="change({ key: $event, value: null })"
       (cleared)="on.set({})"
+      (emptied)="emptied = true"
     />
   `,
 })
@@ -33,6 +34,7 @@ class Host {
   readonly sections = FILTER_SECTIONS;
   readonly on = signal<Record<string, string>>({});
   readonly disabled = signal(false);
+  emptied = false;
   readonly sent: { key: string; value: string | null }[] = [];
   readonly active = computed<Condition[]>(() =>
     Object.entries(this.on()).map(([key, value]) => ({ key, value })),
@@ -215,6 +217,18 @@ describe('FilterChips', () => {
     await v.click('filter-chips-clear');
     expect(v.host.on()).toEqual({});
     expect(document.querySelector('[data-test^="filter-chip"]')).toBeNull();
+  });
+
+  it('keeps the keyboard’s place: the next condition, then the previous, then says it has none', async () => {
+    const v = await render({ on: { show: 'mine', uploaded: 'day', kind: 'photo' } });
+    const focused = () => (document.activeElement as HTMLElement).dataset['test'];
+    await v.click('filter-chip-uploaded');
+    expect(focused()).toBe('filter-chip-kind');
+    await v.click('filter-chip-kind');
+    expect(focused()).toBe('filter-chip-show');
+    expect(v.host.emptied).toBe(false);
+    await v.click('filter-chip-show');
+    expect(v.host.emptied).toBe(true);
   });
 
   it('disabled conditions stay readable and cannot be pressed', async () => {

@@ -13,7 +13,8 @@
   "
   (click)="show()"
 >
-  <mat-icon svgIcon="filter_list" />{{ 'gallery.filter.button' | transloco }}
+  <mat-icon svgIcon="filter_list" />
+  <span class="label" [class.spare]="count()">{{ 'gallery.filter.button' | transloco }}</span>
   @if (count()) {
     <span class="count" data-test="filter-count">{{ count() }}</span>
   }

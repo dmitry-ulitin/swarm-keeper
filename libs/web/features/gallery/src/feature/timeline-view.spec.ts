@@ -24,20 +24,13 @@ const month = (name: string, count: number, loaded = true): MonthView => ({
 /** The canvas begins 300px down the page; the sticky heading covers the first 100px of the window. */
 const CANVAS = 300;
 const HEAD = 100;
-/** What takes the heading's place while selecting is lower. */
-const BAR = 80;
 
 @Component({
-  template: `@if (selecting()) {
-      <aside #head></aside>
-    } @else {
-      <header #head></header>
-    }
+  template: `<header #head></header>
     <div #canvas data-canvas [style.block-size.px]="layout().height"></div>`,
 })
 class Page {
   readonly months = signal([month('2024-03', 50, false), month('2024-02', 50)]);
-  readonly selecting = signal(false);
   readonly layout = computed(() =>
     layoutTimeline(this.months(), { width: 600, rowHeight: 200, gap: 2, heading: 50 }),
   );
@@ -54,11 +47,26 @@ describe('TimelineView', () => {
   /** The furthest the page scrolls. */
   let limit = Infinity;
   let moves: number[] = [];
+  /** The heading's height now: a bar takes its place, a row of conditions is added to it. */
+  let head = HEAD;
+  let resized: (() => void)[] = [];
 
   beforeEach(() => {
     scrollY = 0;
     limit = Infinity;
     moves = [];
+    head = HEAD;
+    resized = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized.push(callback);
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
     vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
     vi.spyOn(window, 'scrollBy').mockImplementation(((options: ScrollToOptions) => {
       // A page fixed in place does not scroll.
@@ -71,18 +79,19 @@ describe('TimelineView', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
       this: HTMLElement,
     ) {
-      return this.tagName === 'HEADER' ? HEAD : this.tagName === 'ASIDE' ? BAR : 0;
+      return this.tagName === 'HEADER' ? head : 0;
     });
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
     ) {
       if (!this.hasAttribute('data-canvas')) return { top: 0 } as DOMRect;
-      const above = document.querySelector('aside') ? CANVAS - HEAD + BAR : CANVAS;
+      const above = CANVAS - HEAD + head;
       return { top: above - (locked() ? -parseFloat(root.style.top) : scrollY) } as DOMRect;
     });
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     root.style.top = '';
     root.classList.remove('cdk-global-scrollblock');
   });
@@ -127,20 +136,49 @@ describe('TimelineView', () => {
     expect(view.top()).toBeCloseTo(february.rows[3]!.top + grown);
   });
 
-  it('keeps the tiles where they are when a bar of another height replaces the heading', async () => {
-    const { page, view, fixture, scroll } = await setup();
-    document.body.append(fixture.nativeElement);
-    await scroll(1200);
+  describe('a heading that changes its height', () => {
+    /** The browser reports it once the page is laid out, before it is painted. */
+    const resize = (to: number) => {
+      head = to;
+      for (const callback of resized) callback();
+    };
     const canvas = () => document.querySelector('[data-canvas]')!.getBoundingClientRect().top;
-    const before = canvas();
-    page.selecting.set(true);
+
+    it('keeps the tiles where they are, in the same frame', async () => {
+      const { view, fixture, scroll } = await setup();
+      document.body.append(fixture.nativeElement);
+      await scroll(1200);
+      const before = canvas();
+      // A row of conditions, then the lower selection bar in the heading's place.
+      for (const to of [HEAD + 36, HEAD - 20, HEAD]) {
+        resize(to);
+        expect(canvas()).toBe(before);
+        expect(view.top()).toBe(1000 + to - HEAD);
+        await fixture.whenStable();
+        expect(canvas()).toBe(before);
+      }
+      expect(moves).toEqual([36, -56, 20]);
+    });
+
+    it('at the very top nothing scrolls', async () => {
+      const { view, fixture } = await setup();
+      document.body.append(fixture.nativeElement);
+      resize(HEAD + 36);
+      await fixture.whenStable();
+      expect([scrollY, view.top()]).toEqual([0, 0]);
+      expect(view.start()).toBe(HEAD + 36);
+    });
+  });
+
+  it('follows the shell’s header, whose height comes after the first measuring', async () => {
+    const { view, fixture } = await setup();
+    expect(view.start()).toBe(HEAD);
+    // The page's style: `top: var(--shell-bar-h)`.
+    fixture.nativeElement.querySelector('header').style.top = '77px';
+    root.style.setProperty('--shell-bar-h', '77px');
     await fixture.whenStable();
-    expect(canvas()).toBe(before);
-    expect(view.top()).toBe(1000 - HEAD + BAR);
-    page.selecting.set(false);
-    await fixture.whenStable();
-    expect(canvas()).toBe(before);
-    expect(view.top()).toBe(1000);
+    expect(view.start()).toBe(77 + HEAD);
+    root.style.removeProperty('--shell-bar-h');
   });
 
   it('stays at the very top when something is added above', async () => {

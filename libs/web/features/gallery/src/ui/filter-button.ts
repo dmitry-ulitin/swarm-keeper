@@ -18,7 +18,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatBottomSheet, type MatBottomSheetRef } from '@angular/material/bottom-sheet';
-import { MatButtonModule } from '@angular/material/button';
+import { MatButton, MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { map } from 'rxjs';
@@ -73,6 +73,7 @@ export class FilterButton {
 
   /** One panel for both places: in a template its choices stay live. */
   private readonly panel = viewChild.required<TemplateRef<unknown>>('panel');
+  private readonly trigger = viewChild.required(MatButton);
   private readonly sheets = inject(MatBottomSheet);
   private readonly transloco = inject(TranslocoService);
   private sheet: MatBottomSheetRef | null = null;
@@ -84,6 +85,10 @@ export class FilterButton {
       untracked(() => this.close());
     });
     inject(DestroyRef).onDestroy(() => this.sheet?.dismiss());
+  }
+
+  focus(): void {
+    this.trigger()._elementRef.nativeElement.focus({ preventScroll: true });
   }
 
   protected show(): void {

@@ -6,33 +6,53 @@
   (drop)="drop($event)"
 >
   @if (family()) {
-    @if (selecting()) {
-      <sk-selection-bar
-        [count]="store.selectedCount()"
-        [gathering]="store.gathering()"
-        (stop)="store.stopGathering()"
-        [canDownload]="true"
-        (download)="downloadSelection()"
-        [canAddToAlbum]="canAddToAlbum()"
-        [canDelete]="store.canDeleteSelection()"
-        [canShare]="store.selectionVisibility().canChange && store.selectionVisibility().anyPrivate"
-        [canHide]="store.selectionVisibility().canChange && store.selectionVisibility().anyFamily"
-        [canMakeDocument]="store.canMakeDocumentSelection()"
-        (makeDocument)="makeDocumentSelection()"
-        (clear)="store.clearSelection()"
-        (addToAlbum)="addSelection()"
-        (delete)="deleteSelection()"
-        (share)="changeVisibility('family')"
-        (hide)="changeVisibility('private')"
+    <div #head class="head">
+      @if (selecting()) {
+        <sk-selection-bar
+          class="bar"
+          [count]="store.selectedCount()"
+          [gathering]="store.gathering()"
+          (stop)="store.stopGathering()"
+          [canDownload]="true"
+          (download)="downloadSelection()"
+          [canAddToAlbum]="canAddToAlbum()"
+          [canDelete]="store.canDeleteSelection()"
+          [canShare]="
+            store.selectionVisibility().canChange && store.selectionVisibility().anyPrivate
+          "
+          [canHide]="store.selectionVisibility().canChange && store.selectionVisibility().anyFamily"
+          [canMakeDocument]="store.canMakeDocumentSelection()"
+          (makeDocument)="makeDocumentSelection()"
+          (clear)="store.clearSelection()"
+          (addToAlbum)="addSelection()"
+          (delete)="deleteSelection()"
+          (share)="changeVisibility('family')"
+          (hide)="changeVisibility('private')"
+        />
+      } @else {
+        <header class="heading">
+          <h1 class="title">{{ 'gallery.title' | transloco }}</h1>
+          @if (filterable()) {
+            <sk-filter-button
+              [sections]="sections()"
+              [active]="conditions()"
+              (changed)="change($event)"
+              (cleared)="clear()"
+            />
+          }
+          @if (store.months().length > 0) {
+            <sk-tile-size-switch />
+          }
+        </header>
+      }
+      <sk-filter-chips
+        [active]="conditions()"
+        [disabled]="selecting()"
+        (removed)="change({ key: $event, value: null })"
+        (cleared)="clear()"
+        (emptied)="filterButton()?.focus()"
       />
-    } @else {
-      <header #heading class="head">
-        <h1 class="title">{{ 'gallery.title' | transloco }}</h1>
-        @if (store.months().length > 0) {
-          <sk-tile-size-switch />
-        }
-      </header>
-    }
+    </div>
 
     @if (store.error()) {
       <p class="note danger" role="alert">
@@ -65,6 +85,17 @@
         }
       </div>
     }
+
+    <div role="status">
+      @if (unmatched()) {
+        <div class="empty" data-test="timeline-none">
+          <h2>{{ 'gallery.filter.none.title' | transloco }}</h2>
+          <button matButton="outlined" type="button" data-test="none-clear" (click)="clearNone()">
+            {{ 'gallery.filter.none.clear' | transloco }}
+          </button>
+        </div>
+      }
+    </div>
 
     <div #probe class="probe" aria-hidden="true"></div>
     <div
@@ -111,6 +142,7 @@
                   [tabindex]="keys.tileTab(tile.item.id)"
                   [routerLink]="['/photos', tile.item.id]"
                   [state]="{ fromTimeline: true }"
+                  queryParamsHandling="preserve"
                   [style.inline-size.px]="tile.width"
                   (pointerdown)="press.start($event, tile.item.id)"
                   (pointermove)="press.move($event)"

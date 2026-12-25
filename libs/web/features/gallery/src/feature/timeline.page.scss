@@ -3,17 +3,30 @@
   min-block-size: 50dvh;
 }
 
+// The heading, or the selection bar in its place, and the filter's conditions.
 .head {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--space-2);
-  // Sticks under the shell's header, so the tile size can be changed anywhere in the timeline.
+  // Sticks under the shell's header, so the filter and the tile size are at hand anywhere.
   position: sticky;
   inset-block-start: var(--shell-bar-h, 0);
   z-index: 1;
   padding-block: var(--space-2);
   margin-block-start: calc(-1 * var(--space-2));
   background: var(--surface-100);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+// What holds it sticks already.
+.bar {
+  position: static;
+  margin: 0;
 }
 
 .title {
@@ -98,6 +111,14 @@
   padding: var(--space-8) var(--space-4);
   color: var(--ink-muted);
   text-align: center;
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  .empty {
+    --mat-button-outlined-container-height: var(--hit-target-touch);
+    --mat-button-filled-container-height: var(--hit-target-touch);
+  }
 }
 
 .empty h2 {

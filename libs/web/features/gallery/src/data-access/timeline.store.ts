@@ -457,7 +457,8 @@ export const TimelineStore = signalStore(
         replacing = true;
         endGathering('cancelled');
         pick(NO_PICKS);
-        patchState(store, { query });
+        // With no photos on the screen nothing says what is there until the counts are in.
+        patchState(store, { query, ...(store.months().length === 0 && { loaded: false }) });
         void load();
       },
 
