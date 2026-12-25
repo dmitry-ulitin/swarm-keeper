@@ -1,0 +1,104 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import type { Transaction } from 'kysely';
+import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
+import { MAX_IDS, setVisibilityIn, visibleAssets } from '../assets/index.js';
+import { audit, othersPhotos, visibleAlbums } from './albums.service.js';
+
+/** What everyone in the family sees; `canHide`: some of it is the caller's to make private. */
+export interface Shown {
+  /** Photos and videos. */
+  photos: number;
+  documents: number;
+  albums: number;
+  canHide: boolean;
+}
+
+/**
+ * What a newcomer would see at once (A12): someone alone in their archive has no locks on the
+ * screen to tell by, so they are told before they invite, and may take their own things back.
+ */
+@Injectable()
+export class ShownService {
+  constructor(private readonly familyDb: FamilyDb) {}
+
+  count(ctx: FamilyContext): Promise<Shown> {
+    return this.familyDb.run(ctx, (trx) => shown(trx, ctx));
+  }
+
+  /**
+   * Makes private whatever the caller could make private one by one, and answers what is left.
+   * Only while they are alone: it must never take photos away from relatives.
+   */
+  hide(ctx: FamilyContext): Promise<Shown> {
+    return this.familyDb.run(ctx, async (trx) => {
+      // A joining insert holds a share of this row: one of the two waits for the other.
+      await trx
+        .selectFrom('organization')
+        .select('id')
+        .where('id', '=', ctx.familyId)
+        .forUpdate()
+        .execute();
+      const members = await trx
+        .selectFrom('member')
+        .select('userId')
+        .where('organizationId', '=', ctx.familyId)
+        .execute();
+      if (members.length !== 1) throw new ConflictException({ code: 'NOT_ALONE', params: {} });
+
+      const assets = await ownAssets(trx, ctx).orderBy('asset.id').execute();
+      const ids = assets.map((row) => row.id);
+      for (let i = 0; i < ids.length; i += MAX_IDS) {
+        await setVisibilityIn(trx, ctx, ids.slice(i, i + MAX_IDS), 'private');
+      }
+      const albums = await ownAlbums(trx, ctx).orderBy('album.id').forUpdate('album').execute();
+      for (const { id } of albums) {
+        await trx
+          .updateTable('album')
+          .set({ visibility: 'private', updatedAt: new Date() })
+          .where('id', '=', id)
+          .execute();
+        await audit(trx, ctx, id, 'album.visibility', { from: 'family', to: 'private' });
+      }
+      return shown(trx, ctx);
+    });
+  }
+}
+
+const familyAssets = (trx: Transaction<DB>, ctx: FamilyContext) =>
+  visibleAssets(trx, ctx)
+    .where('asset.familyId', '=', ctx.familyId)
+    .where('asset.visibility', '=', 'family');
+
+const ownAssets = (trx: Transaction<DB>, ctx: FamilyContext) =>
+  familyAssets(trx, ctx).where('asset.ownerId', '=', ctx.userId).select('asset.id');
+
+const familyAlbums = (trx: Transaction<DB>, ctx: FamilyContext) =>
+  visibleAlbums(trx, ctx).where('album.visibility', '=', 'family');
+
+/** The caller's family albums that may become private: nobody else added to them. */
+const ownAlbums = (trx: Transaction<DB>, ctx: FamilyContext) =>
+  familyAlbums(trx, ctx)
+    .where('album.authorId', '=', ctx.userId)
+    .where((eb) => eb.not(eb.exists(othersPhotos(ctx, eb.ref('album.id')))))
+    .select('album.id');
+
+async function shown(trx: Transaction<DB>, ctx: FamilyContext): Promise<Shown> {
+  const { photos, documents } = await familyAssets(trx, ctx)
+    .select(({ fn }) => [
+      fn.countAll<string>().filterWhere('asset.kind', 'in', ['photo', 'video']).as('photos'),
+      fn.countAll<string>().filterWhere('asset.kind', '=', 'document').as('documents'),
+    ])
+    .executeTakeFirstOrThrow();
+  const { albums } = await familyAlbums(trx, ctx)
+    .select(({ fn }) => fn.countAll<string>().as('albums'))
+    .executeTakeFirstOrThrow();
+  const own =
+    (await ownAssets(trx, ctx).limit(1).executeTakeFirst()) ??
+    (await ownAlbums(trx, ctx).limit(1).executeTakeFirst());
+  return {
+    photos: Number(photos),
+    documents: Number(documents),
+    albums: Number(albums),
+    canHide: own !== undefined,
+  };
+}

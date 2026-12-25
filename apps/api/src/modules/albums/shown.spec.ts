@@ -1,0 +1,177 @@
+import type { INestApplication } from '@nestjs/common';
+import { sql } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Database, FamilyDb } from '../../database/index.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import type { Auth } from '../identity/create-auth.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { createUser, uniqueEmail } from '../identity/testing.js';
+import { type Person, albumKit, startAlbumsApp } from './testing.js';
+
+let app: INestApplication;
+let db: Database;
+let auth: Auth;
+const { newFamily, seed, album, link } = albumKit(() => ({ app, db, auth }));
+
+beforeAll(async () => {
+  ({ app, db, auth } = await startAlbumsApp());
+});
+afterAll(() => app.close());
+
+/** Everybody but `who` leaves the family; their files stay. */
+const leaveAlone = (who: Person) =>
+  db
+    .deleteFrom('member')
+    .where('organizationId', '=', who.ctx.familyId)
+    .where('userId', '!=', who.ctx.userId)
+    .execute();
+
+const audits = (who: Person, action: string) =>
+  app
+    .get(FamilyDb)
+    .run(who.ctx, (trx) =>
+      trx
+        .selectFrom('auditEvent')
+        .select(['actorId', 'targetId', 'params'])
+        .where('familyId', '=', who.ctx.familyId)
+        .where('action', '=', action)
+        .execute(),
+    );
+
+const visibility = async (who: Person) => {
+  const rows = await app
+    .get(FamilyDb)
+    .run(who.ctx, async (trx) => [
+      ...(await trx.selectFrom('asset').select(['id', 'visibility']).execute()),
+      ...(await trx.selectFrom('album').select(['id', 'visibility']).execute()),
+    ]);
+  return new Map(rows.map((row) => [row.id, row.visibility]));
+};
+
+const NOTHING = { photos: 0, documents: 0, albums: 0, canHide: false };
+
+describe('what the family sees', () => {
+  it('counts photos and videos, documents and albums the family sees', async () => {
+    const f = newFamily();
+    const owner = await f.person('owner');
+    const relative = await f.person('member');
+    await seed(owner);
+    await seed(owner, { kind: 'video' });
+    await seed(relative);
+    await seed(owner, { kind: 'document' });
+    await album(owner);
+    // None of these count: private, in the trash, another family's.
+    await seed(owner, { visibility: 'private' });
+    await seed(owner, { kind: 'document', visibility: 'private' });
+    await seed(owner, { deleted: true });
+    await album(owner, { visibility: 'private' });
+    const stranger = await newFamily().person('owner');
+    await seed(stranger);
+    await album(stranger);
+    const res = await owner.get('/family/shown').expect(200);
+    expect(res.body).toEqual({ photos: 3, documents: 1, albums: 1, canHide: true });
+  });
+
+  it('has nothing to say of a private archive', async () => {
+    const owner = await newFamily().person('owner');
+    await seed(owner, { visibility: 'private' });
+    expect((await owner.get('/family/shown').expect(200)).body).toEqual(NOTHING);
+  });
+
+  it('makes the caller’s own private and answers what is left', async () => {
+    const f = newFamily();
+    const owner = await f.person('owner');
+    const relative = await f.person('member');
+    const own = [
+      await seed(owner),
+      await seed(owner, { kind: 'video' }),
+      await seed(owner, { kind: 'document' }),
+    ].map((asset) => asset.id);
+    const theirs = (await seed(relative)).id;
+    const ownAlbum = (await album(owner)).id;
+    const shared = (await album(owner)).id;
+    const theirAlbum = (await album(relative)).id;
+    await link(owner, ownAlbum, own[0]!);
+    await link(owner, shared, own[0]!);
+    await link(relative, shared, theirs);
+    await leaveAlone(owner);
+
+    const res = await owner.post('/family/shown/hide').expect(200);
+    expect(res.body).toEqual({ photos: 1, documents: 0, albums: 2, canHide: false });
+    const now = await visibility(owner);
+    for (const id of [...own, ownAlbum]) expect(now.get(id)).toBe('private');
+    for (const id of [theirs, shared, theirAlbum]) expect(now.get(id)).toBe('family');
+    expect((await owner.get('/family/shown').expect(200)).body).toEqual(res.body);
+
+    const params = { from: 'family', to: 'private' };
+    const actorId = owner.ctx.userId;
+    const events = await audits(owner, 'asset.visibility');
+    expect(events).toHaveLength(own.length);
+    expect(events).toEqual(
+      expect.arrayContaining(own.map((targetId) => ({ actorId, targetId, params }))),
+    );
+    expect(await audits(owner, 'album.visibility')).toEqual([
+      { actorId, targetId: ownAlbum, params },
+    ]);
+  });
+
+  it('is refused once there are two members, and changes nothing', async () => {
+    const f = newFamily();
+    const owner = await f.person('owner');
+    await f.person('member');
+    const { id } = await seed(owner);
+    const res = await owner.post('/family/shown/hide').expect(409);
+    expect(res.body).toEqual({ code: 'NOT_ALONE', params: {} });
+    expect((await visibility(owner)).get(id)).toBe('family');
+  });
+
+  it('waits for somebody who is joining', async () => {
+    const owner = await newFamily().person('owner');
+    await leaveAlone(owner);
+    const { id } = await seed(owner);
+    const user = await createUser(db, uniqueEmail('joining'));
+    let answer: Promise<{ status: number }> | undefined;
+    await db.transaction().execute(async (trx) => {
+      await trx
+        .insertInto('member')
+        .values({
+          organizationId: owner.ctx.familyId,
+          userId: user.id,
+          role: 'member',
+          createdAt: new Date(),
+        })
+        .execute();
+      answer = owner.post('/family/shown/hide').then((res) => ({ status: res.status }));
+      await sql`select pg_sleep(0.5)`.execute(trx);
+    });
+    expect(await answer).toEqual({ status: 409 });
+    expect((await visibility(owner)).get(id)).toBe('family');
+  });
+
+  it.each(['member', 'viewer'])('a %s may neither count nor hide', async (role) => {
+    const person = await newFamily().person(role);
+    await person.get('/family/shown').expect(403);
+    await person.post('/family/shown/hide').expect(403);
+  });
+
+  it('more than 500 photos go in one request', async () => {
+    const owner = await newFamily().person('owner');
+    await leaveAlone(owner);
+    const { familyId, userId } = owner.ctx;
+    await app.get(FamilyDb).run(owner.ctx, (trx) =>
+      sql`
+        with files as (
+          insert into blob (family_id, sha256, size, mime, storage_key, processing_status)
+          select ${familyId}::uuid, md5(n::text) || md5('x' || n), 10, 'image/jpeg',
+            'test/' || gen_random_uuid(), 'ready'
+          from generate_series(1, 501) n
+          returning id
+        )
+        insert into asset (family_id, owner_id, blob_id, kind, original_name, status, visibility)
+        select ${familyId}::uuid, ${userId}::uuid, id, 'photo', 'many.jpg', 'ready', 'family'
+        from files`.execute(trx),
+    );
+    expect((await owner.get('/family/shown').expect(200)).body.photos).toBe(501);
+    expect((await owner.post('/family/shown/hide').expect(200)).body).toEqual(NOTHING);
+  });
+});

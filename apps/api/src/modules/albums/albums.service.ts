@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { type Transaction, sql } from 'kysely';
+import { type Expression, type Transaction, expressionBuilder, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
 import { type Visibility, isUuid, setVisibilityIn, visibleAssets } from '../assets/index.js';
 import { recordAuditEvent } from '../audit/index.js';
@@ -244,16 +244,23 @@ export function audit(
   });
 }
 
+/** The links in an album that somebody else added. */
+export function othersPhotos(ctx: FamilyContext, albumId: Expression<string>) {
+  return expressionBuilder<DB, never>()
+    .selectFrom('albumAsset')
+    .select('albumAsset.id')
+    .where('albumAsset.albumId', '=', albumId)
+    .where((eb) =>
+      eb.or([eb('albumAsset.addedBy', 'is', null), eb('albumAsset.addedBy', '!=', ctx.userId)]),
+    );
+}
+
 /** A family album others added to stays the family's: making it private would take their work. */
 async function refuseOthersPhotos(trx: Transaction<DB>, ctx: FamilyContext, albumId: string) {
   const others = await trx
-    .selectFrom('albumAsset')
-    .select('id')
-    .where('albumId', '=', albumId)
-    .where((eb) => eb.or([eb('addedBy', 'is', null), eb('addedBy', '!=', ctx.userId)]))
-    .limit(1)
-    .executeTakeFirst();
-  if (others) throw new ConflictException({ code: 'ALBUM_HAS_OTHERS_PHOTOS', params: {} });
+    .selectNoFrom((eb) => eb.exists(othersPhotos(ctx, eb.val(albumId))).as('any'))
+    .executeTakeFirstOrThrow();
+  if (others.any) throw new ConflictException({ code: 'ALBUM_HAS_OTHERS_PHOTOS', params: {} });
 }
 
 async function shareOwnPrivate(trx: Transaction<DB>, ctx: FamilyContext, albumId: string) {
