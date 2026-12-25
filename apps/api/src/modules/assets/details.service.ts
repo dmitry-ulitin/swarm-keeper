@@ -6,6 +6,7 @@ import {
   type FilterQuery,
   NO_FILTER,
   type TimelineFilter,
+  isFavorite,
   matchingAssets,
   parseFilter,
 } from './timeline-filter.js';
@@ -39,6 +40,8 @@ export interface AssetDetails {
   visibility: Visibility;
   /** Whether the caller may change who sees it (its owner). */
   canChangeVisibility: boolean;
+  /** The caller's own favorite. */
+  favorite: boolean;
 }
 
 /** The assets just before (newer) and after (older) one, in timeline order. */
@@ -91,6 +94,7 @@ export class DetailsService {
           'photoMeta.lens',
           'blobDerivative.id as rendition',
           sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
+          isFavorite(ctx).as('favorite'),
         ])
         .executeTakeFirst(),
     }));
@@ -126,6 +130,7 @@ export class DetailsService {
       canDelete: mayDelete(rights, ctx, row),
       visibility: row.visibility as Visibility,
       canChangeVisibility: mayChangeVisibility(ctx, row),
+      favorite: row.favorite,
     };
   }
 

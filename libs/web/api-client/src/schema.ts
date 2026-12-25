@@ -110,6 +110,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/assets/favorite': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Mark photos and videos as the caller’s own favorites, or take the marks off */
+    post: operations['setAssetFavorite'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/kind': {
     parameters: {
       query?: never;
@@ -1080,6 +1097,8 @@ export interface components {
       /** @description Whether the caller may move it to the trash */
       canDelete: boolean;
       durationMs: number | null;
+      /** @description The caller’s own favorite */
+      favorite: boolean;
       /** Format: date-time */
       fileModifiedAt: string | null;
       height: number | null;
@@ -1337,6 +1356,14 @@ export interface components {
     FamilyNameInput: {
       name: string;
     };
+    FavoriteInput: {
+      favorite: boolean;
+      ids: string[];
+    };
+    FavoriteResult: {
+      /** @description The photos and videos whose star changed */
+      changed: string[];
+    };
     IdsInput: {
       ids: string[];
     };
@@ -1500,6 +1527,8 @@ export interface components {
       /** @description Whether the caller may move it to the trash */
       canDelete: boolean;
       durationMs: number | null;
+      /** @description The caller’s own favorite; never in the trash */
+      favorite: boolean;
       height: number | null;
       /** Format: uuid */
       id: string;
@@ -2047,6 +2076,56 @@ export interface operations {
       };
     };
   };
+  setAssetFavorite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FavoriteInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FavoriteResult'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
   setAssetKind: {
     parameters: {
       query?: never;
@@ -2277,6 +2356,8 @@ export interface operations {
         uploadedAfter?: string;
         /** @description Only photos, or only videos */
         kind?: 'photo' | 'video';
+        /** @description `true`: only the caller's own favorites */
+        favorite?: 'true';
       };
       header?: never;
       path: {
@@ -3791,6 +3872,8 @@ export interface operations {
         uploadedAfter?: string;
         /** @description Only photos, or only videos */
         kind?: 'photo' | 'video';
+        /** @description `true`: only the caller's own favorites */
+        favorite?: 'true';
         /** @description Only this month (`YYYY-MM` of `sortAt`) */
         month?: string;
         limit?: number;
@@ -3832,6 +3915,8 @@ export interface operations {
         uploadedAfter?: string;
         /** @description Only photos, or only videos */
         kind?: 'photo' | 'video';
+        /** @description `true`: only the caller's own favorites */
+        favorite?: 'true';
       };
       header?: never;
       path?: never;

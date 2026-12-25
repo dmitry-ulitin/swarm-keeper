@@ -19,6 +19,7 @@ const tile = (id: string, sortAt: string, change: Partial<TimelineItem> = {}): T
   canDelete: true,
   visibility: 'family',
   canChangeVisibility: true,
+  favorite: false,
   ...change,
 });
 

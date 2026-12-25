@@ -37,6 +37,7 @@ export const tile = (
   canDelete: true,
   visibility: 'family',
   canChangeVisibility: true,
+  favorite: false,
   ...change,
 });
 

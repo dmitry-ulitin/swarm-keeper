@@ -162,3 +162,121 @@ describe('POST /assets/favorite', () => {
     expect(await marked(member, kept.id)).toEqual([member.ctx.userId]);
   });
 });
+
+interface Listed {
+  id: string;
+  kind: string;
+  sortAt: string;
+  favorite: boolean;
+}
+
+const list = async (who: Person, query = '') =>
+  (await who.get(`/timeline${query}`).expect(200)).body.items as Listed[];
+const listed = async (who: Person, query = '?favorite=true') =>
+  (await list(who, query)).map((item) => item.id);
+/** `YYYY-MM photos+videos` of every month of the summary. */
+const counted = async (who: Person, query = '?favorite=true') =>
+  (
+    (await who.get(`/timeline/summary${query}`).expect(200)).body.months as {
+      month: string;
+      photos: number;
+      videos: number;
+    }[]
+  ).map(({ month, photos, videos }) => `${month} ${photos}+${videos}`);
+
+describe('favorites in the timeline', () => {
+  it('items and details say what is the caller’s own favorite', async () => {
+    const family = newFamily();
+    const [one, two] = [await family.person(), await family.person()];
+    const [a, b] = [
+      await seed(one, { takenAtLocal: '2024-02-02 10:00:00' }),
+      await seed(one, { takenAtLocal: '2024-02-01 10:00:00' }),
+    ];
+    await mark(one, [a.id]).expect(200);
+    await mark(two, [b.id]).expect(200);
+    const stars = async (who: Person) => (await list(who)).map((item) => item.favorite);
+    expect(await stars(one)).toEqual([true, false]);
+    expect(await stars(two)).toEqual([false, true]);
+    for (const path of [`/assets/${a.id}`, `/assets/${a.id}/details`]) {
+      expect((await one.get(path).expect(200)).body.favorite).toBe(true);
+      expect((await two.get(path).expect(200)).body.favorite).toBe(false);
+    }
+    await mark(one, [a.id], false).expect(200);
+    expect(await stars(one)).toEqual([false, false]);
+  });
+
+  it('favorite=true leaves only them, in pages and counts, with the other conditions too', async () => {
+    const family = newFamily();
+    const [me, other] = [await family.person(), await family.person()];
+    const at = (month: string) => ({ takenAtLocal: `${month}-10 10:00:00` });
+    const mine = await seed(me, { ...at('2024-03'), visibility: 'private' });
+    const clip = await seed(me, { ...at('2024-02'), kind: 'video' });
+    const theirs = await seed(other, at('2024-01'));
+    await seed(me, at('2024-03'));
+    await mark(me, [mine.id, clip.id, theirs.id]).expect(200);
+    await mark(other, [clip.id]).expect(200);
+
+    expect(await listed(me)).toEqual([mine.id, clip.id, theirs.id]);
+    expect(await counted(me)).toEqual(['2024-03 1+0', '2024-02 0+1', '2024-01 1+0']);
+    expect(await listed(other)).toEqual([clip.id]);
+    expect(await counted(other)).toEqual(['2024-02 0+1']);
+    for (const [query, ids] of [
+      ['owner=me', [mine.id, clip.id]],
+      ['visibility=private', [mine.id]],
+      ['kind=video', [clip.id]],
+      ['uploadedAfter=2100-01-01T00:00:00Z', []],
+    ] as const) {
+      expect(await listed(me, `?favorite=true&${query}`)).toEqual(ids);
+      expect(await counted(me, `?favorite=true&${query}`)).toHaveLength(ids.length);
+    }
+    expect(await listed(me, '?favorite=true&month=2024-03')).toEqual([mine.id]);
+  });
+
+  it('a photo its owner hides leaves another’s favorites, and comes back starred', async () => {
+    const family = newFamily();
+    const [owner, viewer] = [await family.person(), await family.person('viewer')];
+    const { id } = await seed(owner, { takenAtLocal: '2024-02-02 10:00:00' });
+    await seed(owner, { takenAtLocal: '2024-02-03 10:00:00' });
+    await mark(viewer, [id]).expect(200);
+    const show = (visibility: string) =>
+      owner.post('/assets/visibility', { ids: [id], visibility }).expect(200);
+    await show('private');
+    expect([await listed(viewer), await counted(viewer)]).toEqual([[], []]);
+    await mark(viewer, [id], false).expect(404);
+    await show('family');
+    expect([await listed(viewer), await counted(viewer)]).toEqual([[id], ['2024-02 1+0']]);
+  });
+
+  it('comes back starred from the trash and from the documents, and has no star there', async () => {
+    const me = await newFamily().person();
+    const { id } = await seed(me);
+    await mark(me, [id]).expect(200);
+    await me.post('/assets/delete', { ids: [id] }).expect(200);
+    expect([await listed(me), await counted(me)]).toEqual([[], []]);
+    const [binned] = (await me.get('/trash').expect(200)).body.items as Listed[];
+    expect(binned).toMatchObject({ id, favorite: false });
+    await me.post('/assets/restore', { ids: [id] }).expect(200);
+    expect(await listed(me)).toEqual([id]);
+
+    await me.post('/assets/kind', { ids: [id], kind: 'document' }).expect(200);
+    expect([await listed(me), await counted(me)]).toEqual([[], []]);
+    await me.post('/assets/kind', { ids: [id], kind: 'photo' }).expect(200);
+    expect(await listed(me)).toEqual([id]);
+  });
+
+  it('neighbours follow favorites, also from a photo that is not one', async () => {
+    const family = newFamily();
+    const [me, other] = [await family.person(), await family.person()];
+    const made: string[] = [];
+    for (const year of [2024, 2023, 2022, 2021]) {
+      made.push((await seed(me, { takenAtLocal: `${year}-01-01 10:00:00` })).id);
+    }
+    const [first, second, third, last] = made as [string, string, string, string];
+    await mark(me, [first, last]).expect(200);
+    await mark(other, [second]).expect(200);
+    const of = async (id: string) =>
+      (await me.get(`/assets/${id}/neighbors?favorite=true`).expect(200)).body;
+    expect(await of(first)).toEqual({ previous: null, next: last });
+    expect(await of(third)).toEqual({ previous: first, next: last });
+  });
+});

@@ -24,6 +24,7 @@ const tile = (id: string, sortAt: string, change: Partial<TimelineItem> = {}): T
   canDelete: true,
   visibility: 'family',
   canChangeVisibility: true,
+  favorite: false,
   ...change,
 });
 const at = (month: string, day: number) => `${month}-${String(day).padStart(2, '0')}T10:00:00.000`;

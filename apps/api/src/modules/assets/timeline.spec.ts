@@ -185,6 +185,7 @@ describe('timeline routes', () => {
       canDelete: true,
       visibility: 'family',
       canChangeVisibility: true,
+      favorite: false,
     });
   });
 
@@ -443,6 +444,10 @@ describe('timeline routes', () => {
       ['visibility', 'secret'],
       ['kind', 'document'],
       ['kind', ''],
+      ['favorite', 'false'],
+      ['favorite', '1'],
+      ['favorite', ''],
+      ['favorite', 'true&favorite=true'],
       ['uploadedAfter', 'yesterday'],
       ['uploadedAfter', '2026-02-30T00:00:00Z'],
       ['uploadedAfter', '0000-01-01T00:00:00Z'],

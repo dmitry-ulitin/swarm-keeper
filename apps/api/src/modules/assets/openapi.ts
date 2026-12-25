@@ -177,6 +177,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       'canDelete',
       'visibility',
       'canChangeVisibility',
+      'favorite',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -211,6 +212,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         type: 'boolean',
         description: 'Whether the caller may change who sees it',
       },
+      favorite: { type: 'boolean', description: 'The caller’s own favorite; never in the trash' },
     },
   },
   TimelinePage: {
@@ -260,6 +262,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       'canDelete',
       'visibility',
       'canChangeVisibility',
+      'favorite',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -306,6 +309,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         type: 'boolean',
         description: 'Whether the caller may change who sees it',
       },
+      favorite: { type: 'boolean', description: 'The caller’s own favorite' },
       video: {
         type: 'object',
         nullable: true,

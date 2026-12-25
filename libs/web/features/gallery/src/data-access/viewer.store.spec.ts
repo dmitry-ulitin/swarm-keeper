@@ -12,6 +12,7 @@ const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails =
   canDelete: true,
   visibility: 'family',
   canChangeVisibility: true,
+  favorite: false,
   takenAt: null,
   fileModifiedAt: null,
   uploadedAt: '2026-12-01T10:00:00.000Z',
