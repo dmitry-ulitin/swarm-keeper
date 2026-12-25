@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHAPES, demoPlan } from './demo-plan.js';
+import { type DemoItem, SHAPES, demoPlan } from './demo-plan.js';
 
 describe('demoPlan', () => {
   it('plans exactly as many as asked, the same every time', () => {
@@ -28,5 +28,18 @@ describe('demoPlan', () => {
     const videos = plan.filter((item) => item.video).length;
     expect(videos).toBeGreaterThan(800);
     expect(videos).toBeLessThan(1200);
+  });
+
+  it('mixes private and family photos, other people’s, and upload times', () => {
+    const plan = demoPlan(50_000);
+    const share = (test: (item: DemoItem) => boolean) => plan.filter(test).length / plan.length;
+    expect(share((item) => item.family)).toBeCloseTo(0.4, 1);
+    expect(share((item) => item.others)).toBeCloseTo(0.1, 1);
+    expect(plan.every((item) => item.family || !item.others)).toBe(true);
+    expect(share((item) => item.uploadedDaysAgo < 1)).toBeCloseTo(0.01, 2);
+    expect(share((item) => item.uploadedDaysAgo < 30)).toBeCloseTo(0.05, 2);
+    // An import holds photos of many years.
+    const fresh = plan.filter((item) => item.uploadedDaysAgo < 1);
+    expect(new Set(fresh.map((item) => item.takenAtLocal.slice(0, 4))).size).toBeGreaterThan(10);
   });
 });
