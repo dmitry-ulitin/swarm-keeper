@@ -64,7 +64,11 @@
     "remove": "Remove from album",
     "more": "More actions",
     "makeDocument": "Make a document",
-    "download": "Download"
+    "download": "Download",
+    "gathering": "Adding the rest…",
+    "stop": "Cancel",
+    "all": "Select all",
+    "failed": "Could not load all the photos. The selection has not changed"
   },
   "trash": {
     "moved": "{count, plural, one {# item moved to trash} other {# items moved to trash}}",

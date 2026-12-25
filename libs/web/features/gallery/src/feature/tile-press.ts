@@ -10,10 +10,12 @@ export interface TileSelection {
   /** Something is selected: a click on a tile toggles it instead of opening the viewer. */
   selecting: () => boolean;
   toggle: (id: string) => void;
+  /** Shift+click: everything from the photo selected last to this one. */
+  selectTo: (id: string) => void;
 }
 
 /**
- * Selecting tiles by long press, and by click while selecting, on a page of tile links
+ * Selecting tiles by long press, by Shift+click, and by click while selecting, on a page of tile links
  * (`a[data-test="photo-link"][data-id]`). Create it in a page's injection context.
  */
 export class TilePress {
@@ -32,9 +34,15 @@ export class TilePress {
     // reaches the link (capture phase), so it toggles the tile instead of opening the viewer.
     const host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
     const onClick = (event: MouseEvent) => this.click(event);
+    // Shift+click would mark the text between two clicks.
+    const onDown = (event: MouseEvent) => {
+      if (event.shiftKey && this.link(event) && selection.canSelect()) event.preventDefault();
+    };
     host.addEventListener('click', onClick, true);
+    host.addEventListener('mousedown', onDown, true);
     inject(DestroyRef).onDestroy(() => {
       host.removeEventListener('click', onClick, true);
+      host.removeEventListener('mousedown', onDown, true);
       this.cancel();
     });
   }
@@ -78,16 +86,29 @@ export class TilePress {
     if (this.longPressed || this.press?.touch) event.preventDefault();
   }
 
-  private click(event: MouseEvent): void {
+  private link(event: Event): HTMLElement | null {
     const target = event.target instanceof Element ? event.target : null;
-    const link = target?.closest('a[data-test="photo-link"]');
-    if (!link) return;
+    return target?.closest<HTMLElement>('a[data-test="photo-link"]') ?? null;
+  }
+
+  private click(event: MouseEvent): void {
+    const link = this.link(event);
+    // Ctrl and Cmd open a tab, as on any link.
+    if (!link || event.ctrlKey || event.metaKey) return;
+    const id = link.getAttribute('data-id');
+    if (event.shiftKey && this.selection.canSelect() && id) {
+      this.longPressed = false;
+      this.selection.selectTo(id);
+      link.focus({ preventScroll: true });
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     // The check ring handles its own clicks.
-    if (target?.closest('[data-test="tile-check"]')) {
+    if ((event.target as Element).closest('[data-test="tile-check"]')) {
       this.longPressed = false;
       return;
     }
-    const id = link.getAttribute('data-id');
     if (this.longPressed) {
       this.longPressed = false;
     } else if (this.selection.selecting() && id) {

@@ -28,6 +28,7 @@ import {
   filesFromDrop,
   isArchive,
   UploadHub,
+  type Gathered,
 } from '@swarm-keeper/web-core';
 import { TimelineStore } from '../data-access';
 import {
@@ -35,6 +36,8 @@ import {
   PhotoTile,
   TileSizeService,
   TileSizeSwitch,
+  type GroupState,
+  groupState,
   tokenPx,
 } from '@swarm-keeper/web-ui';
 import {
@@ -56,6 +59,7 @@ import {
   placeAt,
   topOf,
   visibleBlocks,
+  type MonthBlock,
 } from './timeline-layout';
 import { TimelineView } from './timeline-view';
 
@@ -63,7 +67,7 @@ import { TimelineView } from './timeline-view';
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
  * t(gallery.dropped, gallery.archives, gallery.show, gallery.trash.moved, gallery.trash.undo, gallery.trash.failed)
  * t(gallery.trash.restoreFailed, gallery.visibility.shared, gallery.visibility.hidden)
- * t(gallery.visibility.failed)
+ * t(gallery.visibility.failed, gallery.selection.failed)
  * t(gallery.documents.moved, gallery.documents.open, gallery.documents.failed, gallery.documents.undoFailed)
  */
 
@@ -128,7 +132,9 @@ export class TimelinePage {
   protected readonly canUpload = computed(() => this.auth.permissions().includes('asset:create'));
   /** Tiles can be selected by whoever sees them: viewers too, to download them. */
   protected readonly canSelect = computed(() => this.auth.permissions().includes('asset:read'));
-  protected readonly selecting = computed(() => this.store.selectedCount() > 0);
+  protected readonly selecting = computed(
+    () => this.store.selectedCount() > 0 || this.store.gathering(),
+  );
   protected readonly canAddToAlbum = computed(() =>
     this.auth.permissions().includes('album:create'),
   );
@@ -137,6 +143,7 @@ export class TimelinePage {
     canSelect: () => this.canSelect(),
     selecting: () => this.selecting(),
     toggle: (id) => this.store.toggle(id),
+    selectTo: (id) => void this.gathered(this.store.selectTo(id)),
   });
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
@@ -406,6 +413,19 @@ export class TimelinePage {
     if (!outcome) return;
     if (outcome.shared.length > 0) this.store.patchVisibility(outcome.shared, 'family');
     this.store.clearSelection();
+  }
+
+  /** How much of a month is selected; never all of it while some is not loaded. */
+  protected monthState({ month, status, photos, videos }: MonthBlock): GroupState {
+    const total = status === 'ready' ? photos + videos : Infinity;
+    return groupState(this.store.pickedByMonth().get(month) ?? 0, total);
+  }
+
+  /** Says so when the photos of a range or a month could not all be loaded. */
+  protected async gathered(ending: Promise<Gathered>): Promise<void> {
+    if ((await ending) === 'failed') {
+      this.snackBar.open(this.text('gallery.selection.failed'), undefined, { duration: UNDO_MS });
+    }
   }
 
   protected escape(): void {

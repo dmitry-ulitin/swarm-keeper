@@ -1,82 +1,115 @@
 <div class="bar" role="toolbar" data-test="selection-bar">
-  <button
-    matIconButton
-    type="button"
-    data-test="selection-clear"
-    [attr.aria-label]="'gallery.selection.clear' | transloco"
-    [matTooltip]="'gallery.selection.clear' | transloco"
-    (click)="clear.emit()"
-  >
-    <mat-icon svgIcon="close" />
-  </button>
-  <span class="count" data-test="selection-count" aria-live="polite">
-    {{ 'gallery.selection.count' | transloco: { count: count() } }}
-  </span>
-  @for (action of actions(); track action.hook) {
+  @if (!gathering()) {
+    <button
+      matIconButton
+      type="button"
+      data-test="selection-clear"
+      [attr.aria-label]="'gallery.selection.clear' | transloco"
+      [matTooltip]="'gallery.selection.clear' | transloco"
+      (click)="clear.emit()"
+    >
+      <mat-icon svgIcon="close" />
+    </button>
+  }
+  @if (counted()) {
+    <span class="count" data-test="selection-count" aria-live="polite">
+      {{ 'gallery.selection.count' | transloco: { count: count() } }}
+    </span>
+  }
+  @if (gathering()) {
+    <span class="gathering" role="status" data-test="selection-gathering">{{
+      'gallery.selection.gathering' | transloco
+    }}</span>
     @if (wide()) {
-      <button
-        matButton="outlined"
-        type="button"
-        [attr.data-test]="action.hook"
-        (click)="action.run()"
-      >
-        <mat-icon [svgIcon]="action.icon" />{{ action.label | transloco }}
+      <button matButton="outlined" type="button" data-test="selection-stop" (click)="stop.emit()">
+        {{ 'gallery.selection.stop' | transloco }}
       </button>
     } @else {
       <button
         matIconButton
         type="button"
-        [attr.data-test]="action.hook"
-        [attr.aria-label]="action.label | transloco"
-        [matTooltip]="action.label | transloco"
-        (click)="action.run()"
+        data-test="selection-stop"
+        [attr.aria-label]="'gallery.selection.stop' | transloco"
+        [matTooltip]="'gallery.selection.stop' | transloco"
+        (click)="stop.emit()"
       >
-        <mat-icon [svgIcon]="action.icon" />
+        <mat-icon svgIcon="close" />
       </button>
     }
-  }
-  @if (canShare() || canHide() || canMakeDocument() || canDelete()) {
-    <button
-      matIconButton
-      type="button"
-      data-test="selection-more"
-      [attr.aria-label]="'gallery.selection.more' | transloco"
-      [matTooltip]="'gallery.selection.more' | transloco"
-      [matMenuTriggerFor]="moreMenu"
-    >
-      <mat-icon svgIcon="more_vert" />
-    </button>
-    <mat-menu #moreMenu="matMenu" xPosition="before">
-      @if (canShare()) {
-        <button mat-menu-item type="button" data-test="selection-share" (click)="share.emit()">
-          <mat-icon svgIcon="group" /><span>{{ 'gallery.selection.share' | transloco }}</span>
-        </button>
-      }
-      @if (canHide()) {
-        <button mat-menu-item type="button" data-test="selection-hide" (click)="hide.emit()">
-          <mat-icon svgIcon="lock" /><span>{{ 'gallery.selection.hide' | transloco }}</span>
-        </button>
-      }
-      @if (canMakeDocument()) {
+  } @else {
+    @for (action of actions(); track action.hook) {
+      @if (wide()) {
         <button
-          mat-menu-item
+          matButton="outlined"
           type="button"
-          data-test="selection-make-document"
-          (click)="makeDocument.emit()"
+          [attr.data-test]="action.hook"
+          (click)="action.run()"
         >
-          <mat-icon svgIcon="description" /><span>{{
-            'gallery.selection.makeDocument' | transloco
-          }}</span>
+          <mat-icon [svgIcon]="action.icon" />{{ action.label | transloco }}
+        </button>
+      } @else {
+        <button
+          matIconButton
+          type="button"
+          [attr.data-test]="action.hook"
+          [attr.aria-label]="action.label | transloco"
+          [matTooltip]="action.label | transloco"
+          (click)="action.run()"
+        >
+          <mat-icon [svgIcon]="action.icon" />
         </button>
       }
-      @if (canDelete()) {
-        @if (canShare() || canHide() || canMakeDocument()) {
-          <mat-divider />
+    }
+    @if (canSelectAll() || canShare() || canHide() || canMakeDocument() || canDelete()) {
+      <button
+        matIconButton
+        type="button"
+        data-test="selection-more"
+        [attr.aria-label]="'gallery.selection.more' | transloco"
+        [matTooltip]="'gallery.selection.more' | transloco"
+        [matMenuTriggerFor]="moreMenu"
+      >
+        <mat-icon svgIcon="more_vert" />
+      </button>
+      <mat-menu #moreMenu="matMenu" xPosition="before">
+        @if (canSelectAll()) {
+          <button mat-menu-item type="button" data-test="selection-all" (click)="selectAll.emit()">
+            <mat-icon svgIcon="check_circle" /><span>{{
+              'gallery.selection.all' | transloco
+            }}</span>
+          </button>
         }
-        <button mat-menu-item type="button" data-test="selection-delete" (click)="delete.emit()">
-          <mat-icon svgIcon="delete" /><span>{{ 'gallery.selection.delete' | transloco }}</span>
-        </button>
-      }
-    </mat-menu>
+        @if (canShare()) {
+          <button mat-menu-item type="button" data-test="selection-share" (click)="share.emit()">
+            <mat-icon svgIcon="group" /><span>{{ 'gallery.selection.share' | transloco }}</span>
+          </button>
+        }
+        @if (canHide()) {
+          <button mat-menu-item type="button" data-test="selection-hide" (click)="hide.emit()">
+            <mat-icon svgIcon="lock" /><span>{{ 'gallery.selection.hide' | transloco }}</span>
+          </button>
+        }
+        @if (canMakeDocument()) {
+          <button
+            mat-menu-item
+            type="button"
+            data-test="selection-make-document"
+            (click)="makeDocument.emit()"
+          >
+            <mat-icon svgIcon="description" /><span>{{
+              'gallery.selection.makeDocument' | transloco
+            }}</span>
+          </button>
+        }
+        @if (canDelete()) {
+          @if (canSelectAll() || canShare() || canHide() || canMakeDocument()) {
+            <mat-divider />
+          }
+          <button mat-menu-item type="button" data-test="selection-delete" (click)="delete.emit()">
+            <mat-icon svgIcon="delete" /><span>{{ 'gallery.selection.delete' | transloco }}</span>
+          </button>
+        }
+      </mat-menu>
+    }
   }
 </div>

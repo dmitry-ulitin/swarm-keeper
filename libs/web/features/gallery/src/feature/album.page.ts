@@ -118,6 +118,7 @@ export class AlbumPage {
     canSelect: () => this.canSelect(),
     selecting: () => this.selecting(),
     toggle: (id) => this.store.toggle(id),
+    selectTo: (id) => this.store.toggle(id),
   });
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');

@@ -9,6 +9,8 @@
     @if (selecting()) {
       <sk-selection-bar
         [count]="store.selectedCount()"
+        [gathering]="store.gathering()"
+        (stop)="store.stopGathering()"
         [canDownload]="true"
         (download)="downloadSelection()"
         [canAddToAlbum]="canAddToAlbum()"
@@ -87,6 +89,10 @@
             [photos]="block.photos"
             [videos]="block.videos"
             [lang]="lang()"
+            [selectable]="canSelect()"
+            [selecting]="selecting()"
+            [state]="monthState(block)"
+            (toggled)="gathered(store.toggleMonth(block.month))"
           />
           @for (row of block.rows; track row.index) {
             <div

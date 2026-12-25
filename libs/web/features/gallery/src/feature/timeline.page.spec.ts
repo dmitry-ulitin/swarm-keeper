@@ -9,6 +9,7 @@ import {
   AppearanceService,
   AuthService,
   DownloadHub,
+  type Gathered,
   UploadHub,
   provideWebCore,
 } from '@swarm-keeper/web-core';
@@ -68,6 +69,19 @@ function fakeStore(items: TimelineItem[], given: Partial<MonthView>[]) {
       selected.set(next);
     }),
     clearSelection: vi.fn(() => selected.set(new Set())),
+    gathering: signal(false),
+    pickedByMonth: computed(() => {
+      const counts = new Map<string, number>();
+      for (const item of list().filter((other) => selected().has(other.id))) {
+        const month = item.sortAt.slice(0, 7);
+        counts.set(month, (counts.get(month) ?? 0) + 1);
+      }
+      return counts;
+    }),
+    selectTo: vi.fn<(id: string) => Promise<Gathered>>(async () => 'done'),
+    toggleMonth: vi.fn<(month: string) => Promise<Gathered>>(async () => 'done'),
+    stretch: vi.fn<(from: string, to: string, fresh: boolean) => void>(),
+    stopGathering: vi.fn(),
     deleteSelected: vi.fn(async () => {
       const ids = [...selected()];
       list.set(list().filter((item) => !ids.includes(item.id)));
@@ -251,6 +265,100 @@ describe('TimelinePage', () => {
     store.states.set([{ month: '2024-03', status: 'idle', photos: 5, ratio: 5 }]);
     await fixture.whenStable();
     expect(el.querySelector('[data-test="timeline-empty"]')).toBeNull();
+  });
+
+  describe('ranges and months', () => {
+    /** Two whole months: a, b and c. */
+    const whole = (o: Parameters<typeof render>[0] = {}) => render({ months: [], ...o });
+    const link = (el: HTMLElement, id: string) =>
+      el.querySelector<HTMLElement>(`[data-test="photo-link"][data-id="${id}"]`)!;
+    const mouse = (on: HTMLElement, type: string, o: MouseEventInit = {}) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...o });
+      on.dispatchEvent(event);
+      return event;
+    };
+    const rings = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll<HTMLElement>('sk-month-heading [data-test="group-ring"]'));
+
+    it('Shift+click selects to the photo, on the tile and on its ring, and never opens it', async () => {
+      const { el, store, router } = await whole();
+      const go = vi.spyOn(router, 'navigateByUrl');
+      expect(mouse(link(el, 'c'), 'click', { shiftKey: true }).defaultPrevented).toBe(true);
+      const ring = link(el, 'b').querySelector<HTMLElement>('[data-test="tile-check"]')!;
+      expect(mouse(ring, 'click', { shiftKey: true }).defaultPrevented).toBe(true);
+      expect(store.selectTo.mock.calls).toEqual([['c'], ['b']]);
+      expect(store.toggle).not.toHaveBeenCalled();
+      expect(go).not.toHaveBeenCalled();
+    });
+
+    it('Shift+mousedown marks no text', async () => {
+      const { el } = await whole();
+      expect(mouse(link(el, 'a'), 'mousedown', { shiftKey: true }).defaultPrevented).toBe(true);
+      expect(mouse(link(el, 'a'), 'mousedown').defaultPrevented).toBe(false);
+    });
+
+    it('Ctrl+click and Cmd+click are left to the browser, also while selecting', async () => {
+      const { el, store, fixture } = await whole();
+      // jsdom cannot open tabs: what matters is that the page takes no part.
+      el.addEventListener('click', (event) => event.preventDefault());
+      mouse(link(el, 'a'), 'click', { ctrlKey: true });
+      store.selected.set(new Set(['b']));
+      await fixture.whenStable();
+      mouse(link(el, 'a'), 'click', { metaKey: true });
+      expect(store.toggle).not.toHaveBeenCalled();
+      expect(store.selectTo).not.toHaveBeenCalled();
+    });
+
+    it("the month's ring selects the month and shows none, some and all", async () => {
+      const { el, store, fixture } = await whole();
+      const states = () => rings(el).map((ring) => ring.getAttribute('aria-pressed'));
+      expect(states()).toEqual(['false', 'false']);
+      expect(rings(el)[0]!.getAttribute('aria-label')).toBe('Select March 2024');
+      rings(el)[0]!.click();
+      expect(store.toggleMonth.mock.calls).toEqual([['2024-03']]);
+      store.selected.set(new Set(['a', 'c']));
+      await fixture.whenStable();
+      expect(states()).toEqual(['mixed', 'true']);
+      // All that is loaded, but not all there is.
+      store.states.set([{ month: '2023-12', status: 'idle', photos: 1, videos: 0 }]);
+      await fixture.whenStable();
+      expect(states()).toEqual(['mixed', 'mixed']);
+    });
+
+    it('without asset:read there are no rings, and Shift+click selects nothing', async () => {
+      const { el, store } = await whole({ permissions: [] });
+      expect(rings(el)).toEqual([]);
+      el.addEventListener('click', (event) => event.preventDefault());
+      mouse(link(el, 'a'), 'click', { shiftKey: true });
+      expect(store.selectTo).not.toHaveBeenCalled();
+    });
+
+    it('the bar shows while gathering with nothing selected, and Cancel stops it', async () => {
+      const { el, store, fixture } = await whole();
+      expect(el.querySelector('[data-test="selection-bar"]')).toBeNull();
+      store.gathering.set(true);
+      await fixture.whenStable();
+      el.querySelector<HTMLElement>('[data-test="selection-stop"]')!.click();
+      expect(store.stopGathering).toHaveBeenCalledTimes(1);
+    });
+
+    it('a failed range or month says so, a cancelled one does not', async () => {
+      const { el, store, snack } = await whole();
+      store.selectTo.mockResolvedValueOnce('cancelled');
+      mouse(link(el, 'c'), 'click', { shiftKey: true });
+      await Promise.resolve();
+      expect(snack).not.toHaveBeenCalled();
+      store.selectTo.mockResolvedValueOnce('failed');
+      mouse(link(el, 'c'), 'click', { shiftKey: true });
+      store.toggleMonth.mockResolvedValueOnce('failed');
+      rings(el)[0]!.click();
+      await vi.waitFor(() => expect(snack).toHaveBeenCalledTimes(2));
+      expect(snack).toHaveBeenCalledWith(
+        'Could not load all the photos. The selection has not changed',
+        undefined,
+        expect.anything(),
+      );
+    });
   });
 
   describe('a long archive', () => {

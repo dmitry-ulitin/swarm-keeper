@@ -116,4 +116,53 @@ describe('SelectionBar', () => {
     (document.querySelector('[data-test="selection-make-document"]') as HTMLElement).click();
     expect(made).toBe(1);
   });
+
+  it('while gathering shows the progress and Cancel in place of every action', async () => {
+    const el = await render(true, { gathering: true, canDownload: true, canAddToAlbum: true });
+    const hooks = [...el.querySelectorAll('button[data-test]')].map((b) =>
+      b.getAttribute('data-test'),
+    );
+    expect(hooks).toEqual(['selection-stop']);
+    expect(el.querySelector('[data-test="selection-count"]')?.textContent?.trim()).toBe(
+      'Выбрано: 2',
+    );
+    expect(el.querySelector('[data-test="selection-gathering"]')?.textContent?.trim()).toBe(
+      'Добавляем остальные…',
+    );
+  });
+
+  it('on a phone gathering keeps to one line: Cancel is an icon and the count gives way', async () => {
+    const el = await render(false, { gathering: true });
+    const stop = el.querySelector<HTMLElement>('[data-test="selection-stop"]')!;
+    expect(stop.textContent?.trim()).toBe('');
+    expect(stop.getAttribute('aria-label')).toBe('Отменить');
+    expect(el.querySelector('[data-test="selection-count"]')).toBeNull();
+    expect(el.querySelector('[data-test="selection-gathering"]')).not.toBeNull();
+  });
+
+  it('with nothing selected yet, gathering shows no count', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideWebCore(), provideIcons(), fileLoader, provideTranslocoScope('gallery')],
+    });
+    const fixture = TestBed.createComponent(SelectionBar);
+    fixture.componentRef.setInput('count', 0);
+    fixture.componentRef.setInput('gathering', true);
+    let stopped = 0;
+    fixture.componentInstance.stop.subscribe(() => stopped++);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-test="selection-count"]')).toBeNull();
+    el.querySelector<HTMLElement>('[data-test="selection-stop"]')!.click();
+    expect(stopped).toBe(1);
+  });
+
+  it('offers Select all first in More, only with canSelectAll', async () => {
+    const el = await render(true, { canSelectAll: true });
+    (el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    const items = [...document.querySelectorAll('.mat-mdc-menu-panel [data-test]')].map((i) =>
+      i.getAttribute('data-test'),
+    );
+    expect(items).toEqual(['selection-all', 'selection-share', 'selection-delete']);
+  });
 });
