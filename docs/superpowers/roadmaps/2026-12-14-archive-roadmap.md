@@ -189,6 +189,11 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - **Settled** (design `docs/superpowers/specs/2026-12-25-favorites-design.md`, plan `docs/superpowers/plans/2026-12-25-favorites.md`): a personal star, pressed on the tile under a mouse, in the viewer, with F, or for a selection; on a touch screen the tile only shows it. Favorites are looked at through a condition of the filter, not on a page of their own. Marks taken off are kept as rows for the native app's sync (A9).
 - **Deferred:** favorites of documents and albums; a filter in albums; favorites in the archive export.
 
+#### A11f. Overview by year and month
+
+- **Settled** (design `docs/superpowers/specs/2026-12-25-timeline-overview-design.md`, plan `docs/superpowers/plans/2026-12-25-timeline-overview.md`): the photos page has Years and Months beside All photos, a tile with a cover for every period; a year leads to its months, a month to its photos, and Back returns to the place left. The server picks the covers when the page opens: favorites first, then photos from a camera, from the busiest day. The filter holds on every level.
+- **Deferred:** picking a cover by hand (a star does it); selecting or downloading a whole year from its tile; an overview in albums.
+
 ### A12. A personal archive
 
 - **Settled** (design `docs/superpowers/specs/2026-12-25-personal-archive-design.md`, plan `docs/superpowers/plans/2026-12-25-personal-archive.md`): while the active family has one member, everything about private and family goes from the interface, and new albums are private. Someone who is in several families keeps the switcher. Relatives are invited from the user menu, and a pending invitation changes nothing. When somebody joins, everything comes back by itself and the person who was alone is told once. What the family already sees is said in the invitation dialog, with a button that makes it private.
