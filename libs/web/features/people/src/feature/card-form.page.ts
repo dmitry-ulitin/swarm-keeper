@@ -20,10 +20,16 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import type { PersonInput } from '@swarm-keeper/api-client';
 import { AppearanceService, AuthService, PeopleApi } from '@swarm-keeper/web-core';
 import { firstValueFrom } from 'rxjs';
-import { type PersonCard, cardResource, codeOf, errorKey, paramsOf } from '../data-access';
+import {
+  type PersonCard,
+  type PersonInput,
+  cardResource,
+  codeOf,
+  errorKey,
+  paramsOf,
+} from '../data-access';
 import {
   CardGone,
   type ContactDraft,
