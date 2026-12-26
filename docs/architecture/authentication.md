@@ -239,6 +239,8 @@ export const auth = betterAuth({
 
   rateLimit: { enabled: true, storage: "database" },
   advanced: {
+    // the default of 100 would cut the list of a family's invitations, used ones included
+    database: { defaultFindManyLimit: 10_000 },
     useSecureCookies: process.env.NODE_ENV === "production",
     ipAddress: { ipAddressHeaders: ["x-forwarded-for"] },
   },
