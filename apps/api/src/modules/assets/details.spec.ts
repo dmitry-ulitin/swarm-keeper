@@ -11,7 +11,7 @@ let db: Database;
 let auth: Auth;
 let familyDb: FamilyDb;
 
-const { newFamily, seed } = peopleKit(() => ({ app, db, auth }));
+const { newFamily, seed, seedPerson, seedFace } = peopleKit(() => ({ app, db, auth }));
 
 const notFound = { code: 'NOT_FOUND', params: {} };
 
@@ -178,6 +178,25 @@ describe('asset details and neighbors', () => {
     // A filter that matches nothing leaves no neighbours; the photo itself is still there.
     const none = await owner.get(`/assets/${shown.id}/neighbors?kind=video`).expect(200);
     expect(none.body).toEqual({ previous: null, next: null });
+  });
+
+  it('neighbors follow the people asked for', async () => {
+    const f = newFamily();
+    const owner = await f.person();
+    const anna = await seedPerson(owner, 'Anna');
+    const named = async (who: typeof owner, takenAtLocal: string, o = {}) => {
+      const { id } = await seed(who, { takenAtLocal, ...o });
+      await seedFace(who, id, anna);
+      return id;
+    };
+    const recent = await named(owner, '2023-01-01 10:00:00');
+    const { id: between } = await seed(owner, { takenAtLocal: '2022-01-01 10:00:00' });
+    await named(await f.person(), '2021-06-01 10:00:00', { visibility: 'private' });
+    const old = await named(owner, '2021-01-01 10:00:00');
+    const of = async (id: string) =>
+      (await owner.get(`/assets/${id}/neighbors?person=${anna}`).expect(200)).body;
+    expect(await of(recent)).toEqual({ previous: null, next: old });
+    expect(await of(between)).toEqual({ previous: recent, next: old });
   });
 
   it("another member's private photo is NOT_FOUND with a filter too", async () => {

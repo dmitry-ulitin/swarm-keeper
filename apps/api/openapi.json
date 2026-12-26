@@ -4101,6 +4101,22 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "Only photos with all of these people, by confirmed names; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -6829,6 +6845,22 @@
             }
           },
           {
+            "description": "Only photos with all of these people, by confirmed names; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
             "description": "Only this month (`YYYY-MM` of `sortAt`)",
             "in": "query",
             "name": "month",
@@ -6950,6 +6982,22 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "Only photos with all of these people, by confirmed names; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -7044,6 +7092,22 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "Only photos with all of these people, by confirmed names; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
           }
         ],
         "responses": {

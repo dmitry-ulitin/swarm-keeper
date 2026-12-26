@@ -2959,6 +2959,8 @@ export interface operations {
         kind?: 'photo' | 'video';
         /** @description `true`: only the caller's own favorites */
         favorite?: 'true';
+        /** @description Only photos with all of these people, by confirmed names; repeat the parameter for each */
+        person?: string[];
       };
       header?: never;
       path: {
@@ -5035,6 +5037,8 @@ export interface operations {
         kind?: 'photo' | 'video';
         /** @description `true`: only the caller's own favorites */
         favorite?: 'true';
+        /** @description Only photos with all of these people, by confirmed names; repeat the parameter for each */
+        person?: string[];
         /** @description Only this month (`YYYY-MM` of `sortAt`) */
         month?: string;
         limit?: number;
@@ -5078,6 +5082,8 @@ export interface operations {
         kind?: 'photo' | 'video';
         /** @description `true`: only the caller's own favorites */
         favorite?: 'true';
+        /** @description Only photos with all of these people, by confirmed names; repeat the parameter for each */
+        person?: string[];
       };
       header?: never;
       path?: never;
@@ -5117,6 +5123,8 @@ export interface operations {
         kind?: 'photo' | 'video';
         /** @description `true`: only the caller's own favorites */
         favorite?: 'true';
+        /** @description Only photos with all of these people, by confirmed names; repeat the parameter for each */
+        person?: string[];
       };
       header?: never;
       path?: never;

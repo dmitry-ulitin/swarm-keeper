@@ -12,7 +12,7 @@ import type { TimelineCovers } from './timeline-covers.service.js';
 let app: INestApplication;
 let db: Database;
 let auth: Auth;
-const { newFamily, seed } = peopleKit(() => ({ app, db, auth }));
+const { newFamily, seed, seedPerson, seedFace } = peopleKit(() => ({ app, db, auth }));
 
 beforeAll(async () => {
   ({ app, db, auth } = await startArchiveApp());
@@ -203,6 +203,31 @@ describe('GET /timeline/covers', () => {
     await star(member, mine);
     expect(await of('?favorite=true')).toBe(mine);
     expect(await of('?favorite=true&kind=video')).toBeUndefined();
+  });
+
+  it('follows the people asked for', async () => {
+    const family = newFamily();
+    const [member, other] = [await family.person(), await family.person()];
+    const [anna, boris] = [await seedPerson(member, 'Anna'), await seedPerson(member, 'Boris')];
+    await shot(member, '2024-03-01T10:00:00', { camera: CAMERA });
+    const hers = await shot(member, '2024-03-02T10:00:00');
+    await seedFace(member, hers, anna);
+    const both = await shot(member, '2024-02-02T10:00:00');
+    await seedFace(member, both, anna);
+    await seedFace(member, both, boris);
+    const hidden = await shot(other, '2024-01-02T10:00:00', { visibility: 'private' });
+    await seedFace(other, hidden, anna);
+    expect(await covers(member, `?person=${anna}`)).toEqual({
+      years: [{ year: '2024', assetId: hers }],
+      months: [
+        { month: '2024-03', assetId: hers },
+        { month: '2024-02', assetId: both },
+      ],
+    });
+    expect(await covers(member, `?person=${anna}&person=${boris}`)).toEqual({
+      years: [{ year: '2024', assetId: both }],
+      months: [{ month: '2024-02', assetId: both }],
+    });
   });
 
   it.each([

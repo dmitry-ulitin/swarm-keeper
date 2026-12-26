@@ -14,6 +14,7 @@ import {
   ownerDatabase,
   sessionFor,
 } from '../identity/testing.js';
+import { peopleKit } from './people.testing.js';
 import { type InitAnswer, putParts, sha256, startArchiveApp, uploadClient } from './testing.js';
 import { type TimelineItem, type TimelinePage, TimelineService } from './timeline.service.js';
 import { VerifyUpload } from './verify-upload.js';
@@ -23,6 +24,7 @@ let app: INestApplication;
 let db: Database;
 let auth: Auth;
 let familyDb: FamilyDb;
+const { seedPerson, seedFace } = peopleKit(() => ({ app, db, auth }));
 
 async function setup() {
   const { familyId } = await createFamily(db);
@@ -466,6 +468,127 @@ describe('timeline routes', () => {
       const { owner } = await setup();
       const res = await owner.get('/timeline?kind=photo&kind=video').expect(400);
       expect(res.body).toEqual({ code: 'INVALID_REQUEST', params: { field: 'kind' } });
+    });
+  });
+
+  describe('with people', () => {
+    const at = (day: number) => ({ takenAtLocal: `2024-03-0${day}T10:00:00` });
+
+    /** Anna alone on one photo (twice), with Boris on another, Boris alone on a third. */
+    async function seedPeople(owner: Person) {
+      const anna = await seedPerson(owner, 'Anna');
+      const boris = await seedPerson(owner, 'Boris');
+      const alone = await seed(owner, at(3));
+      const both = await seed(owner, at(2));
+      const his = await seed(owner, at(1));
+      await seedFace(owner, alone, anna, { x: 0.1 });
+      await seedFace(owner, alone, anna, { x: 0.6 });
+      await seedFace(owner, both, anna);
+      await seedFace(owner, both, boris);
+      await seedFace(owner, his, boris);
+      return { anna, boris, alone, both, his };
+    }
+
+    it('one person, each photo once; two persons, only photos with both', async () => {
+      const { owner } = await setup();
+      const { anna, boris, alone, both, his } = await seedPeople(owner);
+      await seed(owner, at(4));
+      expect(await idsOf(owner, `?person=${anna}`)).toEqual([alone, both]);
+      expect(await idsOf(owner, `?person=${boris}`)).toEqual([both, his]);
+      expect(await idsOf(owner, `?person=${anna}&person=${boris}`)).toEqual([both]);
+      expect(await idsOf(owner, `?person=${anna}&person=${anna.toUpperCase()}`)).toEqual([
+        alone,
+        both,
+      ]);
+      const res = await owner.get(`/timeline/summary?person=${anna}`).expect(200);
+      expect(res.body).toEqual({ months: [{ month: '2024-03', photos: 2, videos: 0, ratio: 2 }] });
+    });
+
+    it('takes only confirmed names, on photos', async () => {
+      const { owner } = await setup();
+      const anna = await seedPerson(owner, 'Anna');
+      const suggested = await seed(owner);
+      await seedFace(owner, suggested, anna, { state: 'suggested' });
+      const removed = await seed(owner);
+      await seedFace(owner, removed, anna, { state: 'deleted' });
+      // Once a photo, now a document: its marks stay, unseen.
+      const document = await seed(owner, { kind: 'document' });
+      await seedFace(owner, document, anna);
+      const video = await seed(owner, { kind: 'video' });
+      await seedFace(owner, video, anna);
+      expect(await idsOf(owner, `?person=${anna}`)).toEqual([]);
+    });
+
+    it('narrows with the other conditions, and pages with a cursor', async () => {
+      const { owner } = await setup();
+      const { anna, alone, both } = await seedPeople(owner);
+      await owner.get(`/timeline?person=${anna}&favorite=true&kind=photo`).expect(200, {
+        items: [],
+        nextCursor: null,
+      });
+      await familyDb.run(owner.ctx, (trx) =>
+        trx
+          .insertInto('favorite')
+          .values({
+            familyId: owner.ctx.familyId,
+            userId: owner.ctx.userId,
+            assetId: both,
+            marked: true,
+          })
+          .execute(),
+      );
+      expect(await idsOf(owner, `?person=${anna}&favorite=true&kind=photo`)).toEqual([both]);
+      expect(await idsOf(owner, `?person=${anna}&kind=video`)).toEqual([]);
+      const first = await page(owner, `?person=${anna}&limit=1`);
+      expect(first.items.map((i) => i.id)).toEqual([alone]);
+      expect(await idsOf(owner, `?person=${anna}&cursor=${first.nextCursor}`)).toEqual([both]);
+    });
+
+    it("finds nothing for an unknown id, and never another member's private photo", async () => {
+      const { owner, person } = await setup();
+      const other = await person();
+      const anna = await seedPerson(other, 'Anna');
+      const hidden = await seed(other, { visibility: 'private' });
+      await seedFace(other, hidden, anna);
+      const stranger = (await setup()).owner;
+      const theirs = await seed(stranger);
+      const namesake = await seedPerson(stranger, 'Anna');
+      await seedFace(stranger, theirs, namesake);
+      for (const id of [anna, namesake, randomUUID()]) {
+        expect(await idsOf(owner, `?person=${id}`)).toEqual([]);
+      }
+      expect(await idsOf(other, `?person=${anna}`)).toEqual([hidden]);
+    });
+
+    it('takes up to ten ids, counted as sent', async () => {
+      const { owner } = await setup();
+      const id = await seedPerson(owner, 'Anna');
+      const times = (n: number) => Array.from({ length: n }, () => `person=${id}`).join('&');
+      await owner.get(`/timeline?${times(10)}`).expect(200);
+      await owner.get(`/timeline?${times(11)}`).expect(400);
+    });
+
+    const id = randomUUID();
+    it.each([
+      'person=x',
+      'person=',
+      `person=${id}&person=x`,
+      `person[]=${id}`,
+      `person[x]=${id}`,
+      `person[0][a]=${id}`,
+      Array.from({ length: 11 }, () => `person=${randomUUID()}`).join('&'),
+    ])('refuses %s on every route', async (query) => {
+      const { owner } = await setup();
+      const asset = await seed(owner);
+      for (const path of [
+        '/timeline',
+        '/timeline/summary',
+        '/timeline/covers',
+        `/assets/${asset}/neighbors`,
+      ]) {
+        const res = await owner.get(`${path}?${query}`).expect(400);
+        expect(res.body).toEqual({ code: 'INVALID_REQUEST', params: { field: 'person' } });
+      }
     });
   });
 

@@ -4,7 +4,7 @@ import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
-import type { Person } from '../assets/people.testing.js';
+import { type Person, peopleKit } from '../assets/people.testing.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { albumKit } from '../albums/testing.js';
 import { sidecars } from './sidecar.js';
@@ -14,6 +14,7 @@ let app: INestApplication;
 let db: Database;
 let auth: Auth;
 const { newFamily, seed, album, link } = albumKit(() => ({ app, db, auth }));
+const { seedPerson, seedFace } = peopleKit(() => ({ app, db, auth }));
 
 beforeAll(async () => {
   ({ app, db, auth } = await startExportsApp());
@@ -92,6 +93,7 @@ describe('sidecars', () => {
       albums: ['Trip'],
       tags: ['дача', 'лето'],
       people: ['Бабушка'],
+      faces: [],
       document: null,
     });
   });
@@ -108,8 +110,38 @@ describe('sidecars', () => {
       albums: [],
       tags: [],
       people: [],
+      faces: [],
       document: null,
     });
+  });
+
+  it('lists the confirmed faces from left to right, and each name once', async () => {
+    const me = await newFamily().person();
+    const { id } = await seed(me);
+    await describeAsset(me, id, [], ['Дед']);
+    const [anna, boris, vera] = await Promise.all(
+      ['Аня', 'Боря', 'Вера'].map((name) => seedPerson(me, name)),
+    );
+    await seedFace(me, id, boris, { x: 0.7, y: 0.1 });
+    await seedFace(me, id, anna, { x: 0.1, y: 0.2 });
+    await seedFace(me, id, anna, { x: 0.4, y: 0.3 });
+    await seedFace(me, id, vera, { state: 'suggested' });
+    await seedFace(me, id, vera, { state: 'deleted' });
+    const meta = await read(me, id);
+    expect(meta?.people).toEqual(['Аня', 'Боря', 'Дед']);
+    const size = { w: 0.2, h: 0.25 };
+    expect(meta?.faces).toEqual([
+      { name: 'Аня', x: 0.1, y: 0.2, ...size },
+      { name: 'Аня', x: 0.4, y: 0.3, ...size },
+      { name: 'Боря', x: 0.7, y: 0.1, ...size },
+    ]);
+  });
+
+  it("a document that was a photo does not show its faces' names", async () => {
+    const me = await newFamily().person();
+    const { id } = await seed(me, { kind: 'document', title: 'Scan' });
+    await seedFace(me, id, await seedPerson(me, 'Аня'));
+    expect(await read(me, id)).toMatchObject({ people: [], faces: [] });
   });
 
   it('a document carries its title and date', async () => {
