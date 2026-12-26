@@ -1,0 +1,60 @@
+<fieldset
+  class="date"
+  [attr.aria-describedby]="error() ? errorId : null"
+  (focusout)="leave($event)"
+>
+  <legend class="legend">{{ label() }}</legend>
+  <mat-form-field class="day" appearance="outline" subscriptSizing="dynamic">
+    <mat-label>{{ 'people.date.day' | transloco }}</mat-label>
+    <input
+      #first
+      matInput
+      inputmode="numeric"
+      maxlength="2"
+      autocomplete="off"
+      data-test="date-day"
+      [value]="parts().day"
+      [attr.aria-invalid]="!!error()"
+      (input)="set('day', $any($event.target).value)"
+    />
+  </mat-form-field>
+  <mat-form-field class="month" appearance="outline" subscriptSizing="dynamic">
+    <mat-label>{{ 'people.date.month' | transloco }}</mat-label>
+    <select
+      matNativeControl
+      data-test="date-month"
+      [value]="parts().month"
+      [attr.aria-invalid]="!!error()"
+      (change)="set('month', $any($event.target).value)"
+    >
+      <option
+        value=""
+        [selected]="!parts().month"
+        [attr.aria-label]="'people.date.none' | transloco"
+      ></option>
+      @for (month of months(); track month.value) {
+        <option [value]="month.value" [selected]="parts().month === month.value">
+          {{ month.name }}
+        </option>
+      }
+    </select>
+  </mat-form-field>
+  <mat-form-field class="year" appearance="outline" subscriptSizing="dynamic">
+    <mat-label>{{ 'people.date.year' | transloco }}</mat-label>
+    <input
+      matInput
+      inputmode="numeric"
+      maxlength="4"
+      autocomplete="off"
+      data-test="date-year"
+      [value]="parts().year"
+      [attr.aria-invalid]="!!error()"
+      (input)="set('year', $any($event.target).value)"
+    />
+  </mat-form-field>
+  @if (error(); as error) {
+    <p class="error" role="alert" data-test="date-error" [id]="errorId">
+      {{ 'people.date.errors.' + error | transloco }}
+    </p>
+  }
+</fieldset>

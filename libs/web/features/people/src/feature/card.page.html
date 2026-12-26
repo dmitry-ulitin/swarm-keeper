@@ -4,12 +4,7 @@
   </a>
 
   @if (gone()) {
-    <div class="gone" data-test="card-gone">
-      <mat-icon svgIcon="person" aria-hidden="true" />
-      <h1>{{ 'people.gone.title' | transloco }}</h1>
-      <p>{{ 'people.gone.text' | transloco }}</p>
-      <a matButton="outlined" routerLink="/people">{{ 'people.gone.back' | transloco }}</a>
-    </div>
+    <sk-card-gone />
   } @else if (resource.error()) {
     <p class="note" role="alert" data-test="card-error">
       {{ 'people.cardError' | transloco }}

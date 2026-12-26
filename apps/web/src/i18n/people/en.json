@@ -74,5 +74,54 @@
     "FORBIDDEN": "You are not allowed to do this",
     "INVALID_REQUEST": "Check what is filled in and try again",
     "UNKNOWN": "Something went wrong. Try again"
+  },
+  "form": {
+    "edit": "Edit the card",
+    "name": "Name",
+    "nameHint": "What the family calls them: Grandma Valya",
+    "nameRequired": "Enter a name",
+    "takenBy": "Open that card",
+    "surname": "Surname",
+    "firstName": "First name",
+    "middleName": "Middle name",
+    "birthSurname": "Surname at birth",
+    "changed": "Somebody has changed this card. Your changes are not saved yet.",
+    "reload": "Load the latest version",
+    "leave": "Leave without saving?",
+    "leaveText": "What you changed on the card will be lost.",
+    "stay": "Stay",
+    "go": "Leave"
+  },
+  "contacts": {
+    "title": "Contacts",
+    "add": "Add a contact",
+    "label": "Label",
+    "service": "Service",
+    "serviceHint": "Telegram, WhatsApp…",
+    "up": "Move up: {what}",
+    "down": "Move down: {what}",
+    "remove": "Remove: {what}",
+    "errors": {
+      "phone": "A phone needs at least three digits",
+      "email": "This is not an email address",
+      "link": "This is not a web address",
+      "long": "This is too long",
+      "refused": "This contact was not accepted. Check it"
+    }
+  },
+  "date": {
+    "day": "Day",
+    "month": "Month",
+    "year": "Year",
+    "none": "No month",
+    "errors": {
+      "noMonth": "Choose a month",
+      "incomplete": "Add a day or a year",
+      "noYear": "Enter the year",
+      "unreal": "There is no such day",
+      "future": "This date has not come yet",
+      "year": "Enter the year as four digits",
+      "beforeBirth": "This is earlier than the date of birth"
+    }
   }
 }

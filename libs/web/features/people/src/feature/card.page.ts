@@ -11,6 +11,7 @@ import { AppearanceService, AuthService, PeopleApi } from '@swarm-keeper/web-cor
 import { firstValueFrom } from 'rxjs';
 import { type PersonCard, cardResource, errorKey } from '../data-access';
 import {
+  CardGone,
   ConfirmPersonDeleteDialog,
   type ConfirmPersonDeleteData,
   PersonAvatar,
@@ -30,7 +31,15 @@ const SAY_MS = 6000;
 /** `/people/:id`: everything the family wrote down about a person, and what may be done with it. */
 @Component({
   selector: 'sk-card-page',
-  imports: [MatButtonModule, MatIconModule, MatMenuModule, PersonAvatar, RouterLink, TranslocoPipe],
+  imports: [
+    CardGone,
+    MatButtonModule,
+    MatIconModule,
+    MatMenuModule,
+    PersonAvatar,
+    RouterLink,
+    TranslocoPipe,
+  ],
   templateUrl: './card.page.html',
   styleUrl: './card.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

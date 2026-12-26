@@ -1,0 +1,12 @@
+<h2 mat-dialog-title>{{ 'people.form.leave' | transloco }}</h2>
+<mat-dialog-content>
+  <p>{{ 'people.form.leaveText' | transloco }}</p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" data-test="form-stay" [mat-dialog-close]="false">
+    {{ 'people.form.stay' | transloco }}
+  </button>
+  <button matButton="filled" type="button" data-test="form-leave" [mat-dialog-close]="true">
+    {{ 'people.form.go' | transloco }}
+  </button>
+</mat-dialog-actions>

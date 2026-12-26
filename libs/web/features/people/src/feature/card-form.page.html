@@ -1,0 +1,140 @@
+<section data-test="card-form">
+  @if (gone()) {
+    <sk-card-gone />
+  } @else if (resource.error()) {
+    <p class="note danger" role="alert">
+      {{ 'people.cardError' | transloco }}
+      <button matButton="text" type="button" data-test="form-retry" (click)="reload()">
+        {{ 'people.retry' | transloco }}
+      </button>
+    </p>
+  } @else if (ready()) {
+    <h1 class="title">{{ (id() ? 'people.form.edit' : 'people.add') | transloco }}</h1>
+    <form novalidate class="form" (submit)="save($event)">
+      <div class="group">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'people.form.name' | transloco }}</mat-label>
+          <input
+            #nameField
+            matInput
+            autocomplete="off"
+            data-test="form-name"
+            [formField]="cardForm.name"
+          />
+          <mat-hint>{{ 'people.form.nameHint' | transloco }}</mat-hint>
+        </mat-form-field>
+        @if (nameMissing()) {
+          <p class="error" role="alert" data-test="form-name-error">
+            {{ 'people.form.nameRequired' | transloco }}
+          </p>
+        }
+        @if (takenBy(); as holder) {
+          <p class="error" role="alert" data-test="form-name-taken">
+            {{ 'people.errors.PERSON_NAME_TAKEN' | transloco }}
+            <a [routerLink]="['/people', holder]">{{ 'people.form.takenBy' | transloco }}</a>
+          </p>
+        }
+      </div>
+
+      <div class="pair">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'people.form.surname' | transloco }}</mat-label>
+          <input
+            matInput
+            autocomplete="off"
+            data-test="form-surname"
+            [formField]="cardForm.surname"
+          />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'people.form.firstName' | transloco }}</mat-label>
+          <input
+            matInput
+            autocomplete="off"
+            data-test="form-first-name"
+            [formField]="cardForm.firstName"
+          />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'people.form.middleName' | transloco }}</mat-label>
+          <input
+            matInput
+            autocomplete="off"
+            data-test="form-middle-name"
+            [formField]="cardForm.middleName"
+          />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'people.form.birthSurname' | transloco }}</mat-label>
+          <input
+            matInput
+            autocomplete="off"
+            data-test="form-birth-surname"
+            [formField]="cardForm.birthSurname"
+          />
+        </mat-form-field>
+      </div>
+
+      <div class="pair">
+        <sk-partial-date-input
+          data-test="form-birth"
+          [label]="'people.born' | transloco"
+          [lang]="lang()"
+          [yearless]="true"
+          [formField]="cardForm.birthDate"
+        />
+        <sk-partial-date-input
+          data-test="form-death"
+          [label]="'people.died' | transloco"
+          [lang]="lang()"
+          [formField]="cardForm.deathDate"
+        />
+      </div>
+
+      <div class="group">
+        <h2 class="heading">{{ 'people.contacts.title' | transloco }}</h2>
+        <sk-contact-rows [(rows)]="contacts" [errors]="contactErrors()" [showAll]="tried()" />
+      </div>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'people.note' | transloco }}</mat-label>
+        <textarea
+          matInput
+          cdkTextareaAutosize
+          cdkAutosizeMinRows="3"
+          data-test="form-note"
+          [formField]="cardForm.note"
+        ></textarea>
+      </mat-form-field>
+
+      @if (stale()) {
+        <p class="note warning" role="alert" data-test="form-changed">
+          {{ 'people.form.changed' | transloco }}
+          <button matButton="text" type="button" data-test="form-reload" (click)="reload()">
+            {{ 'people.form.reload' | transloco }}
+          </button>
+        </p>
+      }
+      @if (error(); as error) {
+        <p class="note danger" role="alert" data-test="form-error">{{ error | transloco }}</p>
+      }
+
+      <div class="actions">
+        <button
+          matButton="filled"
+          type="submit"
+          data-test="form-save"
+          [disabled]="!changed() || stale() || busy()"
+        >
+          {{ 'people.save' | transloco }}
+        </button>
+        <a
+          matButton="text"
+          data-test="form-cancel"
+          [routerLink]="id() ? ['/people', id()] : ['/people']"
+          >{{ 'people.cancel' | transloco }}</a
+        >
+      </div>
+    </form>
+  }
+</section>

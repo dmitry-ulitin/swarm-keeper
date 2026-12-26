@@ -19,6 +19,12 @@ export function codeOf(error: unknown): string {
   return typeof body?.code === 'string' ? body.code : 'UNKNOWN';
 }
 
+/** What the error is about (`{ params }` of its body). */
+export function paramsOf(error: unknown): Record<string, unknown> {
+  const params = (error as { error?: { params?: unknown } } | null)?.error?.params;
+  return params && typeof params === 'object' ? (params as Record<string, unknown>) : {};
+}
+
 /** The translation key for an error the people screens show. */
 export function errorKey(error: unknown): string {
   const code = codeOf(error);
