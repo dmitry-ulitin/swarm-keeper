@@ -20,6 +20,12 @@ const DAY = 60 * 60 * 24;
 /** How long an invitation stays valid, in seconds (Better Auth's `invitationExpiresIn`). */
 export const INVITATION_EXPIRES_IN = 7 * DAY;
 
+/**
+ * Rows Better Auth reads when a query names no limit. Its default of 100 silently cuts the list of
+ * a family's invitations, which keeps the used and the cancelled ones.
+ */
+const LIST_LIMIT = 10_000;
+
 type Mapping = Record<string, ModelMapping | undefined>;
 
 const mailLogger = new Logger('Mailer');
@@ -71,7 +77,10 @@ function buildOptions(env: AuthEnv, mailer: Mailer, map: Mapping, db?: Database)
 
     rateLimit: { ...map['rateLimit'], enabled: true, storage: 'database' },
     advanced: {
-      database: { generateId: 'uuid' }, // Postgres fills ids with uuidv7() (see the migration)
+      database: {
+        generateId: 'uuid', // Postgres fills ids with uuidv7() (see the migration)
+        defaultFindManyLimit: LIST_LIMIT,
+      },
       useSecureCookies: env.secureCookies,
       // The client IP comes only from x-forwarded-for; see AuthEnv.trustedProxies.
       ipAddress: { trustedProxies: env.trustedProxies },

@@ -55,6 +55,34 @@ describe('family admin routes (Better Auth organization)', () => {
     return row.id;
   }
 
+  // Better Auth stops at 100 rows unless told otherwise, and used invitations count too.
+  it('lists a new invitation in a family that has sent more than a hundred', async () => {
+    const family = await createFamily(db);
+    await givePassword(db, family.ownerId);
+    await enableTwoFactor(db, family.ownerId);
+    const owner = await sessionFor(auth, db, family.ownerId, family.familyId);
+    for (let i = 0; i < 100; i += 1) {
+      await createInvitation(db, {
+        familyId: family.familyId,
+        inviterId: family.ownerId,
+        email: uniqueEmail('joined'),
+        status: 'accepted',
+      });
+    }
+    const email = uniqueEmail('newest');
+    await post('invite-member', owner, { email, role: 'member' }).expect(200);
+
+    const res = await request(app.getHttpServer())
+      .get('/api/auth/organization/list-invitations')
+      .query({ organizationId: family.familyId })
+      .set('Authorization', owner)
+      .set('x-forwarded-for', clientIp())
+      .expect(200);
+
+    expect(res.body).toHaveLength(101);
+    expect(res.body).toContainEqual(expect.objectContaining({ email, status: 'pending' }));
+  });
+
   describe('creatorRole: only an owner grants the owner role', () => {
     it('lets an owner invite an owner', async () => {
       await post('invite-member', await secured('owner'), {
