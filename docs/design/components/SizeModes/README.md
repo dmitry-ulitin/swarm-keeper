@@ -12,6 +12,8 @@ Interface size is each member's personal setting: "Compact" (default) or "Large"
 - text: `body`, `label`, `caption`… → `large-body`, `large-label`, `large-caption`…;
 - component padding: one step larger (`space-3` → `space-5` horizontally).
 
+**On a high-density screen** (`min-resolution: 1.5dppx`, web only) compact is one step larger by itself: the `*-hidpi` sizes and `hidpi-*` text styles. It is not a separate choice in settings, and large mode does not change.
+
 **What doesn't change:** colors, radii, spacing between page blocks, the order and set of elements, the size of photo tiles (its own switch, see PhotoTile). Large mode is the same interface, not a simplified version.
 
 **Invitations.** An admin can pick large mode in advance for the invitee (for grandma, say); the person can change it in "Settings → Appearance".

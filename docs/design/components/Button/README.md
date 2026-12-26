@@ -13,6 +13,6 @@ Buttons are Angular Material `mat-button` with our tokens; no more than one `pri
 
 **Text.** Start with a verb, keep it short, capitalize only the first word: "Upload photos", not "Photo Upload".
 
-**Size** is set by the mode, not the button: compact — `control-height` (28px), large — `control-height-large` (44px). Never pick a height by hand. On touch screens the hit area grows to `hit-target-touch` in any mode.
+**Size** is set by the mode, not the button: compact — `control-height` (28px; `control-height-hidpi`, 32px, on a high-density screen), large — `control-height-large` (44px). Never pick a height by hand. On touch screens the hit area grows to `hit-target-touch` in any mode.
 
 **Colors:** primary — `brand` / `on-brand`, hover `brand-hover`; tonal — `brand-container` / `on-brand-container`; outline — `border-strong` border on `surface-000`; danger — `danger` / `on-danger`; disabled — `surface-200` / `ink-subtle`. Focus — `focus-ring`, `focus-ring-width` thick, 2px offset.

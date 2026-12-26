@@ -56,6 +56,23 @@ check(
   'no compact heights in the base theme',
   !/html\{[^}]*--mat-button-filled-container-height:28px/.test(flat),
 );
+// On a high-density screen compact is one step larger: density -2 and the hidpi tokens. Large
+// mode comes later in the file or is excluded, so it stays as it is.
+const hidpi = [...flat.matchAll(/@media\(min-resolution:1\.5dppx\)\{((?:[^{}]*\{[^{}]*\})*)\}/g)]
+  .map((m) => m[1])
+  .join('');
+check(
+  'high-density compact has density -2, only outside large mode',
+  /html:not\(\[data-size=(?:large|"large"|'large')\]\)\{[^}]*--mat-button-filled-container-height:32px/.test(
+    hidpi,
+  ),
+);
+check('high-density compact text', hidpi.includes('--fa-fs-body:var(--type-hidpi-body-size)'));
+check(
+  'large mode wins over high-density compact',
+  flat.lastIndexOf('--fa-fs-body:var(--type-large-body-size)') >
+    flat.lastIndexOf('--fa-fs-body:var(--type-hidpi-body-size)'),
+);
 for (const [role, token] of [
   ['corner-extra-large', 'var(--radius-lg)'],
   ['corner-extra-large-top', 'var(--radius-lg) var(--radius-lg) 0 0'],

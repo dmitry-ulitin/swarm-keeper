@@ -1,5 +1,7 @@
 /* Size-mode variables for our own components, as in docs/design/components/bundle.css.
    Compact is the default; html[data-size="large"] (or a container) switches to large.
+   On a high-density screen (a laptop, a phone) a CSS pixel is physically smaller, so compact is
+   one step larger there; the breakpoint is the same as in apps/web/src/styles.scss.
    Values come only from tokens. */
 
 :root,
@@ -21,6 +23,24 @@
   --fa-lh-label: var(--type-label-line-height);
   --fa-fs-caption: var(--type-caption-size);
   --fa-lh-caption: var(--type-caption-line-height);
+}
+
+/* Before large, which has the same specificity and must win. */
+@media (min-resolution: 1.5dppx) {
+  :root,
+  [data-size='compact'] {
+    --fa-control-h: var(--control-height-hidpi);
+    --fa-row-h: var(--row-height-hidpi);
+    --fa-icon: var(--icon-size-hidpi);
+    --fa-fs-title: var(--type-hidpi-title-size);
+    --fa-lh-title: var(--type-hidpi-title-line-height);
+    --fa-fs-body: var(--type-hidpi-body-size);
+    --fa-lh-body: var(--type-hidpi-body-line-height);
+    --fa-fs-label: var(--type-hidpi-label-size);
+    --fa-lh-label: var(--type-hidpi-label-line-height);
+    --fa-fs-caption: var(--type-hidpi-caption-size);
+    --fa-lh-caption: var(--type-hidpi-caption-line-height);
+  }
 }
 
 [data-size='large'] {
