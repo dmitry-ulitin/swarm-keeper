@@ -363,21 +363,15 @@ describe('coming back', () => {
 });
 
 describe('family members and name', () => {
-  it('every member lists the family with birthdays but no years', async () => {
+  it('every member lists the family, each with their card', async () => {
     const fam = newFamily();
     const viewer = await fam.person('viewer');
     const member = await fam.person();
-    await db
-      .updateTable('user')
-      .set({ birthday: '1980-12-31' } as never)
-      .where('id', '=', member.ctx.userId)
-      .execute();
+    const { personId } = (await member.get('/me').expect(200)).body as { personId: string };
     const res = await viewer.get('/family/members').expect(200);
-    const row = (res.body as { userId: string; birthday: string | null }[]).find(
-      (m) => m.userId === member.ctx.userId,
-    );
-    expect(row).toMatchObject({ role: 'member', birthday: '12-31' });
-    expect(JSON.stringify(res.body)).not.toContain('1980');
+    const row = (res.body as { userId: string }[]).find((m) => m.userId === member.ctx.userId);
+    expect(row).toMatchObject({ role: 'member', personId });
+    expect(row).not.toHaveProperty('birthday');
   });
 
   const familyName = (who: Person) =>

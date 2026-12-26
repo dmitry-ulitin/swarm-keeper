@@ -62,6 +62,19 @@
   }
 }
 
+.name a {
+  color: var(--brand);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.name .muted {
+  margin-inline-start: var(--space-1);
+}
+
 .muted,
 .meta {
   color: var(--ink-muted);
@@ -91,11 +104,6 @@
 }
 
 .load-error {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
   margin-inline: var(--space-4);
 }
 

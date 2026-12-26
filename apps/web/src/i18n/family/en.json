@@ -43,7 +43,9 @@
     "language": "Email language",
     "send": "Send",
     "cancel": "Cancel",
-    "sent": "Invitation sent"
+    "sent": "Invitation sent",
+    "person": "Whose card is this?",
+    "personNew": "Make a new card"
   },
   "roles": {
     "owner": "Owner",
@@ -65,7 +67,6 @@
   "retry": "Try again",
   "role": "Your role:",
   "none": "You are not in any family.",
-  "birthday": "Birthday: {date}",
   "leave": {
     "heading": "Leave the family",
     "hint": "You lose access to its archive. Files you shared stay with the family.",
@@ -97,5 +98,8 @@
     "joined": "Somebody has just joined, so nothing was changed.",
     "failed": "Couldn't make them private. Try again.",
     "loadFailed": "Couldn't check what the family already sees."
+  },
+  "errors": {
+    "PERSON_NOT_FREE": "That card is already taken. Pick again"
   }
 }

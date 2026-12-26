@@ -172,6 +172,44 @@ describe('AuthService', () => {
       );
     });
 
+    it.each([
+      ['a valid', future],
+      ['an expired', past],
+    ])('keeps the card of %s invitation', async (_, expiresAt) => {
+      const inviteMember = vi.fn<(input: object) => ReturnType<typeof ok>>(() => ok({}));
+      const auth = await withFamily(fakeClient({ organization: organization({ inviteMember }) }));
+      await auth.resendInvitation({ ...ROW, personId: 'p1', expiresAt });
+      expect(inviteMember).toHaveBeenCalledTimes(1);
+      expect(inviteMember).toHaveBeenCalledWith(expect.objectContaining({ personId: 'p1' }));
+    });
+
+    it('sends an expired invitation without its card once that is taken', async () => {
+      const inviteMember = vi.fn((input: object) =>
+        'personId' in input ? fail('PERSON_NOT_FREE') : ok({}),
+      );
+      const cancelInvitation = vi.fn(() => ok({}));
+      const auth = await withFamily(
+        fakeClient({ organization: organization({ inviteMember, cancelInvitation }) }),
+      );
+      await auth.resendInvitation({ ...ROW, personId: 'p1', expiresAt: past });
+      expect(inviteMember).toHaveBeenCalledTimes(2);
+      expect(cancelInvitation).toHaveBeenCalledTimes(1);
+    });
+
+    it('invites with a card, and without one', async () => {
+      const inviteMember = vi.fn(() => ok({}));
+      const auth = await withFamily(fakeClient({ organization: organization({ inviteMember }) }));
+      const input = { email: 'bob@example.test', role: 'member', locale: 'en' };
+      await auth.invite({ ...input, personId: 'p1' });
+      expect(inviteMember).toHaveBeenLastCalledWith({
+        ...input,
+        personId: 'p1',
+        organizationId: 'f1',
+      });
+      await auth.invite(input);
+      expect(inviteMember).toHaveBeenLastCalledWith({ ...input, organizationId: 'f1' });
+    });
+
     it('replaces an expired invitation with a new one, then cancels the old', async () => {
       const calls: string[] = [];
       const inviteMember = vi.fn((input: object) => {

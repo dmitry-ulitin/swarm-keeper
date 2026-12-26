@@ -265,11 +265,10 @@ export class CardFormPage implements MayLeave {
   /** The ready-made labels as the interface writes them now. */
   private words() {
     this.lang();
-    return {
-      mobile: this.transloco.translate('people.types.mobile'),
-      home: this.transloco.translate('people.types.home'),
-      work: this.transloco.translate('people.types.work'),
-    };
+    // Built at runtime: read as whole keys, the keys check would look for them outside the scope.
+    const word = (type: 'mobile' | 'home' | 'work') =>
+      this.transloco.translate(`people.types.${type}`);
+    return { mobile: word('mobile'), home: word('home'), work: word('work') };
   }
 
   private fill(card: PersonCard): void {

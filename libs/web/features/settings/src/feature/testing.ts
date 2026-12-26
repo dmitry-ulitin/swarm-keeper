@@ -35,7 +35,6 @@ export const ME: MeResponse = {
     uiSize: 'compact',
     twoFactorEnabled: false,
     hasPassword: true,
-    birthday: null,
   },
   families: [{ id: 'f1', name: 'Ивановы', role: 'owner', memberCount: 4 }],
   activeFamilyId: 'f1',
@@ -52,6 +51,7 @@ export function fakeAuth(me: MeResponse = ME) {
   return {
     state,
     user: () => state()?.user ?? null,
+    personId: () => state()?.personId ?? null,
     role: () => state()?.role ?? null,
     personal: () =>
       state()?.families.find((f) => f.id === state()?.activeFamilyId)?.memberCount === 1,

@@ -371,7 +371,6 @@ export interface Upload {
 }
 
 export interface User {
-  birthday: string | null;
   createdAt: Generated<Timestamp>;
   email: string;
   emailVerified: boolean;

@@ -1,20 +1,20 @@
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
-import { provideIcons } from '@swarm-keeper/web-ui';
 import { describe, expect, it, vi } from 'vitest';
 import { SettingsApi } from '../data-access';
 import { ProfilePage } from './profile.page';
 import { FEATURE, ME, errorText, fakeAuth, fileLoader, literalText, settingsText } from './testing';
 
-async function render(birthday: string | null = '1980-12-31', api = fakeApi()) {
-  const auth = fakeAuth({ ...ME, user: { ...ME.user, name: 'Мария', birthday } });
+async function render(api = fakeApi(), personId: string | null = 'p1') {
+  const auth = fakeAuth({ ...ME, personId, user: { ...ME.user, name: 'Мария' } });
   const snack = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
-      provideIcons(),
+      provideRouter([]),
       fileLoader,
       provideTranslocoScope('settings'),
       { provide: AuthService, useValue: auth },
@@ -48,74 +48,38 @@ async function render(birthday: string | null = '1980-12-31', api = fakeApi()) {
 
 function fakeApi() {
   return {
-    setProfile: vi.fn(async (input: { name?: string; birthday?: string | null }) => ({
-      name: input.name ?? 'Мария',
-      birthday: input.birthday ?? null,
-    })),
+    setProfile: vi.fn(async (input: { name?: string }) => ({ name: input.name ?? 'Мария' })),
   };
 }
 
 describe('ProfilePage', () => {
-  it('shows the name and birthday from /me', async () => {
-    const { input, save } = await render();
+  it('shows the name from /me and nothing else to fill in', async () => {
+    const { el, input, save } = await render();
     expect(input('profile-name').value).toBe('Мария');
-    expect(input('profile-birthday').value).toBe('31.12.1980');
+    expect(el.querySelectorAll('input')).toHaveLength(1);
     expect(save().disabled).toBe(true);
   });
 
-  it('says who sees the birthday only when there is somebody to see it', async () => {
+  it('leads to the card, where the rest about the person is', async () => {
     const { el, auth } = await render();
-    const hint = () => el.querySelector('mat-hint');
-    expect(hint()?.textContent?.trim()).not.toBe('');
-    const [family] = ME.families;
-    auth.state.set({ ...ME, families: [{ ...family!, memberCount: 1 }] });
+    const link = () => el.querySelector('[data-test="my-card"]');
+    expect(link()?.getAttribute('href')).toBe('/people/p1');
+    expect(link()?.textContent?.trim()).toBe('Моя карточка');
+    auth.state.set({ ...ME, personId: null });
     await new Promise((resolve) => setTimeout(resolve));
-    expect(hint()).toBeNull();
+    expect(link()).toBeNull();
   });
 
-  it('saves the trimmed name and the ISO birthday', async () => {
-    const r = await render(null);
+  it('saves the trimmed name', async () => {
+    const r = await render();
     await r.type('profile-name', '  Мария Иванова ');
-    await r.type('profile-birthday', '31.12.1980');
     await r.click(r.save());
-    expect(r.api.setProfile).toHaveBeenCalledWith({
-      name: 'Мария Иванова',
-      birthday: '1980-12-31',
-    });
+    expect(r.api.setProfile).toHaveBeenCalledWith({ name: 'Мария Иванова' });
     expect(r.auth.refresh).toHaveBeenCalled();
     expect(r.snack).toHaveBeenCalledWith(
       settingsText('ru')['profile']!['saved'],
       undefined,
       expect.anything(),
-    );
-  });
-
-  it('clearing the birthday saves null', async () => {
-    const r = await render();
-    await r.click(r.input('clear-birthday'));
-    await r.click(r.save());
-    expect(r.api.setProfile).toHaveBeenCalledWith({ name: 'Мария', birthday: null });
-  });
-
-  it('a birthday it cannot read blocks Save, says how to write it, and keeps the stored one', async () => {
-    const r = await render();
-    await r.type('profile-birthday', '31.13.1980');
-    expect(r.save().disabled).toBe(true);
-    expect(r.el.querySelector('[data-test="birthday-error"]')?.textContent).toContain(
-      settingsText('ru')['profile']!['birthdayInvalid'],
-    );
-    await r.type('profile-name', 'Мария И.');
-    expect(r.save().disabled).toBe(true);
-    await r.click(r.save());
-    expect(r.api.setProfile).not.toHaveBeenCalled();
-  });
-
-  it('a birthday in the future or before 1900 blocks Save and says so', async () => {
-    const r = await render(null);
-    await r.type('profile-birthday', '01.01.1899');
-    expect(r.save().disabled).toBe(true);
-    expect(r.el.querySelector('[data-test="birthday-error"]')?.textContent).toContain(
-      settingsText('ru')['profile']!['birthdayRange'],
     );
   });
 
@@ -131,7 +95,7 @@ describe('ProfilePage', () => {
       error: { code: 'INVALID_REQUEST', params: {} },
       status: 400,
     });
-    const r = await render('1980-12-31', api);
+    const r = await render(api);
     await r.type('profile-name', 'Мария И.');
     await r.click(r.save());
     expect(r.snack).toHaveBeenCalledWith(errorText('ru')['UNKNOWN'], undefined, expect.anything());

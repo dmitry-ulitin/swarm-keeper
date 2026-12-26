@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { type FamilyRole, isFamilyRole } from '@swarm-keeper/permissions';
-import { type Transaction, sql } from 'kysely';
+import type { Transaction } from 'kysely';
 import {
   DATABASE,
   type DB,
@@ -106,8 +106,6 @@ export interface FamilyMemberView {
   email: string;
   role: string;
   createdAt: string;
-  /** `MM-DD`, or null. */
-  birthday: string | null;
   /** Their card; null until they next open the app, if joining could not make it. */
   personId: string | null;
 }
@@ -286,7 +284,7 @@ export class MembersService {
     });
   }
 
-  /** The family's members, oldest first. Birthdays show month and day only: the year is private. */
+  /** The family's members, oldest first. */
   async list(ctx: FamilyContext): Promise<FamilyMemberView[]> {
     const rows = await this.familyDb.run(ctx, (trx) =>
       trx
@@ -304,7 +302,6 @@ export class MembersService {
           'user.email',
           'member.role',
           'member.createdAt',
-          sql<string | null>`to_char(${sql.ref('user.birthday')}, 'MM-DD')`.as('birthday'),
           'person.id as personId',
         ])
         .where('member.organizationId', '=', ctx.familyId)

@@ -1043,12 +1043,6 @@
       },
       "FamilyMember": {
         "properties": {
-          "birthday": {
-            "description": "Month and day (MM-DD); the year stays private",
-            "nullable": true,
-            "pattern": "^\\d{2}-\\d{2}$",
-            "type": "string"
-          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -1082,7 +1076,6 @@
           "email",
           "role",
           "createdAt",
-          "birthday",
           "personId"
         ],
         "type": "object"
@@ -1361,11 +1354,6 @@
           },
           "user": {
             "properties": {
-              "birthday": {
-                "format": "date",
-                "nullable": true,
-                "type": "string"
-              },
               "email": {
                 "type": "string"
               },
@@ -1396,8 +1384,7 @@
               "locale",
               "uiSize",
               "twoFactorEnabled",
-              "hasPassword",
-              "birthday"
+              "hasPassword"
             ],
             "type": "object"
           }
@@ -1876,28 +1863,17 @@
       },
       "Profile": {
         "properties": {
-          "birthday": {
-            "format": "date",
-            "nullable": true,
-            "type": "string"
-          },
           "name": {
             "type": "string"
           }
         },
         "required": [
-          "name",
-          "birthday"
+          "name"
         ],
         "type": "object"
       },
       "ProfileInput": {
         "properties": {
-          "birthday": {
-            "format": "date",
-            "nullable": true,
-            "type": "string"
-          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -4819,7 +4795,7 @@
             "description": "An error code with params"
           }
         },
-        "summary": "The family’s members, with birthdays as month and day",
+        "summary": "The family’s members",
         "tags": [
           "family"
         ]
@@ -5242,7 +5218,7 @@
             "description": "An error code with params"
           }
         },
-        "summary": "Save your name and birthday",
+        "summary": "Save your name",
         "tags": [
           "me"
         ]

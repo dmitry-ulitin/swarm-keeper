@@ -17,3 +17,9 @@ POST /api/v1/exports added the new `departed` enum value to the `kind` response 
 GET /api/v1/exports/{id} added the new `mine` enum value to the `kind` response property for the response status `200`
 GET /api/v1/exports/{id} added the new `family` enum value to the `kind` response property for the response status `200`
 GET /api/v1/exports/{id} added the new `departed` enum value to the `kind` response property for the response status `200`
+
+# A13 people's cards: the birthday moved from the account to the person's card. Nothing is deployed
+# and there are no other clients.
+GET /api/v1/me removed the required property `user/birthday` from the response with the `200` status
+GET /api/v1/family/members removed the required property `items/birthday` from the response with the `200` status
+PATCH /api/v1/me/profile removed the required property `birthday` from the response with the `200` status

@@ -1,11 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { provideRouter } from '@angular/router';
-import { provideTranslocoScope } from '@jsverse/transloco';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { TRANSLOCO_LOADER, type Translation, provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
-import { of } from 'rxjs';
+import { type Observable, Subject, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { Router } from '@angular/router';
 import { FamilyApi, MembersApi } from '../data-access';
@@ -29,15 +30,24 @@ import {
   literalText,
 } from './testing';
 
-async function render(auth = fakeAuth(), dialogResult: unknown = true, api = fakeApi()) {
+async function render(
+  auth = fakeAuth(),
+  dialogResult: unknown = true,
+  api = fakeApi(),
+  at = '/settings/family',
+  texts?: (path: string) => Observable<Translation>,
+) {
   const open = vi.fn(() => ({ afterClosed: () => of(dialogResult) }));
   const snack = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
-      provideRouter([]),
+      provideRouter(
+        [{ path: 'settings/family', component: FamilyPage }],
+        withComponentInputBinding(),
+      ),
       provideIcons(),
-      fileLoader,
+      texts ? { provide: TRANSLOCO_LOADER, useValue: { getTranslation: texts } } : fileLoader,
       provideTranslocoScope('family'),
       { provide: AuthService, useValue: auth },
       { provide: MatDialog, useValue: { open } },
@@ -47,19 +57,25 @@ async function render(auth = fakeAuth(), dialogResult: unknown = true, api = fak
     ],
   });
   TestBed.inject(AppearanceService).setLang('ru');
-  const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-  const fixture = TestBed.createComponent(FamilyPage);
+  const harness = await RouterTestingHarness.create(at);
+  const fixture = harness.fixture;
+  const url = () => TestBed.inject(Router).url;
   await fixture.whenStable();
   await new Promise((resolve) => setTimeout(resolve));
   await fixture.whenStable();
+  // From here on nothing leaves the page.
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   const el = fixture.nativeElement as HTMLElement;
-  const click = async (target: Element | null) => {
-    (target as HTMLElement).click();
+  const settle = async () => {
     await fixture.whenStable();
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
   };
-  return { auth, api, open, snack, navigate, fixture, el, click };
+  const click = async (target: Element | null) => {
+    (target as HTMLElement).click();
+    await settle();
+  };
+  return { auth, api, open, snack, navigate, url, settle, fixture, el, click };
 }
 
 const text = familyText('ru');
@@ -190,7 +206,10 @@ describe('FamilyPage', () => {
   it('opens the invite dialog', async () => {
     const { el, open, click } = await render();
     await click(el.querySelector('[data-test="invite"]'));
-    expect(open).toHaveBeenCalledWith(InviteDialog, { autoFocus: 'input' });
+    expect(open).toHaveBeenCalledWith(
+      InviteDialog,
+      expect.objectContaining({ autoFocus: 'input' }),
+    );
   });
 
   it('resends an expired invitation even when the old one stays, and reloads', async () => {
@@ -239,12 +258,61 @@ describe('FamilyPage', () => {
     expect(auth.listInvitations).not.toHaveBeenCalled();
   });
 
-  it('birthdays show day and month in the interface language', async () => {
+  it('a name leads to the card, and is plain text without one', async () => {
     const { el } = await render();
-    const anna = el.querySelectorAll('[data-test="member"]')[1]!;
-    expect(anna.querySelector('[data-test="birthday"]')?.textContent).toContain('31 декабря');
-    const self = el.querySelectorAll('[data-test="member"]')[0]!;
-    expect(self.querySelector('[data-test="birthday"]')).toBeNull();
+    const [self, anna] = Array.from(el.querySelectorAll('[data-test="member"]'));
+    const link = self!.querySelector('[data-test="member-card"]');
+    expect(link?.getAttribute('href')).toBe('/people/p-owner');
+    expect(link?.textContent?.trim()).toBe('Дмитрий');
+    expect(anna!.querySelector('[data-test="member-card"]')).toBeNull();
+    expect(anna!.querySelector('.name')?.textContent).toContain('Анна');
+  });
+
+  describe('opened to invite somebody with their card', () => {
+    it('opens the dialog with it, once, and leaves the address clean', async () => {
+      const r = await render(fakeAuth(), false, fakeApi(), '/settings/family?invite=p-valya');
+      expect(r.open).toHaveBeenCalledTimes(1);
+      expect(r.open).toHaveBeenCalledWith(
+        InviteDialog,
+        expect.objectContaining({ data: { personId: 'p-valya' } }),
+      );
+      expect(r.url()).toBe('/settings/family');
+    });
+
+    it('opens the dialog only once its texts are there', async () => {
+      const loader = new Subject<Translation>();
+      const r = await render(
+        fakeAuth(),
+        false,
+        fakeApi(),
+        '/settings/family?invite=p-valya',
+        (path) => (path.startsWith('family/') ? loader : of({})),
+      );
+      expect(r.open).not.toHaveBeenCalled();
+      loader.next(familyText('ru'));
+      loader.complete();
+      await r.settle();
+      expect(r.open).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['who may not invite', VIEWER],
+      ['without the second factor', { ...ME, twoFactorRequired: true }],
+    ])('opens nothing for someone %s', async (_, me) => {
+      const r = await render(fakeAuth(me), false, fakeApi(), '/settings/family?invite=p-valya');
+      expect(r.open).not.toHaveBeenCalled();
+      expect(r.url()).toBe('/settings/family');
+    });
+
+    it('Invite on the page starts with no card', async () => {
+      const r = await render(fakeAuth(), false);
+      expect(r.open).not.toHaveBeenCalled();
+      await r.click(r.el.querySelector('[data-test="invite"]'));
+      expect(r.open).toHaveBeenCalledWith(
+        InviteDialog,
+        expect.objectContaining({ data: { personId: null } }),
+      );
+    });
   });
 
   it('no active family shows the no-family text only', async () => {

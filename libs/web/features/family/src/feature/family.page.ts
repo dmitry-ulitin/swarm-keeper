@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  resource,
+  untracked,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -14,7 +23,7 @@ import { FamilyApi, MembersApi, canManage, codeOf, errorKey, isExpired } from '.
 import { RoleBadge } from '../ui';
 import { ConfirmDialog, type ConfirmDialogData } from './confirm.dialog';
 import { FamilyNameDialog, type FamilyNameDialogData } from './family-name.dialog';
-import { InviteDialog } from './invite.dialog';
+import { InviteDialog, type InviteDialogData } from './invite.dialog';
 import { LeaveDialog, type LeaveDialogData } from './leave.dialog';
 import { RoleDialog, type RoleDialogData } from './role.dialog';
 
@@ -44,6 +53,9 @@ export class FamilyPage {
   private readonly api = inject(MembersApi);
   private readonly familyApi = inject(FamilyApi);
   private readonly router = inject(Router);
+
+  /** `?invite=<card>`: somebody's card asks to invite them with it. */
+  readonly invite = input<string>();
 
   protected readonly family = computed(() => this.auth.activeFamily());
   /** The family when there are others in it: alone, there is nobody to list and none to leave. */
@@ -75,27 +87,12 @@ export class FamilyPage {
 
   /** Without the required 2FA the server refuses every change: hide them, show the way. */
   protected readonly blocked = computed(() => this.auth.twoFactorRequired());
-  private readonly birthdayFormat = computed(
-    () =>
-      new Intl.DateTimeFormat(this.appearance.lang(), {
-        day: 'numeric',
-        month: 'long',
-        timeZone: 'UTC',
-      }),
-  );
   private readonly dateFormat = computed(
     () => new Intl.DateTimeFormat(this.appearance.lang(), { dateStyle: 'medium' }),
   );
 
   protected date(value: string): string {
     return this.dateFormat().format(new Date(value));
-  }
-
-  /** `MM-DD` as the interface language says a day and month. */
-  protected birthday(value: string): string {
-    const [month, day] = value.split('-').map(Number);
-    // A leap year, so 02-29 is a real date.
-    return this.birthdayFormat().format(new Date(Date.UTC(2000, month! - 1, day)));
   }
 
   protected isSelf(member: FamilyMember): boolean {
@@ -111,10 +108,11 @@ export class FamilyPage {
     return isExpired(row);
   }
 
-  protected async invite(): Promise<void> {
+  protected async openInvite(personId: string | null = null): Promise<void> {
+    const data: InviteDialogData = { personId };
     const sent = await firstValueFrom(
       // The field, not the first button: the note above it may have one that hides photos.
-      this.dialog.open(InviteDialog, { autoFocus: 'input' }).afterClosed(),
+      this.dialog.open(InviteDialog, { data, autoFocus: 'input' }).afterClosed(),
     );
     if (!sent) return;
     await this.say('family.dialog.sent');
@@ -243,6 +241,19 @@ export class FamilyPage {
   constructor() {
     // Somebody may have joined since: this is where one comes to look.
     void this.auth.refresh();
+    effect(() => {
+      const personId = this.invite();
+      if (personId) untracked(() => void this.inviteWith(personId));
+    });
+  }
+
+  /** The address forgets the card first: a reload, or Back, does not invite again. */
+  private async inviteWith(personId: string): Promise<void> {
+    await this.router.navigate([], { replaceUrl: true });
+    // The page has just been opened: a dialog ahead of the texts would show their keys for good.
+    const texts = this.transloco.load(`family/${this.appearance.lang()}`);
+    await firstValueFrom(texts).catch(() => undefined);
+    if (this.canInvite() && !this.blocked()) await this.openInvite(personId);
   }
 
   private can(permission: string): boolean {

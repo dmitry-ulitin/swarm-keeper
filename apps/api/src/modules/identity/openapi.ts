@@ -31,16 +31,7 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
     properties: {
       user: {
         type: 'object',
-        required: [
-          'id',
-          'name',
-          'email',
-          'locale',
-          'uiSize',
-          'twoFactorEnabled',
-          'hasPassword',
-          'birthday',
-        ],
+        required: ['id', 'name', 'email', 'locale', 'uiSize', 'twoFactorEnabled', 'hasPassword'],
         properties: {
           id: { type: 'string' },
           name: { type: 'string' },
@@ -49,7 +40,6 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
           uiSize: { type: 'string' },
           twoFactorEnabled: { type: 'boolean', nullable: true },
           hasPassword: { type: 'boolean' },
-          birthday: { type: 'string', format: 'date', nullable: true },
         },
       },
       families: {
@@ -146,20 +136,18 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
     type: 'object',
     properties: {
       name: { type: 'string', minLength: 1, maxLength: 100 },
-      birthday: { type: 'string', format: 'date', nullable: true },
     },
   },
   Profile: {
     type: 'object',
-    required: ['name', 'birthday'],
+    required: ['name'],
     properties: {
       name: { type: 'string' },
-      birthday: { type: 'string', format: 'date', nullable: true },
     },
   },
   FamilyMember: {
     type: 'object',
-    required: ['id', 'userId', 'name', 'email', 'role', 'createdAt', 'birthday', 'personId'],
+    required: ['id', 'userId', 'name', 'email', 'role', 'createdAt', 'personId'],
     properties: {
       id: { type: 'string' },
       userId: { type: 'string' },
@@ -167,12 +155,6 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
       email: { type: 'string' },
       role: { type: 'string' },
       createdAt: { type: 'string', format: 'date-time' },
-      birthday: {
-        type: 'string',
-        nullable: true,
-        pattern: '^\\d{2}-\\d{2}$',
-        description: 'Month and day (MM-DD); the year stays private',
-      },
       personId: { type: 'string', format: 'uuid', nullable: true, description: 'Their card' },
     },
   },

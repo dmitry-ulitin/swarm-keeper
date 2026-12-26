@@ -73,6 +73,115 @@ describe('migrations', () => {
     await expect(run).rejects.toBe(undo);
   });
 
+  it('moves birthdays to cards and back as an owner that row security holds back', async () => {
+    const { up, down } = (await import(
+      new URL('../../migrations/1798298885684_birthday_to_cards.ts', import.meta.url).href
+    )) as Record<'up' | 'down', (db: unknown) => Promise<void>>;
+    const [one, two] = [randomUUID(), randomUUID()];
+    const undo = new Error('undo');
+    // All of it, the role included, is rolled back.
+    const run = db.transaction().execute(async (trx) => {
+      const asOwner = async (step: (db: unknown) => Promise<void>) => {
+        await sql`set local role plain_owner`.execute(trx);
+        await step(trx);
+        await sql`reset role`.execute(trx);
+      };
+      const user = async (name: string, birthday: string | null) => {
+        const id = randomUUID();
+        await sql`insert into "user" (id, name, email, email_verified, locale, ui_size, birthday)
+          values (${id}, ${name}, ${`${id}@example.test`}, true, 'en', 'compact', ${birthday})`.execute(
+          trx,
+        );
+        return id;
+      };
+      const join = (family: string, id: string, day: number) =>
+        sql`insert into member (id, organization_id, user_id, role, created_at)
+          values (${randomUUID()}, ${family}, ${id}, 'member',
+            ${`2026-01-0${day}`}::timestamptz)`.execute(trx);
+      const cards = async (family: string) =>
+        (
+          await sql<{ name: string; user: string | null; birth: string | null }>`
+            select name, user_id as "user", birth_date as birth from person
+            where family_id = ${family} order by name`.execute(trx)
+        ).rows;
+      const birthdays = async (...ids: string[]) =>
+        (
+          await sql<{ id: string; birthday: string | null }>`
+            select id, birthday::text as birthday from "user"
+            where id = any(${ids}::uuid[])`.execute(trx)
+        ).rows
+          .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
+          .map((row) => row.birthday);
+
+      await sql`create role plain_owner`.execute(trx);
+      await sql`grant usage on schema public to plain_owner`.execute(trx);
+      for (const table of ['"user"', 'person']) {
+        await sql.raw(`alter table ${table} owner to plain_owner`).execute(trx);
+      }
+      await sql`grant select on member, organization to plain_owner`.execute(trx);
+      await asOwner(down);
+
+      for (const family of [one, two]) {
+        await sql`insert into organization (id, name, slug, created_at)
+          values (${family}, 'x', ${family}, now())`.execute(trx);
+      }
+      const both = await user('Мария', '1980-12-31');
+      const none = await user('Пётр', null);
+      const first = await user('Анна', '1950-01-02');
+      const second = await user('анна', null);
+      const has = await user('Олег', '1960-06-07');
+      await join(one, both, 1);
+      await join(two, both, 1);
+      await join(one, none, 2);
+      await join(one, first, 3);
+      await join(one, second, 4);
+      await join(two, has, 5);
+      // A person on documents with the name of a member, and a member who has a card already.
+      await sql`insert into person (family_id, name) values (${one}, 'пётр')`.execute(trx);
+      await sql`insert into person (family_id, name, user_id)
+        values (${two}, 'Дядя Олег', ${has})`.execute(trx);
+
+      await asOwner(up);
+      expect(await cards(one)).toEqual(
+        expect.arrayContaining([
+          { name: 'Мария', user: both, birth: '1980-12-31' },
+          { name: 'пётр', user: null, birth: null },
+          { name: 'Пётр (2)', user: none, birth: null },
+          { name: 'Анна', user: first, birth: '1950-01-02' },
+          { name: 'анна (2)', user: second, birth: null },
+        ]),
+      );
+      expect(await cards(one)).toHaveLength(5);
+      expect(await cards(two)).toEqual([
+        { name: 'Дядя Олег', user: has, birth: '1960-06-07' },
+        { name: 'Мария', user: both, birth: '1980-12-31' },
+      ]);
+      const column = await sql`select 1 from information_schema.columns
+        where table_name = 'user' and column_name = 'birthday'`.execute(trx);
+      expect(column.rows).toEqual([]);
+
+      // Only a full date from 1900 fits the old column.
+      await sql`update person set birth_date = '--01-02' where user_id = ${first}`.execute(trx);
+      await sql`update person set birth_date = '1899-06-07' where user_id = ${has}`.execute(trx);
+      await asOwner(down);
+      expect(await birthdays(both, none, first, second, has)).toEqual([
+        '1980-12-31',
+        null,
+        null,
+        null,
+        null,
+      ]);
+      expect(await cards(one)).toHaveLength(5);
+      const forced = await sql<{ forced: boolean }>`
+        select relforcerowsecurity as forced from pg_class where oid = 'person'::regclass`.execute(
+        trx,
+      );
+      expect(forced.rows).toEqual([{ forced: true }]);
+      throw undo;
+    });
+    await expect(run).rejects.toBe(undo);
+  });
+
   // Every down undoes its up: all the way down leaves an empty schema, and back up restores it.
   it('rolls every migration back and forward again', async () => {
     const before = await schemaState();

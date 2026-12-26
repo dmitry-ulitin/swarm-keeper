@@ -8,7 +8,7 @@
     @if (errorKey(); as key) {
       <p class="note danger" role="alert" data-test="error">{{ key | transloco }}</p>
     }
-    <mat-form-field>
+    <mat-form-field appearance="outline">
       <mat-label>{{ 'family.dialog.email' | transloco }}</mat-label>
       <input
         matInput
@@ -18,8 +18,25 @@
         [formField]="inviteForm.email"
       />
     </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'family.dialog.person' | transloco }}</mat-label>
+      <select matNativeControl data-test="invite-person" [formField]="inviteForm.personId">
+        <option value="">{{ 'family.dialog.personNew' | transloco }}</option>
+        @for (person of free(); track person.id) {
+          <option [value]="person.id">{{ person.name }}</option>
+        }
+      </select>
+    </mat-form-field>
+    @if (people.error()) {
+      <p class="note danger load-error" role="alert" data-test="people-error">
+        {{ 'family.loadError' | transloco }}
+        <button matButton="text" type="button" data-test="people-retry" (click)="people.reload()">
+          {{ 'family.retry' | transloco }}
+        </button>
+      </p>
+    }
     <!-- The hint may take two lines on a phone: the next field moves down. -->
-    <mat-form-field subscriptSizing="dynamic">
+    <mat-form-field appearance="outline" class="hinted" subscriptSizing="dynamic">
       <mat-label>{{ 'family.dialog.role' | transloco }}</mat-label>
       <select matNativeControl data-test="role" [formField]="inviteForm.role">
         @for (role of roles(); track role) {
@@ -28,7 +45,7 @@
       </select>
       <mat-hint>{{ 'family.roleHints.' + model().role | transloco }}</mat-hint>
     </mat-form-field>
-    <mat-form-field>
+    <mat-form-field appearance="outline">
       <mat-label>{{ 'family.dialog.language' | transloco }}</mat-label>
       <select matNativeControl data-test="locale" [formField]="inviteForm.locale">
         @for (lang of langs; track lang) {

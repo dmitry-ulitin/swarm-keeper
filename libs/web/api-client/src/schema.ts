@@ -631,7 +631,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The family’s members, with birthdays as month and day */
+    /** The family’s members */
     get: operations['listFamilyMembers'];
     put?: never;
     post?: never;
@@ -807,7 +807,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Save your name and birthday */
+    /** Save your name */
     patch: operations['setProfile'];
     trace?: never;
   };
@@ -1425,8 +1425,6 @@ export interface components {
       status: 'queued' | 'building' | 'ready';
     };
     FamilyMember: {
-      /** @description Month and day (MM-DD); the year stays private */
-      birthday: string | null;
       /** Format: date-time */
       createdAt: string;
       email: string;
@@ -1518,8 +1516,6 @@ export interface components {
       role: 'owner' | 'admin' | 'member' | 'viewer' | null;
       twoFactorRequired: boolean;
       user: {
-        /** Format: date */
-        birthday: string | null;
         email: string;
         hasPassword: boolean;
         id: string;
@@ -1666,13 +1662,9 @@ export interface components {
       uiSize?: 'compact' | 'large';
     };
     Profile: {
-      /** Format: date */
-      birthday: string | null;
       name: string;
     };
     ProfileInput: {
-      /** Format: date */
-      birthday?: string | null;
       name?: string;
     };
     PurgeResult: {
