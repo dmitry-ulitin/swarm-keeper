@@ -76,7 +76,10 @@ function fakeStore(o: {
     stopGathering: vi.fn(),
     removeSelected: vi.fn(async () => [...selected()]),
     deleteSelected: vi.fn(async () => [...selected()]),
-    setPhotoVisibility: vi.fn(async () => [...selected()]),
+    setPhotoVisibility: vi.fn<
+      (v: 'private' | 'family', ids?: readonly string[]) => Promise<string[]>
+    >(async (_, ids) => [...(ids ?? selected())]),
+    patchVisibility: vi.fn(),
     restore: vi.fn(async () => undefined),
     rename: vi.fn(async () => undefined),
     setVisibility: vi.fn<(v: 'private' | 'family', share: boolean) => Promise<void>>(
@@ -469,6 +472,24 @@ describe('AlbumPage', () => {
       await r.click('selection-favorite');
       expect(r.store.starSelected.mock.calls).toEqual([[false]]);
       expect(r.snack).not.toHaveBeenCalled();
+    });
+
+    it('the lock on an own tile switches who sees it, with Undo', async () => {
+      const r = await entered({
+        items: [
+          item('x', { visibility: 'private', canChangeVisibility: true }),
+          item('y', { visibility: 'family', canChangeVisibility: false }),
+        ],
+      });
+      const lock = (id: string) =>
+        r.el.querySelector<HTMLElement>(`[data-id="${id}"] [data-test="tile-lock"]`);
+      expect(lock('y')).toBeNull();
+      lock('x')!.click();
+      await r.settle();
+      expect(r.store.setPhotoVisibility.mock.calls).toEqual([['family', ['x']]]);
+      expect(r.snack).toHaveBeenCalledTimes(1);
+      r.action.next();
+      expect(r.store.setPhotoVisibility).toHaveBeenLastCalledWith('private', ['x']);
     });
 
     it('Select all is in the album menu, for a viewer too, unless the album is empty', async () => {

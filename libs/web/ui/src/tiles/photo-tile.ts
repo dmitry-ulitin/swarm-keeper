@@ -37,7 +37,8 @@ export function formatDuration(ms: number): string {
  * A timeline tile (docs/design/components/PhotoTile): the thumbnail from its stable URL, a
  * processing state, a video's duration, and a type icon when there is no preview. A selectable
  * tile shows a check ring: on hover, or always while the page is selecting. A favorite carries a
- * star; a starrable tile shows an outlined one on hover, and a press on either changes the mark.
+ * star, a private one a lock; where they can be pressed, an outlined one shows on hover, and a
+ * press on either changes the mark.
  */
 @Component({
   selector: 'sk-photo-tile',
@@ -72,6 +73,10 @@ export class PhotoTile {
   readonly starrable = input(false);
   /** The star was pressed. */
   readonly starred = output<void>();
+  /** The lock can be pressed, unless the page is selecting: the caller may change who sees it. */
+  readonly lockable = input(false);
+  /** The lock was pressed. */
+  readonly lockPressed = output<void>();
   /** The check ring was pressed. */
   readonly toggled = output<void>();
 
@@ -82,20 +87,31 @@ export class PhotoTile {
     this.toggled.emit();
   }
 
-  /** While the page is selecting a press on the tile selects it: the star is only a mark then. */
-  protected readonly canStar = computed(
-    () => this.starrable() && !(this.selectable() && this.selecting()),
+  /** While the page is selecting a press on the tile selects it: the marks are only marks then. */
+  private readonly pressable = computed(() => !(this.selectable() && this.selecting()));
+  protected readonly canStar = computed(() => this.starrable() && this.pressable());
+  protected readonly canLock = computed(
+    () =>
+      this.locks() && this.lockable() && this.item().visibility !== undefined && this.pressable(),
   );
 
+  protected onStar(event: Event): void {
+    if (this.pressed(event)) this.starred.emit();
+  }
+
+  protected onLock(event: Event): void {
+    if (this.pressed(event)) this.lockPressed.emit();
+  }
+
   /**
-   * Like the ring's: it never opens the tile. But a finger does not press a star, even where the
+   * Like the ring's: it never opens the tile. But a finger does not press a mark, even where the
    * main pointer is a mouse (a laptop with a touch screen): its tap goes on to the link.
    */
-  protected onStar(event: Event): void {
-    if ((event as PointerEvent).pointerType === 'touch') return;
+  private pressed(event: Event): boolean {
+    if ((event as PointerEvent).pointerType === 'touch') return false;
     event.preventDefault();
     event.stopPropagation();
-    this.starred.emit();
+    return true;
   }
 
   /** The thumb failed to load (a video before A4, a broken preview): show the type icon. */

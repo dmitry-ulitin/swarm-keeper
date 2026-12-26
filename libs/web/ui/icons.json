@@ -27,6 +27,8 @@
   "label",
   "library_add",
   "lock",
+  "lock-fill",
+  "lock_open",
   "logout",
   "more_vert",
   "movie",

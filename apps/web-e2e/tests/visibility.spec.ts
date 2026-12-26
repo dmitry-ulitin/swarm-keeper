@@ -64,7 +64,7 @@ test('a member keeps an upload private, shows it to the family, hides it again',
 
   // A makes it private in the viewer, then undoes: B still sees it.
   const tile = await expectTile(a, name, 1);
-  await expect(tile.locator(hook('tile-private'))).toHaveCount(0);
+  await expect(tile.locator(`${hook('tile-lock')}:not(.off)`)).toHaveCount(0);
   await tile.click();
   await a.locator(hook('viewer-hide')).click();
   await expect(a.locator(hook('viewer-share'))).toBeVisible();
@@ -76,7 +76,7 @@ test('a member keeps an upload private, shows it to the family, hides it again',
   await a.locator(hook('viewer-hide')).click();
   await expect(a.locator(hook('viewer-share'))).toBeVisible();
   const locked = await expectTile(a, name, 1);
-  await expect(locked.locator(hook('tile-private'))).toHaveCount(1);
+  await expect(locked.locator(`${hook('tile-lock')}:not(.off)`)).toHaveCount(1);
   await expectTile(b, name, 0);
 
   await a.context().close();
