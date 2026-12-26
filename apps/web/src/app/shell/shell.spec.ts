@@ -422,7 +422,12 @@ describe('Shell', () => {
       await fixture.whenStable();
       const el = fixture.nativeElement as HTMLElement;
       const link = (name: string) => el.querySelector(`[data-test="nav-${name}"]`);
-      return { photos: link('photos'), albums: link('albums'), documents: link('documents') };
+      return {
+        photos: link('photos'),
+        albums: link('albums'),
+        documents: link('documents'),
+        people: link('people'),
+      };
     }
 
     it('links Photos and Albums', async () => {
@@ -446,7 +451,16 @@ describe('Shell', () => {
       expect(settings.albums?.getAttribute('aria-current')).toBeNull();
     });
 
-    it('links Documents and marks it on a document and on People', async () => {
+    it('links People and marks it on the list and on a card', async () => {
+      const list = await at('/people/x');
+      expect(list.people?.getAttribute('href')).toBe('/people');
+      expect(list.people?.getAttribute('aria-current')).toBe('page');
+      expect(list.documents?.getAttribute('aria-current')).toBeNull();
+      expect(navSection('/people?q=x')).toBe('people');
+      expect(navSection('/peoplex')).toBeNull();
+    });
+
+    it('links Documents and marks it on a document', async () => {
       const list = await at('/documents');
       expect(list.documents?.getAttribute('href')).toBe('/documents');
       expect(list.documents?.getAttribute('aria-current')).toBe('page');
@@ -454,7 +468,6 @@ describe('Shell', () => {
       expect(navSection('/documents/x')).toBe('documents');
       expect(navSection('/years?at=2021')).toBe('photos');
       expect(navSection('/months')).toBe('photos');
-      expect(navSection('/people')).toBe('documents');
       expect(navSection('/documentsx')).toBeNull();
     });
 

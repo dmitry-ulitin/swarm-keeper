@@ -33,12 +33,13 @@ const STALE_MS = 60_000;
 
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 
-/** Which header section a URL belongs to: the timeline with its viewer, years and months, the albums, or documents. */
-export function navSection(url: string): 'photos' | 'albums' | 'documents' | null {
+/** Which header section a URL belongs to: the timeline with its viewer, years and months, the albums, documents or people. */
+export function navSection(url: string): 'photos' | 'albums' | 'documents' | 'people' | null {
   const path = url.split(/[?#]/)[0] ?? '';
   if (['', '/', '/years', '/months'].includes(path) || path.startsWith('/photos/')) return 'photos';
   if (under(path, '/albums')) return 'albums';
-  if (under(path, '/documents') || under(path, '/people')) return 'documents';
+  if (under(path, '/documents')) return 'documents';
+  if (under(path, '/people')) return 'people';
   return null;
 }
 

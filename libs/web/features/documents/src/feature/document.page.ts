@@ -19,14 +19,13 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { AppearanceService, AuthService, UploadHub } from '@swarm-keeper/web-core';
+import { PeopleApi, AppearanceService, AuthService, UploadHub } from '@swarm-keeper/web-core';
 import { FileSizePipe, LocaleDateAdapter, fromIsoDate, toIsoDate } from '@swarm-keeper/web-ui';
 import {
   type DocumentDetail,
   type DocumentPatch,
   DocumentsApi,
   DocumentsStore,
-  PeopleApi,
   codeOf,
   documentResource,
   errorKey,
@@ -248,7 +247,7 @@ export class DocumentPage {
     await this.run(async () => {
       let ref: PersonRef;
       try {
-        const person = await this.peopleApi.create(name);
+        const person = await this.peopleApi.create({ name: name });
         ref = { id: person.id, name: person.name };
         this.people.update((list) => [...list, ref]);
       } catch (error) {

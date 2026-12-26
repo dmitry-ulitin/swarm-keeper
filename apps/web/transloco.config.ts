@@ -16,6 +16,7 @@ const config = {
       '../../libs/web/features/upload/src',
       '../../libs/web/features/gallery/src',
       '../../libs/web/features/trash/src',
+      '../../libs/web/features/people/src',
     ],
     output: 'src/i18n',
     unflat: true,
@@ -28,6 +29,7 @@ const config = {
     upload: 'src/i18n/upload',
     gallery: 'src/i18n/gallery',
     trash: 'src/i18n/trash',
+    people: 'src/i18n/people',
   },
 };
 

@@ -31,6 +31,15 @@
     >
       {{ 'shell.documents' | transloco }}
     </a>
+    <a
+      class="section"
+      routerLink="/people"
+      data-test="nav-people"
+      [class.active]="section() === 'people'"
+      [attr.aria-current]="section() === 'people' ? 'page' : null"
+    >
+      {{ 'shell.people' | transloco }}
+    </a>
   </nav>
   <span class="spacer"></span>
   <sk-upload-indicator />

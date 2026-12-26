@@ -18,8 +18,14 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { AppearanceService, AuthService, CanDirective, UploadHub } from '@swarm-keeper/web-core';
-import { DocumentsStore, PeopleApi, type Person } from '../data-access';
+import {
+  PeopleApi,
+  AppearanceService,
+  AuthService,
+  CanDirective,
+  UploadHub,
+} from '@swarm-keeper/web-core';
+import { DocumentsStore, type Person } from '../data-access';
 import { DocumentCard } from '../ui';
 
 /** Typing settles this long before the list is asked again. */
@@ -49,6 +55,8 @@ const SEARCH_MS = 300;
 export class DocumentsPage implements OnInit {
   /** `?tag=`: open filtered by this tag (a tag's link on a document page). */
   readonly tag = input<string>();
+  /** `?person=`: open filtered by them (Documents on a person's card). */
+  readonly person = input<string>();
 
   protected readonly store = inject(DocumentsStore);
   private readonly hub = inject(UploadHub);
@@ -68,9 +76,11 @@ export class DocumentsPage implements OnInit {
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   ngOnInit(): void {
-    // The list keeps its filters while a document is open; a tag link sets its own.
+    // The list keeps its filters while a document is open; a link with a tag or a person sets its own.
     const tag = this.tag()?.trim();
+    const person = this.person();
     if (tag) void this.store.setTag(tag);
+    else if (person) void this.store.setPerson(person);
     else void this.store.load();
   }
 

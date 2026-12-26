@@ -1,0 +1,74 @@
+<section data-test="people">
+  <header class="head">
+    <h1 class="title">{{ 'people.title' | transloco }}</h1>
+    <a
+      *skCan="['asset', 'create']"
+      matButton="outlined"
+      routerLink="/people/new"
+      data-test="person-add-card"
+    >
+      <mat-icon svgIcon="person_add" />{{ 'people.add' | transloco }}
+    </a>
+  </header>
+
+  <mat-form-field class="search" subscriptSizing="dynamic">
+    <mat-icon matPrefix svgIcon="search" />
+    <input
+      matInput
+      type="search"
+      maxlength="100"
+      data-test="people-search"
+      [attr.aria-label]="'people.search' | transloco"
+      [placeholder]="'people.search' | transloco"
+      [value]="box()"
+      (input)="search($any($event.target).value)"
+    />
+    @if (box()) {
+      <button
+        matIconButton
+        matSuffix
+        type="button"
+        data-test="people-clear-search"
+        [attr.aria-label]="'people.clearSearch' | transloco"
+        (click)="clear()"
+      >
+        <mat-icon svgIcon="close" />
+      </button>
+    }
+  </mat-form-field>
+
+  @if (people.error()) {
+    <p class="note" role="alert">
+      {{ 'people.loadError' | transloco }}
+      <button matButton="text" type="button" data-test="people-retry" (click)="people.reload()">
+        {{ 'people.retry' | transloco }}
+      </button>
+    </p>
+  } @else if (rows().length > 0) {
+    <ul class="list">
+      @for (row of rows(); track row.id) {
+        <li>
+          <a class="row" [routerLink]="['/people', row.id]" data-test="person-row">
+            <sk-person-avatar [personId]="row.id" [name]="row.name" />
+            <span class="who">
+              <span class="name">{{ row.name }}</span>
+              @if (row.about) {
+                <span class="about">{{ row.about }}</span>
+              }
+            </span>
+          </a>
+        </li>
+      }
+    </ul>
+  } @else if (shown()?.q) {
+    <p class="nothing" role="status" data-test="people-nothing">
+      {{ 'people.nothing' | transloco }}
+    </p>
+  } @else if (shown()) {
+    <div class="empty" data-test="people-empty">
+      <mat-icon svgIcon="group" aria-hidden="true" />
+      <h2>{{ 'people.empty.title' | transloco }}</h2>
+      <p>{{ 'people.empty.text' | transloco }}</p>
+    </div>
+  }
+</section>

@@ -35,7 +35,7 @@ interface Tag {
     TranslocoPipe,
   ],
   templateUrl: './tags.page.html',
-  styleUrl: './people.page.scss',
+  styleUrl: './tags.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TagsPage {
