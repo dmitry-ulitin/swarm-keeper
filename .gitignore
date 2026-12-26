@@ -25,6 +25,9 @@ playwright-report/
 test-results/
 blob-report/
 
+# Face recognition models (pnpm models:fetch)
+.models/
+
 # Local data (MinIO, Postgres volumes in dev)
 .data/
 

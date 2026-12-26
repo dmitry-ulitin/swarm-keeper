@@ -14,6 +14,8 @@ allowBuilds:
   ffmpeg-static: true
   lmdb: false
   msgpackr-extract: false
+  # Its script only fetches GPU libraries; the CPU ones come in the package.
+  onnxruntime-node: false
   sharp: false
   tesseract.js: false
 
@@ -59,4 +61,5 @@ catalog:
   sharp: 0.35.6
   '@napi-rs/canvas': 1.2.1
   pg-boss: 12.41.0
+  onnxruntime-node: 1.31.1
   '@nestjs/swagger': 12.1.3

@@ -23,4 +23,16 @@ Small files for the worker processing tests (`apps/api/src/modules/assets/media`
 | `long.pdf` | 101 text pages from `make_pdf.py`: one over the 100-page text limit |
 | `raw.dng` | a minimal DNG written by `make_dng.py`: a 32×24 16-bit CFA raw plus a 320×240 JPEG preview in IFD0, the way cameras embed one (exiftool reads it as `PreviewImage`) |
 
-Every file is synthetic (gradients and test patterns), made here, with no third-party content.
+Every file above is synthetic (gradients and test patterns), made here, with no third-party content.
+
+## Faces
+
+`faces/` is for the face engine (`apps/api/src/modules/faces/engine`): NASA photos, in the public domain ([NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/)). Each is `https://images-assets.nasa.gov/image/<id>/<id>~large.jpg`, resized to 1440 px on the longer side, JPEG quality 80, metadata stripped. `make-fixtures.sh` does not make them.
+
+| File | NASA id | Faces | What the tests use |
+| --- | --- | --- | --- |
+| `collins-1998.jpg` | `S99-00858` | 1 | Eileen Collins |
+| `crew-1994.jpg` | `STS063-S-002` | 6 | Collins, her box starting at x ≈ 0.33 of the width |
+| `crew-2005.jpg` | `s114e6730` | 7 | Collins at x ≈ 0.51 |
+| `williams-2004.jpg` | `jsc2005e02663` | 1 | Sunita Williams |
+| `crew-2012.jpg` | `iss033-s-002` | 6 | Williams at x ≈ 0.17 |
