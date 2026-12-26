@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type DB, type Database, FamilyDb } from '../../database/index.js';
 // Test helpers of other modules: tests only.
 /* eslint-disable @sheriff-arch/sheriff/encapsulation */
@@ -17,7 +17,7 @@ describe('requestFaces', () => {
   let app: INestApplication;
   let db: Database;
   let auth: Auth;
-  const { newFamily, seed, seedFace } = faceKit(() => ({ app, db, auth }));
+  const { newFamily, seed, seedFace, upload } = faceKit(() => ({ app, db, auth }));
 
   beforeAll(async () => {
     ({ app, db, auth } = await startArchiveApp());
@@ -164,5 +164,58 @@ describe('requestFaces', () => {
       trx.selectFrom('face').select('id').where('assetId', '=', doc.id).execute(),
     );
     expect(faces).toHaveLength(1);
+  });
+
+  /**
+   * Runs `both` while the blob is held under FOR SHARE, until both wait for a lock: whatever they
+   * can take beside it, both have. Then lets them go on together.
+   */
+  async function atOnce(who: Person, blobId: string, both: () => Promise<unknown>[]) {
+    let going: Promise<unknown>[] = [];
+    await run(who, async (trx) => {
+      await trx.selectFrom('blob').select('id').where('id', '=', blobId).forShare().execute();
+      going = both();
+      going.forEach((one) => one.catch(() => undefined));
+      await vi.waitFor(
+        async () => {
+          const { rows } = await sql`select 1 from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`.execute(db);
+          expect(rows).toHaveLength(2);
+        },
+        { timeout: 4000, interval: 20 },
+      );
+    });
+    await Promise.all(going);
+  }
+
+  it('two documents on one blob made photos at once: both are answered, one job', async () => {
+    const family = newFamily();
+    const a = await family.person();
+    const b = await family.person();
+    const mine = await seed(a, { kind: 'document' });
+    const theirs = await seed(b, { kind: 'document', blobId: mine.blobId });
+    await atOnce(a, mine.blobId, () => [
+      a
+        .post('/assets/kind', { ids: [mine.id], kind: 'photo' })
+        .expect(200)
+        .then(),
+      b
+        .post('/assets/kind', { ids: [theirs.id], kind: 'photo' })
+        .expect(200)
+        .then(),
+    ]);
+    expect((await blobOf(a, mine.blobId)).facesStatus).toBe('pending');
+    expect(await count(FIND_FACES, a)).toBe(1);
+  });
+
+  it('two uploads of bytes only a document used, verified at once: one job', async () => {
+    const family = newFamily();
+    const doc = await upload(await family.person(), 'no-exif.jpg', 'image/jpeg', 'document');
+    const a = await family.person();
+    const b = await family.person();
+    await set(a, doc.blobId, { processingStatus: 'ready' });
+    await atOnce(a, doc.blobId, () => [upload(a, 'no-exif.jpg'), upload(b, 'no-exif.jpg')]);
+    expect((await blobOf(a, doc.blobId)).facesStatus).toBe('pending');
+    expect(await count(FIND_FACES, a)).toBe(1);
   });
 });

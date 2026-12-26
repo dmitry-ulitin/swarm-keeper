@@ -54,13 +54,14 @@ export async function requestFaces(
 ): Promise<void> {
   if (blobIds.length === 0) return;
   // Processing and `face.find` settle a blob under FOR UPDATE: they either see the caller's photo
-  // or are waited for here, and then what they left is seen.
+  // or are waited for here, and then what they left is seen. The lock the update below needs, from
+  // the start: two requests both sharing the row would each wait for the other to let it go.
   const blobs = await trx
     .selectFrom('blob')
     .select(['id', 'facesStatus'])
     .where('id', 'in', blobIds)
     .orderBy('id')
-    .forShare()
+    .forNoKeyUpdate()
     .execute();
   // Its own query: joined into the update, before statistics are gathered, PostgreSQL would
   // compare every blob with every photo, over and over.

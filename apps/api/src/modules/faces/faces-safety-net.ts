@@ -13,8 +13,8 @@ import { hasModels } from './engine/models.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 /**
- * Faces still pending this long after they were asked for, with no job left to look for them (a
- * worker killed by the photo, say), fail. Those whose job still waits behind others never do.
+ * Faces still pending this long after they were asked for, whose job failed on every attempt (the
+ * photo kills the worker, say), fail. Only time in which somebody could have looked counts.
  */
 const FACES_GIVE_UP = 3 * DAY;
 /** How long an answer can be undone, at most: its row in `face_action` goes after this. */
@@ -25,9 +25,9 @@ const BATCH = 500;
 /**
  * The faces safety net, nightly and at worker start (A15): photos nobody asked about, and those
  * another model looked at, are asked for; pending ones with no job are queued again, or, when
- * asked for over 3 days ago, fail with `FACES_FAILED` instead, unless this worker has no models
- * to look with. Also forgets the answers nobody can undo any more. Runs family by family, as no
- * one in particular.
+ * asked for over 3 days ago and their job was tried and failed, fail with `FACES_FAILED` instead.
+ * While this worker has no models none fails, and those queued again count as asked for now. Also
+ * forgets the answers nobody can undo any more. Runs family by family, as no one in particular.
  */
 @Injectable()
 export class FacesSafetyNet {
@@ -63,10 +63,16 @@ export class FacesSafetyNet {
       if (pending.length === 0) return 0;
       // Compared here and not by `not exists`: a new archive has tens of thousands of both, and
       // before their statistics are gathered PostgreSQL would compare each with each.
-      const { rows } = await sql<{ blobId: string }>`select data->>'blobId' as "blobId"
-        from pgboss.job where name = ${FIND_FACES} and state in ('created', 'retry', 'active')
+      const { rows } = await sql<{ blobId: string; failed: boolean }>`
+        select data->>'blobId' as "blobId", state = 'failed' as failed
+        from pgboss.job where name = ${FIND_FACES}
+          and state in ('created', 'retry', 'active', 'failed')
           and data->>'familyId' = ${familyId}`.execute(trx);
-      const waiting = new Set(rows.map((r) => r.blobId));
+      const waiting = new Set(rows.filter((r) => !r.failed).map((r) => r.blobId));
+      // pg-boss keeps a failed job for a week, but drops without a trace one that nobody started
+      // for two (no models, or no worker): that photo was never tried, however long ago it was
+      // asked for.
+      const tried = new Set(rows.filter((r) => r.failed).map((r) => r.blobId));
       const canLook = hasModels();
       const giveUp = new Date(now.getTime() - FACES_GIVE_UP);
       const lost: string[] = [];
@@ -74,7 +80,7 @@ export class FacesSafetyNet {
       for (const { id, facesRequestedAt } of pending) {
         if (waiting.has(id)) continue;
         const old = facesRequestedAt !== null && facesRequestedAt < giveUp;
-        (old && canLook ? failed : lost).push(id);
+        (old && canLook && tried.has(id) ? failed : lost).push(id);
       }
       await trx
         .updateTable('blob')
@@ -82,6 +88,14 @@ export class FacesSafetyNet {
         .where('id', '=', sql<string>`any(${failed}::uuid[])`)
         .where('facesStatus', '=', 'pending')
         .execute();
+      if (!canLook) {
+        await trx
+          .updateTable('blob')
+          .set({ facesRequestedAt: now })
+          .where('id', '=', sql<string>`any(${lost}::uuid[])`)
+          .where('facesStatus', '=', 'pending')
+          .execute();
+      }
       for (const blobId of lost) {
         await this.jobs.send(trx, FIND_FACES, { familyId, blobId }, FACES_RETRY);
       }

@@ -115,13 +115,14 @@ export class VerifyUpload {
         PROCESS_RETRY,
       );
     }
-    // FOR SHARE until commit: processing settles the blob under FOR UPDATE, so it either has
-    // settled already (seen here as ready) or waits and then also settles this new asset.
+    // Locked until commit: processing settles the blob under FOR UPDATE, so it either has settled
+    // already (seen here as ready) or waits and then also settles this new asset. Not FOR SHARE:
+    // asking for text or faces updates the row, and two uploads sharing it would deadlock.
     const blob = await trx
       .selectFrom('blob')
       .select(['id', 'processingStatus'])
       .where('sha256', '=', actual)
-      .forShare()
+      .forNoKeyUpdate()
       .executeTakeFirstOrThrow();
     const meta =
       blob.processingStatus === 'ready'

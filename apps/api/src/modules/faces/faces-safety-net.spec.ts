@@ -129,50 +129,80 @@ describe('FacesSafetyNet', () => {
     expect(await jobsFor(waiting.blobId)).toBe(1);
   });
 
-  it('gives up after 3 days without a job, but never while the models are missing', async () => {
+  /** Asked for `age` ago; with a job in `job`'s state, or with none. */
+  async function pending(who: Person, age: number, job?: 'created' | 'failed') {
+    const { blobId } = await seed(who);
+    await set(who, blobId, {
+      facesStatus: 'pending',
+      facesRequestedAt: new Date(now.getTime() - age),
+    });
+    if (job) {
+      await app
+        .get(FamilyDb)
+        .run(who.ctx, (trx) =>
+          app.get(JobsService).send(trx, FIND_FACES, { familyId: who.ctx.familyId, blobId }),
+        );
+    }
+    if (job === 'failed') {
+      // As pg-boss leaves a job whose worker was killed on every attempt.
+      await sql`update pgboss.job set state = 'failed', completed_on = now()
+        where name = ${FIND_FACES} and data->>'blobId' = ${blobId}`.execute(db);
+    }
+    return blobId;
+  }
+
+  it('gives up on a photo asked for over 3 days ago whose job failed', async () => {
     const a = await newFamily().person();
-    const old = await seed(a);
-    const young = await seed(a);
-    await set(a, old.blobId, {
-      facesStatus: 'pending',
-      facesRequestedAt: new Date(now.getTime() - 3 * DAY - 60_000),
-    });
-    await set(a, young.blobId, {
-      facesStatus: 'pending',
-      facesRequestedAt: new Date(now.getTime() - 3 * DAY + 60_000),
-    });
-    const queued = await seed(a);
-    await set(a, queued.blobId, {
-      facesStatus: 'pending',
-      facesRequestedAt: new Date(now.getTime() - 9 * DAY),
-    });
-    await app.get(FamilyDb).run(a.ctx, (trx) =>
-      app.get(JobsService).send(trx, FIND_FACES, {
-        familyId: a.ctx.familyId,
-        blobId: queued.blobId,
-      }),
-    );
+    const old = await pending(a, 3 * DAY + 60_000, 'failed');
+    const young = await pending(a, 3 * DAY - 60_000, 'failed');
+    const queued = await pending(a, 9 * DAY, 'created');
     await run();
-    expect(await statusOf(a, old.blobId)).toEqual({
+    expect(await statusOf(a, old)).toEqual({
       facesStatus: 'failed',
       facesError: 'FACES_FAILED',
       facesModel: FACE_MODEL,
     });
-    expect((await statusOf(a, young.blobId)).facesStatus).toBe('pending');
-    expect((await statusOf(a, queued.blobId)).facesStatus).toBe('pending');
+    expect((await statusOf(a, young)).facesStatus).toBe('pending');
+    expect(await jobsFor(young)).toBe(2);
+    expect((await statusOf(a, queued)).facesStatus).toBe('pending');
+    expect(await jobsFor(queued)).toBe(1);
     // Failed by the current model: the next night does not ask again.
     await run();
-    expect((await statusOf(a, old.blobId)).facesStatus).toBe('failed');
+    expect((await statusOf(a, old)).facesStatus).toBe('failed');
+  });
 
+  it('never gives up on a photo nobody could look at: its job was dropped unstarted', async () => {
+    const a = await newFamily().person();
+    const drop = () =>
+      sql`delete from pgboss.job where name = ${FIND_FACES}
+        and data->>'familyId' = ${a.ctx.familyId}`.execute(db);
+    const tried = await pending(a, 9 * DAY, 'failed');
+    const never = await pending(a, 9 * DAY);
     vi.stubEnv('FACE_MODELS_DIR', '/nowhere');
-    const other = await seed(a);
-    await set(a, other.blobId, {
-      facesStatus: 'pending',
-      facesRequestedAt: new Date(now.getTime() - 9 * DAY),
-    });
     await run();
-    expect((await statusOf(a, other.blobId)).facesStatus).toBe('pending');
-    expect(await jobsFor(other.blobId)).toBe(1);
+    for (const blobId of [tried, never]) {
+      expect((await statusOf(a, blobId)).facesStatus).toBe('pending');
+      const { facesRequestedAt } = await app
+        .get(FamilyDb)
+        .run(a.ctx, (trx) =>
+          trx
+            .selectFrom('blob')
+            .select('facesRequestedAt')
+            .where('id', '=', blobId)
+            .executeTakeFirstOrThrow(),
+        );
+      expect(facesRequestedAt).toEqual(now);
+    }
+    expect(await jobsFor(never)).toBe(1);
+
+    // The models come long after the last run without them, and after pg-boss dropped the jobs.
+    await drop();
+    vi.unstubAllEnvs();
+    await run(new Date(now.getTime() + 20 * DAY));
+    for (const blobId of [tried, never]) {
+      expect((await statusOf(a, blobId)).facesStatus).toBe('pending');
+      expect(await jobsFor(blobId)).toBe(1);
+    }
   });
 
   it('forgets what could be undone after a day', async () => {
