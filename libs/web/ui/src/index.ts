@@ -20,3 +20,5 @@ export { tokenPx } from './tiles/token-px';
 export { PhotoTile, type TileView, formatDuration } from './tiles/photo-tile';
 export { LocaleDateAdapter, fromIsoDate, toIsoDate } from './dates/locale-date';
 export { ActionSnackBar } from './snack/action-snack-bar';
+export { PersonAvatar } from './people/person-avatar';
+export { PersonPick, type PickPerson, type PickedPerson } from './people/person-pick';

@@ -14,7 +14,12 @@
     </p>
   } @else if (card(); as card) {
     <header class="head">
-      <sk-person-avatar [personId]="card.id" [name]="card.name" />
+      <sk-person-avatar
+        size="large"
+        [personId]="card.id"
+        [name]="card.name"
+        [faceId]="card.faceId"
+      />
       <div class="who">
         <h1 class="name" data-test="card-name">{{ card.name }}</h1>
         @if (full()) {
@@ -103,6 +108,47 @@
           <dt>{{ 'people.note' | transloco }}</dt>
           <dd>
             <span class="lines" data-test="value">{{ card.note }}</span>
+          </dd>
+        </div>
+      }
+      @if (card.photoCount > 0 || card.suggestedCount > 0) {
+        <div>
+          <dt>{{ 'people.photos' | transloco }}</dt>
+          <dd class="photos">
+            @if (card.photoCount > 0) {
+              <a
+                routerLink="/"
+                data-test="card-photos"
+                [queryParams]="{ person: card.id }"
+                [attr.aria-label]="'people.photosLink' | transloco: { count: card.photoCount }"
+                ><span data-test="value">{{ card.photoCount }}</span></a
+              >
+            }
+            @if (photos().length > 0 || places().length > 0) {
+              <div class="latest">
+                @for (photo of photos(); track photo.id) {
+                  <a
+                    class="photo"
+                    data-test="card-photo"
+                    [routerLink]="['/photos', photo.id]"
+                    [queryParams]="{ person: card.id }"
+                  >
+                    <sk-photo-tile [item]="photo" [lang]="lang()" [locks]="!personal()" />
+                  </a>
+                }
+                @for (place of places(); track place) {
+                  <span class="photo" data-test="card-photo-place"></span>
+                }
+              </div>
+            }
+            @if (card.suggestedCount > 0) {
+              <a
+                routerLink="/people/faces"
+                data-test="card-similar"
+                [queryParams]="{ person: card.id }"
+                >{{ 'people.faces.similar' | transloco: { count: card.suggestedCount } }}</a
+              >
+            }
           </dd>
         </div>
       }

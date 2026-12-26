@@ -1,0 +1,54 @@
+// Tokens only.
+:host {
+  // As tall as the buttons beside it: Material's are 40px in large mode.
+  --pick-h: min(var(--fa-control-h), var(--hit-target-touch));
+  --mat-form-field-container-height: var(--pick-h);
+  --mat-form-field-container-vertical-padding: calc((var(--pick-h) - var(--fa-lh-body)) / 2);
+
+  position: relative;
+  display: block;
+  min-inline-size: 0;
+}
+
+// The list hangs on this and is as wide: as the field, but in a tight row wide enough for a name.
+.origin {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: max(100%, calc(var(--fa-row-h) * 6));
+  visibility: hidden;
+  pointer-events: none;
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  :host {
+    --pick-h: var(--hit-target-touch);
+  }
+}
+
+mat-form-field {
+  inline-size: 100%;
+}
+
+input {
+  text-overflow: ellipsis;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+// As wide as the avatars above it, so the names stand in one column.
+.person mat-icon {
+  inline-size: var(--fa-control-h);
+  block-size: var(--fa-icon);
+  margin: 0;
+}
+
+.name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}

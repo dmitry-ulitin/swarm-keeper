@@ -7,7 +7,7 @@
 .head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-2) var(--space-3);
   margin-block-end: var(--space-4);
 }
@@ -21,8 +21,6 @@
   margin: 0;
   font-size: var(--fa-fs-title);
   line-height: var(--fa-lh-title);
-  // One line stands level with the avatar and the buttons.
-  padding-block-start: calc((var(--fa-control-h) - var(--fa-lh-title)) / 2);
   overflow-wrap: anywhere;
 }
 
@@ -81,9 +79,53 @@ dd a:not([matButton]) {
   color: var(--brand);
 }
 
-dd a:not([matButton]):focus-visible {
+dd a:not([matButton], .photo):focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--space-0);
+}
+
+.photos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+// A number alone is too small for a finger.
+@media (pointer: coarse) {
+  .photos > a {
+    position: relative;
+  }
+
+  .photos > a::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--fa-lh-body) - var(--hit-target-touch)) / 2) calc(-1 * var(--space-4));
+  }
+}
+
+// Four in a row on any screen; fewer keep the size and stand first.
+.latest {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, var(--tile-size-small)));
+  gap: var(--space-1);
+  inline-size: 100%;
+}
+
+.photo {
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: var(--media-placeholder);
+}
+
+// The tile draws the ring over the photo.
+.photo:focus-visible {
+  outline: none;
+}
+
+.photo sk-photo-tile {
+  block-size: 100%;
 }
 
 .lines {
@@ -109,7 +151,7 @@ dd a:not([matButton]):focus-visible {
 @media (max-width: 37.5em) {
   // The buttons go under the name, which takes what the avatar leaves.
   .who {
-    flex-basis: calc(100% - var(--fa-control-h) - var(--space-3));
+    flex-basis: 60%;
   }
 
   .facts > div {

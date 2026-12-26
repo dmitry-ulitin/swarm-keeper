@@ -14,8 +14,9 @@ import { MatInputModule } from '@angular/material/input';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AppearanceService, CanDirective, peopleResource } from '@swarm-keeper/web-core';
-import type { Person } from '../data-access';
-import { PersonAvatar, fullName, lifeYears } from '../ui';
+import { PersonAvatar } from '@swarm-keeper/web-ui';
+import { type Person, newFacesResource } from '../data-access';
+import { fullName, lifeYears } from '../ui';
 
 /** Typing settles this long before the list is asked again. */
 const SEARCH_MS = 300;
@@ -73,12 +74,20 @@ export class PeoplePage {
       return {
         id: person.id,
         name: person.name,
+        faceId: person.faceId,
         about: [full === person.name ? '' : full, lifeYears(person.birthDate, person.deathDate)]
           .filter(Boolean)
           .join(' · '),
       };
     }),
   );
+
+  private readonly faces = newFacesResource();
+  /** Groups of faces nobody has said a word about, the rare ones too; none while not known. */
+  protected readonly newFaces = computed(() => {
+    const page = this.faces.hasValue() ? this.faces.value() : null;
+    return page ? page.total + page.rare : 0;
+  });
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));

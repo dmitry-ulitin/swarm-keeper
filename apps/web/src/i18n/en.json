@@ -110,5 +110,8 @@
     },
     "selectGroup": "Select {name}",
     "photos": "Photos"
+  },
+  "pick": {
+    "add": "Add “{name}”"
   }
 }

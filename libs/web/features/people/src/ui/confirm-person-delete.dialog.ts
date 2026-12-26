@@ -6,7 +6,9 @@ import { TranslocoPipe } from '@jsverse/transloco';
 export interface ConfirmPersonDeleteData {
   name: string;
   /** Documents the caller sees that name the person. */
-  count: number;
+  documents: number;
+  /** Photos the caller sees that they are named on. */
+  photos: number;
 }
 
 /** Asks before a person is deleted: closes with `true` on confirm. */

@@ -25,6 +25,16 @@ const list = (q?: string) => ({
   url: q === undefined ? '/api/v1/people' : `/api/v1/people?q=${encodeURIComponent(q)}`,
 });
 
+const FACES = { method: 'GET', url: '/api/v1/faces/groups?limit=1' };
+const faces = (total: number, rare: number) => ({
+  asOf: '2026-12-27T10:00:00.000Z',
+  groups: [],
+  nextCursor: null,
+  total,
+  rare,
+  waiting: 0,
+});
+
 async function render(
   o: { url?: string; q?: string; permissions?: string[]; lang?: 'en' | 'ru' } = {},
 ) {
@@ -182,6 +192,45 @@ describe('PeoplePage', () => {
     const viewer = await render({ permissions: VIEWER });
     await viewer.answer([]);
     expect(viewer.hook('person-add-card')).toBeNull();
+  });
+
+  it('shows faces in the rows, and initials to those without one', async () => {
+    const { answer, rows } = await render();
+    await answer([person('p1', 'Бабушка Валя', { faceId: 'f1' }), person('p2', 'Иван')]);
+    expect(rows().map((row) => row.querySelector('img')?.getAttribute('src'))).toEqual([
+      '/api/v1/faces/f1/picture',
+      undefined,
+    ]);
+  });
+
+  it('leads to the new faces while there are some, rare ones too', async () => {
+    for (const [total, rare, text] of [
+      [8, 0, 'Новые лица: 8 групп'],
+      [1, 2, 'Новые лица: 3 группы'],
+      [0, 1, 'Новые лица: 1 группа'],
+    ] as const) {
+      const { answer, http, settle, hook } = await render();
+      expect(hook('people-faces')).toBeNull();
+      http.expectOne(FACES).flush(faces(total, rare));
+      await answer();
+      await settle();
+      expect(hook('people-faces')?.textContent?.trim()).toBe(text);
+      expect(hook('people-faces')?.getAttribute('href')).toBe('/people/faces');
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('says nothing of new faces when there are none, or when they did not load', async () => {
+    const none = await render();
+    none.http.expectOne(FACES).flush(faces(0, 0));
+    await none.answer();
+    expect(none.hook('people-faces')).toBeNull();
+    TestBed.resetTestingModule();
+    const failed = await render();
+    failed.http.expectOne(FACES).flush(null, { status: 500, statusText: 'x' });
+    await failed.answer();
+    expect(failed.hook('people-faces')).toBeNull();
+    expect(failed.rows()).toHaveLength(3);
   });
 
   it("leaves the header's Upload to photos", async () => {

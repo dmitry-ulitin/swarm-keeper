@@ -1,0 +1,38 @@
+<span class="origin" matAutocompleteOrigin #origin="matAutocompleteOrigin"></span>
+<mat-form-field appearance="outline" subscriptSizing="dynamic">
+  <input
+    #field
+    matInput
+    data-test="pick-input"
+    maxlength="200"
+    [attr.aria-label]="label()"
+    [placeholder]="label()"
+    [readonly]="busy()"
+    [matAutocomplete]="list"
+    [matAutocompleteConnectedTo]="origin"
+    (input)="typed.set(field.value)"
+    (keydown.enter)="onEnter($event)"
+  />
+  <mat-autocomplete
+    #list="matAutocomplete"
+    [displayWith]="nameOf"
+    (optionSelected)="onSelected($event)"
+  >
+    @for (person of matches(); track person.id) {
+      <mat-option data-test="pick-option" [value]="person">
+        <span class="person">
+          <sk-person-avatar [personId]="person.id" [name]="person.name" [faceId]="person.faceId" />
+          <span class="name">{{ person.name }}</span>
+        </span>
+      </mat-option>
+    }
+    @if (newName(); as name) {
+      <mat-option data-test="pick-add" [value]="name">
+        <span class="person">
+          <mat-icon svgIcon="add" aria-hidden="true" />
+          <span class="name">{{ 'pick.add' | transloco: { name } }}</span>
+        </span>
+      </mat-option>
+    }
+  </mat-autocomplete>
+</mat-form-field>

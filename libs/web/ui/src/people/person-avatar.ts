@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
 
 /** The first letters of the first two words that start with a letter, or the first character. */
 export function initialsOf(name: string): string {
@@ -19,14 +19,24 @@ export function backgroundOf(id: string): 0 | 1 | 2 {
 }
 
 /**
- * A person's avatar (docs/design/components/PersonChip): initials on one of three backgrounds.
+ * A person's avatar (docs/design/components/PersonChip): their face, or initials on one of three
+ * backgrounds, which also stand there until the picture has come.
  * Hidden from screen readers: the name always stands beside it.
  */
 @Component({
   selector: 'sk-person-avatar',
-  template: '{{ initials() }}',
+  template: `
+    {{ initials() }}
+    <!-- One element per person: another face of theirs replaces the picture once it is there. -->
+    @for (id of [personId()]; track id) {
+      @if (picture(); as src) {
+        <img alt="" loading="lazy" decoding="async" [src]="src" (error)="broken.set(true)" />
+      }
+    }
+  `,
   styles: `
     :host {
+      position: relative;
       display: inline-flex;
       flex: none;
       align-items: center;
@@ -37,6 +47,23 @@ export function backgroundOf(id: string): 0 | 1 | 2 {
       font-size: var(--fa-fs-caption);
       font-weight: var(--type-body-strong-weight);
       line-height: 1;
+      overflow: hidden;
+    }
+
+    // Twice a control, and no more than its picture's 256px have for the sharpest screens.
+    :host(.large) {
+      --avatar: min(calc(var(--fa-control-h) * 2), calc(var(--space-12) + var(--space-8)));
+      inline-size: var(--avatar);
+      block-size: var(--avatar);
+      font-size: var(--type-large-title-lg-size);
+    }
+
+    img {
+      position: absolute;
+      inset: 0;
+      inline-size: 100%;
+      block-size: 100%;
+      object-fit: cover;
     }
 
     :host(.tone-0) {
@@ -55,11 +82,20 @@ export function backgroundOf(id: string): 0 | 1 | 2 {
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { 'aria-hidden': 'true', '[class]': 'tone()' },
+  host: { 'aria-hidden': 'true', '[class]': 'tone()', '[class.large]': "size() === 'large'" },
 })
 export class PersonAvatar {
   readonly personId = input.required<string>();
   readonly name = input.required<string>();
+  /** The face to show for them (`Person.faceId`). */
+  readonly faceId = input<string | null>(null);
+  /** As tall as a control, or large for a page about them. */
+  readonly size = input<'control' | 'large'>('control');
+  /** This face did not load. */
+  protected readonly broken = linkedSignal({ source: this.faceId, computation: () => false });
+  protected readonly picture = computed(() =>
+    this.faceId() && !this.broken() ? `/api/v1/faces/${this.faceId()}/picture` : null,
+  );
   protected readonly initials = computed(() => initialsOf(this.name()));
   protected readonly tone = computed(() => `tone-${backgroundOf(this.personId())}`);
 }
