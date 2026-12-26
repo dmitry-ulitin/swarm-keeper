@@ -1,0 +1,130 @@
+// Tokens only. On a phone a label stands above its value.
+.back {
+  margin-block-end: var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-3));
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  margin-block-end: var(--space-4);
+}
+
+.who {
+  flex: 1 1 calc(var(--fa-row-h) * 4);
+  min-inline-size: 0;
+}
+
+.name {
+  margin: 0;
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+  // One line stands level with the avatar and the buttons.
+  padding-block-start: calc((var(--fa-control-h) - var(--fa-lh-title)) / 2);
+  overflow-wrap: anywhere;
+}
+
+.about {
+  margin: 0;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.bare {
+  margin: 0 0 var(--space-4);
+  color: var(--ink-muted);
+}
+
+.facts {
+  margin: 0;
+  border: thin solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-000);
+}
+
+.facts:not(:has(> div)) {
+  display: none;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: calc(var(--fa-row-h) * 5) 1fr;
+  gap: var(--space-0) var(--space-4);
+  align-items: baseline;
+  padding: var(--space-2) var(--space-4);
+}
+
+.facts > div + div {
+  border-block-start: thin solid var(--border);
+}
+
+dt {
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+dd {
+  margin: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+dd a:not([matButton]) {
+  color: var(--brand);
+}
+
+dd a:not([matButton]):focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--space-0);
+}
+
+.lines {
+  white-space: pre-line;
+}
+
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+
+.gone {
+  padding: var(--space-8) var(--space-4);
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.gone h1 {
+  margin: var(--space-2) 0;
+  color: var(--ink);
+  font-size: var(--fa-fs-title);
+}
+
+.note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+  font-size: var(--fa-fs-caption);
+}
+
+@media (max-width: 37.5em) {
+  // The buttons go under the name, which takes what the avatar leaves.
+  .who {
+    flex-basis: calc(100% - var(--fa-control-h) - var(--space-3));
+  }
+
+  .facts > div {
+    grid-template-columns: 1fr;
+  }
+}
