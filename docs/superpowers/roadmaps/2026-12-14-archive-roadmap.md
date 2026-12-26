@@ -34,6 +34,9 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A11e | Photo search | A11c | To be settled in its design: photos have no people or tags to search by yet |
 | A11f | Timeline: overview by year and month | A11a | One tile per year or month, as in iOS Photos; opening it goes to that part of the timeline |
 | A12 | A personal archive | A11d | While a family has one member, nothing in the interface speaks of private and family: it looks like one person's archive |
+| A13 | People: cards with contacts | A12 | One list of people with names, dates, contacts and a note; every member has a card; People is a section of its own |
+| A14 | Family tree | A13 | Kinship between people and a way to look at it |
+| A15 | Faces on photos | A13 | Faces on photos marked with people |
 
 A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise. A5 waits for the home NAS (its design is written, not yet approved), so A6a went ahead of it on 2026-12-15; A6 was split into A6a, A6b and A6c.
 
@@ -198,6 +201,19 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 - **Settled** (design `docs/superpowers/specs/2026-12-25-personal-archive-design.md`, plan `docs/superpowers/plans/2026-12-25-personal-archive.md`): while the active family has one member, everything about private and family goes from the interface, and new albums are private. Someone who is in several families keeps the switcher. Relatives are invited from the user menu, and a pending invitation changes nothing. When somebody joins, everything comes back by itself and the person who was alone is told once. What the family already sees is said in the invitation dialog, with a button that makes it private.
 - **For new features:** ask `AuthService.personal` before saying anything of private or family.
+
+### A13. People: cards with contacts
+
+- Added by the owner on 2026-12-26, to go before faces. Design `docs/superpowers/specs/2026-12-26-people-cards-design.md`.
+- **Left for later:** `.vcf` import and export; cards in the archive export; limiting who sees or edits a card or a field; birthday reminders.
+
+### A14. Family tree
+
+- Kinship between the people of A13, and a way to look at it. To be settled in its design. People without kin (the family doctor) are not in it.
+
+### A15. Faces on photos
+
+- Faces on photos point at the people of A13. To be settled in its design. It needs only A13, so it can swap with A14.
 
 ## Carried items
 
