@@ -1,6 +1,6 @@
 # People: cards with contacts (A13)
 
-**Status:** awaiting the owner's approval, 2026-12-26.
+**Status:** approved 2026-12-26.
 
 Items marked *(call)* are Claude's own decisions, made in the conversation without an explicit answer or while writing this down.
 
