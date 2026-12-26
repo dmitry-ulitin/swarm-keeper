@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Place, boxOf, crowded, fitPicture } from './face-geometry';
+import { type Place, arrange, boxOf, fitPicture } from './face-geometry';
 
 const rounded = (place: Place) => ({
   ...{ left: Math.round(place.left), top: Math.round(place.top) },
@@ -67,25 +67,55 @@ describe('a drawn frame', () => {
 });
 
 describe('labels in a crowd', () => {
-  /** A frame of 40 by 40 with a label of 80 by 20 under it. */
-  const at = (id: string, left: number, top: number, rank: number) => ({
-    ...{ id, rank, frame: { left, top, width: 40, height: 40 } },
-    label: { left: left - 20, top: top + 40, width: 80, height: 20 },
-  });
+  const NAME = 1;
+  const MAYBE = 2;
+  const NOBODY = 3;
+  /** A frame of 40 by 40 with a label of 80 by 20 under it, or over it. */
+  const at = (id: string, left: number, top: number, rank: number) => {
+    const label = { left: left - 20, width: 80, height: 20 };
+    return {
+      ...{ id, rank, frame: { left, top, width: 40, height: 40 } },
+      spots: [
+        { ...label, top: top + 40 },
+        { ...label, top: top - 20 },
+      ].slice(0, rank <= NAME ? 2 : 1),
+    };
+  };
+  const spots = (...faces: ReturnType<typeof at>[]) => Object.fromEntries(arrange(faces));
 
   it('stand where there is room, a name before a question', () => {
-    expect(crowded([at('a', 0, 0, 3), at('b', 100, 0, 1)])).toEqual(new Set());
-    expect(crowded([at('a', 0, 0, 3), at('b', 50, 0, 1)])).toEqual(new Set(['a']));
-    // The selected one goes before a name.
-    expect(crowded([at('a', 0, 0, 0), at('b', 50, 0, 1)])).toEqual(new Set(['b']));
+    expect(spots(at('a', 0, 0, NOBODY), at('b', 100, 0, NAME))).toEqual({ a: 0, b: 0 });
+    expect(spots(at('a', 0, 0, NOBODY), at('b', 50, 0, NAME))).toEqual({ b: 0 });
+    expect(spots(at('a', 0, 0, NOBODY), at('b', 50, 0, MAYBE))).toEqual({ b: 0 });
     // One that is not shown takes nobody's room.
-    expect(crowded([at('a', 0, 0, 1), at('b', 50, 0, 2), at('c', 100, 0, 3)])).toEqual(
-      new Set(['b']),
-    );
+    expect(spots(at('a', 0, 0, NAME), at('b', 50, 0, MAYBE), at('c', 100, 0, NOBODY))).toEqual({
+      ...{ a: 0, c: 0 },
+    });
+  });
+
+  it('a name goes over its frame when there is no room under it', () => {
+    expect(spots(at('a', 0, 0, NAME), at('b', 50, 0, NAME))).toEqual({ a: 0, b: 1 });
+    // Also where a question would stand.
+    expect(spots(at('a', 0, 100, NAME), at('b', 50, 100, NAME), at('c', 60, 40, NOBODY))).toEqual({
+      a: 0,
+      b: 1,
+    });
+  });
+
+  it('the selected one always shows, and others make room', () => {
+    expect(spots(at('a', 0, 0, NAME), at('b', 50, 0, 0))).toEqual({ a: 1, b: 0 });
+  });
+
+  it('nobody is asked about while a name finds no room', () => {
+    const names = [at('a', 0, 0, NAME), at('b', 30, 0, NAME), at('c', 60, 0, NAME)];
+    const questions = [at('d', 500, 0, MAYBE), at('e', 700, 0, NOBODY)];
+    expect(spots(...names, ...questions)).toEqual({ a: 0, b: 1 });
+    // Unless it is the one selected.
+    expect(spots(...names, ...questions, at('f', 900, 0, 0))).toEqual({ a: 0, b: 1, f: 0 });
   });
 
   it('only a name may lie on somebody else’s face', () => {
-    expect(crowded([at('a', 0, 0, 3), at('b', 0, 50, 1)])).toEqual(new Set(['a']));
-    expect(crowded([at('a', 0, 0, 1), at('b', 0, 50, 3)])).toEqual(new Set());
+    expect(spots(at('a', 0, 0, NOBODY), at('b', 0, 50, NAME))).toEqual({ b: 0 });
+    expect(spots(at('a', 0, 0, NAME), at('b', 0, 50, NOBODY))).toEqual({ a: 0, b: 0 });
   });
 });

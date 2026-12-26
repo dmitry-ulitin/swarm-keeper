@@ -147,9 +147,13 @@ export class ViewerPage {
   protected readonly peopled = computed(() => {
     const details = this.store.details();
     if (!this.store.panelOpen() || details?.kind !== 'photo') return null;
-    const { id, width, height } = details;
-    return width && height ? { id, width, height } : null;
+    return details.width && details.height ? details.id : null;
   });
+  private readonly mediaView = viewChild(MediaView);
+  /** The picture their frames lie on: as shown, and not before it is. */
+  protected readonly picture = computed(() =>
+    this.peopled() ? (this.mediaView()?.shown() ?? null) : null,
+  );
   protected readonly canMark = computed(() => this.auth.permissions().includes('face:name'));
   /** The selected face can go on its person's card: the caller may edit it, and it has another. */
   protected readonly canUse = computed(() => {
@@ -206,7 +210,7 @@ export class ViewerPage {
       });
     });
     effect(() => {
-      const id = this.peopled()?.id ?? null;
+      const id = this.peopled();
       untracked(() => void this.faces.show(id));
     });
     effect(() => {
@@ -288,6 +292,8 @@ export class ViewerPage {
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
     // A focused video seeks with the arrows.
     if (target?.closest('video') && event.key.startsWith('Arrow')) return;
+    // Among the faces it could be meant for one of them.
+    if (event.key === 'Delete' && target?.closest('sk-face-frames, sk-photo-people')) return;
     event.preventDefault();
     if (star) {
       if (!event.repeat) this.star();

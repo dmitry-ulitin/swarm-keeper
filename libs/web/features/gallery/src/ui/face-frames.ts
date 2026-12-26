@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
   viewChildren,
@@ -16,8 +17,8 @@ import {
   type Fractions,
   type Place,
   type Point,
+  arrange,
   boxOf,
-  crowded,
   fitPicture,
   placeOf,
 } from './face-geometry';
@@ -46,7 +47,7 @@ export class FaceFrames {
   /** Left to right. */
   readonly faces = input.required<readonly FrameFace[]>();
   readonly selected = input<string | null>(null);
-  /** The picture's own size: only its proportions matter. */
+  /** The size of the picture shown: only its proportions matter. */
   readonly width = input.required<number>();
   readonly height = input.required<number>();
   readonly drawing = input(false);
@@ -63,11 +64,16 @@ export class FaceFrames {
   );
 
   private readonly buttons = viewChildren<ElementRef<HTMLElement>>('frame');
-  /** Labels that find no room of their own. */
-  protected readonly quiet = signal<ReadonlySet<string>>(new Set());
+  /** Whose labels are shown: 0 under the frame, 1 over it. */
+  protected readonly spots = signal<ReadonlyMap<string, number>>(new Map());
 
-  /** The drag under way: the pointer that began it, where, and where it is now. */
-  private readonly drag = signal<{ pointer: number; from: Point; to: Point } | null>(null);
+  /**
+   * The drag under way: the pointer that began it, where, and where it is now. It ends
+   * with drawing: the layer goes then, and never hears of the release.
+   */
+  private readonly drag = linkedSignal<boolean, { pointer: number; from: Point; to: Point } | null>(
+    { source: this.drawing, computation: () => null },
+  );
   protected readonly rubber = computed<Place | null>(() => {
     const drag = this.drag();
     if (!drag || !this.drawing()) return null;
@@ -88,24 +94,38 @@ export class FaceFrames {
     afterRenderEffect({
       read: () => {
         const [frames, selected] = [this.frames(), this.selected()];
-        const labelled = this.buttons().map(({ nativeElement: frame }, i) => {
+        const { top, bottom } = this.host.nativeElement.getBoundingClientRect();
+        const labelled = this.buttons().map(({ nativeElement: button }, i) => {
           const { id, state } = frames[i]!;
           const rank = id === selected ? 0 : { named: 1, suggested: 2, open: 3 }[state];
-          const label = frame.querySelector('.label')!.getBoundingClientRect();
-          return { id, rank, frame: frame.getBoundingClientRect(), label };
+          const label = button.querySelector<HTMLElement>('.label')!;
+          const [frame, at] = [button.getBoundingClientRect(), label.getBoundingClientRect()];
+          // As laid out, before it is moved: under the frame.
+          const gap = label.offsetTop - button.offsetHeight;
+          const spot = { left: at.left, width: at.width, height: at.height };
+          const under = { ...spot, top: Math.min(frame.bottom + gap, bottom - at.height) };
+          const over = { ...spot, top: frame.top - gap - at.height };
+          // A name may stand over its frame; the selected one keeps its place.
+          return {
+            id,
+            rank,
+            frame,
+            spots: rank === 1 && over.top >= top ? [under, over] : [under],
+          };
         });
-        this.quiet.set(crowded(labelled));
+        this.spots.set(arrange(labelled));
       },
     });
   }
 
-  /** A label stands under its frame, moved as far as it takes to stay in the stage. */
+  /** A label stands under its frame, or over it, moved as far as it takes to stay in the stage. */
   protected room({ left, top, width, height }: Place) {
     const center = left + width / 2;
     return {
       '--before': `${center}px`,
       '--after': `${this.stage().width - center}px`,
       '--below': `${this.stage().height - top - height}px`,
+      '--tall': `${height}px`,
     };
   }
 

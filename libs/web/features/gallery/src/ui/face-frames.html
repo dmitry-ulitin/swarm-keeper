@@ -21,7 +21,11 @@
     "
     (click)="picked.emit(face.id)"
   >
-    <span class="label" [class.quiet]="quiet().has(face.id)">
+    <span
+      class="label"
+      [class.quiet]="!spots().has(face.id)"
+      [class.over]="spots().get(face.id) === 1"
+    >
       @if (face.state === 'named') {
         {{ face.person?.name }}
       } @else if (face.person) {

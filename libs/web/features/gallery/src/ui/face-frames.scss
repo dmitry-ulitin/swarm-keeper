@@ -62,9 +62,10 @@
     0 0 0 var(--ring) var(--on-viewer);
 }
 
-// Under the frame and in the middle of it, moved as far as it takes to stay in the stage.
+// Under the frame (or over it) and in the middle of it, moved as far as it takes to stay in the stage.
 .label {
   --gap: calc(var(--line) + var(--space-0));
+  --move: min(0px, calc(var(--below) - var(--gap) - 100%));
 
   position: absolute;
   z-index: 1;
@@ -84,8 +85,12 @@
   white-space: nowrap;
   transform: translate(
     clamp(calc(-1 * var(--before)), -50%, calc(var(--after) - 100%)),
-    min(0px, calc(var(--below) - var(--gap) - 100%))
+    var(--move)
   );
+}
+
+.over {
+  --move: calc(-1 * (var(--tall) + 2 * var(--gap) + 100%));
 }
 
 // It would hide another one: it shows when its frame is pointed at or picked.

@@ -50,12 +50,12 @@ export function boxOf(from: Point, to: Point, picture: Place): Fractions | null 
 
 const part = (at: number, side: number) => (side > 0 ? Math.min(Math.max(at / side, 0), 1) : 0);
 
-/** A face with its label as they lie on the screen. */
+/** A face on the screen, and where its label may stand, the best place first. */
 export interface Labelled {
   id: string;
   frame: Place;
-  label: Place;
-  /** The selected one goes first, then names, suggestions, and faces nobody has named. */
+  spots: readonly Place[];
+  /** The selected one goes first (0), then names (1), suggestions, and faces nobody has named. */
   rank: number;
 }
 
@@ -66,17 +66,26 @@ const overlap = (a: Place, b: Place) =>
   b.top < a.top + a.height;
 
 /**
- * Whose labels would hide more than they tell: they lie on a label that goes before them or, not
- * being a name (`rank` of 2 and more), on somebody else's face.
+ * Which of its places each label takes; one without any is not shown. No label lies on another,
+ * and only a name may lie on somebody else's face. While a name finds no place, nobody is asked
+ * about either: a dashed frame says as much.
  */
-export function crowded(faces: readonly Labelled[]): Set<string> {
-  const quiet = new Set<string>();
+export function arrange(faces: readonly Labelled[]): Map<string, number> {
+  const taken = new Map<string, number>();
   const shown: Place[] = [];
-  for (const { id, label, rank } of faces.toSorted((a, b) => a.rank - b.rank)) {
-    const onFace =
-      rank >= 2 && faces.some((other) => other.id !== id && overlap(label, other.frame));
-    if (onFace || shown.some((other) => overlap(label, other))) quiet.add(id);
-    else shown.push(label);
+  let crowded = false;
+  for (const { id, spots, rank } of faces.toSorted((a, b) => a.rank - b.rank)) {
+    if (crowded && rank > 1) break;
+    const at = spots.findIndex(
+      (spot) =>
+        !shown.some((other) => overlap(spot, other)) &&
+        (rank <= 1 || !faces.some((other) => other.id !== id && overlap(spot, other.frame))),
+    );
+    if (at < 0) crowded ||= rank === 1;
+    else {
+      taken.set(id, at);
+      shown.push(spots[at]!);
+    }
   }
-  return quiet;
+  return taken;
 }

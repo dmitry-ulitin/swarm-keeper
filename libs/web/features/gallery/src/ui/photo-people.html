@@ -141,7 +141,9 @@
         data-test="mark-person"
         [class.drawing]="drawing()"
         [attr.aria-pressed]="drawing()"
-        (click)="marking.emit()"
+        [disabled]="!canDraw()"
+        disabledInteractive
+        (click)="canDraw() && marking.emit()"
       >
         <mat-icon svgIcon="add" />
         {{

@@ -149,6 +149,27 @@ describe('FaceFrames', () => {
     expect(v.el.querySelector('[data-test="face-rubber"]')).toBeNull();
   });
 
+  it('drawing ended in the middle of a drag begins anew', async () => {
+    const v = await setup();
+    const drawing = async (on: boolean) => {
+      v.host.drawing.set(on);
+      await v.fixture.whenStable();
+    };
+    await drawing(true);
+    await v.point('pointerdown', 60, 140);
+    await v.point('pointermove', 180, 300);
+    await drawing(false);
+    await drawing(true);
+    expect(v.el.querySelector('[data-test="face-rubber"]')).toBeNull();
+    await v.point('pointerup', 590, 490);
+    expect(v.host.drawn).not.toHaveBeenCalled();
+    // A touch is another pointer every time.
+    await v.point('pointerdown', 300, 300, { pointerId: 2 });
+    await v.point('pointerup', 360, 340, { pointerId: 2 });
+    expect(v.host.drawn).toHaveBeenCalledTimes(1);
+    expect(v.host.drawn.mock.calls[0]![0].x).toBeCloseTo(0.5);
+  });
+
   it('one under 2% of a side is dropped, and so is one the system took away', async () => {
     const v = await setup();
     v.host.drawing.set(true);

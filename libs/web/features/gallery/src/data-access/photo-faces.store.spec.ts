@@ -305,9 +305,58 @@ describe('PhotoFacesStore', () => {
     expect(faces.refuse).toHaveBeenCalled();
   });
 
-  it('the card’s face is the chosen one at once', async () => {
-    const { store, faces } = setup();
+  it('an answer or an Undo that ends after the viewer was left reads nobody; the next visit does', async () => {
+    const { store, people, faces } = setup();
     await store.show('a');
+    const said = (await store.refuse('maybe'))!;
+    for (const last of [() => store.remove('nobody'), () => store.undo(said)]) {
+      const slow = later<{ actionId: string; count: number; person: null }>();
+      faces.remove.mockReturnValueOnce(slow.promise);
+      faces.undo.mockReturnValueOnce(slow.promise as Promise<never>);
+      const ending = last();
+      store.leave();
+      people.list.mockClear();
+      slow.resolve({ actionId: 'd1', count: 1, person: null });
+      await ending;
+      expect(people.list).not.toHaveBeenCalled();
+      await store.show('a');
+      expect(people.list).toHaveBeenCalledTimes(1);
+      faces.remove.mockReset();
+      faces.undo.mockReset();
+    }
+  });
+
+  it('somebody just named is among the people, whatever goes on a card meanwhile', async () => {
+    const { store, people } = setup();
+    await store.show('a');
+    const slow = later<{ people: Person[] }>();
+    people.list.mockReturnValueOnce(slow.promise);
+    await store.name('nobody', { name: 'New' });
+    const all = [someone(VALYA, 'named'), someone(KOLYA), someone({ id: 'new', name: 'New' })];
+    people.list.mockResolvedValue({ people: all });
+    await store.useOnCard('named');
+    slow.resolve({ people: [someone(VALYA), someone(KOLYA)] });
+    await settle();
+    expect(store.people()).toEqual(all);
+  });
+
+  it('a reading that takes over from the first one and fails says so', async () => {
+    const { store, faces, ids } = setup();
+    faces.ofPhoto.mockReturnValueOnce(later<PhotoFaces>().promise);
+    void store.show('a');
+    faces.ofPhoto.mockRejectedValueOnce({ status: 500 });
+    await store.mark({ x: 0.5, y: 0.1, w: 0.1, h: 0.1 }, { name: 'X' });
+    await settle();
+    expect(store.status()).toBe('error');
+    await store.retry();
+    expect(store.status()).toBe('ready');
+    expect(ids()).toHaveLength(3);
+  });
+
+  it('the card’s face is the chosen one at once', async () => {
+    const { store, faces, people } = setup();
+    await store.show('a');
+    people.list.mockReturnValueOnce(later<{ people: Person[] }>().promise);
     await store.useOnCard('named');
     expect(faces.useOnCard).toHaveBeenCalledWith('valya', 'named');
     expect(store.people().find((p) => p.id === 'valya')!.faceId).toBe('named');

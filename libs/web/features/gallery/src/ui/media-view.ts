@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
+import type { Size } from './face-geometry';
 
 /** What the viewer shows for one asset: a photo, or a video in its rendition's state. */
 export interface MediaItem {
@@ -29,7 +30,22 @@ export class MediaView {
     source: () => this.item().id,
     computation: () => false,
   });
+  /**
+   * The size of the preview shown, once it is known. Its proportions may be others than the
+   * original's: a RAW is shown by the picture the camera put in it.
+   */
+  readonly shown = linkedSignal<string, Size | null>({
+    source: () => this.item().id,
+    computation: () => null,
+  });
   protected readonly preview = computed(() => `/api/v1/assets/${this.item().id}/preview`);
   protected readonly video = computed(() => `/api/v1/assets/${this.item().id}/video`);
   protected readonly videoStatus = computed(() => this.item().video?.status ?? 'processing');
+
+  protected loaded(event: Event): void {
+    const image = event.currentTarget as HTMLImageElement;
+    // The one before it may still come while this one is being put in.
+    if (image.getAttribute('src') !== this.preview()) return;
+    this.shown.set({ width: image.naturalWidth, height: image.naturalHeight });
+  }
 }

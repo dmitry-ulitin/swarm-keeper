@@ -138,7 +138,10 @@ class FakeFaces {
   undo = vi.fn(async (actionId: string) => {
     this.photos = this.before.get(actionId)!;
   });
-  useOnCard = vi.fn(async () => ({}));
+  useOnCard = vi.fn(async (personId: string, faceId: string) => {
+    this.people = this.people.map((one) => (one.id === personId ? { ...one, faceId } : one));
+    return {};
+  });
 }
 
 interface Options {
@@ -148,6 +151,8 @@ interface Options {
   personal?: boolean;
   lang?: 'en' | 'ru';
   closed?: boolean;
+  /** The size of the previews; null: none has come yet. */
+  picture?: { width: number; height: number } | null;
 }
 
 const MEMBER = ['asset:read', 'asset:create', 'asset:delete', 'face:name', 'face:delete'];
@@ -204,8 +209,24 @@ async function open(o: Options = {}, url = '/photos/a') {
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(url);
   const router = TestBed.inject(Router);
+  let picture = o.picture === undefined ? { width: 300, height: 200 } : o.picture;
+  let loaded: string | null = null;
+  /** The preview comes, as it does by itself in a browser. */
+  const load = () => {
+    const img = document.querySelector<HTMLImageElement>('[data-test="viewer-photo"]');
+    if (!img || !picture || img.src === loaded) return;
+    loaded = img.src;
+    for (const [name, value] of [
+      ['naturalWidth', picture.width],
+      ['naturalHeight', picture.height],
+    ] as const) {
+      Object.defineProperty(img, name, { value, configurable: true });
+    }
+    img.dispatchEvent(new Event('load'));
+  };
   const settle = async () => {
     for (let i = 0; i < 6; i++) {
+      load();
       await new Promise((resolve) => setTimeout(resolve));
       await harness.fixture.whenStable();
     }
@@ -277,10 +298,27 @@ async function open(o: Options = {}, url = '/photos/a') {
     message()!.querySelector('button')!.click();
     await settle();
   };
+  const comes = async (size: { width: number; height: number }) => {
+    picture = size;
+    await settle();
+  };
+  /** The next naming waits until it is let go. */
+  const hold = () => {
+    let answer!: () => void;
+    server.name.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = () => resolve({ actionId: 'late', count: 1, person: KOLYA });
+      }),
+    );
+    return async () => {
+      answer();
+      await settle();
+    };
+  };
   const focused = () => (document.activeElement as HTMLElement | null)?.dataset?.['test'] ?? null;
   return {
     ...{ api, server, router, settle, q, all, text, press, key, field, type, names, selected },
-    ...{ offers, select, draw, swipe, message, snack, says, undo, focused },
+    ...{ offers, select, draw, swipe, message, snack, says, undo, focused, pointer, comes, hold },
   };
 }
 
@@ -342,6 +380,7 @@ describe('who is on the photo', () => {
     expect(frame(1).getAttribute('aria-pressed')).toBe('false');
     await v.press(frame(0));
     expect(v.selected()).toBeNull();
+    expect(document.activeElement).toBe(frame(0));
   });
 
   it('each state offers its own', async () => {
@@ -523,6 +562,24 @@ describe('who is on the photo', () => {
       expect(v.focused()).toBe('mark-person');
     });
 
+    it('an empty frame stays under a press elsewhere until it is over', async () => {
+      const v = await open();
+      await v.draw();
+      const row = v.all('photo-person').at(-1)!;
+      await v.pointer(row, 'pointerdown', 0, 0);
+      row.focus();
+      await v.settle();
+      // The row would move from under the pointer, and the click be lost.
+      expect(v.names()).toHaveLength(4);
+      await v.pointer(row, 'pointerup', 0, 0);
+      expect(v.names()).toHaveLength(3);
+      await v.draw();
+      await v.pointer(row, 'pointerdown', 0, 0);
+      row.focus();
+      await v.pointer(row, 'pointercancel', 0, 0);
+      expect(v.names()).toHaveLength(3);
+    });
+
     it('the button says what to do, and pressed again ends it', async () => {
       const v = await open();
       expect(v.text(v.q('mark-person'))).toBe('Mark a person');
@@ -569,6 +626,33 @@ describe('who is on the photo', () => {
       await nothingHappens(v);
     });
 
+    it('a release right after Escape, before the layer is gone, draws nothing', async () => {
+      const v = await open();
+      await v.press(v.q('mark-person'));
+      const layer = v.q('face-draw')!;
+      await v.pointer(layer, 'pointerdown', 330, 40);
+      const escaped = v.key('Escape');
+      await Promise.all([escaped, v.pointer(layer, 'pointerup', 390, 120)]);
+      expect(v.names()).toHaveLength(3);
+      expect(v.q('face-draw')).toBeNull();
+    });
+
+    it('Delete among the faces is not for the photo', async () => {
+      const v = await open();
+      await v.select('Grandma Valya');
+      const places = ['photo-person', 'photo-person-delete', 'face-frame', 'mark-person'];
+      for (const place of places) {
+        v.q(place)!.focus();
+        expect(v.focused()).toBe(place);
+        await v.key('Delete');
+      }
+      expect(v.api.deleteAssets).not.toHaveBeenCalled();
+      expect(v.server.remove).not.toHaveBeenCalled();
+      v.q('viewer-info')!.focus();
+      await v.key('Delete');
+      expect(v.api.deleteAssets).toHaveBeenCalledTimes(1);
+    });
+
     it('otherwise they page as ever', async () => {
       const v = await open({}, '/photos/b');
       await v.select('Who is this?');
@@ -609,23 +693,104 @@ describe('who is on the photo', () => {
 
   it('paging away during a request, the answer does not land on the next photo', async () => {
     const v = await open();
-    let answer!: () => void;
-    v.server.name.mockReturnValueOnce(
-      new Promise((resolve) => {
-        answer = () => resolve({ actionId: 'late', count: 1, person: KOLYA });
-      }),
-    );
+    const answer = v.hold();
     await v.select('Uncle Kolya');
     await v.press(v.q('photo-person-yes'));
     await v.key('ArrowRight');
     expect(v.names()).toEqual(['Who is this?']);
     const { activeElement } = document;
-    answer();
-    await v.settle();
+    await answer();
     expect(v.names()).toEqual(['Who is this?']);
     expect(document.activeElement).toBe(activeElement);
     // It was given all the same, and can be taken back.
     await v.says('This is Uncle Kolya');
+  });
+
+  describe('a late answer leaves the focus where it has gone', () => {
+    it('to the name of another face', async () => {
+      const v = await open();
+      const answer = v.hold();
+      await v.select('Uncle Kolya');
+      await v.press(v.q('photo-person-yes'));
+      await v.select('Who is this?');
+      await v.type('Aun');
+      const field = v.field();
+      await answer();
+      expect(v.names()[1]).toBe('Uncle Kolya');
+      expect(document.activeElement).toBe(field);
+      expect(field!.value).toBe('Aun');
+    });
+
+    it('to the name of a frame just drawn, which stays', async () => {
+      const v = await open();
+      const answer = v.hold();
+      await v.select('Uncle Kolya');
+      await v.press(v.q('photo-person-yes'));
+      await v.draw();
+      await answer();
+      expect(v.names()).toHaveLength(4);
+      expect(v.focused()).toBe('pick-input');
+    });
+
+    it('to another row', async () => {
+      const v = await open();
+      const answer = v.hold();
+      await v.select('Uncle Kolya');
+      await v.press(v.q('photo-person-yes'));
+      await v.select('Grandma Valya');
+      await answer();
+      expect(document.activeElement).toBe(v.all('photo-person')[0]);
+    });
+
+    it('to the next photo, after Use on the card', async () => {
+      const v = await open();
+      let answer!: () => void;
+      v.server.useOnCard.mockReturnValueOnce(
+        new Promise((resolve) => (answer = () => resolve({}))),
+      );
+      await v.select('Grandma Valya');
+      await v.press(v.q('photo-person-use'));
+      await v.key('ArrowRight');
+      const { activeElement } = document;
+      answer();
+      await v.says('This face is on the card now');
+      await v.settle();
+      expect(document.activeElement).toBe(activeElement);
+    });
+  });
+
+  describe('a preview of other proportions than the original, as a RAW may have', () => {
+    const SQUARE = { width: 200, height: 200 };
+
+    it('has the frames where the faces are seen', async () => {
+      const v = await open({ picture: SQUARE });
+      // 400 by 400 in the middle of the stage.
+      const { left, top, width, height } = v.all('face-frame')[0]!.style;
+      expect([left, top, width, height].map((px) => Math.round(parseFloat(px)))).toEqual([
+        140, 80, 40, 80,
+      ]);
+      await v.draw();
+      await v.type('Aunt Lena');
+      await v.key('Enter');
+      const box = v.server.mark.mock.calls[0]![1];
+      expect([box.x, box.y, box.w, box.h].map((n) => +n.toFixed(3))).toEqual([
+        0.575, 0.1, 0.15, 0.2,
+      ]);
+    });
+
+    it('has none, and none is drawn, until it is seen', async () => {
+      const v = await open({ picture: null });
+      expect(v.names()).toHaveLength(3);
+      expect(v.all('face-frame')).toEqual([]);
+      await v.press(v.q('mark-person'));
+      expect(v.q('face-draw')).toBeNull();
+      expect(v.text(v.q('mark-person'))).toBe('Mark a person');
+      expect(v.q('mark-person')!.getAttribute('aria-disabled')).toBe('true');
+      await v.comes(SQUARE);
+      expect(v.all('face-frame')).toHaveLength(3);
+      await v.press(v.q('mark-person'));
+      expect(v.q('face-draw')).not.toBeNull();
+    });
   });
 
   it('says that faces are still looked for, and nothing when that failed', async () => {

@@ -112,7 +112,10 @@ export const PhotoFacesStore = signalStore(
           const stays = [DRAFT, ...faces.map((face) => face.id)].includes(store.selected() ?? '');
           patchState(store, { status, found: faces, ...(stays ? {} : { selected: null }) });
         } catch {
-          if (mine === readings && !quiet) patchState(store, { status: 'error' });
+          // A quiet one may have taken over from the first.
+          if (mine === readings && (!quiet || store.status() === 'loading')) {
+            patchState(store, { status: 'error' });
+          }
         }
         if (mine === readings) reading = false;
       }
@@ -126,6 +129,11 @@ export const PhotoFacesStore = signalStore(
         } catch {
           // Without them a name is typed in full, and the server knows whose it is.
         }
+      }
+
+      /** An answer may have changed them. After the viewer was left, the next visit asks. */
+      function peopleChanged(): void {
+        if (met) void readPeople();
       }
 
       /** Sends an answer about a face, and changes it when it is taken. Null: one is on its way. */
@@ -144,7 +152,7 @@ export const PhotoFacesStore = signalStore(
           // Read before the answer was taken, the photo does not have it.
           if (store.assetId() === assetId && (mine !== shows || reading)) void read(true);
           viewer.facesChanged();
-          void readPeople();
+          peopleChanged();
           return { actionId, assetId, faceId, person };
         } catch (error) {
           if (isGone(error) && store.assetId() === assetId) void read(true);
@@ -262,17 +270,17 @@ export const PhotoFacesStore = signalStore(
         async useOnCard(id: string): Promise<void> {
           const { id: personId } = byId(id)!.person!;
           await api.useOnCard(personId, id);
-          peopleReadings++;
           patchState(store, ({ people }) => ({
             people: people.map((one) => (one.id === personId ? { ...one, faceId: id } : one)),
           }));
+          peopleChanged();
         },
 
         /** Takes an answer back, whatever is shown by now. */
         async undo({ actionId, assetId, faceId }: Said): Promise<void> {
           await api.undo(actionId);
           viewer.facesChanged();
-          void readPeople();
+          peopleChanged();
           if (store.assetId() !== assetId) return;
           await read(true);
           if (store.selected() === null && !store.engaged() && byId(faceId)) {

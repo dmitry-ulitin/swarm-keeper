@@ -237,13 +237,13 @@
         @default {
           @if (media(); as item) {
             <sk-media-view [item]="item" />
-            @if (peopled(); as photo) {
+            @if (picture(); as size) {
               <sk-face-frames
                 class="faces"
                 [faces]="faces.faces()"
                 [selected]="faces.selected()"
-                [width]="photo.width"
-                [height]="photo.height"
+                [width]="size.width"
+                [height]="size.height"
                 [drawing]="faces.drawing()"
                 (picked)="answers.pick($event)"
                 (drawn)="answers.drawn($event)"
@@ -297,6 +297,7 @@
               [waiting]="faces.status() === 'waiting'"
               [failed]="faces.status() === 'error'"
               [canMark]="canMark()"
+              [canDraw]="picture() !== null"
               [canUse]="canUse()"
               [drawing]="faces.drawing()"
               (picked)="answers.pick($event)"

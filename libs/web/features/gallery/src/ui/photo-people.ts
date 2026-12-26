@@ -32,6 +32,11 @@ export interface RowFace extends FrameFace {
   templateUrl: './photo-people.html',
   styleUrl: './photo-people.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:pointerdown)': 'pressed = true',
+    '(document:pointerup)': 'released()',
+    '(document:pointercancel)': 'released()',
+  },
 })
 export class PhotoPeople {
   /** Left to right. */
@@ -47,6 +52,8 @@ export class PhotoPeople {
   readonly waiting = input(false);
   readonly failed = input(false);
   readonly canMark = input(false);
+  /** The picture is there to draw on. */
+  readonly canDraw = input(true);
   /** The selected face can be shown on the card of its person, and is not yet. */
   readonly canUse = input(false);
   readonly drawing = input(false);
@@ -63,6 +70,8 @@ export class PhotoPeople {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly pick = viewChild(PersonPick);
+  protected pressed = false;
+  private afterPress: (() => void) | null = null;
   /** Nobody to show, nothing to do and nothing to wait for. */
   protected readonly blank = computed(
     () => this.faces().length === 0 && !this.canMark() && !this.waiting() && !this.failed(),
@@ -85,22 +94,33 @@ export class PhotoPeople {
     this.show(row ?? null);
   }
 
-  /** Whether the focus is here, or nowhere: what it was on is gone. */
-  hasFocus(): boolean {
+  /** Whether the focus is still with a face, or nowhere: what it was on is gone. */
+  hasFocus(id: string): boolean {
     const { activeElement } = document;
-    return activeElement === document.body || this.host.nativeElement.contains(activeElement);
+    const row = activeElement?.closest<HTMLElement>('[data-face]');
+    return activeElement === document.body || row?.dataset['face'] === id;
   }
 
   /** A frame nobody was named for goes when its field is left. */
   protected left(id: string, event: FocusEvent): void {
     if (id !== this.draft()) return;
     const field = event.currentTarget as HTMLElement;
-    setTimeout(() => {
-      const typed = field.querySelector('input')?.value.trim();
-      // Another window takes the focus and gives it back.
-      const back = field.contains(document.activeElement);
-      if (field.isConnected && !typed && !back) this.removed.emit(id);
-    });
+    const drop = () =>
+      setTimeout(() => {
+        const typed = field.querySelector('input')?.value.trim();
+        // Another window takes the focus and gives it back.
+        const back = field.contains(document.activeElement);
+        if (field.isConnected && !typed && !back) this.removed.emit(id);
+      });
+    // What is being pressed must not move before the click.
+    if (this.pressed) this.afterPress = drop;
+    else drop();
+  }
+
+  protected released(): void {
+    this.pressed = false;
+    this.afterPress?.();
+    this.afterPress = null;
   }
 
   private show(row: Element | null): void {

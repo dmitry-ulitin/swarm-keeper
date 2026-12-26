@@ -13,6 +13,11 @@ import type { PhotoPeople } from '../ui';
 /** The messages, with an Undo or not, stay this long (as on the timeline). */
 const SNACK_MS = 8000;
 
+interface Lead {
+  field?: boolean;
+  after?: string;
+}
+
 const codeOf = (error: unknown) =>
   (error as { error?: { code?: string } } | null)?.error?.code ?? null;
 
@@ -38,12 +43,14 @@ export class FaceAnswers {
     // On a phone the keyboard would cover what else can be done.
     const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     // From a frame, too: what can be done with the face is in its row.
-    this.lead(id, picked !== null && !touch, picked !== null);
+    if (picked) this.lead(id, { field: !touch });
   }
 
   drawn(box: Box): void {
+    // Ended meanwhile: the layer hears of the release until it is gone.
+    if (!this.store.drawing()) return;
     this.store.drawn(box);
-    this.lead(DRAFT, true);
+    this.lead(DRAFT, { field: true });
   }
 
   /** Names a face, or the frame just drawn. */
@@ -53,7 +60,7 @@ export class FaceAnswers {
       id === DRAFT && box ? this.store.mark(box, who) : this.store.name(id, who),
       'named',
     );
-    if (this.shown(said)) this.lead(said.faceId);
+    if (this.shown(said)) this.lead(said.faceId, { after: id });
   }
 
   confirm(id: string): Promise<void> {
@@ -64,7 +71,9 @@ export class FaceAnswers {
   /** The name comes off first; then the right one is asked for. */
   async refuse(id: string): Promise<void> {
     const said = await this.tell(this.store.refuse(id), 'refused');
-    if (this.shown(said) && this.store.selected() === id) this.lead(id, true);
+    if (this.shown(said) && this.store.selected() === id) {
+      this.lead(id, { field: true, after: id });
+    }
   }
 
   async remove(id: string): Promise<void> {
@@ -75,17 +84,19 @@ export class FaceAnswers {
     const ids = this.store.faces().map((face) => face.id);
     const at = ids.indexOf(id);
     const next = ids[at + 1] ?? ids[at - 1] ?? null;
-    if (this.shown(await this.tell(this.store.remove(id), 'deleted'))) this.lead(next);
+    const said = await this.tell(this.store.remove(id), 'deleted');
+    if (this.shown(said)) this.lead(next, { after: id });
   }
 
   async useOnCard(id: string): Promise<void> {
+    const photo = this.store.assetId();
     try {
       await this.store.useOnCard(id);
       this.say('used');
     } catch {
       this.say('failed');
     }
-    this.lead(id);
+    if (this.store.assetId() === photo) this.lead(id, { after: id });
   }
 
   /** Ends drawing, drops a frame or leaves the name field. False: there was none of them. */
@@ -102,16 +113,17 @@ export class FaceAnswers {
   }
 
   /**
-   * Leads the focus to a face's row or name field; unless `away`, only if it has not gone
-   * elsewhere meanwhile.
+   * Leads the focus to a face's row or name field. `after`: the face an answer was about, which
+   * may come late; the focus follows only from there, and never from a mark being made.
    */
-  private lead(id: string | null, field = false, away = field): void {
+  private lead(id: string | null, { field = false, after }: Lead = {}): void {
     if (this.page.destroyed) return;
     afterNextRender(
       () => {
         const list = this.list();
+        if (after && (this.store.engaged() || !list?.hasFocus(after))) return;
         if (field && this.store.asked()?.id === id) list?.focusField();
-        else if (away || list?.hasFocus()) list?.focusRow(id);
+        else list?.focusRow(id);
       },
       { injector: this.injector },
     );
