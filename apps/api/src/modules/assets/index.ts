@@ -21,7 +21,15 @@ export {
   timelineItems,
   toItem,
 } from './timeline.service.js';
-export { FACE_MODEL, blobsToLookAt, requestFaces, spreadFaces } from './face-request.js';
+export {
+  FACE_MODEL,
+  blobsToLookAt,
+  markStale,
+  releaseFaces,
+  requestFaces,
+  requestGrouping,
+  spreadFaces,
+} from './face-request.js';
 export { type Box, overlap } from './face-place.js';
 export {
   CROP_FACE,

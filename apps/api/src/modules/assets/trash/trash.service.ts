@@ -8,6 +8,8 @@ import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../../database/index.js';
 import { recordAuditEvent } from '../../audit/index.js';
 import { TRASH_DAYS } from '../../identity/index.js';
+import { JobsService } from '../../jobs/index.js';
+import { releaseFaces, requestFaces } from '../face-request.js';
 import { LOCAL_TEXT, type TimelineItem, parseLimit, toItem } from '../timeline.service.js';
 import { visibleAssets } from '../visibility.js';
 import { PurgeService, purgeAssets } from './purge.service.js';
@@ -91,6 +93,7 @@ export class TrashService {
   constructor(
     private readonly familyDb: FamilyDb,
     private readonly purger: PurgeService,
+    private readonly jobs: JobsService,
   ) {}
 
   /** The caller's trash, most recently deleted first. */
@@ -165,7 +168,7 @@ export class TrashService {
         ).map((r) => r.id),
       );
       for (const id of ids) if (!found.has(id)) throw notFound(id);
-      await purgeAssets(trx, ctx.familyId, ctx.userId, ids);
+      await purgeAssets(trx, ctx.familyId, ctx.userId, ids, this.jobs);
     });
     await this.purger.sweep(ctx.familyId);
     return { purged: ids };
@@ -184,7 +187,7 @@ export class TrashService {
             .limit(500)
             .execute()
         ).map((r) => r.id);
-        await purgeAssets(trx, ctx.familyId, ctx.userId, ids);
+        await purgeAssets(trx, ctx.familyId, ctx.userId, ids, this.jobs);
         return ids.length;
       });
       purged += batch;
@@ -238,7 +241,7 @@ export class TrashService {
       const { others } = await deleteRights(trx, ctx);
       const rows = await inTrash(trx, ctx, others)
         .where('asset.id', 'in', ids)
-        .select(['asset.id', 'asset.ownerId', 'asset.blobId'])
+        .select(['asset.id', 'asset.ownerId', 'asset.blobId', 'asset.kind'])
         .orderBy('asset.id')
         .forUpdate()
         .execute();
@@ -261,7 +264,7 @@ export class TrashService {
           .where('deletedAt', 'is', null)
           .executeTakeFirst();
         if (live) {
-          await purgeAssets(trx, ctx.familyId, ctx.userId, [id]);
+          await purgeAssets(trx, ctx.familyId, ctx.userId, [id], this.jobs);
           alreadyLive.push(id);
           continue;
         }
@@ -279,6 +282,15 @@ export class TrashService {
         });
         restored.push(id);
       }
+      // Nobody looks at a photo in the trash, nor compares its faces: both are due now.
+      const photos = restored.filter((id) => found.get(id)!.kind === 'photo');
+      await requestFaces(
+        trx,
+        this.jobs,
+        ctx.familyId,
+        photos.map((id) => found.get(id)!.blobId),
+      );
+      await releaseFaces(trx, this.jobs, ctx.familyId, photos);
       return { restored, alreadyLive };
     });
   }

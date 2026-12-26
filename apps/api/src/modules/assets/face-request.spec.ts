@@ -8,7 +8,7 @@ import { faceKit } from '../faces/testing.js';
 import type { Auth } from '../identity/create-auth.js';
 /* eslint-enable @sheriff-arch/sheriff/encapsulation */
 import { JobsService } from '../jobs/index.js';
-import { FACE_MODEL, requestFaces, spreadFaces } from './face-request.js';
+import { FACE_MODEL, releaseFaces, requestFaces, spreadFaces } from './face-request.js';
 import { FIND_FACES, GROUP_FACES } from './jobs.js';
 import type { Person } from './people.testing.js';
 import { startArchiveApp } from './testing.js';
@@ -43,6 +43,23 @@ describe('requestFaces', () => {
       await sql`select 1 from pgboss.job
         where name = ${name} and data->>'familyId' = ${who.ctx.familyId}`.execute(db)
     ).rows.length;
+
+  const card = (who: Person, name: string) =>
+    run(who, async (trx) => {
+      const { id } = await trx
+        .insertInto('person')
+        .values({ familyId: who.ctx.familyId, name })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return id;
+    });
+  /** The people whose averages are to be made again. */
+  const stale = async (who: Person) =>
+    (
+      await run(who, (trx) =>
+        trx.selectFrom('person').select('id').where('facesStale', '=', true).execute(),
+      )
+    ).map((p) => p.id);
 
   it('asks for ready blobs of live photos, never looked at or by another model', async () => {
     const a = await newFamily().person();
@@ -113,6 +130,26 @@ describe('requestFaces', () => {
     ]);
     expect(await count(GROUP_FACES, b)).toBe(1);
     expect(await count(FIND_FACES, b)).toBe(0);
+  });
+
+  it('marks a person stale whose face was found again by another model', async () => {
+    const a = await newFamily().person();
+    const mine = await seed(a);
+    const [anna, vera] = [await card(a, 'Anna'), await card(a, 'Vera')];
+    await seedFace(a, mine.id, { person: anna });
+    await seedFace(a, (await seed(a)).id, { person: vera });
+    // Lost its vector while the photo was a document, say; the same place is found by the new one.
+    await run(a, async (trx) => {
+      const { id, ...row } = await trx
+        .selectFrom('blobFace')
+        .selectAll()
+        .where('blobId', '=', mine.blobId)
+        .executeTakeFirstOrThrow();
+      await trx.deleteFrom('blobFace').where('id', '=', id).execute();
+      await trx.insertInto('blobFace').values(row).execute();
+      await spreadFaces(trx, a.ctx.familyId, mine.blobId);
+    });
+    expect(await stale(a)).toEqual([anna]);
   });
 
   it('waits for a run that is settling the blob, and then gives its faces', async () => {
@@ -216,6 +253,63 @@ describe('requestFaces', () => {
     await set(a, doc.blobId, { processingStatus: 'ready' });
     await atOnce(a, doc.blobId, () => [upload(a, 'no-exif.jpg'), upload(b, 'no-exif.jpg')]);
     expect((await blobOf(a, doc.blobId)).facesStatus).toBe('pending');
+    expect(await count(FIND_FACES, a)).toBe(1);
+  });
+
+  it('releases faces: open ones wait, and what named and grouped ones told is stale', async () => {
+    const a = await newFamily().person();
+    const [anna, vera] = [await card(a, 'Anna'), await card(a, 'Vera')];
+    const group = async () =>
+      run(a, (trx) =>
+        trx
+          .insertInto('faceGroup')
+          .values({
+            familyId: a.ctx.familyId,
+            vector: Buffer.alloc(2048),
+            ...{ size: 1, model: FACE_MODEL },
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow(),
+      );
+    const [mine, others] = [await group(), await group()];
+    const photo = await seed(a);
+    const released = [
+      await seedFace(a, photo.id, { group: mine.id }),
+      await seedFace(a, photo.id, { suggested: vera }),
+    ];
+    const named = await seedFace(a, photo.id, { person: anna });
+    const deleted = await seedFace(a, photo.id, { state: 'deleted', placedAt: new Date() });
+    const other = await seedFace(a, (await seed(a)).id, { group: others.id });
+    const faces = () => run(a, (trx) => trx.selectFrom('face').selectAll().orderBy('id').execute());
+    const before = new Map((await faces()).map((f) => [f.id, f]));
+    await run(a, (trx) => releaseFaces(trx, app.get(JobsService), a.ctx.familyId, [photo.id]));
+    const after = new Map((await faces()).map((f) => [f.id, f]));
+    for (const id of released) {
+      expect(after.get(id)).toMatchObject({
+        ...{ state: 'open', groupId: null, suggestedId: null, similarity: null, placedAt: null },
+      });
+    }
+    for (const id of [named, deleted, other]) expect(after.get(id)).toEqual(before.get(id));
+    expect(await stale(a)).toEqual([anna]);
+    const groups = await run(a, (trx) =>
+      trx.selectFrom('faceGroup').select('id').where('stale', '=', true).execute(),
+    );
+    expect(groups).toEqual([mine]);
+    expect(await count(GROUP_FACES, a)).toBe(1);
+
+    await run(a, (trx) => releaseFaces(trx, app.get(JobsService), a.ctx.familyId, []));
+    const plain = await seed(a);
+    await run(a, (trx) => releaseFaces(trx, app.get(JobsService), a.ctx.familyId, [plain.id]));
+    expect(await count(GROUP_FACES, a)).toBe(1);
+  });
+
+  it('a restored photo is looked at if it never was; a restored document is not', async () => {
+    const a = await newFamily().person();
+    const photo = await seed(a, { deleted: true });
+    const doc = await seed(a, { kind: 'document', deleted: true });
+    await a.post('/assets/restore', { ids: [photo.id, doc.id] }).expect(200);
+    expect((await blobOf(a, photo.blobId)).facesStatus).toBe('pending');
+    expect((await blobOf(a, doc.blobId)).facesStatus).toBeNull();
     expect(await count(FIND_FACES, a)).toBe(1);
   });
 });

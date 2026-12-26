@@ -9,7 +9,7 @@ import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { JobsService } from '../jobs/index.js';
 import { titleFromName } from './document-title.js';
-import { requestFaces } from './face-request.js';
+import { releaseFaces, requestFaces } from './face-request.js';
 import { requestText } from './text-request.js';
 import { parseIds } from './trash/ids-input.js';
 import { mayChangeVisibility, visibleAssets } from './visibility.js';
@@ -98,13 +98,14 @@ export class KindService {
           changed.map((id) => found.get(id)!.blobId),
         );
       } else {
-        // Its faces, unless it has them from when it was a photo.
+        // Its faces; those it has from when it was a photo are compared again.
         await requestFaces(
           trx,
           this.jobs,
           ctx.familyId,
           changed.map((id) => found.get(id)!.blobId),
         );
+        await releaseFaces(trx, this.jobs, ctx.familyId, changed);
       }
       for (const id of changed) {
         await recordAuditEvent(trx, {

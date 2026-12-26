@@ -534,7 +534,7 @@ describe('finding faces', () => {
           .set({ deletedAt: new Date() })
           .where('id', '=', p.id)
           .execute();
-        await purgeAssets(trx, a.ctx.familyId, null, [p.id]);
+        await purgeAssets(trx, a.ctx.familyId, null, [p.id], app.get(JobsService));
       });
     const parkedBefore = await orphans(a);
     await find(a, p.blobId);

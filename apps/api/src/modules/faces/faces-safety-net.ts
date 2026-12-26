@@ -7,9 +7,11 @@ import {
   FIND_FACES,
   blobsToLookAt,
   requestFaces,
+  requestGrouping,
 } from '../assets/index.js';
 import { JobsService } from '../jobs/index.js';
 import { hasModels } from './engine/models.js';
+import { needsGrouping } from './group-faces.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 /**
@@ -26,8 +28,9 @@ const BATCH = 500;
  * The faces safety net, nightly and at worker start (A15): photos nobody asked about, and those
  * another model looked at, are asked for; pending ones with no job are queued again, or, when
  * asked for over 3 days ago and their job was tried and failed, fail with `FACES_FAILED` instead.
- * While this worker has no models none fails, and those queued again count as asked for now. Also
- * forgets the answers nobody can undo any more. Runs family by family, as no one in particular.
+ * While this worker has no models none fails, and those queued again count as asked for now. Where
+ * faces wait for grouping, or averages for being made again, it asks for that. Also forgets the
+ * answers nobody can undo any more. Runs family by family, as no one in particular.
  */
 @Injectable()
 export class FacesSafetyNet {
@@ -46,6 +49,9 @@ export class FacesSafetyNet {
       if (queued > 0) {
         this.logger.log(`Family ${familyId}: faces queued for ${queued} photos`);
       }
+      await this.familyDb.run({ familyId, userId: SYSTEM_ACTOR }, async (trx) => {
+        if (await needsGrouping(trx)) await requestGrouping(trx, this.jobs, familyId);
+      });
     }
   }
 

@@ -7,6 +7,7 @@ import { faceKit } from '../../faces/testing.js';
 import type { Auth } from '../../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { createMember } from '../../identity/testing.js';
+import { JobsService } from '../../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../../storage/index.js';
 import { ProcessBlob } from '../process-blob.js';
 import { startArchiveApp, storedFixture } from '../testing.js';
@@ -87,7 +88,9 @@ describe('purge', () => {
     const keys = await keysOf(s.ctx, s.blobId);
     expect(keys).toHaveLength(5);
     await trash(s.ctx, s.assetId);
-    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, s.ctx.userId, [s.assetId]));
+    await familyDb.run(s.ctx, (trx) =>
+      purgeAssets(trx, s.ctx.familyId, s.ctx.userId, [s.assetId], app.get(JobsService)),
+    );
     await purge.sweep(s.ctx.familyId);
     const r = await rows(s.ctx, s.blobId, s.assetId);
     expect([r.asset, r.blob, r.derivatives, r.meta, r.orphans]).toEqual([[], [], [], [], []]);
@@ -119,12 +122,16 @@ describe('purge', () => {
     const trashedTwin = await add(true);
     const keys = await keysOf(s.ctx, s.blobId);
     await trash(s.ctx, s.assetId);
-    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [s.assetId]));
+    await familyDb.run(s.ctx, (trx) =>
+      purgeAssets(trx, s.ctx.familyId, null, [s.assetId], app.get(JobsService)),
+    );
     await purge.sweep(s.ctx.familyId);
     let r = await rows(s.ctx, s.blobId, s.assetId);
     expect([r.asset, r.blob.length, r.derivatives.length, r.orphans]).toEqual([[], 1, 3, []]);
     const live = await add(false);
-    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [trashedTwin.id]));
+    await familyDb.run(s.ctx, (trx) =>
+      purgeAssets(trx, s.ctx.familyId, null, [trashedTwin.id], app.get(JobsService)),
+    );
     await purge.sweep(s.ctx.familyId);
     r = await rows(s.ctx, s.blobId, live.id);
     expect([r.asset.length, r.blob.length, r.derivatives.length, r.orphans]).toEqual([1, 1, 3, []]);
@@ -159,7 +166,9 @@ describe('purge', () => {
         faces: (await trx.selectFrom('face').select('assetId').execute()).map((r) => r.assetId),
       }));
     const purgeOne = (id: string) =>
-      familyDb.run(a.ctx, (trx) => purgeAssets(trx, a.ctx.familyId, null, [id]));
+      familyDb.run(a.ctx, (trx) =>
+        purgeAssets(trx, a.ctx.familyId, null, [id], app.get(JobsService)),
+      );
     const { found } = await state();
     expect(found).toHaveLength(1);
     await purgeOne(mine.id);
@@ -174,7 +183,9 @@ describe('purge', () => {
     const s = await storedFixture(app, db, auth, 'exif-orient6.jpg', 'image/jpeg');
     await app.get(ProcessBlob).run(s.job);
     // A purge picked the id while it was in the trash; a restore won the row before the delete.
-    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [s.assetId]));
+    await familyDb.run(s.ctx, (trx) =>
+      purgeAssets(trx, s.ctx.familyId, null, [s.assetId], app.get(JobsService)),
+    );
     await purge.sweep(s.ctx.familyId);
     const r = await rows(s.ctx, s.blobId, s.assetId);
     expect([r.asset.length, r.blob.length, r.derivatives.length]).toEqual([1, 1, 3]);
@@ -189,12 +200,12 @@ describe('purge', () => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     const first = familyDb.run(s.ctx, async (trx) => {
-      await purgeAssets(trx, s.ctx.familyId, null, [s.assetId]);
+      await purgeAssets(trx, s.ctx.familyId, null, [s.assetId], app.get(JobsService));
       await held;
     });
     await new Promise((resolve) => setTimeout(resolve, 150));
     const second = familyDb.run(s.ctx, (trx) =>
-      purgeAssets(trx, s.ctx.familyId, null, [s.assetId]),
+      purgeAssets(trx, s.ctx.familyId, null, [s.assetId], app.get(JobsService)),
     );
     await new Promise((resolve) => setTimeout(resolve, 150));
     release();
@@ -207,7 +218,9 @@ describe('purge', () => {
     const s = await storedFixture(app, db, auth, 'exif-orient6.jpg', 'image/jpeg');
     await app.get(ProcessBlob).run(s.job);
     await trash(s.ctx, s.assetId);
-    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [s.assetId]));
+    await familyDb.run(s.ctx, (trx) =>
+      purgeAssets(trx, s.ctx.familyId, null, [s.assetId], app.get(JobsService)),
+    );
     let failures = 1;
     const flaky: BlobStorage = Object.create(storage, {
       delete: {

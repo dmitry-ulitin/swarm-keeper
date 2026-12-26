@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
-import { FACE_MODEL, FIND_FACES } from '../assets/index.js';
+import { FACE_MODEL, FIND_FACES, GROUP_FACES } from '../assets/index.js';
 // Test helpers of other modules: tests only.
 /* eslint-disable @sheriff-arch/sheriff/encapsulation */
 import type { Person } from '../assets/people.testing.js';
@@ -11,6 +11,7 @@ import type { Auth } from '../identity/create-auth.js';
 import { JobsService } from '../jobs/index.js';
 import { FacesSafetyNet } from './faces-safety-net.js';
 import { FakeEngine, faceKit } from './testing.js';
+import { vectorBytes } from './vectors.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -19,7 +20,7 @@ describe('FacesSafetyNet', () => {
   let db: Database;
   let auth: Auth;
   const kit = faceKit(() => ({ app, db, auth }));
-  const { newFamily, seed } = kit;
+  const { newFamily, seed, seedFace } = kit;
   const now = new Date();
 
   beforeAll(async () => {
@@ -203,6 +204,40 @@ describe('FacesSafetyNet', () => {
       expect((await statusOf(a, blobId)).facesStatus).toBe('pending');
       expect(await jobsFor(blobId)).toBe(1);
     }
+  });
+
+  it('asks for grouping where faces wait or averages are stale, and nowhere else', async () => {
+    const people = [];
+    for (let i = 0; i < 5; i++) people.push(await newFamily().person());
+    const [waits, person, group, drawn, trashed] = people;
+    await seedFace(waits, (await seed(waits)).id);
+    await seedFace(drawn, (await seed(drawn)).id, { drawn: true });
+    await seedFace(trashed, (await seed(trashed, { deleted: true })).id);
+    await app
+      .get(FamilyDb)
+      .run(person.ctx, (trx) =>
+        trx
+          .insertInto('person')
+          .values({ familyId: person.ctx.familyId, name: 'Anna', facesStale: true })
+          .execute(),
+      );
+    await app.get(FamilyDb).run(group.ctx, (trx) =>
+      trx
+        .insertInto('faceGroup')
+        .values({
+          familyId: group.ctx.familyId,
+          vector: vectorBytes(kit.vector(1)),
+          ...{ size: 1, model: FACE_MODEL, stale: true },
+        })
+        .execute(),
+    );
+    await run();
+    const grouping = async (who: Person) =>
+      (
+        await sql`select 1 from pgboss.job where name = ${GROUP_FACES}
+          and data->>'familyId' = ${who.ctx.familyId}`.execute(db)
+      ).rows.length;
+    expect(await Promise.all(people.map(grouping))).toEqual([1, 1, 1, 0, 0]);
   });
 
   it('forgets what could be undone after a day', async () => {

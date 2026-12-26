@@ -10,6 +10,7 @@ import { ProcessBlob } from '../assets/process-blob.js';
 import { purgeAssets } from '../assets/trash/purge.service.js';
 import type { Auth } from '../identity/create-auth.js';
 /* eslint-enable @sheriff-arch/sheriff/encapsulation */
+import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import { CropFace, facePicture, pictureSquare } from './crop-face.js';
 import { FakeEngine, faceKit } from './testing.js';
@@ -135,7 +136,7 @@ describe('CropFace', () => {
           .set({ deletedAt: new Date() })
           .where('id', '=', p.id)
           .execute();
-        await purgeAssets(trx, a.ctx.familyId, null, [p.id]);
+        await purgeAssets(trx, a.ctx.familyId, null, [p.id], app.get(JobsService));
       });
     };
     try {

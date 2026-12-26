@@ -3,6 +3,8 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { faceKit } from '../faces/testing.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { createUser, uniqueEmail } from '../identity/testing.js';
@@ -12,6 +14,7 @@ let app: INestApplication;
 let db: Database;
 let auth: Auth;
 const { newFamily, seed, album, link } = albumKit(() => ({ app, db, auth }));
+const { seedFace } = faceKit(() => ({ app, db, auth }));
 
 beforeAll(async () => {
   ({ app, db, auth } = await startAlbumsApp());
@@ -206,5 +209,47 @@ describe('what the family sees', () => {
     );
     expect((await owner.get('/family/shown').expect(200)).body.photos).toBe(501);
     expect((await owner.post('/family/shown/hide').expect(200)).body).toEqual(NOTHING);
+  });
+});
+
+describe('when who sees a photo changes, its faces are compared again', () => {
+  const placed = { suggestedId: null, placedAt: new Date() };
+  /** Photos with a face that was looked at and found to be like nobody. */
+  async function photo(who: Person, o: Parameters<typeof seed>[1]) {
+    const { id } = await seed(who, o);
+    return { id, face: await seedFace(who, id, placed) };
+  }
+  const waits = async (who: Person, faces: string[]) => {
+    const rows = await app
+      .get(FamilyDb)
+      .run(who.ctx, (trx) =>
+        trx.selectFrom('face').select(['id', 'placedAt']).where('id', 'in', faces).execute(),
+      );
+    const { rows: jobs } = await sql`select 1 from pgboss.job where name = 'face.group'
+      and data->>'familyId' = ${who.ctx.familyId}`.execute(db);
+    return { waiting: rows.filter((r) => r.placedAt === null).length, asked: jobs.length > 0 };
+  };
+
+  it('shown with an album, by adding to it or by sharing it', async () => {
+    const who = await newFamily().person('member');
+    const added = await photo(who, { visibility: 'private' });
+    const shared = await photo(who, { visibility: 'private' });
+    const first = await album(who);
+    const second = await album(who, { visibility: 'private' });
+    await link(who, second.id, shared.id);
+    expect(await waits(who, [added.face, shared.face])).toEqual({ waiting: 0, asked: false });
+    await who.post(`/albums/${first.id}/assets`, { ids: [added.id], share: true }).expect(200);
+    expect(await waits(who, [added.face])).toEqual({ waiting: 1, asked: true });
+    await who.patch(`/albums/${second.id}`, { visibility: 'family', share: true }).expect(200);
+    expect(await waits(who, [shared.face])).toEqual({ waiting: 1, asked: true });
+  });
+
+  it('hidden all at once, in the trash too', async () => {
+    const owner = await newFamily().person('owner');
+    const live = await photo(owner, {});
+    const trashed = await photo(owner, { deleted: true });
+    await leaveAlone(owner);
+    await owner.post('/family/shown/hide').expect(200);
+    expect(await waits(owner, [live.face, trashed.face])).toEqual({ waiting: 2, asked: true });
   });
 });

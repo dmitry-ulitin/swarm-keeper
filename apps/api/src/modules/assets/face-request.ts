@@ -84,7 +84,90 @@ export async function requestFaces(
     if (facesStatus !== 'ready' || asked.has(id)) continue;
     changed += (await spreadFaces(trx, familyId, id)).length;
   }
-  if (changed > 0) await jobs.send(trx, GROUP_FACES, { familyId });
+  if (changed > 0) await requestGrouping(trx, jobs, familyId);
+}
+
+/** Asks for the family's faces to be grouped, in `trx`; a run that finds nothing to do is cheap. */
+export async function requestGrouping(
+  trx: Transaction<DB>,
+  jobs: JobsService,
+  familyId: string,
+): Promise<void> {
+  await jobs.send(trx, GROUP_FACES, { familyId });
+}
+
+/**
+ * Who sees these photos changed, or they are back: their open faces wait for grouping again, and
+ * the groups and people their faces told about are stale; asks for grouping when there are any.
+ * The photos are locked by the caller, already changed.
+ */
+export async function releaseFaces(
+  trx: Transaction<DB>,
+  jobs: JobsService,
+  familyId: string,
+  assetIds: string[],
+): Promise<void> {
+  if (assetIds.length === 0) return;
+  const faces = await lockFaces(trx, assetIds);
+  if (faces.length === 0) return;
+  const open = faces.filter((f) => f.state === 'open').map((f) => f.id);
+  if (open.length > 0) {
+    await trx
+      .updateTable('face')
+      .set({ groupId: null, suggestedId: null, similarity: null, placedAt: null })
+      .where('id', 'in', open)
+      .execute();
+  }
+  await markStale(trx, faces);
+  await requestGrouping(trx, jobs, familyId);
+}
+
+/**
+ * The faces of these photos that averages may be made of, locked. The lock is what keeps the
+ * grouping job honest: it reads who sees a photo only after locking its faces, so it either saw
+ * the caller's change or put the faces where the caller now finds them.
+ */
+export function lockFaces(trx: Transaction<DB>, assetIds: readonly string[]) {
+  return trx
+    .selectFrom('face')
+    .select(['id', 'state', 'groupId', 'personId'])
+    .where('assetId', 'in', assetIds)
+    .where('state', '!=', 'deleted')
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+}
+
+/**
+ * The averages these faces went into are made again by the next grouping. Everyone who changes
+ * faces locks in this order: faces, groups, people, each by id.
+ */
+export async function markStale(
+  trx: Transaction<DB>,
+  faces: readonly { groupId: string | null; personId: string | null }[],
+): Promise<void> {
+  const groups = [...new Set(faces.flatMap((f) => f.groupId ?? []))];
+  if (groups.length > 0) {
+    await trx
+      .selectFrom('faceGroup')
+      .select('id')
+      .where('id', 'in', groups)
+      .orderBy('id')
+      .forNoKeyUpdate()
+      .execute();
+    await trx.updateTable('faceGroup').set({ stale: true }).where('id', 'in', groups).execute();
+  }
+  const people = [...new Set(faces.flatMap((f) => f.personId ?? []))];
+  if (people.length > 0) {
+    await trx
+      .selectFrom('person')
+      .select('id')
+      .where('id', 'in', people)
+      .orderBy('id')
+      .forNoKeyUpdate()
+      .execute();
+    await trx.updateTable('person').set({ facesStale: true }).where('id', 'in', people).execute();
+  }
 }
 
 /**
@@ -109,13 +192,14 @@ export async function spreadFaces(
     .selectFrom('asset')
     .leftJoin('face', 'face.assetId', 'asset.id')
     .select(['asset.id as assetId', 'face.id', 'face.blobFaceId', 'face.source', 'face.state'])
-    .select(['face.x', 'face.y', 'face.w', 'face.h'])
+    .select(['face.personId', 'face.x', 'face.y', 'face.w', 'face.h'])
     .where('asset.blobId', '=', blobId)
     .where('asset.kind', '=', 'photo')
     .orderBy('asset.id')
     .execute();
   const now = new Date();
   const changed: string[] = [];
+  const relinked: { groupId: null; personId: string | null }[] = [];
   for (const assetId of new Set(rows.map((r) => r.assetId))) {
     const had = rows.flatMap(({ x, y, w, h, ...r }) =>
       r.assetId === assetId && r.id !== null
@@ -142,6 +226,7 @@ export async function spreadFaces(
         })
         .where('id', '=', face.id)
         .execute();
+      relinked.push({ groupId: null, personId: face.personId });
     }
     const gone = lost.filter((f) => f.state === 'open' && !pairs.has(f)).map((f) => f.id);
     if (gone.length > 0) {
@@ -167,6 +252,8 @@ export async function spreadFaces(
   if (changed.length > 0) {
     await trx.updateTable('asset').set({ updatedAt: now }).where('id', 'in', changed).execute();
   }
+  // A named face has another vector now.
+  await markStale(trx, relinked);
   return changed;
 }
 

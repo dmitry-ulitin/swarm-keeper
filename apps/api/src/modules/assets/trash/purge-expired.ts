@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DATABASE, type Database, FamilyDb, SYSTEM_ACTOR } from '../../../database/index.js';
+import { JobsService } from '../../jobs/index.js';
 import { PurgeService, purgeAssets } from './purge.service.js';
 import { TRASH_DAYS } from './trash.service.js';
 import { restoreMemberFiles } from '../../identity/index.js';
@@ -20,6 +21,7 @@ export class PurgeExpired {
     @Inject(DATABASE) private readonly db: Database,
     private readonly familyDb: FamilyDb,
     private readonly purger: PurgeService,
+    private readonly jobs: JobsService,
   ) {}
 
   /** Returns how many assets were deleted for good. */
@@ -70,7 +72,7 @@ export class PurgeExpired {
               .limit(BATCH)
               .execute()
           ).map((a) => a.id);
-          await purgeAssets(trx, familyId, null, ids);
+          await purgeAssets(trx, familyId, null, ids, this.jobs);
           return ids.length;
         });
         purged += batch;

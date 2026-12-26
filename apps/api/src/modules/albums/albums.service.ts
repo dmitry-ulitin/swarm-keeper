@@ -9,6 +9,7 @@ import { type Expression, type Transaction, expressionBuilder, sql } from 'kysel
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
 import { type Visibility, isUuid, setVisibilityIn, visibleAssets } from '../assets/index.js';
 import { recordAuditEvent } from '../audit/index.js';
+import { JobsService } from '../jobs/index.js';
 import type { AlbumInput, AlbumPatch } from './album-input.js';
 import {
   type AlbumRights,
@@ -68,7 +69,10 @@ export function visibleAlbums(trx: Transaction<DB>, ctx: FamilyContext) {
 /** Albums of the family, created, changed and deleted, each as the caller may see it. */
 @Injectable()
 export class AlbumsService {
-  constructor(private readonly familyDb: FamilyDb) {}
+  constructor(
+    private readonly familyDb: FamilyDb,
+    private readonly jobs: JobsService,
+  ) {}
 
   list(ctx: FamilyContext): Promise<{ albums: Album[] }> {
     return this.familyDb.run(ctx, async (trx) => {
@@ -124,7 +128,7 @@ export class AlbumsService {
         if (patch.visibility !== album.visibility) {
           if (patch.visibility === 'private') await refuseOthersPhotos(trx, ctx, id);
           if (patch.visibility === 'family' && patch.share) {
-            await shareOwnPrivate(trx, ctx, id);
+            await shareOwnPrivate(trx, ctx, id, this.jobs);
           }
           changes.visibility = patch.visibility;
           await audit(trx, ctx, id, 'album.visibility', {
@@ -263,7 +267,12 @@ async function refuseOthersPhotos(trx: Transaction<DB>, ctx: FamilyContext, albu
   if (others.any) throw new ConflictException({ code: 'ALBUM_HAS_OTHERS_PHOTOS', params: {} });
 }
 
-async function shareOwnPrivate(trx: Transaction<DB>, ctx: FamilyContext, albumId: string) {
+async function shareOwnPrivate(
+  trx: Transaction<DB>,
+  ctx: FamilyContext,
+  albumId: string,
+  jobs: JobsService,
+) {
   const ids = (
     await trx
       .selectFrom('albumAsset')
@@ -276,7 +285,7 @@ async function shareOwnPrivate(trx: Transaction<DB>, ctx: FamilyContext, albumId
       .orderBy('asset.id')
       .execute()
   ).map((r) => r.id);
-  if (ids.length > 0) await setVisibilityIn(trx, ctx, ids, 'family');
+  if (ids.length > 0) await setVisibilityIn(trx, ctx, ids, 'family', jobs);
 }
 
 function toAlbum(

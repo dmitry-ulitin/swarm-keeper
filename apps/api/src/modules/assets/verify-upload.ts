@@ -203,6 +203,7 @@ export class VerifyUpload {
           job.familyId,
           job.userId,
           trashed.map((a) => a.id),
+          this.jobs,
         );
         await recordAuditEvent(trx, {
           familyId: job.familyId,

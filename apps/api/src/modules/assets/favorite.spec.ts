@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
+import { JobsService } from '../jobs/index.js';
 import { type Person, peopleKit } from './people.testing.js';
 import { startArchiveApp } from './testing.js';
 import { purgeAssets } from './trash/purge.service.js';
@@ -154,7 +155,7 @@ describe('POST /assets/favorite', () => {
         .set({ deletedAt: new Date() })
         .where('id', '=', gone.id)
         .execute();
-      await purgeAssets(trx, member.ctx.familyId, null, [gone.id]);
+      await purgeAssets(trx, member.ctx.familyId, null, [gone.id], app.get(JobsService));
     });
     expect(await rows(member, gone.id)).toEqual([]);
 

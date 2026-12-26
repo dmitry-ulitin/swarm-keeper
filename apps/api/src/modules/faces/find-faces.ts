@@ -4,8 +4,9 @@ import { type DB, type FamilyContext, FamilyDb, SYSTEM_ACTOR } from '../../datab
 import {
   DERIVATIVE_MIME,
   type FindFacesJob,
-  GROUP_FACES,
+  markStale,
   orphanKeys,
+  requestGrouping,
   spreadFaces,
 } from '../assets/index.js';
 import { type JobAttempt, JobsService } from '../jobs/index.js';
@@ -89,26 +90,22 @@ export class FindFaces {
           found.map((f) => f.pictureKey),
         );
       }
-      // Averages made of the former vectors are made again.
-      await trx
-        .updateTable('person')
-        .set({ facesStale: true })
-        .where('id', 'in', (eb) =>
-          eb
-            .selectFrom('face')
-            .innerJoin('blobFace', 'blobFace.id', 'face.blobFaceId')
-            .select('face.personId')
-            .where('blobFace.blobId', '=', blobId)
-            .where('face.state', '=', 'named')
-            .where('face.personId', 'is not', null)
-            .$narrowType<{ personId: string }>(),
-        )
+      // They lose their vectors below. Locked first, as everyone who changes faces does.
+      const told = await trx
+        .selectFrom('face')
+        .innerJoin('blobFace', 'blobFace.id', 'face.blobFaceId')
+        .select(['face.groupId', 'face.personId'])
+        .where('blobFace.blobId', '=', blobId)
+        .orderBy('face.id')
+        .forUpdate('face')
         .execute();
       const former = await trx
         .deleteFrom('blobFace')
         .where('blobId', '=', blobId)
         .returning('pictureKey')
         .execute();
+      // Averages made of the former vectors are made again.
+      await markStale(trx, told);
       if (found.length > 0) {
         await trx
           .insertInto('blobFace')
@@ -134,7 +131,7 @@ export class FindFaces {
         .execute();
       const changed = await spreadFaces(trx, familyId, blobId);
       if (changed.length + former.length > 0) {
-        await this.jobs.send(trx, GROUP_FACES, { familyId });
+        await requestGrouping(trx, this.jobs, familyId);
       }
     });
   }
