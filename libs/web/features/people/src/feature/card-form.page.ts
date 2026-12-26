@@ -20,7 +20,13 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { AppearanceService, AuthService, PeopleApi } from '@swarm-keeper/web-core';
+import {
+  AppearanceService,
+  AuthService,
+  type MayLeave,
+  PeopleApi,
+  UnsavedChanges,
+} from '@swarm-keeper/web-core';
 import { firstValueFrom } from 'rxjs';
 import {
   type PersonCard,
@@ -40,7 +46,6 @@ import {
   contactsOf,
   draftsOf,
 } from '../ui';
-import type { MayLeave } from './keep-unsaved';
 
 const MAX_NAME = 200;
 const MAX_NAME_PART = 100;
@@ -100,6 +105,8 @@ export class CardFormPage implements MayLeave {
   private readonly transloco = inject(TranslocoService);
   protected readonly lang = inject(AppearanceService).lang;
   private readonly nameField = viewChild<ElementRef<HTMLElement>>('nameField');
+
+  private readonly contactRows = viewChild(ContactRows);
 
   protected readonly resource = cardResource(this.id);
   /** The card the form was filled from. */
@@ -183,6 +190,7 @@ export class CardFormPage implements MayLeave {
   );
 
   constructor() {
+    inject(UnsavedChanges).hold(this);
     effect(() => {
       const card = this.resource.hasValue() ? this.resource.value() : undefined;
       if (card && this.id()) untracked(() => this.fill(card));
@@ -217,7 +225,7 @@ export class CardFormPage implements MayLeave {
       this.cardForm().errorSummary()[0]?.fieldTree().focusBoundControl();
       return;
     }
-    if (Object.keys(this.contactErrors()).length > 0) return;
+    if (this.toWrongContact()) return;
     this.busy.set(true);
     const { rows } = this.filled();
     const rowsThen = this.contacts();
@@ -255,8 +263,18 @@ export class CardFormPage implements MayLeave {
     }
     const sent = /^contacts\.(\d+)\b/.exec(String(params['field'] ?? ''))?.[1];
     const row = sent === undefined ? undefined : rowOf(Number(sent));
-    if (row) this.refusedContact.set(row);
-    else this.error.set(errorKey(error));
+    if (row) {
+      this.refusedContact.set(row);
+      this.toWrongContact();
+    } else this.error.set(errorKey(error));
+  }
+
+  /** Leads to the first contact that is wrong, if any. */
+  private toWrongContact(): boolean {
+    const [first] = Object.keys(this.contactErrors());
+    if (first === undefined) return false;
+    this.contactRows()?.focusValue(Number(first));
+    return true;
   }
 
   /** The contacts to send, and the rows they come from. */

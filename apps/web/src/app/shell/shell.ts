@@ -23,7 +23,7 @@ import { filter, firstValueFrom, map } from 'rxjs';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { DownloadIndicator } from '@swarm-keeper/feature-downloads';
 import { UNSENT_UPLOADS, UploadButton, UploadIndicator } from '@swarm-keeper/feature-upload';
-import { AuthService, CanDirective } from '@swarm-keeper/web-core';
+import { AuthService, CanDirective, UnsavedChanges } from '@swarm-keeper/web-core';
 import { ConfirmSwitchDialog, type ConfirmSwitchData } from './confirm-switch.dialog';
 import { FamilySwitcher } from './family-switcher';
 import { announceNewcomers } from './newcomers';
@@ -79,6 +79,7 @@ export class Shell {
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly unsent = inject(UNSENT_UPLOADS);
+  private readonly unsaved = inject(UnsavedChanges);
   private readonly transloco = inject(TranslocoService);
   private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');
 
@@ -142,7 +143,7 @@ export class Shell {
   );
 
   protected async switchFamily(id: string): Promise<void> {
-    if (!(await this.mayStopUploads(id))) return;
+    if (!(await this.unsaved.mayLeave()) || !(await this.mayStopUploads(id))) return;
     return this.reopen(async () => {
       await this.auth.switchFamily(id);
       this.tabs.postMessage(id);
@@ -166,7 +167,7 @@ export class Shell {
     this.switching.set(true);
     try {
       await change();
-      await this.router.navigateByUrl('/');
+      await this.unsaved.leave(() => this.router.navigateByUrl('/'));
     } catch {
       this.snackBar.open(this.transloco.translate('shell.familySwitchFailed'), undefined, {
         duration: 6000,
@@ -180,17 +181,19 @@ export class Shell {
   private async askToSignIn(): Promise<void> {
     this.switching.set(true);
     try {
-      await this.router.navigateByUrl(`/login?returnUrl=${encodeURIComponent(this.router.url)}`);
+      const login = `/login?returnUrl=${encodeURIComponent(this.router.url)}`;
+      await this.unsaved.leave(() => this.router.navigateByUrl(login));
     } finally {
       this.settle();
     }
   }
 
   protected async signOut(): Promise<void> {
+    if (!(await this.unsaved.mayLeave())) return;
     await this.auth.signOut();
     this.switching.set(true);
     try {
-      await this.router.navigateByUrl('/login');
+      await this.unsaved.leave(() => this.router.navigateByUrl('/login'));
     } finally {
       this.settle();
     }

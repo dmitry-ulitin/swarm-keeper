@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { BASE_URL, OWNER } from '../env.js';
 import {
   clientIp,
+  createFamily,
   createMember,
   ownerIn,
   ownerSecret,
@@ -193,4 +194,76 @@ test('two people edit one card', async ({ page, browser, lang }, info) => {
   await expect(contacts(second)).toHaveText([written]);
   await expect(second.locator(hook('card'))).toContainText('Call after eleven');
   await context.close();
+});
+
+test('two members got each other’s cards, and the owner exchanges them', async ({ page, lang }) => {
+  const [first, second] = [uniqueEmail('swap-a'), uniqueEmail('swap-b')];
+  for (const email of [first, second]) await createMember(email, PASSWORD, lang);
+  const cardOf = async (email: string) => {
+    const { rows } = await sql(
+      'select p.id from person p join "user" u on u.id = p.user_id where u.email = $1',
+      [email],
+    );
+    return (rows[0] as { id: string }).id;
+  };
+  const [a, b] = [await cardOf(first), await cardOf(second)];
+  await (await ownerIn(OWNER.family)).ctx.dispose();
+  await signInPage(page, OWNER.email, OWNER.password, ownerSecret());
+
+  await page.goto(`/people/${a}`);
+  await page.locator(hook('card-account-change')).click();
+  await page.locator(hook('account-option')).filter({ hasText: second }).click();
+  await expect(page.locator(hook('account-warning'))).toBeVisible();
+  await page.locator(hook('account-save')).click();
+  await expect(page.locator(hook('account-save'))).toHaveCount(0);
+  expect([await cardOf(first), await cardOf(second)]).toEqual([b, a]);
+});
+
+test('a form with changes asks before the family is switched or the session ends', async ({
+  page,
+  lang,
+}, info) => {
+  const tag = `${info.project.name}-${Date.now()}`;
+  const email = uniqueEmail('unsaved');
+  const family = `Unsaved ${tag}`;
+  await createMember(email, PASSWORD, lang);
+  await signInPage(page, email, PASSWORD);
+  const second = await createFamily(family, email, lang);
+  const accepted = await page.context().request.post('/api/auth/organization/accept-invitation', {
+    data: { invitationId: second },
+    headers: { origin: BASE_URL, 'x-forwarded-for': clientIp() },
+  });
+  expect(accepted.ok(), await accepted.text()).toBe(true);
+
+  await page.goto('/people/new');
+  const name = page.locator(hook('form-name'));
+  await name.fill(`Typed ${tag}`);
+  const switchFamily = async () => {
+    await page.locator(hook('family')).click();
+    await page.locator(`${hook('family-option')}[aria-checked="false"]`).click();
+  };
+
+  const stay = async () => {
+    await page.locator(hook('form-stay')).click();
+    await expect(page.locator(hook('form-stay'))).toHaveCount(0);
+  };
+
+  await switchFamily();
+  await stay();
+  await expect(name).toHaveValue(`Typed ${tag}`);
+  await page.locator(hook('user-menu')).click();
+  await page.locator(hook('sign-out')).click();
+  await stay();
+  await expect(name).toHaveValue(`Typed ${tag}`);
+
+  await switchFamily();
+  await page.locator(hook('form-leave')).click();
+  await expect(page).toHaveURL(`${BASE_URL}/`);
+  await expect(page.locator(hook('form-leave'))).toHaveCount(0);
+
+  // A form without changes is no obstacle.
+  await page.goto('/people/new');
+  await page.locator(hook('user-menu')).click();
+  await page.locator(hook('sign-out')).click();
+  await expect(page).toHaveURL(/\/login$/);
 });

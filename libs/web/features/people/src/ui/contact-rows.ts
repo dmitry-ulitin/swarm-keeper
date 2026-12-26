@@ -109,6 +109,11 @@ export class ContactRows {
     else this.focus(Math.min(index, this.rows().length - 1), 'contact-remove');
   }
 
+  /** Leads to the value of a row, to correct it. */
+  focusValue(row: number): void {
+    this.focus(row, 'contact-value');
+  }
+
   /** Puts the focus into a row (or the whole list) once it is drawn. */
   private focus(row: number | null, hook: string): void {
     afterNextRender(

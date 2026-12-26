@@ -4,14 +4,18 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
+import {
+  AppearanceService,
+  AuthService,
+  keepUnsaved,
+  provideWebCore,
+} from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { PersonCard } from '../data-access';
 import { LeaveFormDialog } from '../ui';
 import { CardFormPage } from './card-form.page';
-import { keepUnsaved } from './keep-unsaved';
 import { FEATURE, MEMBER, UI, VIEWER, card, fileLoader, literalText, tick } from './testing';
 
 const VALYA = card('p1', 'Бабушка Валя', {
@@ -113,6 +117,22 @@ async function render(
 }
 
 describe('CardFormPage', () => {
+  it('Save leads to the first contact that is wrong', async () => {
+    const { all, type, press, http } = await render('/people/p1/edit', { card: VALYA });
+    await type(all('contact-value')[0]!, '12');
+    await press('form-save');
+    http.expectNone({ method: 'PATCH' });
+    expect(document.activeElement).toBe(all('contact-value')[0]);
+  });
+
+  it('a contact the server refuses is led to as well', async () => {
+    const { all, type, press, refuse } = await render('/people/p1/edit', { card: VALYA });
+    await type(all('contact-value')[1]!, '@valentina');
+    await press('form-save');
+    await refuse('INVALID_REQUEST', { field: 'contacts.1.value' }, 400);
+    expect(document.activeElement).toBe(all('contact-value')[1]);
+  });
+
   it('opens filled in, and sends only what changed', async () => {
     const { q, all, type, saves, press, patch, settle, router } = await render('/people/p1/edit', {
       card: VALYA,

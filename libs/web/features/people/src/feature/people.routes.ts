@@ -1,7 +1,6 @@
 import type { Routes } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { familyGuard } from '@swarm-keeper/web-core';
-import { keepUnsaved } from './keep-unsaved';
+import { familyGuard, keepUnsaved } from '@swarm-keeper/web-core';
 
 /** `/people`, a card, and its form, children of the signed-in shell (which holds authGuard). */
 export const PEOPLE_ROUTES: Routes = [
