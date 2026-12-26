@@ -1,0 +1,39 @@
+// Tokens only.
+.title {
+  overflow-wrap: anywhere;
+}
+
+.holder {
+  display: flex;
+  justify-content: center;
+}
+
+// The place is held until the photo's own size is known.
+.holder.loading {
+  min-block-size: 50vh;
+  border-radius: var(--radius-sm);
+  background: var(--media-placeholder);
+}
+
+.photo {
+  position: relative;
+}
+
+img {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 65vh;
+  border-radius: var(--radius-sm);
+}
+
+// Around the face, which may be small, and seen on any photo: a light line between two dark ones.
+.frame {
+  --line: var(--focus-ring-width);
+
+  position: absolute;
+  border-radius: var(--radius-xs);
+  outline: var(--line) solid var(--on-viewer);
+  outline-offset: var(--line);
+  box-shadow: 0 0 0 calc(var(--line) * 3) var(--viewer-bg);
+  pointer-events: none;
+}

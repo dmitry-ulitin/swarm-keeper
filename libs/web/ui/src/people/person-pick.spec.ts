@@ -36,12 +36,14 @@ const PEOPLE: PickPerson[] = [
     label="Кто это?"
     [people]="people()"
     [busy]="busy()"
+    [text]="text()"
     (picked)="picked.push($event)"
   />`,
 })
 class Host {
   readonly people = signal(PEOPLE);
   readonly busy = signal(false);
+  readonly text = signal('');
   readonly picked: PickedPerson[] = [];
   readonly pick = viewChild.required(PersonPick);
 }
@@ -245,6 +247,17 @@ describe('PersonPick', () => {
     await type('Оля');
     host.pick().submit();
     expect(host.picked).toEqual([{ name: 'Оля' }]);
+  });
+
+  it('can begin with a name, to be corrected', async () => {
+    const { host, input, settle, type } = await render();
+    host.text.set('Тётя Оль');
+    await settle();
+    expect(input.value).toBe('Тётя Оль');
+    host.pick().submit();
+    await type('Тётя Оля');
+    host.pick().submit();
+    expect(host.picked).toEqual([{ name: 'Тётя Оль' }, { name: 'Тётя Оля' }]);
   });
 
   it('has no literal text in its template', () => {

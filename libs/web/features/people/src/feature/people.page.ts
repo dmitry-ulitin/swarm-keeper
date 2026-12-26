@@ -83,11 +83,8 @@ export class PeoplePage {
   );
 
   private readonly faces = newFacesResource();
-  /** Groups of faces nobody has said a word about, the rare ones too; none while not known. */
-  protected readonly newFaces = computed(() => {
-    const page = this.faces.hasValue() ? this.faces.value() : null;
-    return page ? page.total + page.rare : 0;
-  });
+  /** Groups of faces nobody has said a word about, the rare ones apart; null while not known. */
+  protected readonly newFaces = computed(() => (this.faces.hasValue() ? this.faces.value() : null));
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));

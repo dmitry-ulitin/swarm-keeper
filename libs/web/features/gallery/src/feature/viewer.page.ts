@@ -115,9 +115,7 @@ export class ViewerPage {
   private alive = true;
 
   /** Opened from a tile: closing goes back in history, so the page beneath keeps its place. */
-  private readonly fromTile =
-    this.router.currentNavigation()?.extras.state?.['fromTimeline'] === true ||
-    this.router.currentNavigation()?.extras.state?.['fromAlbum'] === true;
+  private readonly fromTile = this.openedFromTile();
   private readonly id = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('id') ?? '')),
     { requireSync: true },
@@ -208,6 +206,15 @@ export class ViewerPage {
 
   protected next(): void {
     this.step('next', this.store.nextId());
+  }
+
+  private openedFromTile(): boolean {
+    // Opened from another page (People), the viewer is made when the navigation is over: the
+    // outlet comes with the page beneath. The entry in history still has the state.
+    const state =
+      this.router.currentNavigation()?.extras.state ??
+      (this.location.getState() as Record<string, unknown> | null);
+    return state?.['fromTimeline'] === true || state?.['fromAlbum'] === true;
   }
 
   protected close(): void {

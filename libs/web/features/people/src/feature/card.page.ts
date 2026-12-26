@@ -90,11 +90,12 @@ export class CardPage {
       key: contact.type ? `people.types.${contact.type}` : `people.kinds.${contact.kind}`,
     })),
   );
-  /** Nothing but the shown name, and maybe an account. */
+  /** Nothing but the shown name, and maybe an account: not even a photo. */
   protected readonly bare = computed(() => {
     const card = this.card();
     return (
       !!card &&
+      card.photoCount === 0 &&
       card.contacts.length === 0 &&
       ![
         card.surname,

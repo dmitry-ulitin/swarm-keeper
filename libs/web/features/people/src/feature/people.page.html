@@ -37,11 +37,17 @@
     }
   </mat-form-field>
 
-  @if (newFaces() > 0) {
-    <a class="faces" routerLink="/people/faces" data-test="people-faces">
-      {{ 'people.faces.line' | transloco: { count: newFaces() } }}
-      <mat-icon svgIcon="chevron_right" aria-hidden="true" />
-    </a>
+  @if (newFaces(); as faces) {
+    @if (faces.total > 0 || faces.rare > 0) {
+      <a class="faces" routerLink="/people/faces" data-test="people-faces">
+        @if (faces.total > 0) {
+          {{ 'people.faces.line' | transloco: { count: faces.total } }}
+        } @else {
+          {{ 'people.faces.lineRare' | transloco }}
+        }
+        <mat-icon svgIcon="chevron_right" aria-hidden="true" />
+      </a>
+    }
   }
 
   @if (people.error()) {

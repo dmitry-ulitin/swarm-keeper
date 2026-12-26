@@ -1,0 +1,41 @@
+<h2 mat-dialog-title class="title">{{ data.title }}</h2>
+<mat-dialog-content>
+  @if (status() === 'failed') {
+    <p role="alert" data-test="face-photo-failed">{{ 'people.faces.photoFailed' | transloco }}</p>
+  } @else {
+    <div class="holder" [class.loading]="status() === 'loading'">
+      <div class="photo">
+        <img
+          alt=""
+          data-test="face-photo-image"
+          [src]="src"
+          (load)="status.set('ready')"
+          (error)="status.set('failed')"
+        />
+        @if (status() === 'ready') {
+          <span class="frame" data-test="face-photo-frame" [style]="frame()"></span>
+        }
+      </div>
+    </div>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <!-- The state makes the viewer's own way back lead here, not to the timeline. -->
+  <a
+    matButton="text"
+    data-test="face-photo-open"
+    mat-dialog-close
+    [routerLink]="['/photos', data.face.assetId]"
+    [state]="{ fromTimeline: true }"
+    >{{ 'people.faces.openPhoto' | transloco }}</a
+  >
+  <button
+    matButton="filled"
+    type="button"
+    data-test="face-photo-close"
+    cdkFocusInitial
+    mat-dialog-close
+  >
+    {{ 'people.faces.close' | transloco }}
+  </button>
+</mat-dialog-actions>

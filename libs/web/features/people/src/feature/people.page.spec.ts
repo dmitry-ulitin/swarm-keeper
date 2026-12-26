@@ -203,11 +203,11 @@ describe('PeoplePage', () => {
     ]);
   });
 
-  it('leads to the new faces while there are some, rare ones too', async () => {
+  it('leads to the new faces while there are some; rare ones have no number', async () => {
     for (const [total, rare, text] of [
       [8, 0, 'Новые лица: 8 групп'],
-      [1, 2, 'Новые лица: 3 группы'],
-      [0, 1, 'Новые лица: 1 группа'],
+      [1, 2, 'Новые лица: 1 группа'],
+      [0, 1, 'Новые лица: остались только редкие'],
     ] as const) {
       const { answer, http, settle, hook } = await render();
       expect(hook('people-faces')).toBeNull();

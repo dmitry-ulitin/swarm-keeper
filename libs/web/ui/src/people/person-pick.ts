@@ -4,8 +4,8 @@ import {
   type ElementRef,
   computed,
   input,
+  linkedSignal,
   output,
-  signal,
   viewChild,
 } from '@angular/core';
 import {
@@ -61,12 +61,14 @@ export class PersonPick {
   readonly label = input.required<string>();
   /** The last pick is being saved: nothing is picked meanwhile, and the field keeps the focus. */
   readonly busy = input(false);
+  /** The text to begin with: a name to be corrected. */
+  readonly text = input('');
   readonly picked = output<PickedPerson>();
 
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
   private readonly trigger = viewChild.required(MatAutocompleteTrigger);
 
-  protected readonly typed = signal('');
+  protected readonly typed = linkedSignal(() => this.text());
   /** Whose name has the text; those whose name begins with it first. */
   protected readonly matches = computed(() => {
     const text = loose(this.typed());

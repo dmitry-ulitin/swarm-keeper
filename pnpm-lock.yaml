@@ -1078,6 +1078,9 @@ importers:
       '@jsverse/transloco':
         specifier: 8.4.0
         version: 8.4.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)(typescript@6.0.3)
+      '@ngrx/signals':
+        specifier: 22.0.1
+        version: 22.0.1(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)
       '@swarm-keeper/api-client':
         specifier: workspace:*
         version: link:../../api-client

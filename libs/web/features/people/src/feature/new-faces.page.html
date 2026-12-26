@@ -1,0 +1,124 @@
+<section class="page" data-test="new-faces">
+  @if (person(); as id) {
+    <a class="back" matButton="text" data-test="faces-back" [routerLink]="['/people', id]">
+      <mat-icon svgIcon="arrow_back" />{{ 'people.faces.back' | transloco }}
+    </a>
+  } @else {
+    <a class="back" matButton="text" routerLink="/people" data-test="faces-back">
+      <mat-icon svgIcon="arrow_back" />{{ 'people.title' | transloco }}
+    </a>
+  }
+
+  <header class="head">
+    <h1 #heading class="title" tabindex="-1">{{ 'people.faces.title' | transloco }}</h1>
+    @if (person()) {
+      <a class="all" routerLink="/people/faces" data-test="faces-all">{{
+        'people.faces.all' | transloco
+      }}</a>
+    } @else if (store.total() > 0) {
+      <span class="left" data-test="faces-left">{{
+        'people.faces.left' | transloco: { count: store.total() }
+      }}</span>
+    }
+  </header>
+
+  @if (store.waiting() > 0) {
+    <p class="waiting" role="status" data-test="faces-waiting">
+      {{ 'people.faces.waiting' | transloco: { count: store.waiting() } }}
+    </p>
+  }
+
+  @if (failed()) {
+    <p class="note" role="alert" data-test="faces-error">
+      {{ 'people.faces.loadError' | transloco }}
+      <button matButton="text" type="button" data-test="faces-retry" (click)="open()">
+        {{ 'people.faces.tryAgain' | transloco }}
+      </button>
+    </p>
+  }
+
+  @for (section of sections(); track section.name) {
+    <h2 class="section">{{ section.title | transloco }}</h2>
+    <ul class="list" [attr.data-test]="'faces-' + section.name + '-section'">
+      @for (row of section.rows; track row.id) {
+        <li><ng-container *ngTemplateOutlet="one; context: { $implicit: row }" /></li>
+      }
+    </ul>
+  }
+  @if (store.next() !== null) {
+    @if (store.status() === 'error') {
+      <ng-container *ngTemplateOutlet="again; context: { retry: store.more }" />
+    } @else {
+      <span #end class="end"></span>
+    }
+  }
+
+  @if (none()) {
+    @if (person()) {
+      <p class="empty" data-test="faces-no-similar">{{ 'people.faces.noSimilar' | transloco }}</p>
+    } @else if (store.rareTotal() > 0) {
+      <p class="only-rare">{{ 'people.faces.onlyRare' | transloco }}</p>
+    } @else if (store.waiting() === 0) {
+      <p class="empty" data-test="faces-empty">
+        <mat-icon svgIcon="group" aria-hidden="true" />{{ 'people.faces.empty' | transloco }}
+      </p>
+    }
+  }
+
+  @if (showRare()) {
+    <h2 class="section">
+      <button
+        type="button"
+        class="rare"
+        data-test="faces-rare"
+        [attr.aria-expanded]="store.rareOpen()"
+        (click)="store.toggleRare()"
+      >
+        {{ 'people.faces.rare' | transloco: { count: store.rareTotal() } }}
+        <mat-icon
+          [svgIcon]="store.rareOpen() ? 'keyboard_arrow_down' : 'chevron_right'"
+          aria-hidden="true"
+        />
+      </button>
+    </h2>
+    @if (store.rareOpen()) {
+      <ul class="list" data-test="faces-rare-section">
+        @for (row of store.rare(); track row.id) {
+          <li><ng-container *ngTemplateOutlet="one; context: { $implicit: row }" /></li>
+        }
+      </ul>
+      @if (store.rareStatus() === 'error') {
+        <ng-container *ngTemplateOutlet="again; context: { retry: store.retryRare }" />
+      } @else if (store.rareNext() !== null) {
+        <span #rareEnd class="end"></span>
+      }
+    }
+  }
+</section>
+
+<ng-template #one let-row>
+  <sk-face-row
+    data-test="faces-row"
+    [row]="row"
+    [people]="store.people()"
+    [canDelete]="canDelete()"
+    [places]="places()"
+    (toggled)="store.toggle(row.key, $event)"
+    (more)="more(row)"
+    (folded)="store.fold(row.key)"
+    (confirmed)="confirm(row)"
+    (refused)="refuse(row)"
+    (named)="name(row, $event)"
+    (removed)="remove(row)"
+    (photo)="show(row, $event)"
+  />
+</ng-template>
+
+<ng-template #again let-retry="retry">
+  <p class="note" role="alert">
+    {{ 'people.faces.moreFailed' | transloco }}
+    <button matButton="text" type="button" data-test="faces-retry-more" (click)="retry()">
+      {{ 'people.faces.tryAgain' | transloco }}
+    </button>
+  </p>
+</ng-template>

@@ -252,6 +252,12 @@ describe('CardPage', () => {
     expect(viewer.q('card-empty')).toBeNull();
   });
 
+  it('a card with photos is more than a name', async () => {
+    const { q } = await render({ ...EMPTY, id: 'p1', photoCount: 2 });
+    expect(q('card-photos')).not.toBeNull();
+    expect(q('card-empty')).toBeNull();
+  });
+
   it('an admin deletes a card after confirming', async () => {
     const r = await render(FULL, { permissions: ADMIN, closed: true });
     await pressDelete(r);

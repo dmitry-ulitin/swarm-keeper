@@ -143,6 +143,13 @@ async function open(
       provideRouter([
         { path: '', component: Timeline },
         { path: 'photos/:id', component: ViewerPage, providers: [ViewerStore] },
+        // As in the app: the outlet belongs to the page beneath, which another page does not have yet.
+        { path: 'elsewhere', component: Timeline },
+        {
+          path: 'beneath',
+          component: AlbumHost,
+          children: [{ path: 'photos/:id', component: ViewerPage, providers: [ViewerStore] }],
+        },
         {
           path: 'albums/:albumId',
           component: AlbumHost,
@@ -352,6 +359,17 @@ describe('ViewerPage', () => {
     });
     await v.key('Escape');
     expect(v.timeline.reveal).toHaveBeenCalledExactlyOnceWith('c');
+  });
+
+  it('opened from a tile of another page, closing goes back to that page', async () => {
+    const v = await open('/elsewhere');
+    // The app's router listens to the browser's history from its first navigation on.
+    v.router.setUpLocationChangeListener();
+    await v.router.navigate(['/beneath/photos/b'], { state: { fromTimeline: true } });
+    await v.settle();
+    expect(v.q('viewer')).not.toBeNull();
+    await v.key('Escape');
+    await vi.waitFor(() => expect(v.router.url).toBe('/elsewhere'));
   });
 
   it('closing in an album returns focus to the tile', async () => {
