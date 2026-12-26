@@ -219,6 +219,7 @@ export interface ExportPart {
 }
 
 export interface Face {
+  actionId: string | null;
   assetId: string;
   blobFaceId: string | null;
   createdAt: Generated<Timestamp>;

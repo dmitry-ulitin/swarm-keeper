@@ -68,6 +68,8 @@ interface Decided {
 /** A face as it was before an answer, kept in `face_action.before`. */
 interface Before extends Decided {
   id: string;
+  /** The answer that changed it last. */
+  actionId: string | null;
   /** Who saw its photo. */
   visibility: string;
   /** The state the answer left it in. */
@@ -253,6 +255,7 @@ export class AnswersService {
           {
             ...WAITING,
             id: face.id,
+            actionId: null,
             visibility: photo.visibility,
             became: 'named',
             refused: false,
@@ -267,9 +270,9 @@ export class AnswersService {
   }
 
   /**
-   * Takes back the caller's own answer of the last hour, once. Faces that are no longer as it left
-   * them are somebody's later answer and stay, as do those the caller no longer sees. What they
-   * were in may be gone: they wait for the grouping job then.
+   * Takes back the caller's own answer of the last hour, once. Faces somebody answered about since
+   * stay as they are, as do those the caller no longer sees; what the grouping job did is no
+   * answer. What they were in may be gone: they wait for the job then.
    */
   async undo(ctx: FamilyContext, actionId: string): Promise<void> {
     if (!isUuid(actionId)) throw notFound();
@@ -287,13 +290,12 @@ export class AnswersService {
       const found = await this.take(trx, ctx, () =>
         seenFaces(trx, ctx).where('face.id', '=', anyOf([...was.keys()])),
       );
-      const refused = await this.refusedFor(trx, found, personId);
-      const faces = found.filter((f) => {
-        const { became } = was.get(f.id)!;
-        if (f.state !== became) return false;
-        if (became === 'named') return f.personId === personId && f.namedBy === ctx.userId;
-        return became === 'deleted' || refused.has(f.id);
-      });
+      const faces = found.filter(
+        (f) =>
+          f.actionId === action.id &&
+          // Deleting a person takes their name off without an answer.
+          f.state === was.get(f.id)!.became,
+      );
       if (action.kind === 'mark') await this.erase(trx, ctx, faces);
       else await this.restore(trx, faces, was, personId);
       if (action.createdPerson && personId !== null) {
@@ -340,6 +342,7 @@ export class AnswersService {
       .select(['face.id', 'face.assetId', 'asset.ownerId', 'asset.visibility'])
       .select(['face.state', 'face.personId', 'face.namedBy', 'face.createdBy'])
       .select(['face.groupId', 'face.suggestedId', 'face.similarity', 'face.placedAt'])
+      .select('face.actionId')
       .orderBy('face.id')
       .forUpdate('face')
       .execute();
@@ -386,22 +389,6 @@ export class AnswersService {
       select ${ctx.familyId}::uuid, id, ${personId}::uuid
         from unnest(${faces.map((f) => f.id)}::uuid[]) as id
       on conflict (face_id, person_id) do nothing returning face_id`.execute(trx);
-    return new Set(rows.map((r) => r.faceId));
-  }
-
-  /** Those of the faces the person is refused for. */
-  private async refusedFor(
-    trx: Transaction<DB>,
-    faces: readonly { id: string }[],
-    personId: string | null,
-  ): Promise<Set<string>> {
-    if (personId === null) return new Set();
-    const rows = await trx
-      .selectFrom('faceRefusal')
-      .select('faceId')
-      .where('personId', '=', personId)
-      .where('faceId', '=', anyOf(faces.map((f) => f.id)))
-      .execute();
     return new Set(rows.map((r) => r.faceId));
   }
 
@@ -476,31 +463,6 @@ export class AnswersService {
       'person',
       former.flatMap((f) => [f.personId, f.suggestedId]),
     );
-    const rows = former.map((f) => {
-      const row = {
-        id: f.id,
-        person: person(f.personId),
-        suggested: person(f.suggestedId),
-        grouped: group(f.groupId),
-      };
-      const placed = row.person ?? row.suggested ?? row.grouped;
-      return {
-        ...row,
-        state: row.person === null ? 'open' : 'named',
-        namedBy: row.person === null ? null : f.namedBy,
-        similarity: placed === null ? null : f.similarity,
-        placedAt: placed === null ? null : f.placedAt,
-      };
-    });
-    await sql`update face set state = v.state, person_id = v.person, suggested_id = v.suggested,
-        group_id = v.grouped, similarity = v.similarity, placed_at = v.placed_at,
-        named_by = (select id from "user" where id = v.named_by), updated_at = now()
-      from unnest(${rows.map((r) => r.id)}::uuid[], ${rows.map((r) => r.state)}::text[],
-        ${rows.map((r) => r.person)}::uuid[], ${rows.map((r) => r.suggested)}::uuid[],
-        ${rows.map((r) => r.grouped)}::uuid[], ${rows.map((r) => r.similarity)}::real[],
-        ${rows.map((r) => r.placedAt)}::timestamptz[], ${rows.map((r) => r.namedBy)}::uuid[])
-        as v(id, state, person, suggested, grouped, similarity, placed_at, named_by)
-      where face.id = v.id`.execute(trx);
     const refused = former.filter((f) => f.refused).map((f) => f.id);
     if (personId !== null && refused.length > 0) {
       await trx
@@ -509,6 +471,44 @@ export class AnswersService {
         .where('faceId', '=', anyOf(refused))
         .execute();
     }
+    // Whoever else said that it is not them is still right.
+    const no = new Set(
+      (
+        await trx
+          .selectFrom('faceRefusal')
+          .select(['faceId', 'personId'])
+          .where('faceId', '=', anyOf(former.map((f) => f.id)))
+          .execute()
+      ).map((r) => `${r.faceId} ${r.personId}`),
+    );
+    const rows = former.map((f) => {
+      const row = {
+        id: f.id,
+        person: person(f.personId),
+        suggested: no.has(`${f.id} ${f.suggestedId}`) ? null : person(f.suggestedId),
+        grouped: group(f.groupId),
+      };
+      const placed = row.person ?? row.suggested ?? row.grouped;
+      return {
+        ...row,
+        actionId: f.actionId,
+        state: row.person === null ? 'open' : 'named',
+        namedBy: row.person === null ? null : f.namedBy,
+        similarity: placed === null ? null : f.similarity,
+        placedAt: placed === null ? null : f.placedAt,
+      };
+    });
+    await sql`update face set state = v.state, person_id = v.person, suggested_id = v.suggested,
+        group_id = v.grouped, similarity = v.similarity, placed_at = v.placed_at,
+        action_id = v.action_id, updated_at = now(),
+        named_by = (select id from "user" where id = v.named_by)
+      from unnest(${rows.map((r) => r.id)}::uuid[], ${rows.map((r) => r.state)}::text[],
+        ${rows.map((r) => r.person)}::uuid[], ${rows.map((r) => r.suggested)}::uuid[],
+        ${rows.map((r) => r.grouped)}::uuid[], ${rows.map((r) => r.similarity)}::real[],
+        ${rows.map((r) => r.placedAt)}::timestamptz[], ${rows.map((r) => r.namedBy)}::uuid[],
+        ${rows.map((r) => r.actionId)}::uuid[])
+        as v(id, state, person, suggested, grouped, similarity, placed_at, named_by, action_id)
+      where face.id = v.id`.execute(trx);
   }
 
   /** Drawn frames go for good, and their pictures with them. */
@@ -531,7 +531,10 @@ export class AnswersService {
     );
   }
 
-  /** Keeps how the faces were, for Undo, and settles the answer; returns the action's id. */
+  /**
+   * Keeps how the faces were, for Undo, marks them as last changed by this answer, and settles it;
+   * returns the action's id.
+   */
   private async record(
     trx: Transaction<DB>,
     ctx: FamilyContext,
@@ -553,6 +556,11 @@ export class AnswersService {
       })
       .returning('id')
       .executeTakeFirstOrThrow();
+    await trx
+      .updateTable('face')
+      .set({ actionId: id })
+      .where('id', '=', anyOf(action.before.map((b) => b.id)))
+      .execute();
     const { kind, assetIds } = action;
     await this.settle(trx, ctx, { kind, actionId: id, personId, assetIds });
     return id;
@@ -603,10 +611,20 @@ function split(taken: readonly Taken[], target: Target): [Taken[], Taken[]] {
 }
 
 function before(face: Taken, became: Before['became'], refused = false): Before {
-  const { id, visibility, personId, namedBy, groupId, suggestedId, similarity, placedAt } = face;
+  const {
+    id,
+    actionId,
+    visibility,
+    personId,
+    namedBy,
+    groupId,
+    suggestedId,
+    similarity,
+    placedAt,
+  } = face;
   const state = face.state as Before['state'];
   return {
     ...{ id, state, personId, namedBy, groupId, suggestedId, similarity, placedAt },
-    ...{ visibility, became, refused },
+    ...{ actionId, visibility, became, refused },
   };
 }

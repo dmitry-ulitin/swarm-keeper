@@ -189,6 +189,102 @@ describe('undo', () => {
     expect(params).toEqual({ personId: anna, assetIds: [faces[3].assetId] });
   });
 
+  it('leaves a face somebody refused since, though it is open as the answer left it', async () => {
+    const f = newFamily();
+    const [a, b] = [await f.person(), await f.person()];
+    const anna = await seedPerson(a, 'Анна');
+    // Anna is known from a photo, so the job suggests her.
+    await lone(a, { person: anna, vector: vector(41) });
+    const stale = () =>
+      inFamily(a, (trx) =>
+        trx.updateTable('person').set({ facesStale: true }).where('id', '=', anna).execute(),
+      );
+    await stale();
+    const out = await lone(a, { vector: vector(41, 0.5) });
+    const other = await lone(a, { vector: vector(41, 0.5) });
+    await group(a);
+    const named = await answer(a, 'name', {
+      ...{ group: `p:${anna}`, asOf: new Date().toISOString(), name: 'Борис' },
+      except: [out.id],
+    });
+    await group(a);
+    expect(await stateOf(a, out.id)).toMatchObject({ state: 'open', suggestedId: anna });
+    await answer(b, 'refuse', { faceIds: [out.id], personId: anna });
+    await undone(a, named);
+    expect(await stateOf(a, out.id)).toMatchObject({ state: 'open', suggestedId: null });
+    expect(await refusedFor(a, out.id)).toContain(anna);
+    // The other one nobody touched.
+    expect(await stateOf(a, other.id)).toMatchObject({ state: 'open', suggestedId: anna });
+    await stale();
+    await group(a);
+    expect(await stateOf(a, out.id)).toMatchObject({ suggestedId: null });
+  });
+
+  it('leaves a face named and refused again since: the last "not them" stays', async () => {
+    const f = newFamily();
+    const [a, b] = [await f.person(), await f.person()];
+    const anna = await seedPerson(a, 'Анна');
+    const { id } = await lone(a, { person: anna });
+    const body = { faceIds: [id], personId: anna };
+    const refused = await answer(a, 'refuse', body);
+    await answer(b, 'name', body);
+    await answer(b, 'refuse', body);
+    await undone(a, refused);
+    expect(await stateOf(a, id)).toMatchObject({ state: 'open', personId: null });
+    expect(await refusedFor(a, id)).toEqual([anna]);
+  });
+
+  it('two answers about one face, undone from the last to the first, leave nothing', async () => {
+    const a = await newFamily().person();
+    const anna = await seedPerson(a, 'Анна');
+    const { id } = await lone(a, { person: anna });
+    const before = await stateOf(a, id);
+    const body = { faceIds: [id], personId: anna };
+    const first = await answer(a, 'refuse', body);
+    const between = await stateOf(a, id);
+    const second = await answer(a, 'name', { faceIds: [id], name: 'Борис' });
+    await undone(a, second);
+    expect(await stateOf(a, id)).toEqual(between);
+    expect(await refusedFor(a, id)).toEqual([anna]);
+    await undone(a, first);
+    expect(await stateOf(a, id)).toEqual(before);
+    expect(await refusedFor(a, id)).toEqual([]);
+  });
+
+  it('an answer between two others, undone first, still counts as one', async () => {
+    const f = newFamily();
+    const [a, b] = [await f.person(), await f.person()];
+    const [anna, boris] = [await seedPerson(a, 'Анна'), await seedPerson(a, 'Борис')];
+    const { id } = await lone(a, { person: anna });
+    const first = await answer(a, 'refuse', { faceIds: [id], personId: anna });
+    await answer(b, 'name', { faceIds: [id], personId: anna });
+    const second = await answer(b, 'refuse', { faceIds: [id], personId: anna });
+    const third = await answer(b, 'name', { faceIds: [id], personId: boris });
+    // The face is as the third one left it, so this takes nothing back of it.
+    await undone(b, second);
+    await undone(b, third);
+    await undone(a, first);
+    expect(await stateOf(a, id)).toMatchObject({ state: 'open', personId: null });
+    expect(await refusedFor(a, id)).toEqual([anna]);
+  });
+
+  it('never suggests again somebody who stays refused', async () => {
+    const a = await newFamily().person();
+    const anna = await seedPerson(a, 'Анна');
+    const { id } = await lone(a, { suggested: anna });
+    const deleted = await answer(a, 'delete', { faceIds: [id] });
+    await inFamily(a, (trx) =>
+      trx
+        .insertInto('faceRefusal')
+        .values({ familyId: a.ctx.familyId, faceId: id, personId: anna })
+        .execute(),
+    );
+    await undone(a, deleted);
+    expect(await stateOf(a, id)).toMatchObject({
+      ...{ state: 'open', suggestedId: null, placedAt: null },
+    });
+  });
+
   it('a group or a person gone since: the face waits for the job', async () => {
     const a = await newFamily().person('admin');
     const [anna, boris] = [await seedPerson(a, 'Анна'), await seedPerson(a, 'Борис')];
