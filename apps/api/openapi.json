@@ -1753,6 +1753,56 @@
         ],
         "type": "object"
       },
+      "TimelineCovers": {
+        "description": "Newest first; a year or month with no preview to show yet is left out",
+        "properties": {
+          "months": {
+            "items": {
+              "properties": {
+                "assetId": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "month": {
+                  "example": "2024-03",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "month",
+                "assetId"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "years": {
+            "items": {
+              "properties": {
+                "assetId": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "year": {
+                  "example": "2024",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "year",
+                "assetId"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "years",
+          "months"
+        ],
+        "type": "object"
+      },
       "TimelineItem": {
         "properties": {
           "canChangeVisibility": {
@@ -5295,6 +5345,100 @@
           }
         },
         "summary": "One page of the timeline, newest first",
+        "tags": [
+          "timeline"
+        ]
+      }
+    },
+    "/api/v1/timeline/covers": {
+      "get": {
+        "operationId": "getTimelineCovers",
+        "parameters": [
+          {
+            "description": "`me`: only the caller's own",
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "enum": [
+                "me"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what its owner alone sees, or only what the family sees",
+            "in": "query",
+            "name": "visibility",
+            "required": false,
+            "schema": {
+              "enum": [
+                "private",
+                "family"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what was uploaded at this moment (UTC) or later",
+            "in": "query",
+            "name": "uploadedAfter",
+            "required": false,
+            "schema": {
+              "example": "2026-12-24T12:00:00.000Z",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos, or only videos",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "photo",
+                "video"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true`: only the caller's own favorites",
+            "in": "query",
+            "name": "favorite",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineCovers"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "A cover for every year and month",
         "tags": [
           "timeline"
         ]

@@ -14,34 +14,15 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import {
-  AppearanceService,
-  AuthService,
-  DownloadHub,
-  filesFromDrop,
-  isArchive,
-  UploadHub,
-  type Gathered,
-} from '@swarm-keeper/web-core';
-import {
-  FILTER_SECTIONS,
-  type FilterKey,
-  NO_FILTER,
-  type TimelineFilter,
-  TimelineStore,
-  activeConditions,
-  filterParams,
-  parseFilter,
-  sameFilter,
-} from '../data-access';
+import { AppearanceService, AuthService, DownloadHub, type Gathered } from '@swarm-keeper/web-core';
+import { TimelineStore, nearestPeriod } from '../data-access';
 import {
   ActionSnackBar,
   PhotoTile,
@@ -59,15 +40,19 @@ import {
 import {
   ConfirmTrashDialog,
   type ConfirmTrashData,
-  type ConditionChange,
-  FilterButton,
   FilterChips,
+  type Level,
   MonthHeading,
+  NothingMatches,
   SelectionBar,
   TimelineScale,
 } from '../ui';
 import { AddToAlbum } from './add-to-album';
 import { FavoriteStar } from './favorite-star';
+import { PhotosDrop } from './photos-drop';
+import { PhotosFilter } from './photos-filter';
+import { PhotosHeading } from './photos-heading';
+import { type HeldPlace, keepPlace, openingPlace, wasSwitched } from './photos-place';
 import { TilePress } from './tile-press';
 import {
   type LayoutOptions,
@@ -86,7 +71,7 @@ import { TimelineView } from './timeline-view';
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
- * t(gallery.dropped, gallery.archives, gallery.show, gallery.trash.moved, gallery.trash.undo, gallery.trash.failed)
+ * t(gallery.trash.moved, gallery.trash.undo, gallery.trash.failed)
  * t(gallery.trash.restoreFailed, gallery.visibility.shared, gallery.visibility.hidden)
  * t(gallery.visibility.failed, gallery.selection.failed)
  * t(gallery.documents.moved, gallery.documents.open, gallery.documents.failed, gallery.documents.undoFailed)
@@ -115,12 +100,13 @@ const OWN_SCROLL = 'sk-own-scroll';
 @Component({
   selector: 'sk-timeline-page',
   imports: [
-    FilterButton,
     FilterChips,
     MatButtonModule,
     MatIconModule,
     MonthHeading,
+    NothingMatches,
     PhotoTile,
+    PhotosHeading,
     RouterLink,
     RouterOutlet,
     SelectionBar,
@@ -141,7 +127,6 @@ export class TimelinePage {
   private readonly auth = inject(AuthService);
   private readonly downloads = inject(DownloadHub);
   private readonly appearance = inject(AppearanceService);
-  private readonly hub = inject(UploadHub);
   private readonly snackBar = inject(MatSnackBar);
   private readonly actions = inject(ActionSnackBar);
   private readonly dialog = inject(MatDialog);
@@ -164,18 +149,8 @@ export class TimelinePage {
     this.auth.permissions().includes('album:create'),
   );
 
-  /** The address holds the filter: it survives a reload, and the viewer goes by the same. */
-  private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
-  private readonly filter = computed<TimelineFilter>(
-    () => parseFilter(this.params(), this.personal()),
-    { equal: sameFilter },
-  );
-  protected readonly conditions = computed(() => activeConditions(this.filter()));
-  protected readonly sections = computed(() =>
-    FILTER_SECTIONS.filter(
-      ({ uploaders, family }) => (!uploaders || this.canUpload()) && (!family || !this.personal()),
-    ),
-  );
+  protected readonly filter = new PhotosFilter(signal<Level>('all'));
+  protected readonly files = new PhotosDrop();
 
   protected readonly press = new TilePress({
     canSelect: () => this.canSelect(),
@@ -187,7 +162,7 @@ export class TimelinePage {
   private readonly container = viewChild<ElementRef<HTMLElement>>('container');
   private readonly canvas = viewChild<ElementRef<HTMLElement>>('canvas');
   private readonly head = viewChild<ElementRef<HTMLElement>>('head');
-  protected readonly filterButton = viewChild(FilterButton);
+  protected readonly heading = viewChild(PhotosHeading);
   private readonly bar = viewChild(SelectionBar, { read: ElementRef<HTMLElement> });
   /** As tall as a month's heading, which follows the size mode. */
   private readonly probe = viewChild<ElementRef<HTMLElement>>('probe');
@@ -254,6 +229,11 @@ export class TimelinePage {
    * to reach the top of the screen, and what is above them may still grow.
    */
   private readonly asked = signal<{ month: string; part: number } | null>(null);
+  /**
+   * The page has opened at a place and nobody has scrolled yet. The buttons that come with the
+   * photos make the heading taller: the place stays under it, or its name would hide there.
+   */
+  private readonly opened = signal(false);
   private readonly askedPlace = computed<Place | null>(() => {
     const asked = this.asked();
     const index = this.layout().blocks.findIndex((block) => block.month === asked?.month);
@@ -269,8 +249,15 @@ export class TimelinePage {
     }
     return placeAt(layout, top);
   });
-  /** The person is moving along the scale: nothing loads until it rests. */
-  private readonly passing = signal(false);
+  protected readonly currentMonth = computed(
+    () => this.layout().blocks[this.current().index]?.month ?? null,
+  );
+  /** The switch of the levels was pressed to get here; a selection takes the keyboard on. */
+  protected readonly switched = signal(wasSwitched());
+  /** Where the page opens, if not at the top; known months are needed to go there. */
+  private opening = openingPlace();
+  /** The person is moving along the scale, or the page is not where it opens yet: nothing loads. */
+  private readonly passing = signal(this.opening !== null);
   private rest: ReturnType<typeof setTimeout> | undefined;
   /** The photo being revealed, and whether the page has gone to its month already. */
   private sought: { id: string; month: string } | null = null;
@@ -344,23 +331,50 @@ export class TimelinePage {
   private readonly nothing = computed(
     () => this.store.loaded() && !this.store.error() && this.store.months().length === 0,
   );
-  protected readonly empty = computed(() => this.nothing() && this.conditions().length === 0);
-  protected readonly unmatched = computed(() => this.nothing() && this.conditions().length > 0);
+  protected readonly empty = computed(
+    () => this.nothing() && this.filter.conditions().length === 0,
+  );
+  protected readonly unmatched = computed(
+    () => this.nothing() && this.filter.conditions().length > 0,
+  );
   /** Not for an empty archive. Once there it stays while photos are read: its panel may be open. */
   protected readonly filterable = linkedSignal<{ some: boolean; empty: boolean }, boolean>({
     source: () => ({
-      some: this.store.months().length > 0 || this.conditions().length > 0,
+      some: this.store.months().length > 0 || this.filter.conditions().length > 0,
       empty: this.empty(),
     }),
     computation: ({ some, empty }, previous) => some || (!empty && previous?.value === true),
   });
+  /**
+   * Years and Months are worth going to: the archive, not what the filter leaves of it, has
+   * several months. Nobody knows while there has always been a filter: rather a switch too many.
+   */
+  protected readonly switchable = computed(() => this.levels().several);
+  private readonly levels = linkedSignal<
+    { months: number; loaded: boolean; filtered: boolean; empty: boolean },
+    { several: boolean; known: boolean }
+  >({
+    source: () => ({
+      months: this.store.months().length,
+      loaded: this.store.loaded(),
+      filtered: this.filter.conditions().length > 0,
+      empty: this.empty(),
+    }),
+    computation: ({ months, loaded, filtered, empty }, previous) => {
+      const before = previous?.value ?? { several: false, known: false };
+      if (filtered) return before.known ? before : { several: true, known: false };
+      if (empty) return { several: false, known: true };
+      // Just after the filter is cleared the months are still those it left.
+      return loaded ? { several: before.several || months > 1, known: true } : before;
+    },
+  });
 
   constructor() {
     // At once: the viewer opened from a link asks for its neighbours by the same filter.
-    let applied = this.filter();
+    let applied = this.filter.value();
     if (this.family()) this.store.apply(applied);
     effect(() => {
-      const filter = this.filter();
+      const filter = this.filter.value();
       if (filter === applied) return;
       applied = filter;
       untracked(() => {
@@ -374,7 +388,23 @@ export class TimelinePage {
     });
     this.view.onUserScroll(() => {
       this.asked.set(null);
+      this.opened.set(false);
       this.store.revealed();
+    });
+    effect(() => {
+      if (!this.store.loaded() || !this.opening) return;
+      const place = this.opening;
+      this.opening = null;
+      untracked(() => this.openAt(place));
+    });
+    keepPlace(() => {
+      const at = this.currentMonth();
+      return at === null ? null : { at, part: this.current().part };
+    });
+    effect(() => {
+      if (!this.selecting()) return;
+      this.switched.set(false);
+      this.opened.set(false);
     });
     effect(() => this.reveal());
     keepBarFocus({
@@ -384,6 +414,12 @@ export class TimelinePage {
     });
     // The page ended before the asked place: try again whenever the layout changes.
     let short = false;
+    effect(() => {
+      this.view.start();
+      const place = untracked(this.askedPlace);
+      if (!place || !untracked(this.opened)) return;
+      untracked(() => this.view.scrollTo(topOf(this.layout(), place)));
+    });
     effect(() => {
       const layout = this.layout();
       const place = untracked(this.askedPlace);
@@ -428,26 +464,10 @@ export class TimelinePage {
     });
   }
 
-  protected change({ key, value }: ConditionChange): void {
-    this.go({ ...this.filter(), [key as FilterKey]: value });
-  }
-
-  protected clear(): void {
-    this.go(NO_FILTER);
-  }
-
   /** The button that cleared the filter is gone, and the keyboard's place with it. */
   protected clearNone(): void {
-    this.clear();
-    this.filterButton()?.focus();
-  }
-
-  private go(filter: TimelineFilter): void {
-    void this.router.navigate(['/'], {
-      queryParams: filterParams(filter),
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    this.filter.clear();
+    this.heading()?.focusFilter();
   }
 
   /** Brings the photo the viewer showed last to the screen, loading its month first if need be. */
@@ -513,6 +533,17 @@ export class TimelinePage {
     }
   }
 
+  /** Goes to the place, or to what is left nearest to it. */
+  private openAt({ at, part }: HeldPlace): void {
+    const months = this.layout().blocks.map((block) => block.month);
+    const month = nearestPeriod(months, at);
+    if (month === null) this.passing.set(false);
+    else {
+      this.jump({ index: months.indexOf(month), part: month === at ? (part ?? 0) : 0 });
+      this.opened.set(true);
+    }
+  }
+
   /** Goes to a place on the scale. */
   protected jump(place: Place): void {
     const layout = this.layout();
@@ -520,6 +551,7 @@ export class TimelinePage {
     if (!block) return;
     // Going elsewhere: the photo closed in the viewer is no longer looked for.
     this.store.revealed();
+    this.opened.set(false);
     this.asked.set({ month: block.month, part: place.part });
     this.view.scrollTo(topOf(layout, place));
     this.pass();
@@ -702,40 +734,13 @@ export class TimelinePage {
     }
   }
 
-  protected over(event: DragEvent): void {
-    if (this.canUpload()) event.preventDefault();
-  }
-
-  protected async drop(event: DragEvent): Promise<void> {
-    if (!this.canUpload() || !event.dataTransfer) return;
-    event.preventDefault();
-    await this.handOver(await filesFromDrop(event.dataTransfer));
-  }
-
   protected pick(input: HTMLInputElement): void {
-    void this.handOver(Array.from(input.files ?? []));
+    void this.files.take(Array.from(input.files ?? []));
     input.value = '';
   }
 
   /** A scoped key for the snack-bar; the keys are listed at the top for transloco-keys-manager. */
   private text(key: string, params?: Record<string, unknown>): string {
     return this.transloco.translate(key, params);
-  }
-
-  private async handOver(files: File[]): Promise<void> {
-    if (files.length === 0) return;
-    const taken = await this.hub.enqueue(files);
-    // Such an archive is not unpacked: say so, or it looks as if it were uploading.
-    const archives = files.filter((file) => isArchive(file));
-    // Nothing else could go: the upload indicator says why, and nothing is uploading.
-    if (archives.length === 0 && taken === 0) return;
-    const message =
-      archives.length > 0
-        ? this.text('gallery.archives', { count: archives.length, name: archives[0]!.name })
-        : this.text('gallery.dropped', { count: taken });
-    this.snackBar
-      .open(message, this.text('gallery.show'), { duration: 6000 })
-      .onAction()
-      .subscribe(() => void this.router.navigateByUrl('/upload'));
   }
 }

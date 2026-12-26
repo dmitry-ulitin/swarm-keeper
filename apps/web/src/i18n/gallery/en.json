@@ -15,6 +15,15 @@
     "photos": "{count, plural, one {# photo} other {# photos}}",
     "videos": "{count, plural, one {# video} other {# videos}}"
   },
+  "levels": {
+    "label": "Years, months or all photos",
+    "years": "Years",
+    "months": "Months",
+    "all": "All photos"
+  },
+  "overview": {
+    "coversFailed": "Couldn't load the covers."
+  },
   "scale": {
     "label": "Years and months"
   },

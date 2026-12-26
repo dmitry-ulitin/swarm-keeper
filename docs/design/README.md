@@ -53,6 +53,7 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Favorites | Избранное | A member's personal picks: each member has their own. |
 | Invitation | Приглашение | An email with a link to join the family. |
 | Tile size: Small · Medium · Large | Размер плиток: мелкие · средние · крупные | How big photos are in the timeline, albums and the trash, on this device. |
+| Years · Months · All photos | Годы · Месяцы · Все фото | How closely the photos page looks at the archive: a tile per year, per month, or every photo. |
 | Timeline scale | Шкала ленты | The years and months along the edge of the timeline; press or drag to go there. |
 | Filter | Фильтр | Leaves only the photos that match on the photos page; what is on shows under the heading. |
 | Mine · Private | Мои · Личные | What the person uploaded; what only they see. |

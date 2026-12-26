@@ -899,6 +899,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/timeline/covers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A cover for every year and month */
+    get: operations['getTimelineCovers'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/timeline/summary': {
     parameters: {
       query?: never;
@@ -1583,6 +1600,21 @@ export interface components {
       /** @description Documents changed */
       count: number;
       name: string;
+    };
+    /** @description Newest first; a year or month with no preview to show yet is left out */
+    TimelineCovers: {
+      months: {
+        /** Format: uuid */
+        assetId: string;
+        /** @example 2024-03 */
+        month: string;
+      }[];
+      years: {
+        /** Format: uuid */
+        assetId: string;
+        /** @example 2024 */
+        year: string;
+      }[];
     };
     TimelineItem: {
       /** @description Whether the caller may change who sees it */
@@ -4046,6 +4078,45 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TimelinePage'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getTimelineCovers: {
+    parameters: {
+      query?: {
+        /** @description `me`: only the caller's own */
+        owner?: 'me';
+        /** @description Only what its owner alone sees, or only what the family sees */
+        visibility?: 'private' | 'family';
+        /** @description Only what was uploaded at this moment (UTC) or later */
+        uploadedAfter?: string;
+        /** @description Only photos, or only videos */
+        kind?: 'photo' | 'video';
+        /** @description `true`: only the caller's own favorites */
+        favorite?: 'true';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TimelineCovers'];
         };
       };
       /** @description An error code with params */

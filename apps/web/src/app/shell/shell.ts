@@ -33,10 +33,10 @@ const STALE_MS = 60_000;
 
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 
-/** Which header section a URL belongs to: the timeline and its viewer, the albums, or documents. */
+/** Which header section a URL belongs to: the timeline with its viewer, years and months, the albums, or documents. */
 export function navSection(url: string): 'photos' | 'albums' | 'documents' | null {
   const path = url.split(/[?#]/)[0] ?? '';
-  if (path === '/' || path === '' || path.startsWith('/photos/')) return 'photos';
+  if (['', '/', '/years', '/months'].includes(path) || path.startsWith('/photos/')) return 'photos';
   if (under(path, '/albums')) return 'albums';
   if (under(path, '/documents') || under(path, '/people')) return 'documents';
   return null;

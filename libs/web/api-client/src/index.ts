@@ -12,6 +12,7 @@ export type TimelineItem = Schemas['TimelineItem'];
 export type TimelinePage = Schemas['TimelinePage'];
 export type TimelineMonth = Schemas['TimelineMonth'];
 export type TimelineSummary = Schemas['TimelineSummary'];
+export type TimelineCovers = Schemas['TimelineCovers'];
 export type UploadInitRequest = Schemas['UploadInitRequest'];
 export type UploadInitExists = Schemas['UploadInitExists'];
 export type UploadInitStarted = Schemas['UploadInitStarted'];

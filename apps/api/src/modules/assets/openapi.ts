@@ -242,6 +242,35 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
     required: ['months'],
     properties: { months: { type: 'array', items: ref('TimelineMonth') } },
   },
+  TimelineCovers: {
+    type: 'object',
+    description: 'Newest first; a year or month with no preview to show yet is left out',
+    required: ['years', 'months'],
+    properties: {
+      years: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['year', 'assetId'],
+          properties: {
+            year: { type: 'string', example: '2024' },
+            assetId: { type: 'string', format: 'uuid' },
+          },
+        },
+      },
+      months: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['month', 'assetId'],
+          properties: {
+            month: { type: 'string', example: '2024-03' },
+            assetId: { type: 'string', format: 'uuid' },
+          },
+        },
+      },
+    },
+  },
   AssetDetails: {
     type: 'object',
     required: [

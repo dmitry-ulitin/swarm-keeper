@@ -1,0 +1,61 @@
+// Tokens only; the card takes its width from the grid, and looks like an album's.
+@use '@angular/cdk';
+@include cdk.a11y-visually-hidden();
+
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+.card {
+  // Holds the hidden year.
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--ink);
+  text-decoration: none;
+  border-radius: var(--radius-md);
+}
+
+.card:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--space-0);
+}
+
+.cover {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--surface-200);
+  color: var(--ink-muted);
+}
+
+.cover img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.card:hover .cover img {
+  opacity: 0.92;
+}
+
+.name {
+  font-weight: var(--type-body-strong-weight);
+  overflow-wrap: anywhere;
+}
+
+.counts {
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+// The separator is decoration, not text: templates carry no literal characters. The space after
+// it is text, or the counts would run together for a screen reader.
+.count + .count::before {
+  content: ',';
+}
