@@ -39,7 +39,9 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Family | Семья | A Better Auth organization: a shared archive and its members. |
 | Member | Участник | A person with an account in the family. |
 | Owner · Admin · Member · Viewer | Владелец · Админ · Участник · Просмотр | Member roles. |
-| Person · People | Человек · Люди | `person` — someone named in the archive (a great-grandfather, a child); may have no account. |
+| Person · People | Человек · Люди | `person` — someone the family keeps a card for: a relative, a great-grandfather, the family doctor; may have no account. |
+| Card · My card | Карточка · Моя карточка | What the family knows about a person: names, dates, contacts, a note. Every member has one. |
+| Contact | Контакт | A phone, email, messenger, address or link on a card. |
 | Timeline | Лента | All of the family's photos and videos by date. |
 | Personal archive | Личный архив | The archive while its family has one member: the interface shows nothing about private and family. |
 | Album | Альбом | A hand-picked collection of photos. |

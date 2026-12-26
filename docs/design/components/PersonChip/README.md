@@ -8,4 +8,6 @@ A person's (`person`) avatar and chip: who is in a photo, who a document belongs
 
 **Names** are what the family calls people: "Grandma Valya", not "Valentina S.". The full name is on the person's card.
 
-**Don't confuse:** a `person` is a family member in the archive (may have no account); a member (`member`) is someone who signs in to the app. Person chips don't show roles; roles are in RoleBadge.
+**Where it is.** The avatar with initials is `sk-person-avatar` in the people feature: the list and the card (A13). Face photos come with A15.
+
+**Don't confuse:** a `person` is someone the family keeps a card for (may have no account); a member (`member`) is someone who signs in to the app, and has a card too. Person chips don't show roles; roles are in RoleBadge.

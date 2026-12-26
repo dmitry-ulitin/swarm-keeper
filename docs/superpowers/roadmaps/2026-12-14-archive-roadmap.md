@@ -204,7 +204,8 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 ### A13. People: cards with contacts
 
-- Added by the owner on 2026-12-26, to go before faces. Design `docs/superpowers/specs/2026-12-26-people-cards-design.md`.
+- Added by the owner on 2026-12-26, to go before faces.
+- **Settled** (design `docs/superpowers/specs/2026-12-26-people-cards-design.md`, plan `docs/superpowers/plans/2026-12-26-people-cards.md`): one list of people with names, partial dates, contacts and a note, which the family keeps together and sees whole; every member has a card, picked in the invitation or made on joining; the birthday moved from the account to the card; People is a section of its own, searched by name or phone.
 - **Left for later:** `.vcf` import and export; cards in the archive export; limiting who sees or edits a card or a field; birthday reminders.
 
 ### A14. Family tree
