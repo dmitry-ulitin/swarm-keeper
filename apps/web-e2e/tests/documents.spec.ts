@@ -73,9 +73,15 @@ test('a member uploads a scan, describes it, and finds it by its tag', async ({
   await chip.click();
   await expect(page.locator(hook('document-card'))).toHaveCount(1);
 
-  // The person is on the People page with one document.
-  await page.locator(hook('documents-people')).click();
-  await expect(page.locator(hook('person-row'), { hasText: person })).toHaveCount(1);
+  // The person is among the People, and their card leads back to the document.
+  await page.locator(hook('nav-people')).click();
+  await page.locator(hook('person-row'), { hasText: person }).click();
+  await expect(page.locator(hook('card-name'))).toHaveText(person);
+  await expect(page.locator(hook('card-documents'))).toHaveText('1');
+  await page.locator(hook('card-documents')).click();
+  await expect(page).toHaveURL(/\/documents\?person=[0-9a-f-]+$/);
+  await expect(page.locator(hook('document-card'))).toHaveCount(1);
+  await expect(card(page, title)).toHaveCount(1);
 });
 
 test('a photo from the timeline becomes a document, and Undo puts it back', async ({

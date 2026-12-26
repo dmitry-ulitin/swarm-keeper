@@ -9,7 +9,7 @@ import {
 } from '../support/api.js';
 import { expect, hook, t, test, text } from '../support/fixtures.js';
 
-test('a member edits their name and birthday, and both survive a reload', async ({
+test('a member edits their name, which survives a reload, and opens their card', async ({
   page,
   lang,
 }) => {
@@ -20,10 +20,7 @@ test('a member edits their name and birthday, and both survive a reload', async 
   await page.goto('/settings');
   await expect(page).toHaveURL(/\/settings\/profile$/);
 
-  const typed = lang === 'ru' ? '31.12.1980' : '12/31/1980';
   await page.locator(hook('profile-name')).fill('Мария Иванова');
-  await page.locator(hook('profile-birthday')).fill(typed);
-  await page.locator(hook('profile-birthday')).blur();
   await page.locator(hook('save-profile')).click();
   await expect(page.locator('[matsnackbarlabel]')).toHaveText(
     t(text(lang, 'settings'), 'profile.saved'),
@@ -31,8 +28,12 @@ test('a member edits their name and birthday, and both survive a reload', async 
 
   await page.reload();
   await expect(page.locator(hook('profile-name'))).toHaveValue('Мария Иванова');
-  await expect(page.locator(hook('profile-birthday'))).toHaveValue(typed);
   await expect(page.locator(hook('save-profile'))).toBeDisabled();
+
+  // The account's name and the card's are apart: the card keeps the one it was made with.
+  await page.locator(hook('my-card')).click();
+  await expect(page).toHaveURL(/\/people\/[0-9a-f-]{36}$/);
+  await expect(page.locator(hook('card-name'))).toHaveText(/^Пётр/);
 });
 
 test('the owner renames the family and the Family tab shows the new name', async ({

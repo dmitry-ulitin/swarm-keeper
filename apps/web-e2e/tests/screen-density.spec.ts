@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import { createMember, signInPage, uniqueEmail } from '../support/api.js';
+import { OWNER } from '../env.js';
+import { createMember, ownerSecret, signInPage, uniqueEmail } from '../support/api.js';
 import { expect, hook, test } from '../support/fixtures.js';
 
 /** Moves the open page to a screen of another density, as dragging the window there does. */
@@ -41,12 +42,6 @@ test('compact is a step larger on a high-density screen, large is the same', asy
   await expect(page.locator('body')).toHaveCSS('font-size', '14px');
   await expect.poll(() => saveHeight(page)).toBe(32);
 
-  // On a phone the birthday's hint takes two lines in Russian and must not run into the button.
-  await screen(2, 375);
-  const hint = await page.locator('mat-hint').boundingBox();
-  const save = await page.locator(hook('save-profile')).boundingBox();
-  expect(hint!.y + hint!.height).toBeLessThanOrEqual(save!.y);
-
   await page.goto('/settings/appearance');
   await page.locator(hook('size-large')).click();
   await expect(page.locator('html')).toHaveAttribute('data-size', 'large');
@@ -56,4 +51,17 @@ test('compact is a step larger on a high-density screen, large is the same', asy
     await expect(page.locator('body')).toHaveCSS('font-size', '17px');
     await expect.poll(() => saveHeight(page)).toBe(40);
   }
+});
+
+test('a hint of two lines does not run into the next field on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await signInPage(page, OWNER.email, OWNER.password, ownerSecret());
+  await page.goto('/settings/family');
+  await page.locator(hook('invite')).click();
+  const hint = page.locator('mat-dialog-container mat-hint');
+  await expect(hint).toBeVisible();
+  // The next field's label sits on its border, above its box.
+  const label = page.locator('mat-form-field', { has: page.locator(hook('locale')) });
+  const [above, below] = [await hint.boundingBox(), await label.locator('label').boundingBox()];
+  expect(above!.y + above!.height).toBeLessThanOrEqual(below!.y);
 });
