@@ -15,6 +15,10 @@ export interface ConfirmPersonDeleteData {
   imports: [MatButtonModule, MatDialogModule, TranslocoPipe],
   templateUrl: './confirm-person-delete.dialog.html',
   styles: `
+    /* A long name with no spaces wraps. */
+    h2 {
+      overflow-wrap: anywhere;
+    }
     .danger {
       --mat-button-filled-container-color: var(--danger);
       --mat-button-filled-label-text-color: var(--on-danger);

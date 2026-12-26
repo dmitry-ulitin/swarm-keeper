@@ -1,4 +1,9 @@
 // Tokens only.
+/* A long name with no spaces wraps. */
+h2 {
+  overflow-wrap: anywhere;
+}
+
 .members {
   display: flex;
   flex-direction: column;
