@@ -8,6 +8,7 @@ const PASSWORD = 'relative password 2026';
 const TOGETHER = [
   'family',
   'tile-private',
+  'tile-lock',
   'album-private',
   'document-private',
   'album-visibility',
@@ -152,7 +153,7 @@ test('an archive of one, then a relative joins', async ({ page, browser, lang },
   await expect(news).toContainText('Анна');
   await expect(page.locator(hook('newcomers-ok'))).toBeFocused();
   await expect(page.locator(hook('family'))).toBeVisible();
-  await expect(tile(page, name).locator(hook('tile-private'))).toHaveCount(1);
+  await expect(tile(page, name).locator(`${hook('tile-lock')}:not(.off)`)).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(news).toBeVisible();
   const seen = page.waitForResponse('**/api/v1/family/newcomers/seen');
@@ -160,7 +161,7 @@ test('an archive of one, then a relative joins', async ({ page, browser, lang },
   expect((await seen).status()).toBe(204);
   await expect(news).toHaveCount(0);
   await page.reload();
-  await expect(tile(page, name).locator(hook('tile-private'))).toHaveCount(1);
+  await expect(tile(page, name).locator(`${hook('tile-lock')}:not(.off)`)).toHaveCount(1);
   await expect(news).toHaveCount(0);
 
   // As the dialog said: selected, then shown to the family.
@@ -171,7 +172,7 @@ test('an archive of one, then a relative joins', async ({ page, browser, lang },
     t(text(lang, 'gallery'), 'selection.share'),
   );
   await page.locator(hook('selection-share')).click();
-  await expect(tile(page, name).locator(hook('tile-private'))).toHaveCount(0);
+  await expect(tile(page, name).locator(`${hook('tile-lock')}:not(.off)`)).toHaveCount(0);
   await relative.goto('/');
   await expect(tile(relative, name)).toHaveCount(1);
   await relative.context().close();

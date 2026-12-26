@@ -187,8 +187,10 @@
                 [selecting]="selecting()"
                 [starrable]="canSelect()"
                 [locks]="!personal()"
+                [lockable]="tile.item.canChangeVisibility"
                 (toggled)="store.toggle(tile.item.id)"
                 (starred)="star(tile.item.id)"
+                (lockPressed)="switchLock(tile.item.id)"
               />
             </a>
           }

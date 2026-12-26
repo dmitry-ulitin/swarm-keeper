@@ -1469,6 +1469,7 @@ describe('TimelinePage', () => {
       expect(page.store.apply.mock.calls).toEqual([[{ ...NO_FILTER, kind: 'photo' }]]);
       expect(all('photo-tile').length).toBeGreaterThan(0);
       expect(all('tile-private')).toHaveLength(0);
+      expect(all('tile-lock')).toHaveLength(0);
       expect(all('filter-chip-show')).toHaveLength(0);
       expect(all('filter-chip-kind')).toHaveLength(1);
       await press(page, 'filter');
@@ -2081,6 +2082,51 @@ describe('TimelinePage', () => {
       });
       // The fake snack-bar presses Undo at once: only what changed goes back.
       expect(store.setVisibility).toHaveBeenLastCalledWith(['a'], 'private');
+    });
+
+    it('the lock on an own tile switches who sees it, with Undo; nothing opens', async () => {
+      const items = [
+        { ...ITEMS[0]!, visibility: 'private' as const, canChangeVisibility: true },
+        { ...ITEMS[1]!, visibility: 'family' as const, canChangeVisibility: true },
+        { ...ITEMS[2]!, visibility: 'family' as const, canChangeVisibility: false },
+      ];
+      const { el, store, snack, fixture, router } = await render({ items });
+      const lock = (n: number) =>
+        el.querySelector<HTMLElement>(`[data-id="${items[n]!.id}"] [data-test="tile-lock"]`);
+      expect(lock(2)).toBeNull();
+      lock(0)!.click();
+      // Pressed again before the server answers: nothing more is sent.
+      lock(0)!.click();
+      expect(store.setVisibility.mock.calls).toEqual([[[items[0]!.id], 'family']]);
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(snack).toHaveBeenCalledWith('1 item is now visible to the family', 'Undo', {
+        duration: 8000,
+      });
+      // The fake snack-bar presses Undo at once.
+      expect(store.setVisibility).toHaveBeenLastCalledWith([items[0]!.id], 'private');
+      lock(1)!.click();
+      expect(store.setVisibility).toHaveBeenLastCalledWith([items[1]!.id], 'private');
+      expect(router.url).toBe('/');
+    });
+
+    it('a lock that was out of date follows the server, and a failure says so', async () => {
+      const items = [{ ...ITEMS[0]!, visibility: 'private' as const, canChangeVisibility: true }];
+      const { el, store, snack, fixture } = await render({ items });
+      const press = async () => {
+        el.querySelector<HTMLElement>('[data-test="tile-lock"]')!.click();
+        await fixture.whenStable();
+        await new Promise((resolve) => setTimeout(resolve));
+      };
+      store.setVisibility.mockResolvedValueOnce([]);
+      await press();
+      expect(store.patchVisibility).toHaveBeenCalledWith([items[0]!.id], 'family');
+      expect(snack).not.toHaveBeenCalled();
+      store.setVisibility.mockRejectedValueOnce(new Error('offline'));
+      await press();
+      expect(snack).toHaveBeenCalledWith('Could not change who sees them. Try again', undefined, {
+        duration: 8000,
+      });
     });
 
     it('a failed change says so and keeps the selection', async () => {

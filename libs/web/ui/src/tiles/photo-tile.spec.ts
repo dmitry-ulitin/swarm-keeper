@@ -41,6 +41,7 @@ function literalText(path: string): string {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/\{\{[\s\S]*?\}\}/g, '')
     .replace(/<[^>]*>/g, '')
+    .replace(/@let [^;]*;/g, '')
     .replace(/@(?:else\s+if|[a-z]+)\s*(\((?:[^()]|\([^()]*\))*\))?\s*\{/gi, '')
     .replace(/[{}]/g, '')
     .trim();
@@ -73,6 +74,7 @@ async function render(
     selecting?: boolean;
     starrable?: boolean;
     locks?: boolean;
+    lockable?: boolean;
   } = {},
 ) {
   configure(lang);
@@ -92,16 +94,19 @@ async function render(
       [selectable]="true"
       [selecting]="selecting()"
       [starrable]="true"
+      [lockable]="true"
       (toggled)="toggled.set(true)"
       (starred)="starred.set(starred() + 1)"
+      (lockPressed)="locked.set(locked() + 1)"
   /></a>`,
 })
 class InLink {
-  readonly item = tile('a', '2024-03-02T10:00:00.000');
+  readonly item = tile('a', '2024-03-02T10:00:00.000', { visibility: 'family' });
   readonly opened = signal(false);
   readonly toggled = signal(false);
   readonly selecting = signal(true);
   readonly starred = signal(0);
+  readonly locked = signal(0);
 }
 
 describe('PhotoTile', () => {
@@ -225,25 +230,69 @@ describe('PhotoTile', () => {
     expect(plain.querySelector('.marks')).toBeNull();
   });
 
+  it.each([
+    ['en', 'Show to family', 'Make private'],
+    ['ru', 'Показать семье', 'Сделать личным'],
+  ] as const)(
+    'a lockable tile has a lock button before the star (%s)',
+    async (lang, show, hide) => {
+      const { el, fixture } = await render(tile('p', at, { visibility: 'private' }), lang, {
+        starrable: true,
+        lockable: true,
+      });
+      const lock = () => el.querySelector<HTMLElement>('[data-test="tile-lock"]')!;
+      expect(lock().tabIndex).toBe(-1);
+      expect(lock().getAttribute('aria-label')).toBe(show);
+      expect(lock().classList.contains('off')).toBe(false);
+      expect(iconOf(lock())).toBe('lock-fill');
+      expect(el.querySelector('[data-test="tile-private"]')).toBeNull();
+      const marks = [...el.querySelector('.marks')!.children];
+      expect(marks.map((mark) => mark.getAttribute('data-test'))).toEqual([
+        'tile-lock',
+        'tile-star',
+      ]);
+      fixture.componentRef.setInput('item', tile('p', at, { visibility: 'family' }));
+      await settle(fixture);
+      expect(lock().getAttribute('aria-label')).toBe(hide);
+      expect(lock().classList.contains('off')).toBe(true);
+      expect(iconOf(lock())).toBe('lock_open');
+    },
+  );
+
+  it('the lock is only a mark while selecting, and no lock at all without locks', async () => {
+    const item = tile('p', at, { visibility: 'private' });
+    const { el } = await render(item, 'en', { selectable: true, selecting: true, lockable: true });
+    expect(el.querySelector('[data-test="tile-lock"]')).toBeNull();
+    expect(el.querySelector('[data-test="tile-private"]')).not.toBeNull();
+    const { el: personal } = await render(item, 'en', { locks: false, lockable: true });
+    expect(personal.querySelector('.marks')).toBeNull();
+  });
+
   it('neither a favorite nor starrable: no star', async () => {
     const { el } = await render(tile('p', at, { favorite: false }));
     expect(el.querySelector('.marks')).toBeNull();
   });
 
-  it('pressing the star neither selects nor opens', async () => {
+  it.each([
+    ['star', 'starred'],
+    ['lock', 'locked'],
+  ] as const)('pressing the %s neither selects nor opens', async (mark, pressed) => {
     configure('en');
     const fixture = TestBed.createComponent(InLink);
     fixture.componentInstance.selecting.set(false);
     await settle(fixture);
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
-    fixture.nativeElement.querySelector('[data-test="tile-star"]').dispatchEvent(click);
+    fixture.nativeElement.querySelector(`[data-test="tile-${mark}"]`).dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
-    expect(fixture.componentInstance.starred()).toBe(1);
+    expect(fixture.componentInstance[pressed]()).toBe(1);
     expect(fixture.componentInstance.toggled()).toBe(false);
     expect(fixture.componentInstance.opened()).toBe(false);
   });
 
-  it('a finger on the star opens the photo, also where the mouse is the main pointer', async () => {
+  it.each([
+    ['star', 'starred'],
+    ['lock', 'locked'],
+  ] as const)('a finger on the %s opens the photo, also beside a mouse', async (mark, pressed) => {
     configure('en');
     const fixture = TestBed.createComponent(InLink);
     fixture.componentInstance.selecting.set(false);
@@ -253,8 +302,8 @@ describe('PhotoTile', () => {
       cancelable: true,
       pointerType: 'touch',
     });
-    fixture.nativeElement.querySelector('[data-test="tile-star"]').dispatchEvent(tap);
-    expect(fixture.componentInstance.starred()).toBe(0);
+    fixture.nativeElement.querySelector(`[data-test="tile-${mark}"]`).dispatchEvent(tap);
+    expect(fixture.componentInstance[pressed]()).toBe(0);
     expect(fixture.componentInstance.opened()).toBe(true);
   });
 

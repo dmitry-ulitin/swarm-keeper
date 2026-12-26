@@ -184,7 +184,7 @@ test('in small tiles the ring, the lock and the star do not overlap', async ({ p
   await photo.hover();
   await expect(photo.locator(hook('tile-star'))).toHaveCSS('opacity', '1');
   const boxes = await Promise.all(
-    ['tile-check', 'tile-private', 'tile-star'].map(
+    ['tile-check', 'tile-lock', 'tile-star'].map(
       async (name) => (await photo.locator(hook(name)).boundingBox())!,
     ),
   );

@@ -85,33 +85,34 @@ img {
   color: var(--accent);
 }
 
-// The star of a photo that is no favorite is out of sight, and takes no place beside the lock,
-// until the pointer or the keyboard is on the tile. A finger never presses a star: the tap goes
-// through it to the link.
-.star {
+// A mark that is off (no favorite, not private) is out of sight, and takes no place beside the
+// other, until the pointer is on the tile. A finger never presses a mark: the tap goes through it
+// to the link.
+.press {
   border: 0;
   pointer-events: none;
   cursor: pointer;
 
-  &:not(.favorite) {
+  &.off {
     position: absolute;
     inset-block-start: 0;
     inset-inline-end: 0;
     opacity: 0;
   }
+}
 
-  :host-context(a:focus-visible) &:not(.favorite) {
-    position: static;
-    opacity: 1;
-  }
+// The keyboard has a key for the star, and none for the lock.
+:host-context(a:focus-visible) .star.off {
+  position: static;
+  opacity: 1;
 }
 
 @media (hover: hover) {
-  .star.favorite {
+  .press:not(.off) {
     pointer-events: auto;
   }
 
-  :host(:hover) .star {
+  :host(:hover) .press {
     position: static;
     opacity: 1;
     pointer-events: auto;

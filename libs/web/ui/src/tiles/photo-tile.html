@@ -19,7 +19,7 @@
   } @else {
     <mat-icon [svgIcon]="icon()" aria-hidden="true" />
   }
-  @if (locked() || item().kind === 'document' || item().favorite || canStar()) {
+  @if (locked() || canLock() || item().kind === 'document' || item().favorite || canStar()) {
     <span class="marks">
       @if (item().kind === 'document') {
         <span
@@ -31,26 +31,42 @@
           <mat-icon svgIcon="description" aria-hidden="true" />
         </span>
       }
-      @if (locked()) {
+      @if (canLock()) {
+        @let lockTitle = (locked() ? 'tiles.show' : 'tiles.hide') | transloco;
+        <button
+          type="button"
+          class="mark press"
+          data-test="tile-lock"
+          tabindex="-1"
+          [class.off]="!locked()"
+          [attr.aria-label]="lockTitle"
+          [title]="lockTitle"
+          (click)="onLock($event)"
+        >
+          <mat-icon [svgIcon]="locked() ? 'lock-fill' : 'lock_open'" aria-hidden="true" />
+        </button>
+      } @else if (locked()) {
         <span
           class="mark"
           data-test="tile-private"
           role="img"
           [attr.aria-label]="'tiles.private' | transloco"
         >
-          <mat-icon svgIcon="lock" aria-hidden="true" />
+          <mat-icon svgIcon="lock-fill" aria-hidden="true" />
         </span>
       }
       @if (canStar()) {
+        @let starTitle =
+          (item().favorite ? 'tiles.removeFavorite' : 'tiles.addFavorite') | transloco;
         <button
           type="button"
-          class="mark star"
+          class="mark press star"
           data-test="tile-star"
           tabindex="-1"
           [class.favorite]="item().favorite"
-          [attr.aria-label]="
-            (item().favorite ? 'tiles.removeFavorite' : 'tiles.addFavorite') | transloco
-          "
+          [class.off]="!item().favorite"
+          [attr.aria-label]="starTitle"
+          [title]="starTitle"
           (click)="onStar($event)"
         >
           <mat-icon [svgIcon]="item().favorite ? 'star-fill' : 'star'" aria-hidden="true" />

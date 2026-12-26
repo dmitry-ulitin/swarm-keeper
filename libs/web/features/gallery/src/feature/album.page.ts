@@ -350,6 +350,27 @@ export class AlbumPage {
     }
   }
 
+  /** Photos whose lock was pressed, until the server answers: pressed again they do nothing. */
+  private readonly locking = new Set<string>();
+
+  /** The lock on a tile: shows a private photo to the family, or makes a shown one private. */
+  protected async switchLock(id: string): Promise<void> {
+    const item = this.store.items().find((other) => other.id === id);
+    if (!item || this.locking.has(id)) return;
+    const visibility = item.visibility === 'private' ? 'family' : 'private';
+    this.locking.add(id);
+    try {
+      const changed = await this.store.setPhotoVisibility(visibility, [id]);
+      // Changed elsewhere already: the tile was out of date.
+      if (changed.length === 0) this.store.patchVisibility([id], visibility);
+      else this.offerUndo(changed, visibility);
+    } catch {
+      this.say(this.text('gallery.visibility.failed'));
+    } finally {
+      this.locking.delete(id);
+    }
+  }
+
   /** Shows the selected photos to the family or makes them private, with an Undo. */
   protected async changeVisibility(visibility: 'private' | 'family'): Promise<void> {
     let changed: string[];
@@ -360,7 +381,11 @@ export class AlbumPage {
       return;
     }
     this.store.clearSelection();
-    if (changed.length === 0) return;
+    if (changed.length > 0) this.offerUndo(changed, visibility);
+  }
+
+  /** Says who sees the photos now, with an Undo. */
+  private offerUndo(changed: readonly string[], visibility: 'private' | 'family'): void {
     const key = visibility === 'family' ? 'gallery.visibility.shared' : 'gallery.visibility.hidden';
     this.snackBar
       .open(this.text(key, { count: changed.length }), this.text('gallery.trash.undo'), {

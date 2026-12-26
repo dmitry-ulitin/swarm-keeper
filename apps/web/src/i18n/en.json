@@ -95,6 +95,8 @@
     "processing": "Processing…",
     "select": "Select",
     "private": "Private",
+    "show": "Show to family",
+    "hide": "Make private",
     "favorite": "Favorite",
     "addFavorite": "Add to favorites",
     "removeFavorite": "Remove from favorites",
