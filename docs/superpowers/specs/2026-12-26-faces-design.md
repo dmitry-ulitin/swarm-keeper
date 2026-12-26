@@ -1,6 +1,6 @@
 # Faces on photos (A15)
 
-**Status:** waiting for the owner's approval.
+**Status:** approved 2026-12-26.
 
 Items marked *(call)* are Claude's own decisions, made in the conversation without an explicit answer or while writing this down.
 
