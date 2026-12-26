@@ -5307,7 +5307,18 @@
     "/api/v1/people": {
       "get": {
         "operationId": "listPeople",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Words of the names, contacts and labels, or a phone however it is written",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5318,6 +5329,16 @@
               }
             },
             "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
           }
         },
         "summary": "The family’s people, by name",

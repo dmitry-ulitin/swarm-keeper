@@ -11,6 +11,7 @@ export const MAX_NAME_PART = 100;
 export const MAX_NOTE = 5000;
 export const MAX_CONTACTS = 30;
 export const MAX_LABEL = 50;
+export const MAX_QUERY = 100;
 /** The longest contact of any kind: a link. */
 export const MAX_CONTACT = 2000;
 const MAX_VERSION = 50;
@@ -133,4 +134,11 @@ export function parseCardPatch(body: unknown): CardInput {
   if (version !== undefined) card.version = text(version, MAX_VERSION, 'version');
   else if (card.contacts) throw invalid('version');
   return card;
+}
+
+/** What the list is searched by, or null. */
+export function parseQuery(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== 'string' || value.length > MAX_QUERY) throw invalid('q');
+  return value.trim() || null;
 }

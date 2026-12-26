@@ -3967,7 +3967,10 @@ export interface operations {
   };
   listPeople: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Words of the names, contacts and labels, or a phone however it is written */
+        q?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -3980,6 +3983,15 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PersonList'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
         };
       };
     };

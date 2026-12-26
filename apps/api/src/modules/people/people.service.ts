@@ -5,6 +5,7 @@ import { isUuid } from '../assets/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { type CardInput, type Contact, invalid } from './card-input.js';
 import { endsBefore } from './partial-date.js';
+import { matches } from './people-search.js';
 
 export interface PersonSummary {
   id: string;
@@ -66,8 +67,13 @@ function checkDates(birthDate: string | null, deathDate: string | null): void {
 export class PeopleService {
   constructor(private readonly familyDb: FamilyDb) {}
 
-  async list(ctx: FamilyContext): Promise<{ people: PersonSummary[] }> {
-    const people = await this.familyDb.run(ctx, (trx) => this.summaries(trx, ctx).execute());
+  /** By name; with `q`, those whose names or contacts match it. */
+  async list(ctx: FamilyContext, q: string | null): Promise<{ people: PersonSummary[] }> {
+    const search = q === null ? null : matches(q);
+    const people = await this.familyDb.run(ctx, (trx) => {
+      const all = this.summaries(trx, ctx);
+      return (search ? all.where(search) : all).execute();
+    });
     return { people };
   }
 

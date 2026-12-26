@@ -1,16 +1,17 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   ApiBody,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import type { FamilyContext } from '../../database/index.js';
 import { ApiErrors, ref } from '../assets/index.js';
 import { Family, RequirePermission } from '../identity/index.js';
-import { parseCardPatch, parseNewCard } from './card-input.js';
+import { MAX_QUERY, parseCardPatch, parseNewCard, parseQuery } from './card-input.js';
 import { PeopleService } from './people.service.js';
 
 /** The family's people and their cards; not necessarily users. */
@@ -22,9 +23,16 @@ export class PeopleController {
   @Get()
   @RequirePermission('asset', 'read')
   @ApiOperation({ operationId: 'listPeople', summary: 'The family’s people, by name' })
+  @ApiQuery({
+    name: 'q',
+    required: false,
+    schema: { type: 'string', maxLength: MAX_QUERY },
+    description: 'Words of the names, contacts and labels, or a phone however it is written',
+  })
   @ApiOkResponse({ schema: ref('PersonList') })
-  list(@Family() ctx: FamilyContext) {
-    return this.people.list(ctx);
+  @ApiErrors(400)
+  list(@Family() ctx: FamilyContext, @Query('q') q?: unknown) {
+    return this.people.list(ctx, parseQuery(q));
   }
 
   @Get(':id')
