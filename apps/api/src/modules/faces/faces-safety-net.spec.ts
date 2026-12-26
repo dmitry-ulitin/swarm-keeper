@@ -15,7 +15,9 @@ import { vectorBytes } from './vectors.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
-describe('FacesSafetyNet', () => {
+// A run walks every family there is, those the specs before this one left in the database too: in
+// the whole suite that is over 5 s.
+describe('FacesSafetyNet', { timeout: 60_000 }, () => {
   let app: INestApplication;
   let db: Database;
   let auth: Auth;
