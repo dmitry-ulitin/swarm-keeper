@@ -37,6 +37,7 @@ const PEOPLE: PickPerson[] = [
     [people]="people()"
     [busy]="busy()"
     [text]="text()"
+    [placeholder]="placeholder()"
     (picked)="picked.push($event)"
   />`,
 })
@@ -44,6 +45,7 @@ class Host {
   readonly people = signal(PEOPLE);
   readonly busy = signal(false);
   readonly text = signal('');
+  readonly placeholder = signal<string | undefined>(undefined);
   readonly picked: PickedPerson[] = [];
   readonly pick = viewChild.required(PersonPick);
 }
@@ -247,6 +249,48 @@ describe('PersonPick', () => {
     await type('Оля');
     host.pick().submit();
     expect(host.picked).toEqual([{ name: 'Оля' }]);
+  });
+
+  it('focused by the page, shows the list only when it is asked for', async () => {
+    const { host, input, press, names, type, settle } = await render();
+    const open = () => input.getAttribute('aria-expanded');
+    host.pick().focus();
+    await settle();
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute('role')).toBe('combobox');
+    expect(open()).toBe('false');
+    await press('ArrowDown');
+    expect(open()).toBe('true');
+    expect(names()).toHaveLength(3);
+    /** Closed again, with the focus gone. */
+    const leave = async () => {
+      input.blur();
+      document.body.click();
+      await settle();
+      expect(open()).toBe('false');
+    };
+    await leave();
+    host.pick().focus();
+    input.click();
+    await settle();
+    expect(open()).toBe('true');
+    await leave();
+    host.pick().focus();
+    await type('в');
+    expect(open()).toBe('true');
+    await leave();
+    // Somebody came by themselves.
+    input.focus();
+    await settle();
+    expect(open()).toBe('true');
+  });
+
+  it('may show something else than its label while empty', async () => {
+    const { host, input, settle } = await render();
+    host.placeholder.set('Имя');
+    await settle();
+    expect(input.placeholder).toBe('Имя');
+    expect(input.getAttribute('aria-label')).toBe('Кто это?');
   });
 
   it('can begin with a name, to be corrected', async () => {

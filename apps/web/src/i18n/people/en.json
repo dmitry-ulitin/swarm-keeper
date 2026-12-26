@@ -15,6 +15,7 @@
     "nameSection": "Name",
     "isThis": "Is this {name}?",
     "who": "Who is this?",
+    "field": "Name",
     "photos": "{count, plural, one {# photo} other {# photos}}",
     "yes": "Yes, {count, plural, one {# photo} other {# photos}}",
     "no": "No",
@@ -44,6 +45,7 @@
     "undo": "Undo",
     "undoFailed": "Couldn't undo this.",
     "gone": "Somebody has already sorted these out.",
+    "lost": "These faces are not in this group any more.",
     "line": "New faces: {count, plural, one {# group} other {# groups}}",
     "lineRare": "New faces: only rare ones left",
     "similar": "{count, plural, one {# more similar face} other {# more similar faces}}"

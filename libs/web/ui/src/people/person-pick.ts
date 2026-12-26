@@ -57,8 +57,9 @@ const loose = (name: string) => lower(name).replaceAll('ё', 'е');
 })
 export class PersonPick {
   readonly people = input.required<readonly PickPerson[]>();
-  /** What is asked, translated: the placeholder, and the name for screen readers. */
+  /** What is asked, translated: the name for screen readers, and the placeholder without another. */
   readonly label = input.required<string>();
+  readonly placeholder = input<string>();
   /** The last pick is being saved: nothing is picked meanwhile, and the field keeps the focus. */
   readonly busy = input(false);
   /** The text to begin with: a name to be corrected. */
@@ -86,8 +87,12 @@ export class PersonPick {
   protected readonly nameOf = (value: PickPerson | string | null): string =>
     typeof value === 'string' ? value : (value?.name ?? '');
 
+  /** For the page to lead here: the list waits for a press, a letter or the arrow down. */
   focus(): void {
+    const trigger = this.trigger();
+    trigger.autocompleteDisabled = true;
     this.field().nativeElement.focus();
+    trigger.autocompleteDisabled = false;
   }
 
   /** Takes the name as typed, as Enter does; for a button of the page's own. */

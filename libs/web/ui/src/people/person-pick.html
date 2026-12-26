@@ -6,7 +6,7 @@
     data-test="pick-input"
     maxlength="200"
     [attr.aria-label]="label()"
-    [placeholder]="label()"
+    [placeholder]="placeholder() ?? label()"
     [value]="text()"
     [readonly]="busy()"
     [matAutocomplete]="list"

@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -36,7 +37,7 @@ import { keepFresh } from './keep-fresh';
 
 /**
  * Keys that are not written out in the template, listed for transloco-keys-manager:
- * t(people.faces.confirm, people.faces.nameSection, people.faces.isThis, people.faces.who, people.faces.named, people.faces.refused, people.faces.deleted, people.faces.undo, people.faces.undoFailed, people.faces.gone, people.faces.moreFailed)
+ * t(people.faces.confirm, people.faces.nameSection, people.faces.isThis, people.faces.who, people.faces.named, people.faces.refused, people.faces.deleted, people.faces.undo, people.faces.undoFailed, people.faces.gone, people.faces.lost, people.faces.moreFailed, people.faces.tryAgain)
  */
 
 const UNDO_MS = 8000;
@@ -63,6 +64,7 @@ export class NewFacesPage {
   protected readonly store = inject(NewFacesStore);
   private readonly auth = inject(AuthService);
   private readonly dialog = inject(MatDialog);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly snackBar = inject(MatSnackBar);
   private readonly transloco = inject(TranslocoService);
@@ -96,6 +98,7 @@ export class NewFacesPage {
     () =>
       this.store.groups().length === 0 &&
       this.store.next() === null &&
+      this.store.total() === 0 &&
       this.store.status() === 'ready',
   );
   protected readonly failed = computed(
@@ -111,9 +114,9 @@ export class NewFacesPage {
   ]);
 
   private readonly fresh = keepFresh({
-    waiting: () => this.store.waiting() > 0,
+    waiting: () => this.store.waiting() > 0 || this.store.lost(),
     quiet: () => !this.rows().some((row) => row.typing()) && this.dialog.openDialogs.length === 0,
-    ask: () => this.refresh(),
+    ask: (calm) => this.refresh(calm),
   });
 
   constructor() {
@@ -151,18 +154,30 @@ export class NewFacesPage {
   }
 
   protected async refuse(row: Row): Promise<void> {
+    const next = this.after(row);
     const said = this.store.refuse(row.key);
     this.goTo(row.id);
-    await this.tell(said, ({ person }) => ['people.faces.refused', { name: person?.name }]);
+    await this.tell(row, said, ({ person }) => ['people.faces.refused', { name: person?.name }]);
+    this.leave(row, next);
+  }
+
+  /** The row that follows. */
+  private after(row: Row): number | null {
+    const order = this.order();
+    return order[order.findIndex(({ id }) => id === row.id) + 1]?.id ?? null;
+  }
+
+  /** A row that went by itself, with the focus in it, leads on as an answered one does. */
+  private leave(row: Row, next: number | null): void {
+    if (this.inUse() === row.id && !this.order().some(({ id }) => id === row.id)) this.goTo(next);
   }
 
   /** Sends an answer and goes on to the next row without waiting for it. */
   private async answer(row: Row, send: () => Promise<FaceAnswer>, typed = false): Promise<void> {
-    const order = this.order();
-    const next = order[order.findIndex(({ id }) => id === row.id) + 1];
+    const next = this.after(row);
     const said = send();
-    this.goTo(next?.id ?? null, typed);
-    await this.tell(said, ({ person, count }) =>
+    this.goTo(next, typed);
+    await this.tell(row, said, ({ person, count }) =>
       person
         ? ['people.faces.named', { name: person.name, count }]
         : ['people.faces.deleted', { count }],
@@ -171,39 +186,57 @@ export class NewFacesPage {
 
   /** Says what came of an answer, and offers to take it back. */
   private async tell(
+    row: Row,
     said: Promise<FaceAnswer>,
     text: (answer: FaceAnswer) => [string, object],
   ): Promise<void> {
     try {
-      const [key, params] = text(await said);
+      const answer = await said;
+      const [key, params] = text(answer);
       this.snackBar
         .open(this.text(key, params), this.text('people.faces.undo'), {
           duration: UNDO_MS,
         })
         .onAction()
-        .subscribe(() => void this.undo());
+        .subscribe(() => void this.undo(answer.actionId));
     } catch (error) {
-      this.say(this.failure(error));
+      this.say(codeOf(error) === 'FACES_GONE' ? this.goneKey(row) : errorKey(error));
     }
     this.fresh.soon();
   }
 
-  private async undo(): Promise<void> {
+  private async undo(actionId: string): Promise<void> {
+    let row: number | null;
     try {
-      this.goTo(await this.store.undo());
-    } catch {
-      this.say('people.faces.undoFailed');
+      row = await this.store.undo(actionId);
+    } catch (error) {
+      // Too late is for good; anything else may pass.
+      if (codeOf(error) === 'NOT_FOUND') this.say('people.faces.undoFailed');
+      else {
+        this.snackBar
+          .open(this.text('people.faces.undoFailed'), this.text('people.faces.tryAgain'), {
+            duration: UNDO_MS,
+          })
+          .onAction()
+          .subscribe(() => void this.undo(actionId));
+      }
+      this.fresh.soon();
+      return;
     }
+    this.goTo(row);
     this.fresh.soon();
   }
 
   protected async more(row: Row): Promise<void> {
+    const next = this.after(row);
     try {
       await this.store.expand(row.key);
     } catch (error) {
       // An open row says so itself, where the faces end.
-      if (codeOf(error) === 'NOT_FOUND') this.say('people.faces.gone');
-      else if (!row.open) this.say('people.faces.moreFailed');
+      if (codeOf(error) === 'NOT_FOUND') {
+        this.say(this.goneKey(row));
+        this.leave(row, next);
+      } else if (!row.open) this.say('people.faces.moreFailed');
     }
   }
 
@@ -222,6 +255,8 @@ export class NewFacesPage {
 
   /** Focuses what to answer with in a row, or without one the heading, once it is there. */
   private goTo(id: number | null, typed = false): void {
+    // An answer may be taken back from the next page.
+    if (this.destroyRef.destroyed) return;
     const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     afterNextRender(
       () => {
@@ -233,12 +268,25 @@ export class NewFacesPage {
     );
   }
 
-  /** Lets in what is new, and keeps the row in use where it is on the screen. */
-  private async refresh(): Promise<void> {
+  /** The row with the focus. */
+  private inUse(): number | null {
+    const at = this.hosts().findIndex(({ nativeElement: el }) =>
+      el.contains(document.activeElement),
+    );
+    return at < 0 ? null : (this.rows()[at]!.row() as Row).id;
+  }
+
+  /** Lets in what is new, if nobody minds, and keeps the row in use where it is on the screen. */
+  private async refresh(calm: () => boolean): Promise<boolean> {
     const before = this.order();
-    await this.store.refresh();
-    if (this.order() === before) return;
-    // The page still shows the old rows.
+    const taken = await this.store.refresh({ calm, row: () => this.inUse() });
+    if (taken && this.order() !== before) this.hold();
+    return taken;
+  }
+
+  /** The rows have changed, but not on the page yet: what is looked at will not move. */
+  private hold(): void {
+    if (this.destroyRef.destroyed) return;
     const inUse = this.hosts().find(({ nativeElement: el }) => el.contains(document.activeElement));
     const edge = document.documentElement.clientHeight / 2;
     const held =
@@ -264,8 +312,9 @@ export class NewFacesPage {
     return this.rows().find((row) => (row.row() as Row).id === id);
   }
 
-  private failure(error: unknown): string {
-    return codeOf(error) === 'FACES_GONE' ? 'people.faces.gone' : errorKey(error);
+  /** Of a row the server had dropped already nobody can tell who answered, if anybody did. */
+  private goneKey(row: Row): string {
+    return row.lost ? 'people.faces.lost' : 'people.faces.gone';
   }
 
   private text(key: string, params?: object): string {

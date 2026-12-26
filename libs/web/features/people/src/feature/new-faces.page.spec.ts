@@ -118,6 +118,12 @@ async function render(o: Options = {}) {
     field.dispatchEvent(new KeyboardEvent('keydown', event));
     await settle();
   };
+  /** Asks for the list of the field in use. */
+  const down = async () => {
+    const init = { key: 'ArrowDown', keyCode: 40, bubbles: true, cancelable: true };
+    focused().dispatchEvent(new KeyboardEvent('keydown', init));
+    await settle();
+  };
   const post = (what: string) => http.expectOne({ method: 'POST', url: `${URL}/${what}` });
   const answer = async (what: string, body: object) => {
     const request = post(what);
@@ -142,7 +148,7 @@ async function render(o: Options = {}) {
   };
   return {
     ...{ el, http, fixture, pass, settle, q, all, rows, text, asks, click, type, enter, post },
-    ...{ answer, fail, snack, undo, focused, options },
+    ...{ answer, fail, snack, undo, focused, options, down },
   };
 }
 
@@ -182,6 +188,7 @@ describe('NewFacesPage', () => {
       expect(q('faces-delete', valya)).toBeNull();
       expect(q('faces-yes', nobody)).toBeNull();
       expect(q('pick-input', nobody)?.getAttribute('aria-label')).toBe('Who is this?');
+      expect((q('pick-input', nobody) as HTMLInputElement).placeholder).toBe('Name');
       expect(text(q('faces-name', nobody))).toBe('Name');
       expect(text(q('faces-delete', nobody))).toBe('Delete');
       expect(text(q('faces-left'))).toBe('4 groups left');
@@ -426,10 +433,14 @@ describe('NewFacesPage', () => {
     });
 
     it('somebody just added is offered in the next row, and no more once undone', async () => {
-      const { rows, q, type, enter, answer, undo, http, settle, focused, options } = await render();
+      const { rows, q, type, enter, answer, undo, http, settle, focused, options, down } =
+        await render();
       await enter(await type(rows()[2]!, 'Тётя Оля'));
       await answer('name', named('olya', 'Тётя Оля', 214));
       expect(focused()).toBe(q('pick-input', rows()[2]));
+      // The list would lie over the row: it waits to be asked for.
+      expect(focused().getAttribute('aria-expanded')).toBe('false');
+      await down();
       expect(options()).toEqual(['Тётя Оля', 'Бабушка Валя', 'Лёша']);
       await undo();
       http.expectOne(`${URL}/actions/a1/undo`).flush(null);
@@ -441,11 +452,83 @@ describe('NewFacesPage', () => {
       expect(options()).toEqual(['Бабушка Валя', 'Лёша']);
     });
 
+    it('can be undone after leaving the page, and nothing is asked for any more', async () => {
+      const { rows, q, click, answer, undo, snack, http, pass, fixture } = await render();
+      await click(q('faces-yes', rows()[0]));
+      await answer('name', named('valya', 'Бабушка Валя', 38));
+      fixture.destroy();
+      await undo();
+      http.expectOne(`${URL}/actions/a1/undo`).flush(null);
+      await pass(500);
+      expect(snack()).toBeNull();
+      await pass(60_000);
+      http.expectNone(AGAIN);
+    });
+
+    it('can be undone after going on to all new faces', async () => {
+      const page = facePage([VALYA]);
+      const { rows, asks, q, text, click, answer, undo, http, settle, fixture } = await render({
+        ...{ person: 'valya', page },
+      });
+      await click(q('faces-yes', rows()[0]));
+      await answer('name', named('valya', 'Бабушка Валя', 38));
+      fixture.componentRef.setInput('person', undefined);
+      await settle();
+      http.expectOne(LIST).flush(facePage([group('oleg', 50, 'Олег'), LYOSHA, NOBODY]));
+      http.expectOne('/api/v1/people').flush({ people: [] });
+      await settle();
+      await undo();
+      http.expectOne(`${URL}/actions/a1/undo`).flush(null);
+      await settle();
+      expect(asks()).toEqual([
+        'Is this Олег? 50 photos',
+        'Is this Бабушка Валя? 38 photos',
+        'Is this Лёша? 4 photos',
+        'Who is this? 214 photos',
+      ]);
+      expect(text(q('faces-left'))).toBe('4 groups left');
+    });
+
+    it('an Undo that did not get through can be tried again', async () => {
+      const { rows, asks, q, click, answer, undo, snack, http, pass, settle } = await render();
+      await click(q('faces-yes', rows()[0]));
+      await answer('name', named('valya', 'Бабушка Валя', 38));
+      await undo();
+      const url = `${URL}/actions/a1/undo`;
+      http.expectOne(url).flush({}, { status: 500, statusText: 'x' });
+      await pass(500);
+      expect(snack()).toBe("Couldn't undo this.");
+      await undo();
+      http.expectOne(url).flush(null);
+      await settle();
+      expect(asks()[0]).toBe('Is this Бабушка Валя? 38 photos');
+    });
+
+    it('one that is too late is not offered again', async () => {
+      const { rows, q, click, answer, undo, snack, http, pass } = await render();
+      await click(q('faces-yes', rows()[0]));
+      await answer('name', named('valya', 'Бабушка Валя', 38));
+      await undo();
+      http
+        .expectOne(`${URL}/actions/a1/undo`)
+        .flush({ code: 'NOT_FOUND', params: {} }, { status: 404, statusText: 'x' });
+      await pass(500);
+      expect(snack()).toBe("Couldn't undo this.");
+      expect(document.querySelector('mat-snack-bar-container button')).toBeNull();
+    });
+
+    it('No to faces that are gone leads on to the next row', async () => {
+      const { rows, q, click, fail, focused } = await render();
+      await click(q('faces-no', rows()[1]));
+      await fail('refuse', gone);
+      expect(rows()).toHaveLength(3);
+      expect(focused()).toBe(q('pick-input', rows()[1]));
+    });
+
     it('people do not change under somebody choosing one', async () => {
-      const { rows, type, enter, answer, focused, options } = await render();
+      const { rows, type, enter, answer, options, down } = await render();
       await enter(await type(rows()[2]!, 'Тётя Оля'));
-      const down = { key: 'ArrowDown', keyCode: 40, bubbles: true, cancelable: true };
-      focused().dispatchEvent(new KeyboardEvent('keydown', down));
+      await down();
       await answer('name', named('olya', 'Тётя Оля', 214));
       expect(options()).toEqual(['Бабушка Валя', 'Лёша']);
     });
@@ -491,6 +574,75 @@ describe('NewFacesPage', () => {
       } finally {
         vi.unstubAllGlobals();
       }
+    });
+
+    it('folded while its next faces load, stays folded', async () => {
+      const near: (() => void)[] = [];
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(seen: (entries: object[]) => void) {
+            near.push(() => seen([{ isIntersecting: true }]));
+          }
+          observe = () => undefined;
+          disconnect = () => undefined;
+        },
+      );
+      try {
+        const { rows, all, q, click, http, settle, snack } = await render();
+        const row = rows()[2]!;
+        await click(q('faces-more', row));
+        http.expectOne(FACES).flush({ faces: faces('n1', 1, 100), nextCursor: 'c1' });
+        await settle();
+        near.at(-1)!();
+        await settle();
+        await click(q('faces-fold', row));
+        const page = { faces: faces('n1', 101, 200), nextCursor: null };
+        http.expectOne(`${FACES}?cursor=c1`).flush(page);
+        await settle();
+        expect(all('faces-face', row)).toHaveLength(5);
+        // It opens again as at first.
+        await click(q('faces-more', row));
+        http.expectOne(FACES).flush({ faces: faces('n1', 1, 100), nextCursor: 'c1' });
+        await settle();
+        expect(all('faces-face', row)).toHaveLength(100);
+        expect(snack()).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it.each(['before', 'after'])(
+      'answered while its faces load, can be opened after Undo (they come %s it)',
+      async (when) => {
+        const { rows, all, q, click, http, settle, answer, undo } = await render();
+        await click(q('faces-more', rows()[2]));
+        const late = http.expectOne(FACES);
+        const page = { faces: faces('n1', 1, 100), nextCursor: 'c1' };
+        await click(q('faces-delete', rows()[2]));
+        await answer('delete', { actionId: 'a1', count: 214, person: null });
+        if (when === 'before') late.flush(page);
+        await undo();
+        http.expectOne(`${URL}/actions/a1/undo`).flush(null);
+        await settle();
+        if (when === 'after') late.flush(page);
+        await settle();
+        expect(all('faces-face', rows()[2])).toHaveLength(5);
+        await click(q('faces-more', rows()[2]));
+        http.expectOne(FACES).flush(page);
+        await settle();
+        expect(all('faces-face', rows()[2])).toHaveLength(100);
+      },
+    );
+
+    it('that is not there any more leads on to the next row', async () => {
+      const { rows, q, click, http, settle, focused } = await render();
+      await click(q('faces-more', rows()[2]));
+      const none = { status: 404, statusText: 'x' };
+      http.expectOne(FACES).flush({ code: 'NOT_FOUND', params: {} }, none);
+      await settle();
+      expect(rows()).toHaveLength(3);
+      expect(focused()).toBe(q('pick-input', rows()[2]));
     });
 
     it('stays folded when its faces do not come, and goes when there are none left', async () => {
@@ -552,6 +704,13 @@ describe('NewFacesPage', () => {
       const ru = await render({ page: { ...ALL, waiting: 21 }, lang: 'ru' });
       expect(text(ru.q('faces-waiting'))).toBe('Ещё 21 фотография просматривается.');
       expect(text(ru.q('faces-left'))).toBe('Осталось 4 группы');
+    });
+
+    it('nor while there are groups that did not come yet', async () => {
+      const { q, text, click } = await render({ page: facePage([OTHER], { total: 31 }) });
+      await click(q('faces-delete'));
+      expect(text(q('faces-left'))).toBe('30 groups left');
+      expect(q('faces-empty')).toBeNull();
     });
 
     it('nor while there are rare ones', async () => {
@@ -721,6 +880,104 @@ describe('NewFacesPage', () => {
       await click(q('faces-yes', rows()[1]));
       // As of the list its faces were read from.
       expect(await answer('name', named('lyosha', 'Лёша', 3))).toMatchObject({ asOf: T1 });
+    });
+
+    it('a name begun while it asked is not touched by what comes', async () => {
+      const { rows, asks, type, enter, http, pass, settle, focused, answer } = await render({
+        page: waiting,
+      });
+      await pass(6000);
+      const asked = http.expectOne(AGAIN);
+      const field = await type(rows()[3]!, 'Тё');
+      asked.flush({ ...later, waiting: 3 });
+      await settle();
+      expect(asks()).toHaveLength(4);
+      expect(focused()).toBe(field);
+      expect(field.isConnected).toBe(true);
+      await enter(field);
+      expect(await answer('name', named('t', 'Тё', 5))).toEqual({
+        ...{ group: 'g:n2', asOf: T1, name: 'Тё' },
+      });
+    });
+
+    it('nor is a group that grew meanwhile', async () => {
+      const { rows, asks, type, enter, http, pass, settle, answer } = await render({
+        page: waiting,
+      });
+      await pass(6000);
+      const asked = http.expectOne(AGAIN);
+      const field = await type(rows()[3]!, 'Тё');
+      asked.flush(facePage([VALYA, LYOSHA, NOBODY, group('n2', 9)], { asOf: T2, waiting: 3 }));
+      await settle();
+      expect(asks()[3]).toBe('Who is this? 5 photos');
+      await enter(field);
+      expect(await answer('name', named('t', 'Тё', 5))).toMatchObject({ asOf: T1 });
+    });
+
+    it('nothing moves under a pointer that moves, and what came is asked for again', async () => {
+      const { asks, http, pass, settle } = await render({ page: waiting });
+      await pass(6000);
+      const asked = http.expectOne(AGAIN);
+      document.dispatchEvent(new Event('pointermove'));
+      asked.flush({ ...later, waiting: 3 });
+      await settle();
+      expect(asks()[1]).toBe('Is this Лёша? 4 photos');
+      await pass(3500);
+      http.expectOne(AGAIN).flush(later);
+      await settle();
+      expect(asks()[1]).toBe('Is this Лёша? 7 photos');
+    });
+
+    it('a row with the focus stays as it is until the focus leaves it', async () => {
+      const { rows, asks, q, text, click, answer, http, pass, settle, focused } = await render();
+      await click(q('faces-delete', rows()[2]));
+      await answer('delete', { actionId: 'a1', count: 214, person: null });
+      const field = q('pick-input', rows()[2])!;
+      expect(focused()).toBe(field);
+      // Its faces turned out to be somebody's.
+      const moved = facePage([VALYA, LYOSHA, group('olya', 5, 'Оля')], { asOf: T2 });
+      await pass(5500);
+      http.expectOne(AGAIN).flush(moved);
+      await settle();
+      expect(focused()).toBe(field);
+      expect(asks()).toEqual([
+        'Is this Бабушка Валя? 38 photos',
+        'Is this Лёша? 4 photos',
+        'Is this Оля? 5 photos',
+        'Who is this? 5 photos',
+      ]);
+      expect(text(q('faces-left'))).toBe('4 groups left');
+      // However long that takes.
+      for (let i = 0; i < 6; i++) {
+        await pass(61_000);
+        for (const request of http.match(AGAIN)) request.flush(moved);
+        await settle();
+      }
+      expect(rows()).toHaveLength(4);
+      q('faces-yes', rows()[0])!.focus();
+      await pass(61_000);
+      http.expectOne(AGAIN).flush(moved);
+      await settle();
+      expect(rows()).toHaveLength(3);
+      expect(text(q('faces-left'))).toBe('3 groups left');
+      await pass(120_000);
+      http.expectNone(AGAIN);
+    });
+
+    it('an answer about such a row does not blame somebody else', async () => {
+      const { rows, q, text, click, type, enter, fail, snack, http, pass, settle } = await render({
+        page: waiting,
+      });
+      q('pick-input', rows()[3])!.focus();
+      await pass(6000);
+      http.expectOne(AGAIN).flush(facePage([VALYA, LYOSHA, NOBODY], { asOf: T2 }));
+      await settle();
+      await enter(await type(rows()[3]!, 'Оля'));
+      await fail('name', gone);
+      expect(snack()).toBe('These faces are not in this group any more.');
+      expect(rows()).toHaveLength(3);
+      expect(text(q('faces-left'))).toBe('3 groups left');
+      await click(q('faces-yes', rows()[0]));
     });
 
     it('an answer given meanwhile wins over what was asked before it', async () => {

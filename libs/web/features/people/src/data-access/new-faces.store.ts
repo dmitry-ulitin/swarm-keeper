@@ -41,6 +41,8 @@ export interface FaceRow {
   typed: string;
   /** Answered: out of sight, but its place is kept for Undo. */
   gone: boolean;
+  /** Not on the server's list any more: here only while it is in use. */
+  lost: boolean;
 }
 
 /** Somebody to pick from. */
@@ -82,11 +84,18 @@ const initial: NewFacesState = {
 };
 
 /** What Undo takes back. */
-interface Last {
-  actionId: string;
+interface Answered {
   before: FaceRow;
   /** The card the answer made. */
   created: string | null;
+}
+
+/** How the page is used when a refresh arrives. */
+export interface InUse {
+  /** Nobody is doing anything: only then rows may change. */
+  calm: () => boolean;
+  /** The row with the focus. */
+  row: () => number | null;
 }
 
 /** Whether the server lists the row among its nameless rare ones, wherever it stands here. */
@@ -108,6 +117,8 @@ export const NewFacesStore = signalStore(
       ]),
       /** The rare ones loaded so far. */
       rare: computed(() => shown().filter((row) => row.section === 'rare')),
+      /** Something on the page is no more, and waits to be let go. */
+      lost: computed(() => shown().some((row) => row.lost)),
     };
   }),
   withMethods((store, api = inject(FacesApi), peopleApi = inject(PeopleApi)) => {
@@ -117,7 +128,10 @@ export const NewFacesStore = signalStore(
     /** Bumped by every answer: a refresh asked for before it knows nothing of it. */
     let answers = 0;
     let answering = 0;
-    let last: Last | null = null;
+    /** By the action that Undo takes back: it may be asked for when the list is another one. */
+    const answered = new Map<string, Answered>();
+    /** The latest reading of a group's faces, by row: one before it is dropped. */
+    const readings = new Map<number, symbol>();
     /** Refusals under way, by row: what is said next of the faces waits for the new key. */
     const refusals = new Map<number, Promise<unknown>>();
     /** The `asOf` of each list's first page, which its later pages keep. */
@@ -138,7 +152,7 @@ export const NewFacesStore = signalStore(
         ...{ key: group.key, asOf, person: group.person, count: group.count, faces: group.faces },
         section: rare ? 'rare' : group.person ? 'confirm' : 'name',
         ...{ out: new Set<string>(), open: false, next: null, reading: 'idle', typed: '' },
-        gone: false,
+        ...{ gone: false, lost: false },
       };
     }
 
@@ -185,8 +199,9 @@ export const NewFacesStore = signalStore(
     /**
      * What a list says now: counts of the rows nobody has touched, new rows at the end, and
      * without those that are no more (answered by somebody else, or suggested to be somebody).
+     * The row in use stays as it is.
      */
-    function merge(page: FaceGroupPage, list: 'main' | 'rare'): void {
+    function merge(page: FaceGroupPage, list: 'main' | 'rare', inUse: number | null): void {
       const now = new Map(page.groups.map((group) => [group.key, group]));
       const end = page.groups.at(-1);
       const place = (g: { person: unknown; count: number }) => [g.person ? 0 : 1, -g.count];
@@ -199,13 +214,15 @@ export const NewFacesStore = signalStore(
         return a[0]! < b[0]! || (a[0] === b[0] && a[1]! < b[1]!);
       };
       const rows = store.rows().flatMap((row) => {
-        const touched = row.open || row.reading === 'loading' || row.out.size > 0;
-        if (row.gone || touched) return [row];
+        if (row.gone) return [row];
         const group = now.get(row.key);
+        const touched =
+          row.id === inUse || row.open || row.reading === 'loading' || row.out.size > 0;
+        if (touched) return [{ ...row, lost: !group && (row.lost || listed(row)) }];
         if (group && (row.section === 'rare') === (list === 'rare')) {
-          return [{ ...row, count: group.count, faces: group.faces, asOf: page.asOf }];
+          return [{ ...row, count: group.count, faces: group.faces, asOf: page.asOf, lost: false }];
         }
-        return listed(row) ? [] : [row];
+        return row.lost || listed(row) ? [] : [row];
       });
       const shown = new Set(rows.filter((row) => !row.gone).map((row) => row.key));
       const added = page.groups
@@ -246,11 +263,7 @@ export const NewFacesStore = signalStore(
           await refusals.get(id);
           return ask(byId(id) ?? asked);
         });
-        last = {
-          actionId: answer.actionId,
-          before: { ...(byId(id) ?? asked), typed },
-          created: null,
-        };
+        answered.set(answer.actionId, { before: { ...(byId(id) ?? asked), typed }, created: null });
         return answer;
       } catch (error) {
         const row = byId(id);
@@ -274,8 +287,8 @@ export const NewFacesStore = signalStore(
       /** Reads the list from the top; with a person, only their suggestion. */
       async load(person: string | null = null): Promise<void> {
         loads++;
-        last = null;
         refusals.clear();
+        readings.clear();
         patchState(store, { ...initial, people: store.people(), person, status: 'loading' });
         // Without them a name is typed in full, and the server knows whose it is.
         const people = peopleApi.list().then(
@@ -300,11 +313,12 @@ export const NewFacesStore = signalStore(
 
       /**
        * What changed on the server meanwhile, without touching a row in use. Does nothing while an
-       * answer is under way; what cannot be had is left for the next time.
+       * answer is under way; what cannot be had is left for the next time. False: it came when
+       * somebody was busy with the page, and was dropped.
        */
-      async refresh(): Promise<void> {
+      async refresh(use: InUse): Promise<boolean> {
         const ready = () => store.status() === 'ready' && store.rareStatus() !== 'loading';
-        if (answering > 0 || !ready()) return;
+        if (answering > 0 || !ready()) return true;
         const [mine, said] = [loads, answers];
         const withRare = store.rareStatus() === 'ready';
         try {
@@ -312,19 +326,23 @@ export const NewFacesStore = signalStore(
             api.groups({ person: store.person() ?? undefined, limit: REFRESHED }),
             withRare ? api.groups({ rare: true, limit: REFRESHED }) : null,
           ]);
-          if (mine !== loads || said !== answers || !ready()) return;
+          if (mine !== loads || said !== answers || !ready()) return true;
+          if (!use.calm()) return false;
           // First: one that is rare no longer goes from there, and then comes here.
-          if (rare) merge(rare, 'rare');
-          merge(page, 'main');
-          const strays = store.groups().filter(isRare).length;
+          const inUse = use.row();
+          if (rare) merge(rare, 'rare', inUse);
+          merge(page, 'main', inUse);
+          const strays = store.groups().filter((row) => !row.lost && isRare(row)).length;
+          const lost = (rows: FaceRow[]) => rows.filter((row) => row.lost).length;
           patchState(store, {
-            total: page.total + strays,
-            rareTotal: Math.max(page.rare - strays, 0),
+            total: page.total + strays + lost(store.groups()),
+            rareTotal: Math.max(page.rare - strays, 0) + lost(store.rare()),
             waiting: page.waiting,
           });
         } catch {
           // Nobody asked for it.
         }
+        return true;
       },
 
       /** Opens a group in place; already open: its next faces. */
@@ -332,14 +350,15 @@ export const NewFacesStore = signalStore(
         const row = byKey(key);
         if (!row || row.reading === 'loading' || (row.open && row.next === null)) return;
         const { id } = row;
-        const mine = loads;
+        const mine = Symbol();
+        readings.set(id, mine);
         change(id, { reading: 'loading' });
         try {
           await refusals.get(id);
           const cursor = (row.open && row.next) || undefined;
           const page = await api.groupFaces(byId(id)!.key, cursor);
           const now = byId(id);
-          if (mine !== loads || !now) return;
+          if (readings.get(id) !== mine || !now) return;
           const known = new Set(cursor ? now.faces.map((face) => face.id) : []);
           change(id, {
             faces: [
@@ -350,7 +369,7 @@ export const NewFacesStore = signalStore(
           });
         } catch (error) {
           const now = byId(id);
-          if (mine !== loads || !now) return;
+          if (readings.get(id) !== mine || !now) return;
           if (codeOf(error) === 'NOT_FOUND') {
             if (!now.gone) count(now, -1);
             change(id, { gone: true, reading: 'idle' });
@@ -361,7 +380,9 @@ export const NewFacesStore = signalStore(
 
       fold(key: string): void {
         const row = byKey(key);
-        if (row) change(row.id, { open: false, reading: 'idle' });
+        if (!row) return;
+        readings.delete(row.id);
+        change(row.id, { open: false, reading: 'idle' });
       },
 
       /** Takes a face out of its group, or puts it back. */
@@ -381,7 +402,9 @@ export const NewFacesStore = signalStore(
         const typed =
           'name' in who ? who.name : store.people().find((p) => p.id === who.personId)?.name;
         const answer = await settle(key, (row) => api.name(target(row), who), typed);
-        if (answer.person && meet(answer.person) && last) last.created = answer.person.id;
+        if (answer.person && meet(answer.person)) {
+          answered.get(answer.actionId)!.created = answer.person.id;
+        }
         return answer;
       },
 
@@ -400,7 +423,7 @@ export const NewFacesStore = signalStore(
         refusals.set(id, sent);
         try {
           const answer = await sent;
-          last = { actionId: answer.actionId, before, created: null };
+          answered.set(answer.actionId, { before, created: null });
           const now = byId(id);
           if (answer.key && answer.asOf) {
             change(id, { key: answer.key, asOf: answer.asOf, count: answer.count });
@@ -422,28 +445,41 @@ export const NewFacesStore = signalStore(
         }
       },
 
-      /** Takes back the last answer; its row returns to its place. The row, or null. */
-      async undo(): Promise<number | null> {
-        const taken = last;
+      /**
+       * Takes an answer back; its row returns to its place, also to a list read anew since. The
+       * row, or null when it does not belong there. A failed one can be tried again.
+       */
+      async undo(actionId: string): Promise<number | null> {
+        const taken = answered.get(actionId);
         if (!taken) return null;
-        last = null;
-        await send(() => api.undo(taken.actionId));
-        const { before, created } = taken;
+        await send(() => api.undo(actionId));
+        answered.delete(actionId);
+        const { created } = taken;
         if (created !== null) {
           patchState(store, (s) => ({ people: s.people.filter((p) => p.id !== created) }));
         }
-        const row = byId(before.id);
-        if (!row) return null;
+        const before: FaceRow = { ...taken.before, gone: false, lost: false, reading: 'idle' };
+        const { id, key, person, section } = before;
+        readings.delete(id);
+        const row = byId(id);
+        const twin = store.rows().find((r) => r.id !== id && !r.gone && r.key === key);
+        if (!row) {
+          if (twin) return twin.id;
+          if (store.person() !== null && store.person() !== person?.id) return null;
+          count(before, 1);
+          patchState(store, ({ rows }) => {
+            const at = rows.findIndex((r) => r.section === section && r.count < before.count);
+            return { rows: at < 0 ? [...rows, before] : rows.toSpliced(at, 0, before) };
+          });
+          return id;
+        }
         if (row.gone) count(row, 1);
         // Similar faces may have come meanwhile as a row of their own: they are one again.
-        const twin = store.rows().find((r) => r.id !== row.id && !r.gone && r.key === before.key);
         if (twin) count(twin, -1);
         patchState(store, ({ rows }) => ({
-          rows: rows
-            .filter((other) => other !== twin)
-            .map((other) => (other.id === row.id ? { ...before, gone: false } : other)),
+          rows: rows.filter((r) => r !== twin).map((r) => (r.id === id ? before : r)),
         }));
-        return before.id;
+        return id;
       },
     };
   }),

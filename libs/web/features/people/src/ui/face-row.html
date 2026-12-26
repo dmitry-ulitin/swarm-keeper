@@ -97,6 +97,7 @@
         class="pick"
         [people]="offered()"
         [label]="'people.faces.who' | transloco"
+        [placeholder]="'people.faces.field' | transloco"
         [text]="typed()"
         (input)="onTyped($event)"
         (keydown)="onPickKey($event)"
