@@ -146,6 +146,57 @@ export class PeopleService {
     );
   }
 
+  /**
+   * Gives the card to a member's account. If another member has it, the two exchange cards;
+   * otherwise the member's former card is left without an account.
+   */
+  async setAccount(ctx: FamilyContext, id: string, userId: string): Promise<PersonCard> {
+    if (!isUuid(id)) throw notFound(id);
+    return this.familyDb.run(ctx, async (trx) => {
+      // The family's row first: changes of accounts go one at a time, so exchanges never cross.
+      await trx
+        .selectFrom('organization')
+        .select('id')
+        .where('id', '=', ctx.familyId)
+        .forNoKeyUpdate()
+        .execute();
+      // Then the member's, as giving a newcomer their card does (`ensureCard`): one waits for the other.
+      const member = await trx
+        .selectFrom('member')
+        .select('id')
+        .where('organizationId', '=', ctx.familyId)
+        .where('userId', '=', userId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!member) throw new NotFoundException({ code: 'NOT_FOUND', params: { id: userId } });
+      const card = await this.lock(trx, id);
+      if (card.userId === userId) return this.read(trx, ctx, id);
+      const former = await trx
+        .selectFrom('person')
+        .select('id')
+        .where('userId', '=', userId)
+        .forUpdate()
+        .executeTakeFirst();
+      const holder =
+        card.userId && (await this.isMember(trx, ctx, card.userId)) ? card.userId : null;
+      // An account has one card at a time: both are let go before either is given.
+      const give = (person: string, to: string | null) =>
+        trx
+          .updateTable('person')
+          .set({ userId: to, updatedAt: sql`clock_timestamp()` })
+          .where('id', '=', person)
+          .execute();
+      await give(id, null);
+      if (former) {
+        await give(former.id, holder);
+        await this.audit(trx, ctx, former.id, 'person.account', { from: userId, to: holder });
+      }
+      await give(id, userId);
+      await this.audit(trx, ctx, id, 'person.account', { from: card.userId, to: userId });
+      return this.read(trx, ctx, id);
+    });
+  }
+
   /** Not a member's card. Removes the person, their contacts and links; the documents stay, their sync state is bumped. */
   async delete(ctx: FamilyContext, id: string): Promise<void> {
     await this.familyDb.run(ctx, async (trx) => {

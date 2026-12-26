@@ -883,6 +883,23 @@ export interface paths {
     patch: operations['updatePerson'];
     trace?: never;
   };
+  '/api/v1/people/{id}/account': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Say whose card it is; two members exchange cards */
+    put: operations['setPersonAccount'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/timeline': {
     parameters: {
       query?: never;
@@ -1572,6 +1589,10 @@ export interface components {
     PersonAccount: {
       name: string;
       role: string;
+      /** Format: uuid */
+      userId: string;
+    };
+    PersonAccountInput: {
       /** Format: uuid */
       userId: string;
     };
@@ -4193,6 +4214,58 @@ export interface operations {
       };
       /** @description An error code with params */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  setPersonAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PersonAccountInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonCard'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
         headers: {
           [name: string]: unknown;
         };

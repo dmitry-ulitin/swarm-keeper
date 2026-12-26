@@ -77,6 +77,11 @@ export const PEOPLE_SCHEMAS: Record<string, SchemaObject> = {
     required: ['userId', 'name', 'role'],
     properties: { userId: uuid, name: { type: 'string' }, role: { type: 'string' } },
   },
+  PersonAccountInput: {
+    type: 'object',
+    required: ['userId'],
+    properties: { userId: uuid },
+  },
   PersonCard: {
     type: 'object',
     required: [...Object.keys(SUMMARY), 'birthSurname', 'note', 'contacts', 'version', 'account'],

@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { isUuid } from '../assets/index.js';
 import { parsePartialDate } from './partial-date.js';
 
 export const CONTACT_KINDS = ['phone', 'email', 'messenger', 'address', 'link'] as const;
@@ -134,6 +135,13 @@ export function parseCardPatch(body: unknown): CardInput {
   if (version !== undefined) card.version = text(version, MAX_VERSION, 'version');
   else if (card.contacts) throw invalid('version');
   return card;
+}
+
+/** `{ userId }`: the account a card is given to. */
+export function parseUserId(body: unknown): string {
+  const userId = (body as { userId?: unknown } | null)?.userId;
+  if (typeof userId !== 'string' || !isUuid(userId)) throw invalid('userId');
+  return userId;
 }
 
 /** What the list is searched by, or null. */

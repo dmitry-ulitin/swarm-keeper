@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import {
   ApiBody,
   ApiCreatedResponse,
@@ -11,7 +22,7 @@ import {
 import type { FamilyContext } from '../../database/index.js';
 import { ApiErrors, ref } from '../assets/index.js';
 import { Family, RequirePermission } from '../identity/index.js';
-import { MAX_QUERY, parseCardPatch, parseNewCard, parseQuery } from './card-input.js';
+import { MAX_QUERY, parseCardPatch, parseNewCard, parseQuery, parseUserId } from './card-input.js';
 import { PeopleService } from './people.service.js';
 
 /** The family's people and their cards; not necessarily users. */
@@ -63,6 +74,19 @@ export class PeopleController {
   @ApiErrors(400, 403, 404, 409)
   update(@Family() ctx: FamilyContext, @Param('id') id: string, @Body() body: unknown) {
     return this.people.update(ctx, id, parseCardPatch(body));
+  }
+
+  @Put(':id/account')
+  @RequirePermission('member', 'update')
+  @ApiOperation({
+    operationId: 'setPersonAccount',
+    summary: 'Say whose card it is; two members exchange cards',
+  })
+  @ApiBody({ schema: ref('PersonAccountInput') })
+  @ApiOkResponse({ schema: ref('PersonCard') })
+  @ApiErrors(400, 403, 404)
+  setAccount(@Family() ctx: FamilyContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.people.setAccount(ctx, id, parseUserId(body));
   }
 
   @Delete(':id')
