@@ -16,7 +16,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import {
   PeopleApi,
@@ -62,6 +62,7 @@ export class DocumentsPage implements OnInit {
   private readonly hub = inject(UploadHub);
   private readonly peopleApi = inject(PeopleApi);
   protected readonly lang = inject(AppearanceService).lang;
+  private readonly router = inject(Router);
   /** Nobody else is in the family: nothing here speaks of private and family. */
   protected readonly personal = inject(AuthService).personal;
 
@@ -80,8 +81,18 @@ export class DocumentsPage implements OnInit {
     const tag = this.tag()?.trim();
     const person = this.person();
     if (tag) void this.store.setTag(tag);
-    else if (person) void this.store.setPerson(person);
+    else if (person) this.showPerson(person);
     else void this.store.load();
+  }
+
+  /** The store outlives the page: a link starts afresh, Back finds what was looked for here. */
+  private showPerson(person: string): void {
+    if (this.router.currentNavigation()?.trigger === 'popstate') {
+      void this.store.setPerson(person);
+      return;
+    }
+    this.query.set('');
+    void this.store.showPerson(person);
   }
 
   constructor() {

@@ -46,10 +46,12 @@ async function render(
   });
   TestBed.inject(AppearanceService).setLang('ru');
   const fixture = TestBed.createComponent(InviteDialog);
+  // Not whenStable(): it would wait for a list that has not come yet.
   const settle = async () => {
-    await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve));
-    await fixture.whenStable();
+    for (let i = 0; i < 3; i++) {
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    }
   };
   await settle();
   const el = fixture.nativeElement as HTMLElement;
@@ -61,7 +63,7 @@ async function render(
     const input = el.querySelector('[data-test="email"]') as HTMLInputElement;
     input.value = 'bob@example.test';
     input.dispatchEvent(new Event('input'));
-    await fixture.whenStable();
+    await settle();
     (el.querySelector('[data-test="send"]') as HTMLElement).click();
     await settle();
   };
@@ -73,6 +75,17 @@ async function render(
     await settle();
   };
   return { auth, api, people, close, fixture, el, dialog, send, select, pick, settle };
+}
+
+/** An answer that comes when told to. */
+function later<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
 }
 
 describe('InviteDialog', () => {
@@ -181,6 +194,33 @@ describe('InviteDialog', () => {
       await r.send();
       expect(r.auth.invite).toHaveBeenCalledWith(sent);
       expect(r.close).toHaveBeenCalledWith(true);
+    });
+
+    it('sent before the list is there, it still carries the card', async () => {
+      const people = fakePeople();
+      const list = later<{ people: typeof PEOPLE }>();
+      people.list.mockReturnValueOnce(list.promise);
+      const r = await render(undefined, undefined, people, 'p-valya');
+      await r.send();
+      expect(r.auth.invite).not.toHaveBeenCalled();
+      list.resolve({ people: PEOPLE });
+      await r.settle();
+      expect(r.auth.invite).toHaveBeenCalledWith({ ...sent, personId: 'p-valya' });
+      expect(r.close).toHaveBeenCalledWith(true);
+    });
+
+    it('sent before the list fails, it waits for another press', async () => {
+      const people = fakePeople();
+      const list = later<{ people: typeof PEOPLE }>();
+      people.list.mockReturnValueOnce(list.promise);
+      const r = await render(undefined, undefined, people, 'p-valya');
+      await r.send();
+      list.reject(new Error('offline'));
+      await r.settle();
+      expect(r.auth.invite).not.toHaveBeenCalled();
+      expect(r.el.querySelector('[data-test="people-error"]')).not.toBeNull();
+      await r.send();
+      expect(r.auth.invite).toHaveBeenCalledWith(sent);
     });
 
     it('says a card was taken meanwhile and reads the list again', async () => {
