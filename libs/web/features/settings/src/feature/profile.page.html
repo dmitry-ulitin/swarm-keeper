@@ -3,7 +3,8 @@
     <mat-label>{{ 'settings.profile.name' | transloco }}</mat-label>
     <input matInput autocomplete="name" data-test="profile-name" [formField]="profileForm.name" />
   </mat-form-field>
-  <mat-form-field>
+  <!-- The hint may take two lines on a phone: the button moves down. -->
+  <mat-form-field [subscriptSizing]="personal() ? 'fixed' : 'dynamic'">
     <mat-label>{{ 'settings.profile.birthday' | transloco }}</mat-label>
     <input
       matInput
