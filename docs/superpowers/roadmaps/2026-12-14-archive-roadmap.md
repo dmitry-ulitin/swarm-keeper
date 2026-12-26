@@ -215,6 +215,7 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 ### A15. Faces on photos
 
 - Faces on photos point at the people of A13. To be settled in its design. It needs only A13, so it can swap with A14.
+- **Left for later (the owner, 2026-12-26):** taking the faces and names already marked in Lightroom from a photo's metadata (XMP face regions, in the file or in an `.xmp` beside a RAW). A piece of work of its own, possibly after this step.
 
 ## Carried items
 
