@@ -10,6 +10,7 @@ import { startAuthApp } from '../identity/testing.js';
 import { type Person, peopleKit } from '../assets/people.testing.js';
 import { AssetsModule } from '../assets/index.js';
 import { JobsModule } from '../jobs/index.js';
+import { PeopleModule } from '../people/index.js';
 import { StorageModule } from '../storage/index.js';
 import { DocumentsModule } from './documents.module.js';
 
@@ -22,7 +23,13 @@ export async function startDocumentsApp(): Promise<{
   auth: Auth;
 }> {
   return startAuthApp([], {
-    imports: [StorageModule, JobsModule.forRoot({ worker: false }), AssetsModule, DocumentsModule],
+    imports: [
+      StorageModule,
+      JobsModule.forRoot({ worker: false }),
+      AssetsModule,
+      DocumentsModule,
+      PeopleModule,
+    ],
   });
 }
 

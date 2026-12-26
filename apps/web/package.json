@@ -34,6 +34,7 @@
     "@swarm-keeper/feature-downloads": "workspace:*",
     "@swarm-keeper/feature-family": "workspace:*",
     "@swarm-keeper/feature-gallery": "workspace:*",
+    "@swarm-keeper/feature-people": "workspace:*",
     "@swarm-keeper/feature-settings": "workspace:*",
     "@swarm-keeper/feature-trash": "workspace:*",
     "@swarm-keeper/feature-upload": "workspace:*",

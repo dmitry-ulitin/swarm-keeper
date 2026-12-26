@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
-import { type Person, documentKit, startDocumentsApp } from './testing.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { type Person, documentKit, startDocumentsApp } from '../documents/testing.js';
 
 let app: INestApplication;
 let db: Database;

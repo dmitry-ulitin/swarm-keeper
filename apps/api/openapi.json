@@ -1043,12 +1043,6 @@
       },
       "FamilyMember": {
         "properties": {
-          "birthday": {
-            "description": "Month and day (MM-DD); the year stays private",
-            "nullable": true,
-            "pattern": "^\\d{2}-\\d{2}$",
-            "type": "string"
-          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -1060,6 +1054,12 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "personId": {
+            "description": "Their card",
+            "format": "uuid",
+            "nullable": true,
             "type": "string"
           },
           "role": {
@@ -1076,7 +1076,7 @@
           "email",
           "role",
           "createdAt",
-          "birthday"
+          "personId"
         ],
         "type": "object"
       },
@@ -1333,6 +1333,12 @@
             },
             "type": "array"
           },
+          "personId": {
+            "description": "The caller’s card in the active family",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
           "role": {
             "enum": [
               "owner",
@@ -1348,11 +1354,6 @@
           },
           "user": {
             "properties": {
-              "birthday": {
-                "format": "date",
-                "nullable": true,
-                "type": "string"
-              },
               "email": {
                 "type": "string"
               },
@@ -1383,8 +1384,7 @@
               "locale",
               "uiSize",
               "twoFactorEnabled",
-              "hasPassword",
-              "birthday"
+              "hasPassword"
             ],
             "type": "object"
           }
@@ -1396,7 +1396,8 @@
           "role",
           "permissions",
           "twoFactorRequired",
-          "newcomers"
+          "newcomers",
+          "personId"
         ],
         "type": "object"
       },
@@ -1459,6 +1460,61 @@
         ],
         "type": "object"
       },
+      "NewPersonInput": {
+        "properties": {
+          "birthDate": {
+            "description": "`1921`, `1921-03`, `1921-03-12`, or `--03-12` without a year",
+            "nullable": true,
+            "type": "string"
+          },
+          "birthSurname": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          },
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/PersonContact"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "deathDate": {
+            "description": "`1921`, `1921-03` or `1921-03-12`",
+            "nullable": true,
+            "type": "string"
+          },
+          "firstName": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          },
+          "middleName": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 5000,
+            "nullable": true,
+            "type": "string"
+          },
+          "surname": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "PartUrl": {
         "properties": {
           "partNumber": {
@@ -1478,36 +1534,275 @@
       },
       "Person": {
         "properties": {
+          "birthDate": {
+            "description": "`1921`, `1921-03`, `1921-03-12`, or `--03-12` without a year",
+            "nullable": true,
+            "type": "string"
+          },
+          "deathDate": {
+            "description": "`1921`, `1921-03` or `1921-03-12`",
+            "nullable": true,
+            "type": "string"
+          },
           "documentCount": {
             "description": "Documents the caller sees",
             "type": "integer"
+          },
+          "firstName": {
+            "nullable": true,
+            "type": "string"
           },
           "id": {
             "format": "uuid",
             "type": "string"
           },
+          "middleName": {
+            "nullable": true,
+            "type": "string"
+          },
           "name": {
+            "description": "What the family calls them; unique in the family",
+            "type": "string"
+          },
+          "surname": {
+            "nullable": true,
+            "type": "string"
+          },
+          "userId": {
+            "description": "The account, while it is a member",
+            "format": "uuid",
+            "nullable": true,
             "type": "string"
           }
         },
         "required": [
           "id",
           "name",
-          "documentCount"
+          "surname",
+          "firstName",
+          "middleName",
+          "birthDate",
+          "deathDate",
+          "documentCount",
+          "userId"
         ],
         "type": "object"
       },
-      "PersonInput": {
+      "PersonAccount": {
         "properties": {
           "name": {
-            "maxLength": 200,
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "userId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "role"
+        ],
+        "type": "object"
+      },
+      "PersonAccountInput": {
+        "properties": {
+          "userId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId"
+        ],
+        "type": "object"
+      },
+      "PersonCard": {
+        "properties": {
+          "account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonAccount"
+              }
+            ],
+            "nullable": true
+          },
+          "birthDate": {
+            "description": "`1921`, `1921-03`, `1921-03-12`, or `--03-12` without a year",
+            "nullable": true,
+            "type": "string"
+          },
+          "birthSurname": {
+            "nullable": true,
+            "type": "string"
+          },
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/PersonContact"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "deathDate": {
+            "description": "`1921`, `1921-03` or `1921-03-12`",
+            "nullable": true,
+            "type": "string"
+          },
+          "documentCount": {
+            "description": "Documents the caller sees",
+            "type": "integer"
+          },
+          "firstName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "middleName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "What the family calls them; unique in the family",
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "surname": {
+            "nullable": true,
+            "type": "string"
+          },
+          "userId": {
+            "description": "The account, while it is a member",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "version": {
+            "description": "Opaque; sent back with a change",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "surname",
+          "firstName",
+          "middleName",
+          "birthDate",
+          "deathDate",
+          "documentCount",
+          "userId",
+          "birthSurname",
+          "note",
+          "contacts",
+          "version",
+          "account"
+        ],
+        "type": "object"
+      },
+      "PersonContact": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "phone",
+              "email",
+              "messenger",
+              "address",
+              "link"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "One’s own label",
+            "maxLength": 50,
+            "nullable": true,
+            "type": "string"
+          },
+          "type": {
+            "description": "A ready-made label; not together with `label`",
+            "enum": [
+              "mobile",
+              "home",
+              "work"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 2000,
             "minLength": 1,
             "type": "string"
           }
         },
         "required": [
-          "name"
+          "kind",
+          "value"
         ],
+        "type": "object"
+      },
+      "PersonInput": {
+        "properties": {
+          "birthDate": {
+            "description": "`1921`, `1921-03`, `1921-03-12`, or `--03-12` without a year",
+            "nullable": true,
+            "type": "string"
+          },
+          "birthSurname": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          },
+          "contacts": {
+            "description": "Replaces the list; needs `version`",
+            "items": {
+              "$ref": "#/components/schemas/PersonContact"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "deathDate": {
+            "description": "`1921`, `1921-03` or `1921-03-12`",
+            "nullable": true,
+            "type": "string"
+          },
+          "firstName": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          },
+          "middleName": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 5000,
+            "nullable": true,
+            "type": "string"
+          },
+          "surname": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          },
+          "version": {
+            "description": "The version the change was made from",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "PersonList": {
@@ -1568,28 +1863,17 @@
       },
       "Profile": {
         "properties": {
-          "birthday": {
-            "format": "date",
-            "nullable": true,
-            "type": "string"
-          },
           "name": {
             "type": "string"
           }
         },
         "required": [
-          "name",
-          "birthday"
+          "name"
         ],
         "type": "object"
       },
       "ProfileInput": {
         "properties": {
-          "birthday": {
-            "format": "date",
-            "nullable": true,
-            "type": "string"
-          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -4511,7 +4795,7 @@
             "description": "An error code with params"
           }
         },
-        "summary": "The family’s members, with birthdays as month and day",
+        "summary": "The family’s members",
         "tags": [
           "family"
         ]
@@ -4934,7 +5218,7 @@
             "description": "An error code with params"
           }
         },
-        "summary": "Save your name and birthday",
+        "summary": "Save your name",
         "tags": [
           "me"
         ]
@@ -5025,7 +5309,18 @@
     "/api/v1/people": {
       "get": {
         "operationId": "listPeople",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Words of the names, contacts and labels, or a phone however it is written",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5036,6 +5331,16 @@
               }
             },
             "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
           }
         },
         "summary": "The family’s people, by name",
@@ -5050,7 +5355,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PersonInput"
+                "$ref": "#/components/schemas/NewPersonInput"
               }
             }
           },
@@ -5061,7 +5366,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Person"
+                  "$ref": "#/components/schemas/PersonCard"
                 }
               }
             },
@@ -5140,6 +5445,16 @@
               }
             },
             "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
           }
         },
         "summary": "Delete a person; their documents stay, without them",
@@ -5147,8 +5462,57 @@
           "people"
         ]
       },
+      "get": {
+        "operationId": "getPerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonCard"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "A person’s card",
+        "tags": [
+          "people"
+        ]
+      },
       "patch": {
-        "operationId": "renamePerson",
+        "operationId": "updatePerson",
         "parameters": [
           {
             "in": "path",
@@ -5174,7 +5538,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Person"
+                  "$ref": "#/components/schemas/PersonCard"
                 }
               }
             },
@@ -5221,7 +5585,78 @@
             "description": "An error code with params"
           }
         },
-        "summary": "Rename a person",
+        "summary": "Change a person’s card",
+        "tags": [
+          "people"
+        ]
+      }
+    },
+    "/api/v1/people/{id}/account": {
+      "put": {
+        "operationId": "setPersonAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonAccountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonCard"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Say whose card it is; two members exchange cards",
         "tags": [
           "people"
         ]

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { signal } from '@angular/core';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
 import type { FamilyMember, Shown } from '../data-access';
-import type { InvitationRow, MeResponse } from '@swarm-keeper/web-core';
+import type { AuthService, InvitationRow, MeResponse, PeopleApi } from '@swarm-keeper/web-core';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 
@@ -20,6 +20,7 @@ export const familyText = (lang: 'en' | 'ru') =>
     invitations: Record<string, string>;
     leave: Record<string, string>;
     none: string;
+    errors: Record<string, string>;
   };
 export const errorText = (lang: 'en' | 'ru') =>
   (files[lang] as { errors: { auth: Record<string, string> } }).errors.auth;
@@ -40,7 +41,6 @@ export const ME: MeResponse = {
     uiSize: 'compact',
     twoFactorEnabled: true,
     hasPassword: true,
-    birthday: null,
   },
   families: [{ id: 'f1', name: 'Ивановы', role: 'owner', memberCount: 4 }],
   activeFamilyId: 'f1',
@@ -55,6 +55,7 @@ export const ME: MeResponse = {
   ],
   twoFactorRequired: false,
   newcomers: [],
+  personId: null,
 };
 
 export const MEMBERS: FamilyMember[] = [
@@ -65,7 +66,7 @@ export const MEMBERS: FamilyMember[] = [
     email: 'owner@example.test',
     role: 'owner',
     createdAt: '2026-11-23T10:00:00.000Z',
-    birthday: null,
+    personId: 'p-owner',
   },
   {
     id: 'm2',
@@ -74,7 +75,7 @@ export const MEMBERS: FamilyMember[] = [
     email: 'anna@example.test',
     role: 'member',
     createdAt: '2026-11-24T10:00:00.000Z',
-    birthday: '12-31',
+    personId: null,
   },
 ];
 
@@ -91,6 +92,31 @@ export const ALONE: MeResponse = {
 };
 
 export const NOTHING: Shown = { photos: 0, documents: 0, albums: 0, trash: 0, canHide: false };
+
+const person = (id: string, name: string, more: object = {}) => ({
+  id,
+  name,
+  surname: null,
+  firstName: null,
+  middleName: null,
+  birthDate: null,
+  deathDate: null,
+  documentCount: 0,
+  userId: null,
+  ...more,
+});
+
+export const PEOPLE = [
+  person('p-anna', 'Анна', { userId: 'u-anna' }),
+  person('p-valya', 'Тётя Валя'),
+  person('p-great', 'Прадед', { deathDate: '1943' }),
+  person('p-yura', 'Юра'),
+];
+
+/** A stand-in PeopleApi with the family's people. */
+export function fakePeople() {
+  return { list: vi.fn<PeopleApi['list']>(async () => ({ people: PEOPLE })) };
+}
 
 /** A stand-in FamilyApi and MembersApi in one: every method is a vi.fn. */
 export function fakeApi(preview = PREVIEW) {
@@ -156,7 +182,7 @@ export function fakeAuth(me: MeResponse = ME) {
     twoFactorRequired: () => state()?.twoFactorRequired ?? false,
     refresh: vi.fn(async () => undefined),
     listInvitations: vi.fn(async () => INVITATIONS),
-    invite: vi.fn(async (input: { email: string; role: string; locale: string }) => void input),
+    invite: vi.fn<AuthService['invite']>(async () => undefined),
     resendInvitation: vi.fn(async (row: InvitationRow) => void row),
     cancelInvitation: vi.fn(async (id: string) => void id),
   };

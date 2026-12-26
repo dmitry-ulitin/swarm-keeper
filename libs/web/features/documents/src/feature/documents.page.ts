@@ -16,10 +16,16 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { AppearanceService, AuthService, CanDirective, UploadHub } from '@swarm-keeper/web-core';
-import { DocumentsStore, PeopleApi, type Person } from '../data-access';
+import {
+  PeopleApi,
+  AppearanceService,
+  AuthService,
+  CanDirective,
+  UploadHub,
+} from '@swarm-keeper/web-core';
+import { DocumentsStore, type Person } from '../data-access';
 import { DocumentCard } from '../ui';
 
 /** Typing settles this long before the list is asked again. */
@@ -49,11 +55,14 @@ const SEARCH_MS = 300;
 export class DocumentsPage implements OnInit {
   /** `?tag=`: open filtered by this tag (a tag's link on a document page). */
   readonly tag = input<string>();
+  /** `?person=`: open filtered by them (Documents on a person's card). */
+  readonly person = input<string>();
 
   protected readonly store = inject(DocumentsStore);
   private readonly hub = inject(UploadHub);
   private readonly peopleApi = inject(PeopleApi);
   protected readonly lang = inject(AppearanceService).lang;
+  private readonly router = inject(Router);
   /** Nobody else is in the family: nothing here speaks of private and family. */
   protected readonly personal = inject(AuthService).personal;
 
@@ -68,10 +77,22 @@ export class DocumentsPage implements OnInit {
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   ngOnInit(): void {
-    // The list keeps its filters while a document is open; a tag link sets its own.
+    // The list keeps its filters while a document is open; a link with a tag or a person sets its own.
     const tag = this.tag()?.trim();
+    const person = this.person();
     if (tag) void this.store.setTag(tag);
+    else if (person) this.showPerson(person);
     else void this.store.load();
+  }
+
+  /** The store outlives the page: a link starts afresh, Back finds what was looked for here. */
+  private showPerson(person: string): void {
+    if (this.router.currentNavigation()?.trigger === 'popstate') {
+      void this.store.setPerson(person);
+      return;
+    }
+    this.query.set('');
+    void this.store.showPerson(person);
   }
 
   constructor() {

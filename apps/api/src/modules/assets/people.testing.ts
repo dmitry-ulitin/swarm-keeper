@@ -38,6 +38,7 @@ export interface Person {
   get: (path: string) => request.Test;
   post: (path: string, body?: object) => request.Test;
   patch: (path: string, body?: object) => request.Test;
+  put: (path: string, body?: object) => request.Test;
   del: (path: string) => request.Test;
 }
 
@@ -65,6 +66,12 @@ export function peopleKit(env: () => { app: INestApplication; db: Database; auth
         patch: (path, body) =>
           server()
             .patch(path)
+            .set('Authorization', authorization)
+            .set('x-forwarded-for', clientIp())
+            .send(body),
+        put: (path, body) =>
+          server()
+            .put(path)
             .set('Authorization', authorization)
             .set('x-forwarded-for', clientIp())
             .send(body),

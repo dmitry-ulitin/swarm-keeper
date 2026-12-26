@@ -106,6 +106,12 @@ export const DocumentsStore = signalStore(
         return load();
       },
 
+      /** Everything of one person, whatever was looked for before. */
+      showPerson(person: string): Promise<void> {
+        patchState(store, { person, tag: null, q: '' });
+        return load();
+      },
+
       setQuery(q: string): Promise<void> {
         patchState(store, { q: q.trim() });
         return load();

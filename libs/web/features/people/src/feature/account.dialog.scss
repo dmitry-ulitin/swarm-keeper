@@ -1,0 +1,44 @@
+// Tokens only.
+/* A long name with no spaces wraps. */
+h2 {
+  overflow-wrap: anywhere;
+}
+
+.members {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.name,
+.email {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.email,
+.nobody {
+  color: var(--ink-muted);
+}
+
+.nobody {
+  margin: 0;
+}
+
+.note {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.note.danger {
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+}
+
+.note.warning {
+  background: var(--warning-container);
+  color: var(--on-warning-container);
+}

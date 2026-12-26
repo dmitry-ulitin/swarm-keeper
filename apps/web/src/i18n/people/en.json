@@ -1,0 +1,127 @@
+{
+  "title": "People",
+  "add": "Add person",
+  "search": "Name, phone, email…",
+  "clearSearch": "Clear search",
+  "loadError": "Couldn't load the people.",
+  "retry": "Retry",
+  "nothing": "Nobody found",
+  "empty": {
+    "title": "No people yet",
+    "text": "Relatives and everyone whose dates and phones matter go here: names, birthdays, contacts."
+  },
+  "confirm": {
+    "title": "Delete {name}?",
+    "text": "The card and its contacts are deleted. {count, plural, =0 {No documents name this person.} one {The person is taken off # document; the document stays.} other {The person is taken off # documents; the documents stay.}}",
+    "cancel": "Cancel",
+    "delete": "Delete"
+  },
+  "edit": "Edit",
+  "more": "More actions",
+  "delete": "Delete card",
+  "save": "Save",
+  "cancel": "Cancel",
+  "cardError": "Couldn't load the card.",
+  "gone": {
+    "title": "There is no such card",
+    "text": "It was deleted, or it is in another family.",
+    "back": "To People"
+  },
+  "birthSurname": "Surname at birth: {surname}",
+  "bare": "There is only a name here so far. Add a birthday, phones or an address.",
+  "born": "Born",
+  "died": "Died",
+  "note": "Note",
+  "documents": "Documents",
+  "documentsLink": "{count, plural, one {# document} other {# documents}}",
+  "accountLabel": "Account",
+  "accountIs": "{name} · {role}",
+  "noAccount": "None",
+  "invite": "Invite",
+  "kinds": {
+    "phone": "Phone",
+    "email": "Email",
+    "messenger": "Messenger",
+    "address": "Address",
+    "link": "Link"
+  },
+  "types": {
+    "mobile": "Mobile",
+    "home": "Home",
+    "work": "Work"
+  },
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "member": "Member",
+    "viewer": "Viewer"
+  },
+  "account": {
+    "title": "Whose card is “{name}”?",
+    "change": "Change",
+    "choose": "Choose a member",
+    "nobody": "There are no other members.",
+    "loadError": "Couldn't load the members.",
+    "swap": "{a} and {b} will exchange cards.",
+    "leaves": "The card {name} has now will be left without an account."
+  },
+  "errors": {
+    "PERSON_NOT_FOUND": "This card is no longer there",
+    "PERSON_NAME_TAKEN": "That name is taken",
+    "PERSON_CHANGED": "Someone has just changed this card",
+    "PERSON_IS_MEMBER": "This card belongs to a member's account, so it cannot be deleted",
+    "NOT_FOUND": "This person is no longer in the family",
+    "FORBIDDEN": "You are not allowed to do this",
+    "INVALID_REQUEST": "Check what is filled in and try again",
+    "UNKNOWN": "Something went wrong. Try again"
+  },
+  "form": {
+    "edit": "Edit the card",
+    "name": "Name",
+    "nameHint": "What the family calls them: Grandma Valya",
+    "nameRequired": "Enter a name",
+    "takenBy": "Open that card",
+    "surname": "Surname",
+    "firstName": "First name",
+    "middleName": "Middle name",
+    "birthSurname": "Surname at birth",
+    "changed": "Somebody has changed this card. Your changes are not saved yet.",
+    "reload": "Load the latest version",
+    "leave": "Leave without saving?",
+    "leaveText": "What you changed on the card will be lost.",
+    "stay": "Stay",
+    "go": "Leave"
+  },
+  "contacts": {
+    "title": "Contacts",
+    "add": "Add a contact",
+    "label": "Label",
+    "service": "Service",
+    "serviceHint": "Telegram, WhatsApp…",
+    "up": "Move up: {what}",
+    "down": "Move down: {what}",
+    "remove": "Remove: {what}",
+    "errors": {
+      "phone": "A phone needs at least three digits",
+      "email": "This is not an email address",
+      "link": "This is not a web address",
+      "long": "This is too long",
+      "refused": "This contact was not accepted. Check it"
+    }
+  },
+  "date": {
+    "day": "Day",
+    "month": "Month",
+    "year": "Year",
+    "none": "No month",
+    "errors": {
+      "noMonth": "Choose a month",
+      "incomplete": "Add a day or a year",
+      "noYear": "Enter the year",
+      "unreal": "There is no such day",
+      "future": "This date has not come yet",
+      "year": "Enter the year as four digits",
+      "beforeBirth": "This is earlier than the date of birth"
+    }
+  }
+}

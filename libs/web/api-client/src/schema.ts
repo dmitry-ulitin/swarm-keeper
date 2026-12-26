@@ -631,7 +631,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The family’s members, with birthdays as month and day */
+    /** The family’s members */
     get: operations['listFamilyMembers'];
     put?: never;
     post?: never;
@@ -807,7 +807,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Save your name and birthday */
+    /** Save your name */
     patch: operations['setProfile'];
     trace?: never;
   };
@@ -871,15 +871,33 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** A person’s card */
+    get: operations['getPerson'];
     put?: never;
     post?: never;
     /** Delete a person; their documents stay, without them */
     delete: operations['deletePerson'];
     options?: never;
     head?: never;
-    /** Rename a person */
-    patch: operations['renamePerson'];
+    /** Change a person’s card */
+    patch: operations['updatePerson'];
+    trace?: never;
+  };
+  '/api/v1/people/{id}/account': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Say whose card it is; two members exchange cards */
+    put: operations['setPersonAccount'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/api/v1/timeline': {
@@ -1407,13 +1425,16 @@ export interface components {
       status: 'queued' | 'building' | 'ready';
     };
     FamilyMember: {
-      /** @description Month and day (MM-DD); the year stays private */
-      birthday: string | null;
       /** Format: date-time */
       createdAt: string;
       email: string;
       id: string;
       name: string;
+      /**
+       * Format: uuid
+       * @description Their card
+       */
+      personId: string | null;
       role: string;
       userId: string;
     };
@@ -1486,12 +1507,15 @@ export interface components {
        *     ]
        */
       permissions: string[];
+      /**
+       * Format: uuid
+       * @description The caller’s card in the active family
+       */
+      personId: string | null;
       /** @enum {string|null} */
       role: 'owner' | 'admin' | 'member' | 'viewer' | null;
       twoFactorRequired: boolean;
       user: {
-        /** Format: date */
-        birthday: string | null;
         email: string;
         hasPassword: boolean;
         id: string;
@@ -1520,20 +1544,107 @@ export interface components {
       /** @enum {string} */
       role: 'owner' | 'admin' | 'member' | 'viewer';
     };
+    NewPersonInput: {
+      /** @description `1921`, `1921-03`, `1921-03-12`, or `--03-12` without a year */
+      birthDate?: string | null;
+      birthSurname?: string | null;
+      contacts?: components['schemas']['PersonContact'][];
+      /** @description `1921`, `1921-03` or `1921-03-12` */
+      deathDate?: string | null;
+      firstName?: string | null;
+      middleName?: string | null;
+      name: string;
+      note?: string | null;
+      surname?: string | null;
+    };
     PartUrl: {
       partNumber: number;
       /** @description Presigned PUT URL */
       url: string;
     };
     Person: {
+      /** @description `1921`, `1921-03`, `1921-03-12`, or `--03-12` without a year */
+      birthDate: string | null;
+      /** @description `1921`, `1921-03` or `1921-03-12` */
+      deathDate: string | null;
       /** @description Documents the caller sees */
       documentCount: number;
+      firstName: string | null;
       /** Format: uuid */
       id: string;
+      middleName: string | null;
+      /** @description What the family calls them; unique in the family */
       name: string;
+      surname: string | null;
+      /**
+       * Format: uuid
+       * @description The account, while it is a member
+       */
+      userId: string | null;
+    };
+    PersonAccount: {
+      name: string;
+      role: string;
+      /** Format: uuid */
+      userId: string;
+    };
+    PersonAccountInput: {
+      /** Format: uuid */
+      userId: string;
+    };
+    PersonCard: {
+      account: components['schemas']['PersonAccount'] | null;
+      /** @description `1921`, `1921-03`, `1921-03-12`, or `--03-12` without a year */
+      birthDate: string | null;
+      birthSurname: string | null;
+      contacts: components['schemas']['PersonContact'][];
+      /** @description `1921`, `1921-03` or `1921-03-12` */
+      deathDate: string | null;
+      /** @description Documents the caller sees */
+      documentCount: number;
+      firstName: string | null;
+      /** Format: uuid */
+      id: string;
+      middleName: string | null;
+      /** @description What the family calls them; unique in the family */
+      name: string;
+      note: string | null;
+      surname: string | null;
+      /**
+       * Format: uuid
+       * @description The account, while it is a member
+       */
+      userId: string | null;
+      /** @description Opaque; sent back with a change */
+      version: string;
+    };
+    PersonContact: {
+      /** @enum {string} */
+      kind: 'phone' | 'email' | 'messenger' | 'address' | 'link';
+      /** @description One’s own label */
+      label?: string | null;
+      /**
+       * @description A ready-made label; not together with `label`
+       * @enum {string|null}
+       */
+      type?: 'mobile' | 'home' | 'work' | null;
+      value: string;
     };
     PersonInput: {
-      name: string;
+      /** @description `1921`, `1921-03`, `1921-03-12`, or `--03-12` without a year */
+      birthDate?: string | null;
+      birthSurname?: string | null;
+      /** @description Replaces the list; needs `version` */
+      contacts?: components['schemas']['PersonContact'][];
+      /** @description `1921`, `1921-03` or `1921-03-12` */
+      deathDate?: string | null;
+      firstName?: string | null;
+      middleName?: string | null;
+      name?: string;
+      note?: string | null;
+      surname?: string | null;
+      /** @description The version the change was made from */
+      version?: string;
     };
     PersonList: {
       people: components['schemas']['Person'][];
@@ -1551,13 +1662,9 @@ export interface components {
       uiSize?: 'compact' | 'large';
     };
     Profile: {
-      /** Format: date */
-      birthday: string | null;
       name: string;
     };
     ProfileInput: {
-      /** Format: date */
-      birthday?: string | null;
       name?: string;
     };
     PurgeResult: {
@@ -3883,7 +3990,10 @@ export interface operations {
   };
   listPeople: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Words of the names, contacts and labels, or a phone however it is written */
+        q?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -3898,6 +4008,15 @@ export interface operations {
           'application/json': components['schemas']['PersonList'];
         };
       };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
     };
   };
   createPerson: {
@@ -3909,7 +4028,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['PersonInput'];
+        'application/json': components['schemas']['NewPersonInput'];
       };
     };
     responses: {
@@ -3918,7 +4037,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Person'];
+          'application/json': components['schemas']['PersonCard'];
         };
       };
       /** @description An error code with params */
@@ -3941,6 +4060,45 @@ export interface operations {
       };
       /** @description An error code with params */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getPerson: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonCard'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -3985,9 +4143,18 @@ export interface operations {
           'application/json': components['schemas']['ApiError'];
         };
       };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
     };
   };
-  renamePerson: {
+  updatePerson: {
     parameters: {
       query?: never;
       header?: never;
@@ -4007,7 +4174,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Person'];
+          'application/json': components['schemas']['PersonCard'];
         };
       };
       /** @description An error code with params */
@@ -4039,6 +4206,58 @@ export interface operations {
       };
       /** @description An error code with params */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  setPersonAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PersonAccountInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonCard'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
         headers: {
           [name: string]: unknown;
         };

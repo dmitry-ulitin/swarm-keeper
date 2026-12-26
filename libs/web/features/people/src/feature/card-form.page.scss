@@ -1,0 +1,67 @@
+// Tokens only.
+.title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, calc(var(--fa-document-card) * 1.4)), 1fr)
+  );
+  gap: var(--space-4);
+}
+
+mat-form-field {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.heading {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fa-fs-body);
+  line-height: var(--fa-lh-body);
+}
+
+.error {
+  margin: var(--space-1) 0 0;
+  color: var(--danger);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.error a {
+  color: inherit;
+}
+
+.note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.note.danger {
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+}
+
+.note.warning {
+  background: var(--warning-container);
+  color: var(--on-warning-container);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

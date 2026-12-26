@@ -3,6 +3,11 @@ mat-form-field {
   inline-size: 100%;
 }
 
+/* A hint as tall as it needs: the next field's label keeps clear of it. */
+.hinted {
+  margin-block-end: var(--space-3);
+}
+
 .hint {
   margin: 0 0 var(--space-3);
   color: var(--ink-muted);
@@ -26,6 +31,15 @@ mat-form-field {
 .note.warning {
   background: var(--warning-container);
   color: var(--on-warning-container);
+}
+
+/* A list that did not load, with the button to try again. */
+.load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 /* A destructive confirm: the filled button takes the danger color. */

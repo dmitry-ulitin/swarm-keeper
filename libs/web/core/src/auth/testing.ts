@@ -11,7 +11,6 @@ export const ME: MeResponse = {
     uiSize: 'large',
     twoFactorEnabled: false,
     hasPassword: true,
-    birthday: null,
   },
   families: [{ id: 'f1', name: 'Ивановы', role: 'admin', memberCount: 4 }],
   activeFamilyId: 'f1',
@@ -19,6 +18,7 @@ export const ME: MeResponse = {
   permissions: ['asset:read', 'asset:create'],
   twoFactorRequired: false,
   newcomers: [],
+  personId: null,
 };
 
 export const ok = <T>(data: T) => Promise.resolve({ data, error: null });

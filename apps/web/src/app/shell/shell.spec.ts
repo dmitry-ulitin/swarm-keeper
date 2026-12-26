@@ -5,7 +5,15 @@ import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { UNSENT_UPLOADS } from '@swarm-keeper/feature-upload';
-import { AuthError, AuthService, type MeResponse, provideWebCore } from '@swarm-keeper/web-core';
+import {
+  AuthError,
+  AuthService,
+  type MayLeave,
+  type MeResponse,
+  UnsavedChanges,
+  keepUnsaved,
+  provideWebCore,
+} from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { describe, expect, it, vi } from 'vitest';
 import { Shell, isWide, navSection } from './shell';
@@ -27,7 +35,6 @@ const ME: MeResponse = {
     uiSize: 'compact',
     twoFactorEnabled: true,
     hasPassword: true,
-    birthday: null,
   },
   families: [{ id: 'f1', name: 'Ивановы', role: 'owner', memberCount: 4 }],
   activeFamilyId: 'f1',
@@ -35,6 +42,7 @@ const ME: MeResponse = {
   permissions: ['member:create'],
   twoFactorRequired: false,
   newcomers: [],
+  personId: null,
 };
 
 /** As long as a request takes: the page has time to render in between. */
@@ -213,13 +221,27 @@ describe('Shell', () => {
       }
     }
 
+    /** What a form with unsaved changes was asked, and what its reader answers. */
+    const mayLeave = vi.fn<() => Promise<boolean>>();
+    @Component({ template: `form`, changeDetection: ChangeDetectionStrategy.OnPush })
+    class FormPage extends Page implements MayLeave {
+      readonly mayLeave = mayLeave;
+      constructor() {
+        super();
+        inject(UnsavedChanges).hold(this);
+      }
+    }
+
     async function show(me: MeResponse, url = '/', unsent = 0) {
       opened = [];
       const auth = fakeAuth(me);
       TestBed.configureTestingModule({
         providers: [
           provideWebCore(),
-          provideRouter([{ path: '**', component: Page }]),
+          provideRouter([
+            { path: 'form', component: FormPage, canDeactivate: [keepUnsaved] },
+            { path: '**', component: Page },
+          ]),
           { provide: TRANSLOCO_LOADER, useClass: FileLoader },
           { provide: UNSENT_UPLOADS, useValue: signal(unsent) },
           provideIcons(),
@@ -358,6 +380,69 @@ describe('Shell', () => {
       });
     });
 
+    describe('while a form has unsaved changes', () => {
+      async function onForm(answers: boolean) {
+        mayLeave.mockReset().mockResolvedValue(answers);
+        const snack = vi.spyOn(MatSnackBar.prototype, 'open');
+        return { ...(await show(TWO, '/form')), snack };
+      }
+      const signOut = async (r: Awaited<ReturnType<typeof onForm>>) => {
+        r.el.querySelector<HTMLElement>('[data-test="user-menu"]')?.click();
+        await r.fixture.whenStable();
+        document.querySelector<HTMLElement>('[data-test="sign-out"]')?.click();
+        await r.fixture.whenStable();
+        await answer();
+      };
+
+      it('asks before a switch, and leaves everything as it was on Stay', async () => {
+        const { open, items, auth, router } = await onForm(false);
+        await open();
+        items()[1]?.click();
+        await vi.waitFor(() => expect(mayLeave).toHaveBeenCalledTimes(1));
+        await answer();
+        expect(auth.switchFamily).not.toHaveBeenCalled();
+        expect(router.url).toBe('/form');
+        expect(opened).toEqual(['form@f1']);
+      });
+
+      it('asks once, then switches and opens the photos', async () => {
+        const { open, items, router, snack } = await onForm(true);
+        await open();
+        items()[1]?.click();
+        await vi.waitFor(() => expect(opened).toEqual(['form@f1', '@f2']));
+        expect(router.url).toBe('/');
+        expect(mayLeave).toHaveBeenCalledTimes(1);
+        expect(snack).not.toHaveBeenCalled();
+      });
+
+      it('asks before signing out, and stays signed in on Stay', async () => {
+        const r = await onForm(false);
+        await signOut(r);
+        expect(mayLeave).toHaveBeenCalledTimes(1);
+        expect(r.auth.signOut).not.toHaveBeenCalled();
+        expect(r.router.url).toBe('/form');
+      });
+
+      it('signs out once agreed, asking once', async () => {
+        const r = await onForm(true);
+        await signOut(r);
+        await vi.waitFor(() => expect(r.router.url).toBe('/login'));
+        expect(mayLeave).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not ask when the family or the session is gone already', async () => {
+        const other = await onForm(false);
+        other.auth.answers({ ...TWO, activeFamilyId: 'f2' });
+        await vi.waitFor(() => expect(opened).toEqual(['form@f1', '@f2']));
+        expect(other.router.url).toBe('/');
+        TestBed.resetTestingModule();
+        const ended = await onForm(false);
+        ended.auth.answers(null);
+        await vi.waitFor(() => expect(ended.router.url).toBe('/login?returnUrl=%2Fform'));
+        expect(mayLeave).not.toHaveBeenCalled();
+      });
+    });
+
     it('a /me that finds another family active opens the photos anew', async () => {
       const { auth, router, fixture, button } = await show(TWO, '/albums/x');
       auth.answers({ ...TWO, activeFamilyId: 'f2' });
@@ -421,7 +506,12 @@ describe('Shell', () => {
       await fixture.whenStable();
       const el = fixture.nativeElement as HTMLElement;
       const link = (name: string) => el.querySelector(`[data-test="nav-${name}"]`);
-      return { photos: link('photos'), albums: link('albums'), documents: link('documents') };
+      return {
+        photos: link('photos'),
+        albums: link('albums'),
+        documents: link('documents'),
+        people: link('people'),
+      };
     }
 
     it('links Photos and Albums', async () => {
@@ -445,7 +535,16 @@ describe('Shell', () => {
       expect(settings.albums?.getAttribute('aria-current')).toBeNull();
     });
 
-    it('links Documents and marks it on a document and on People', async () => {
+    it('links People and marks it on the list and on a card', async () => {
+      const list = await at('/people/x');
+      expect(list.people?.getAttribute('href')).toBe('/people');
+      expect(list.people?.getAttribute('aria-current')).toBe('page');
+      expect(list.documents?.getAttribute('aria-current')).toBeNull();
+      expect(navSection('/people?q=x')).toBe('people');
+      expect(navSection('/peoplex')).toBeNull();
+    });
+
+    it('links Documents and marks it on a document', async () => {
       const list = await at('/documents');
       expect(list.documents?.getAttribute('href')).toBe('/documents');
       expect(list.documents?.getAttribute('aria-current')).toBe('page');
@@ -453,7 +552,6 @@ describe('Shell', () => {
       expect(navSection('/documents/x')).toBe('documents');
       expect(navSection('/years?at=2021')).toBe('photos');
       expect(navSection('/months')).toBe('photos');
-      expect(navSection('/people')).toBe('documents');
       expect(navSection('/documentsx')).toBeNull();
     });
 

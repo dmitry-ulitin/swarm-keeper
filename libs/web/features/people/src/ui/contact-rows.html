@@ -1,0 +1,121 @@
+<ul class="rows">
+  @for (row of rows(); track row.id; let i = $index, first = $first, last = $last) {
+    @let kind = 'people.kinds.' + row.kind | transloco;
+    @let error = showAll() || left().has(row.id) ? errors()[i] : undefined;
+    <li class="row" data-test="contact-row">
+      <mat-form-field class="value" appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ kind }}</mat-label>
+        @if (row.kind === 'address') {
+          <textarea
+            matInput
+            cdkTextareaAutosize
+            data-test="contact-value"
+            [attr.maxlength]="limits[row.kind]"
+            [value]="row.value"
+            [attr.aria-invalid]="!!error"
+            (input)="change(row.id, { value: $any($event.target).value })"
+            (blur)="leave(row.id)"
+          ></textarea>
+        } @else {
+          <input
+            matInput
+            autocomplete="off"
+            data-test="contact-value"
+            [type]="inputType[row.kind]"
+            [attr.maxlength]="limits[row.kind]"
+            [value]="row.value"
+            [attr.aria-invalid]="!!error"
+            (input)="change(row.id, { value: $any($event.target).value })"
+            (blur)="leave(row.id)"
+          />
+        }
+      </mat-form-field>
+      <mat-form-field class="label" appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{
+          (row.kind === 'messenger' ? 'people.contacts.service' : 'people.contacts.label')
+            | transloco
+        }}</mat-label>
+        <input
+          matInput
+          autocomplete="off"
+          data-test="contact-label"
+          [attr.maxlength]="maxLabel"
+          [placeholder]="
+            row.kind === 'messenger' ? ('people.contacts.serviceHint' | transloco) : ''
+          "
+          [matAutocomplete]="auto"
+          [matAutocompleteDisabled]="row.kind === 'messenger'"
+          [value]="row.type ? ('people.types.' + row.type | transloco) : row.label"
+          (input)="change(row.id, { label: $any($event.target).value, type: null })"
+        />
+        <mat-autocomplete #auto="matAutocomplete">
+          @for (type of types; track type) {
+            @let word = 'people.types.' + type | transloco;
+            <mat-option
+              [value]="word"
+              (onSelectionChange)="$event.isUserInput && pick(row.id, type)"
+              >{{ word }}</mat-option
+            >
+          }
+        </mat-autocomplete>
+      </mat-form-field>
+      <span class="buttons">
+        <button
+          matIconButton
+          type="button"
+          data-test="contact-up"
+          [disabled]="first"
+          [attr.aria-label]="'people.contacts.up' | transloco: { what: row.value || kind }"
+          (click)="move(i, -1)"
+        >
+          <mat-icon svgIcon="arrow_upward" />
+        </button>
+        <button
+          matIconButton
+          type="button"
+          data-test="contact-down"
+          [disabled]="last"
+          [attr.aria-label]="'people.contacts.down' | transloco: { what: row.value || kind }"
+          (click)="move(i, 1)"
+        >
+          <mat-icon svgIcon="arrow_downward" />
+        </button>
+        <button
+          matIconButton
+          type="button"
+          data-test="contact-remove"
+          [attr.aria-label]="'people.contacts.remove' | transloco: { what: row.value || kind }"
+          (click)="remove(i)"
+        >
+          <mat-icon svgIcon="close" />
+        </button>
+      </span>
+      @if (error) {
+        <p class="error" role="alert" data-test="contact-error">{{ error | transloco }}</p>
+      }
+    </li>
+  }
+</ul>
+@if (!full()) {
+  <button
+    matButton="outlined"
+    type="button"
+    data-test="contact-add"
+    [matMenuTriggerFor]="menu"
+    [matMenuTriggerRestoreFocus]="false"
+  >
+    <mat-icon svgIcon="add" />{{ 'people.contacts.add' | transloco }}
+  </button>
+  <mat-menu #menu="matMenu">
+    @for (kind of kinds; track kind) {
+      <button
+        mat-menu-item
+        type="button"
+        [attr.data-test]="'contact-add-' + kind"
+        (click)="add(kind)"
+      >
+        {{ 'people.kinds.' + kind | transloco }}
+      </button>
+    }
+  </mat-menu>
+}

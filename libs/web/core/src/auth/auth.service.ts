@@ -21,8 +21,6 @@ export interface MeResponse {
     twoFactorEnabled: boolean | null;
     /** Has a password: only then can 2FA be turned on. */
     hasPassword: boolean;
-    /** `YYYY-MM-DD`, or null. */
-    birthday: string | null;
   };
   families: { id: string; name: string; role: string; memberCount: number }[];
   activeFamilyId: string | null;
@@ -31,6 +29,8 @@ export interface MeResponse {
   twoFactorRequired: boolean;
   /** Who joined the active family since the person was alone in it, until they have read it. */
   newcomers: string[];
+  /** The caller's card in the active family. */
+  personId: string | null;
 }
 
 /** A failed auth call; `code` is Better Auth's or ours (`errors.auth.<code>`). */
@@ -74,6 +74,8 @@ export class AuthService {
    */
   readonly personal = computed(() => this.activeFamily()?.memberCount === 1);
   /** Names of those who joined since the person was alone in the active family. */
+  /** The caller's card in the active family. */
+  readonly personId = computed(() => this.state()?.personId ?? null);
   readonly newcomers = computed(() => this.state()?.newcomers ?? []);
   readonly role = computed(() => this.state()?.role ?? null);
   readonly permissions = computed(() => this.state()?.permissions ?? []);
@@ -264,7 +266,13 @@ export class AuthService {
     return data ?? [];
   }
 
-  async invite(input: { email: string; role: string; locale: string }): Promise<void> {
+  /** `personId`: whose card it will be; without it they get a new one. */
+  async invite(input: {
+    email: string;
+    role: string;
+    locale: string;
+    personId?: string;
+  }): Promise<void> {
     await this.call(
       this.client.organization.inviteMember({ ...input, organizationId: this.familyId() }),
     );
@@ -274,6 +282,7 @@ export class AuthService {
    * Sends an invitation again. A valid one keeps its id (`resend: true` extends it). An
    * expired one is not pending for Better Auth, so `resend` would make a second invitation:
    * send a new one, then cancel the old. A failed cancel only leaves the expired row visible.
+   * If its card has been taken since, the new one goes without: there is nobody to pick again.
    */
   async resendInvitation(row: InvitationRow): Promise<void> {
     const input = {
@@ -284,11 +293,17 @@ export class AuthService {
       // Better Auth rewrites the row from this input: without it the size went back to default.
       ...(row.uiSize ? { uiSize: row.uiSize } : {}),
     };
+    const card = row.personId ? { personId: row.personId } : {};
     if (new Date(row.expiresAt).getTime() > Date.now()) {
-      await this.call(this.client.organization.inviteMember({ ...input, resend: true }));
+      await this.call(this.client.organization.inviteMember({ ...input, ...card, resend: true }));
       return;
     }
-    await this.call(this.client.organization.inviteMember(input));
+    try {
+      await this.call(this.client.organization.inviteMember({ ...input, ...card }));
+    } catch (error) {
+      if (!(error instanceof AuthError) || error.code !== 'PERSON_NOT_FREE') throw error;
+      await this.call(this.client.organization.inviteMember(input));
+    }
     await this.cancelInvitation(row.id).catch(() => undefined);
   }
 

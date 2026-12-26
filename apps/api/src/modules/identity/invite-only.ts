@@ -1,6 +1,7 @@
 import { APIError } from 'better-auth/api';
 import type { BetterAuthOptions } from 'better-auth';
 import type { Database } from '../../database/index.js';
+import { ensureCard } from './member-card.js';
 import { noteJoin } from './newcomers.js';
 import { passkeySignUpOf } from './passkey-sign-up.js';
 
@@ -98,6 +99,7 @@ export function inviteOnlyHooks(db: Database): NonNullable<BetterAuthOptions['da
         after: async (user, ctx) => {
           await join(user, ctx);
           await noteJoin(db, null, user.id);
+          await ensureCard(db, null, user.id);
         },
       },
     },

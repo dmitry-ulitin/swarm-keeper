@@ -32,6 +32,8 @@ export interface InvitationRow {
   locale: string | null;
   /** The interface size the invitee starts with. */
   uiSize?: string | null;
+  /** The card made ready for them. */
+  personId?: string | null;
 }
 
 type Call<I = unknown, T = unknown> = (input: I) => Promise<AuthResult<T>>;
@@ -77,6 +79,7 @@ export interface AuthClientPort {
       role: string;
       organizationId: string;
       locale: string;
+      personId?: string;
       resend?: boolean;
     }>;
     cancelInvitation: Call<{ invitationId: string }>;

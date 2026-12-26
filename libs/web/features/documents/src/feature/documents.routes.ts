@@ -8,7 +8,7 @@ export const DOCUMENTS_ROUTES: Routes = [
   {
     path: '',
     canMatch: [familyGuard],
-    // The list keeps its filters and scroll while a document is open, and dies with the section.
+    // The list keeps its filters while a document is open, and after: the store outlives the section.
     providers: [provideTranslocoScope('documents'), DocumentsStore],
     children: [
       {
@@ -20,16 +20,6 @@ export const DOCUMENTS_ROUTES: Routes = [
         loadComponent: () => import('./document.page').then((m) => m.DocumentPage),
       },
     ],
-  },
-];
-
-/** `/people`: the family's people named on documents. */
-export const PEOPLE_ROUTES: Routes = [
-  {
-    path: '',
-    canMatch: [familyGuard],
-    providers: [provideTranslocoScope('documents')],
-    loadComponent: () => import('./people.page').then((m) => m.PeoplePage),
   },
 ];
 

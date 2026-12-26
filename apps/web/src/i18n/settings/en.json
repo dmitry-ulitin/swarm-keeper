@@ -89,12 +89,8 @@
   },
   "profile": {
     "name": "Name",
-    "birthday": "Birthday",
-    "birthdayHint": "Family members see the day and month, not the year",
-    "clearBirthday": "Clear the birthday",
     "save": "Save",
     "saved": "Profile saved",
-    "birthdayInvalid": "Enter the date as MM/DD/YYYY, for example 12/31/1980",
-    "birthdayRange": "The date must be between 1900 and today"
+    "myCard": "My card"
   }
 }

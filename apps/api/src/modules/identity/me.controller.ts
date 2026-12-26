@@ -5,6 +5,7 @@ import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { sql } from 'kysely';
 import { DATABASE, type Database } from '../../database/index.js';
 import { ApiErrors, ref } from './openapi.js';
+import { ensureCard } from './member-card.js';
 import { newcomersOf } from './newcomers.js';
 import { hasPassword } from './require-permission.js';
 import { permissionsOf, twoFactorRequired } from './rules.js';
@@ -17,7 +18,6 @@ export interface MeResponse {
     locale: string;
     uiSize: string;
     twoFactorEnabled: boolean | null;
-    birthday: string | null;
     /** Has a password (`credential` account): only then can 2FA be turned on. */
     hasPassword: boolean;
   };
@@ -28,6 +28,8 @@ export interface MeResponse {
   twoFactorRequired: boolean;
   /** Who joined the active family since the caller was alone in it, until they have read it. */
   newcomers: string[];
+  /** The caller's card in the active family. */
+  personId: string | null;
 }
 
 /** How many people the joined `organization` row has. */
@@ -61,46 +63,19 @@ export function parsePreferences(body: unknown): Partial<Preferences> {
 
 export interface Profile {
   name: string;
-  birthday: string | null;
 }
 
 const NAME_MAX = 100;
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-/** A real calendar date `YYYY-MM-DD`, from 1900-01-01 up to `today` (UTC). */
-function isBirthday(value: string, today: string): boolean {
-  const match = ISO_DATE.exec(value);
-  if (!match) return false;
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  const real =
-    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-  return real && value >= '1900-01-01' && value <= today;
-}
-
-/** `{ name?, birthday? }`: a trimmed name of 1–100 characters, a birthday or null; not empty. */
-export function parseProfile(
-  body: unknown,
-  today = new Date().toISOString().slice(0, 10),
-): Partial<Profile> {
+/** `{ name }`: a trimmed name of 1–100 characters. */
+export function parseProfile(body: unknown): Profile {
   const input = (body ?? {}) as Record<string, unknown>;
   const invalid = (field: string) =>
     new BadRequestException({ code: 'INVALID_REQUEST', params: { field } });
-  const out: Partial<Profile> = {};
-  if (input['name'] !== undefined) {
-    const name = typeof input['name'] === 'string' ? input['name'].trim() : '';
-    if (name.length === 0 || name.length > NAME_MAX) throw invalid('name');
-    out.name = name;
-  }
-  if (input['birthday'] !== undefined) {
-    const birthday = input['birthday'];
-    if (birthday !== null && (typeof birthday !== 'string' || !isBirthday(birthday, today))) {
-      throw invalid('birthday');
-    }
-    out.birthday = birthday;
-  }
-  if (Object.keys(out).length === 0) throw invalid('body');
-  return out;
+  if (input['name'] === undefined) throw invalid('body');
+  const name = typeof input['name'] === 'string' ? input['name'].trim() : '';
+  if (name.length === 0 || name.length > NAME_MAX) throw invalid('name');
+  return { name };
 }
 
 /**
@@ -119,7 +94,7 @@ export class MeController {
     const userId = session.user.id;
     const user = await this.db
       .selectFrom('user')
-      .select(['id', 'name', 'email', 'locale', 'uiSize', 'twoFactorEnabled', 'birthday'])
+      .select(['id', 'name', 'email', 'locale', 'uiSize', 'twoFactorEnabled'])
       .where('id', '=', userId)
       .executeTakeFirstOrThrow();
     const families = await this.db
@@ -153,6 +128,8 @@ export class MeController {
       permissions: role ? permissionsOf(role) : [],
       twoFactorRequired: isAdmin && twoFactorRequired(user, password),
       newcomers: activeFamilyId ? await newcomersOf(this.db, activeFamilyId, userId) : [],
+      // Made here if joining could not: it keeps nobody out.
+      personId: activeFamilyId ? await ensureCard(this.db, activeFamilyId, userId) : null,
     };
   }
 
@@ -183,9 +160,9 @@ export class MeController {
       .executeTakeFirstOrThrow();
   }
 
-  /** The caller's name and birthday. Not archive data, so no audit event. */
+  /** The caller's name. Not archive data, so no audit event. */
   @Patch('profile')
-  @ApiOperation({ operationId: 'setProfile', summary: 'Save your name and birthday' })
+  @ApiOperation({ operationId: 'setProfile', summary: 'Save your name' })
   @ApiBody({ schema: ref('ProfileInput') })
   @ApiOkResponse({ schema: ref('Profile') })
   @ApiErrors(400)
@@ -195,7 +172,7 @@ export class MeController {
       .updateTable('user')
       .set({ ...changes, updatedAt: new Date() })
       .where('id', '=', session.user.id)
-      .returning(['name', 'birthday'])
+      .returning(['name'])
       .executeTakeFirstOrThrow();
   }
 }

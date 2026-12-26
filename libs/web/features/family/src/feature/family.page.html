@@ -22,7 +22,7 @@
       }
     </span>
     @if (canInvite() && !blocked()) {
-      <button matButton="filled" type="button" data-test="invite" (click)="invite()">
+      <button matButton="filled" type="button" data-test="invite" (click)="openInvite()">
         <mat-icon svgIcon="person_add" />{{ 'family.invite' | transloco }}
       </button>
     }
@@ -51,17 +51,16 @@
           <li class="row" data-test="member">
             <span class="main">
               <span class="name">
-                {{ member.name }}
+                @if (member.personId; as card) {
+                  <a [routerLink]="['/people', card]" data-test="member-card">{{ member.name }}</a>
+                } @else {
+                  {{ member.name }}
+                }
                 @if (isSelf(member)) {
                   <span class="muted">{{ 'family.members.you' | transloco }}</span>
                 }
               </span>
               <small>{{ member.email }}</small>
-              @if (member.birthday; as day) {
-                <small data-test="birthday">{{
-                  'family.birthday' | transloco: { date: birthday(day) }
-                }}</small>
-              }
             </span>
             <sk-role-badge [role]="member.role" />
             <span class="meta">{{

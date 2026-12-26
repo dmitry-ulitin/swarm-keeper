@@ -1,0 +1,49 @@
+<h2 mat-dialog-title>{{ 'people.account.title' | transloco: { name: card.name } }}</h2>
+<mat-dialog-content>
+  @if (members.error()) {
+    <p class="note danger" role="alert">
+      {{ 'people.account.loadError' | transloco }}
+      <button matButton="text" type="button" (click)="members.reload()">
+        {{ 'people.retry' | transloco }}
+      </button>
+    </p>
+  } @else if (others().length > 0) {
+    <mat-radio-group
+      class="members"
+      [value]="chosen()"
+      (change)="choose($event.value)"
+      [attr.aria-label]="'people.account.title' | transloco: { name: card.name }"
+    >
+      @for (member of others(); track member.userId) {
+        <mat-radio-button data-test="account-option" [value]="member.userId">
+          <span class="name">{{ member.name }}</span>
+          <small class="email">{{ member.email }}</small>
+        </mat-radio-button>
+      }
+    </mat-radio-group>
+  } @else if (members.hasValue()) {
+    <p class="nobody" data-test="account-nobody">{{ 'people.account.nobody' | transloco }}</p>
+  }
+  @if (warning(); as warning) {
+    <p class="note warning" role="status" data-test="account-warning">
+      {{ warning.key | transloco: warning.params }}
+    </p>
+  }
+  @if (error(); as error) {
+    <p class="note danger" role="alert" data-test="account-error">{{ error | transloco }}</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" data-test="account-cancel" (click)="cancel()">
+    {{ 'people.cancel' | transloco }}
+  </button>
+  <button
+    matButton="filled"
+    type="button"
+    data-test="account-save"
+    [disabled]="!chosen() || busy()"
+    (click)="save()"
+  >
+    {{ 'people.save' | transloco }}
+  </button>
+</mat-dialog-actions>

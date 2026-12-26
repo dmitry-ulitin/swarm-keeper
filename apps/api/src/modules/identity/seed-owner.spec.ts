@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Database } from '../../database/index.js';
+import { type Database, FamilyDb } from '../../database/index.js';
 import type { Auth } from './create-auth.js';
 import { seedOwner } from './seed-owner.js';
 import { clientIp, ownerDatabase, startAuthApp, uniqueEmail } from './testing.js';
@@ -76,7 +76,14 @@ describe('seedOwner', () => {
       .selectFrom('user')
       .innerJoin('member', 'member.userId', 'user.id')
       .innerJoin('organization', 'organization.id', 'member.organizationId')
-      .select(['user.emailVerified', 'member.role', 'organization.name', 'organization.slug'])
+      .select([
+        'user.emailVerified',
+        'member.role',
+        'member.userId',
+        'member.organizationId as familyId',
+        'organization.name',
+        'organization.slug',
+      ])
       .where('user.email', '=', input.email)
       .executeTakeFirstOrThrow();
     expect(owner).toMatchObject({ emailVerified: true, role: 'owner', name: 'The Ivanovs' });
@@ -87,6 +94,12 @@ describe('seedOwner', () => {
       .set('x-forwarded-for', clientIp())
       .send({ email: input.email, password: input.password })
       .expect(200);
+
+    const card = await new FamilyDb(db).run(
+      { familyId: owner.familyId, userId: owner.userId },
+      (trx) => trx.selectFrom('person').select(['name', 'userId']).execute(),
+    );
+    expect(card).toEqual([{ name: input.email, userId: owner.userId }]);
 
     const before = await counts();
     expect(await seedOwner(auth, db, input)).toEqual({ created: false });

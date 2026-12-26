@@ -8,7 +8,7 @@ const PERSON_REF: SchemaObject = {
   properties: { id: uuid, name: { type: 'string' } },
 };
 
-/** Schemas of the documents and people routes, merged into the document's components. */
+/** Schemas of the documents routes, merged into the document's components. */
 export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
   DocumentSummary: {
     type: 'object',
@@ -156,24 +156,5 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
       name: { type: 'string' },
       count: { type: 'integer', description: 'Documents changed' },
     },
-  },
-  Person: {
-    type: 'object',
-    required: ['id', 'name', 'documentCount'],
-    properties: {
-      id: uuid,
-      name: { type: 'string' },
-      documentCount: { type: 'integer', description: 'Documents the caller sees' },
-    },
-  },
-  PersonList: {
-    type: 'object',
-    required: ['people'],
-    properties: { people: { type: 'array', items: ref('Person') } },
-  },
-  PersonInput: {
-    type: 'object',
-    required: ['name'],
-    properties: { name: { type: 'string', minLength: 1, maxLength: 200 } },
   },
 };

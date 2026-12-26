@@ -26,6 +26,8 @@ export {
   toggleGroup,
   togglePick,
 } from './picks';
+export { PeopleApi, peopleResource } from './people/people-api';
 export { provideWebCore } from './provide-web-core';
+export { type MayLeave, UnsavedChanges, keepUnsaved } from './unsaved-changes';
 export { DownloadHub, type DownloadTarget } from './download-hub';
 export { UploadHub, type UploadRequest } from './upload-hub';

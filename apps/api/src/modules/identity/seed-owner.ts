@@ -1,6 +1,7 @@
 import type { Database } from '../../database/index.js';
 import type { Auth } from './create-auth.js';
 import { uniqueFamilySlug } from './family-slug.js';
+import { ensureCard } from './member-card.js';
 
 export interface SeedOwnerInput {
   email: string;
@@ -29,7 +30,7 @@ export async function seedOwner(
   const ctx = await auth.$context;
   const passwordHash = await ctx.password.hash(input.password);
 
-  await db.transaction().execute(async (trx) => {
+  const owner = await db.transaction().execute(async (trx) => {
     const now = new Date();
     const user = await trx
       .insertInto('user')
@@ -57,7 +58,9 @@ export async function seedOwner(
       .insertInto('member')
       .values({ organizationId: family.id, userId: user.id, role: 'owner', createdAt: now })
       .execute();
+    return { familyId: family.id, userId: user.id };
   });
+  await ensureCard(db, owner.familyId, owner.userId);
 
   return { created: true };
 }

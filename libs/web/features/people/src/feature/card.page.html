@@ -1,0 +1,160 @@
+<section data-test="card">
+  <a class="back" matButton="text" routerLink="/people" data-test="card-back">
+    <mat-icon svgIcon="arrow_back" />{{ 'people.title' | transloco }}
+  </a>
+
+  @if (gone()) {
+    <sk-card-gone />
+  } @else if (resource.error()) {
+    <p class="note" role="alert" data-test="card-error">
+      {{ 'people.cardError' | transloco }}
+      <button matButton="text" type="button" data-test="card-retry" (click)="resource.reload()">
+        {{ 'people.retry' | transloco }}
+      </button>
+    </p>
+  } @else if (card(); as card) {
+    <header class="head">
+      <sk-person-avatar [personId]="card.id" [name]="card.name" />
+      <div class="who">
+        <h1 class="name" data-test="card-name">{{ card.name }}</h1>
+        @if (full()) {
+          <p class="about">{{ full() }}</p>
+        }
+        @if (card.birthSurname) {
+          <p class="about">
+            {{ 'people.birthSurname' | transloco: { surname: card.birthSurname } }}
+          </p>
+        }
+      </div>
+      <div class="actions">
+        @if (canEdit()) {
+          <a matButton="outlined" [routerLink]="['/people', card.id, 'edit']" data-test="card-edit">
+            <mat-icon svgIcon="edit" />{{ 'people.edit' | transloco }}
+          </a>
+        }
+        @if (canDelete()) {
+          <button
+            matIconButton
+            type="button"
+            data-test="card-menu"
+            [matMenuTriggerFor]="menu"
+            [attr.aria-label]="'people.more' | transloco"
+          >
+            <mat-icon svgIcon="more_vert" />
+          </button>
+          <mat-menu #menu="matMenu">
+            <button
+              mat-menu-item
+              type="button"
+              data-test="card-delete"
+              [disabled]="busy()"
+              (click)="remove(card)"
+            >
+              <mat-icon svgIcon="delete" />{{ 'people.delete' | transloco }}
+            </button>
+          </mat-menu>
+        }
+      </div>
+    </header>
+
+    @if (bare() && canEdit()) {
+      <p class="bare" data-test="card-empty">{{ 'people.bare' | transloco }}</p>
+    }
+
+    <dl class="facts">
+      @if (dates().born; as born) {
+        <div>
+          <dt>{{ 'people.born' | transloco }}</dt>
+          <dd>
+            <span data-test="value">{{ born }}</span>
+          </dd>
+        </div>
+      }
+      @if (dates().died; as died) {
+        <div>
+          <dt>{{ 'people.died' | transloco }}</dt>
+          <dd>
+            <span data-test="value">{{ died }}</span>
+          </dd>
+        </div>
+      }
+      @for (contact of contacts(); track $index) {
+        <div>
+          <dt>{{ contact.label ?? (contact.key | transloco) }}</dt>
+          <dd data-test="contact">
+            <span data-test="value">
+              @if (contact.href) {
+                <a
+                  data-test="card-contact"
+                  [href]="contact.href"
+                  [attr.target]="contact.page ? '_blank' : null"
+                  [attr.rel]="contact.page ? 'noopener noreferrer' : null"
+                  >{{ contact.value }}</a
+                >
+              } @else {
+                <span class="lines" data-test="card-contact">{{ contact.value }}</span>
+              }
+            </span>
+          </dd>
+        </div>
+      }
+      @if (card.note) {
+        <div>
+          <dt>{{ 'people.note' | transloco }}</dt>
+          <dd>
+            <span class="lines" data-test="value">{{ card.note }}</span>
+          </dd>
+        </div>
+      }
+      @if (card.documentCount > 0) {
+        <div>
+          <dt>{{ 'people.documents' | transloco }}</dt>
+          <dd>
+            <a
+              routerLink="/documents"
+              data-test="card-documents"
+              [queryParams]="{ person: card.id }"
+              [attr.aria-label]="'people.documentsLink' | transloco: { count: card.documentCount }"
+              ><span data-test="value">{{ card.documentCount }}</span></a
+            >
+          </dd>
+        </div>
+      }
+      @if (showAccount()) {
+        <div data-test="card-account">
+          <dt>{{ 'people.accountLabel' | transloco }}</dt>
+          <dd class="account">
+            @if (card.account; as account) {
+              <span data-test="value">{{
+                'people.accountIs'
+                  | transloco
+                    : { name: account.name, role: ('people.roles.' + account.role | transloco) }
+              }}</span>
+            } @else {
+              <span data-test="value">{{ 'people.noAccount' | transloco }}</span>
+              @if (canInvite()) {
+                <a
+                  matButton="text"
+                  routerLink="/settings/family"
+                  data-test="card-invite"
+                  [queryParams]="{ invite: card.id }"
+                  >{{ 'people.invite' | transloco }}</a
+                >
+              }
+            }
+            @if (canChange()) {
+              <button
+                matButton="text"
+                type="button"
+                data-test="card-account-change"
+                (click)="changeAccount(card)"
+              >
+                {{ (card.account ? 'people.account.change' : 'people.account.choose') | transloco }}
+              </button>
+            }
+          </dd>
+        </div>
+      }
+    </dl>
+  }
+</section>

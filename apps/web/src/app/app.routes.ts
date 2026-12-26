@@ -48,8 +48,7 @@ export function appRoutes(dev: boolean): Routes {
         },
         {
           path: 'people',
-          loadChildren: () =>
-            import('@swarm-keeper/feature-documents').then((m) => m.PEOPLE_ROUTES),
+          loadChildren: () => import('@swarm-keeper/feature-people').then((m) => m.PEOPLE_ROUTES),
         },
         {
           path: 'tags',

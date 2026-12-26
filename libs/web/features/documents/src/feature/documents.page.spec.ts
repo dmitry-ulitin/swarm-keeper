@@ -1,10 +1,16 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { AppearanceService, AuthService, UploadHub, provideWebCore } from '@swarm-keeper/web-core';
+import {
+  AppearanceService,
+  AuthService,
+  PeopleApi,
+  UploadHub,
+  provideWebCore,
+} from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { describe, expect, it, vi } from 'vitest';
-import { type DocumentPage, DocumentsApi, DocumentsStore, PeopleApi } from '../data-access';
+import { type DocumentPage, DocumentsApi, DocumentsStore } from '../data-access';
 import { DocumentsPage } from './documents.page';
 import { FEATURE, doc, fileLoader, literalText } from './testing';
 
@@ -19,6 +25,10 @@ async function render(
     lang?: 'en' | 'ru';
     fail?: boolean;
     tag?: string;
+    person?: string;
+    /** Found earlier in the same list, which outlives the page. */
+    before?: { q: string; tag: string };
+    trigger?: 'imperative' | 'popstate';
   } = {},
 ) {
   TestBed.resetTestingModule();
@@ -54,8 +64,18 @@ async function render(
     ],
   });
   TestBed.inject(AppearanceService).setLang(o.lang ?? 'en');
+  if (o.before) {
+    const store = TestBed.inject(DocumentsStore);
+    await store.setTag(o.before.tag);
+    await store.setQuery(o.before.q);
+  }
+  if (o.trigger) {
+    const currentNavigation = () => ({ trigger: o.trigger });
+    Object.assign(TestBed.inject(Router), { currentNavigation });
+  }
   const fixture = TestBed.createComponent(DocumentsPage);
   if (o.tag) fixture.componentRef.setInput('tag', o.tag);
+  if (o.person) fixture.componentRef.setInput('person', o.person);
   const settle = async () => {
     for (let i = 0; i < 3; i++) {
       await fixture.whenStable();
@@ -126,6 +146,31 @@ describe('DocumentsPage', () => {
     expect(api.list).toHaveBeenCalledTimes(1);
     expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tag: 'Паспорт' }));
     expect(q('tag-chip')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('a link from a card shows all their documents, whatever was looked for before', async () => {
+    const before = { q: 'passport', tag: 'Паспорт' };
+    const { api, q } = await render({ person: 'p1', before, trigger: 'imperative' });
+    expect(api.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ person: 'p1', q: '', tag: null }),
+    );
+    expect((q('documents-search') as HTMLInputElement).value).toBe('');
+  });
+
+  it('Back to such a list keeps what was looked for in it', async () => {
+    const before = { q: 'passport', tag: 'Паспорт' };
+    const { api, q } = await render({ person: 'p1', before, trigger: 'popstate' });
+    expect(api.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ person: 'p1', q: 'passport', tag: 'Паспорт' }),
+    );
+    expect((q('documents-search') as HTMLInputElement).value).toBe('passport');
+  });
+
+  it('opens filtered by the person in the link (Documents on their card)', async () => {
+    const { api, q } = await render({ person: 'p1' });
+    expect(api.list).toHaveBeenCalledTimes(1);
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ person: 'p1' }));
+    expect(q('documents-person')?.textContent).toContain('Иван');
   });
 
   it('a tag link in another case presses the chip, and a click clears it', async () => {

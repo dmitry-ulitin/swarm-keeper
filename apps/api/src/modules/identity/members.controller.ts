@@ -33,7 +33,7 @@ export class MembersController {
   @RequirePermission('asset', 'read')
   @ApiOperation({
     operationId: 'listFamilyMembers',
-    summary: 'The family’s members, with birthdays as month and day',
+    summary: 'The family’s members',
   })
   @ApiOkResponse({ schema: { type: 'array', items: ref('FamilyMember') } })
   @ApiErrors(403)

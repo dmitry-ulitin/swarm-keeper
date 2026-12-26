@@ -25,6 +25,7 @@ const ARCHIVE_TABLES = [
   'album',
   'album_asset',
   'person',
+  'person_contact',
   'tag',
   'asset_tag',
   'asset_person',
@@ -117,6 +118,8 @@ describe('archive tables under the family policy', () => {
         values (${ctx.familyId}, ${album.rows[0]!.id}, ${asset.id}, ${ctx.userId})`.execute(trx);
       const person = await sql<{ id: string }>`insert into person (family_id, name, created_by)
         values (${ctx.familyId}, ${'Grandpa ' + sha()}, ${ctx.userId}) returning id`.execute(trx);
+      await sql`insert into person_contact (family_id, person_id, position, kind, value)
+        values (${ctx.familyId}, ${person.rows[0]!.id}, 0, 'phone', '123')`.execute(trx);
       const tag = await sql<{ id: string }>`insert into tag (family_id, name)
         values (${ctx.familyId}, ${'t' + sha()}) returning id`.execute(trx);
       await sql`insert into asset_tag (family_id, asset_id, tag_id, name)

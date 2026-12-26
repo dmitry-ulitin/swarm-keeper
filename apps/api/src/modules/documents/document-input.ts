@@ -2,7 +2,6 @@ import { BadRequestException } from '@nestjs/common';
 import { MAX_TITLE, isUuid } from '../assets/index.js';
 
 export const MAX_TAG = 100;
-export const MAX_NAME = 200;
 export const MAX_LINKS = 20;
 const MAX_QUERY = 100;
 const DEFAULT_LIMIT = 60;
