@@ -26,7 +26,7 @@ export interface PersonSummary {
   documentCount: number;
   /** Photos the caller sees that they are named on. */
   photoCount: number;
-  /** The face shown for them, always on a photo the caller sees. */
+  /** The face shown for them, always on a photo the caller sees and with a picture. */
   faceId: string | null;
   /** The account the card belongs to, while it is a member of the family. */
   userId: string | null;
@@ -56,6 +56,9 @@ const FIELDS = [
 ] as const;
 
 const VERSION = sql<string>`to_char(person.updated_at at time zone 'UTC', 'YYYYMMDDHH24MISSUS')`;
+
+/** A found face has one from the start, a drawn one once the worker made it. */
+const HAS_PICTURE = sql<boolean>`(face.blob_face_id is not null or face.picture_key is not null)`;
 
 /** Of the row outside, in the subqueries about a person's faces. */
 const PERSON = sql.ref<string>('person.id');
@@ -267,16 +270,15 @@ export class PeopleService {
         'face.personId',
         sql<number>`count(distinct asset.id)::int`.as('count'),
         sql<string | null>`(array_agg(face.id order by face.w * face.h desc, face.id)
-          filter (where face.blob_face_id is not null or face.picture_key is not null))[1]`.as(
-          'largestFace',
-        ),
+          filter (where ${HAS_PICTURE}))[1]`.as('largestFace'),
       ])
       .as('photos');
-    // Nothing when the caller does not see it, or it names somebody else now.
+    // Nothing when the caller does not see it, it has no picture, or it names somebody else now.
     const chosen = named
       .select('face.id')
       .where('face.personId', '=', PERSON)
-      .where('face.id', '=', sql.ref<string>('person.faceId'));
+      .where('face.id', '=', sql.ref<string>('person.faceId'))
+      .where(HAS_PICTURE);
     return trx
       .selectFrom('person')
       .leftJoin('member', (join) =>

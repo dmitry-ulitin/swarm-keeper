@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { Transaction } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type DB, type Database, FamilyDb } from '../../database/index.js';
+import { FACE_MODEL } from '../assets/index.js';
 // Test helpers of other modules: tests only.
 /* eslint-disable @sheriff-arch/sheriff/encapsulation */
 import type { Person, Seed } from '../assets/people.testing.js';
@@ -225,6 +226,33 @@ describe('GET /faces/groups', () => {
     await faces(a, 1, { state: 'deleted' });
     expect((await list(a)).waiting).toBe(4);
     expect((await list(b)).waiting).toBe(3);
+  });
+
+  it('a photo another model failed on is not waiting, whatever faces it had before', async () => {
+    const a = await newFamily().person();
+    /** One face, waiting to be placed, on a photo that `model` looked at last. */
+    const looked = async (model: string, facesStatus: string) => {
+      const { id, blobId } = await photo(a);
+      await seedFace(a, id);
+      await inFamily(a, async (trx) => {
+        await trx
+          .updateTable('blob')
+          .set({ facesStatus, facesModel: model })
+          .where('id', '=', blobId)
+          .execute();
+        await trx
+          .updateTable('blobFace')
+          .set({ model: 'former' })
+          .where('blobId', '=', blobId)
+          .execute();
+      });
+    };
+    // Nobody looks at it again, so its old faces are never placed.
+    await looked(FACE_MODEL, 'failed');
+    expect((await list(a)).waiting).toBe(0);
+    // This one is still to be asked for again.
+    await looked('former', 'ready');
+    expect((await list(a)).waiting).toBe(1);
   });
 
   it('counts a photo still being processed as waiting', async () => {

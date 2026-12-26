@@ -128,6 +128,33 @@ describe('faces and photos of a person', () => {
     expect(await faceOf(a, person)).toBe(chosen.id);
   });
 
+  it('falls back while the chosen face has no picture', async () => {
+    const a = await newFamily().person();
+    const person = await seedPerson(a, 'Анна');
+    const largest = await face(a, { person, box: box(0.5) });
+    const drawn = await face(a, { person, box: box(0.1), drawn: true });
+    await choose(a, person, drawn.id);
+    expect(await faceOf(a, person)).toBe(largest.id);
+    // Found once, and no longer by a later model: its picture went with its `blob_face`.
+    const lost = await face(a, { person, box: box(0.1) });
+    await choose(a, person, lost.id);
+    expect(await faceOf(a, person)).toBe(lost.id);
+    await app.get(FamilyDb).run(a.ctx, (trx) =>
+      trx
+        .deleteFrom('blobFace')
+        .where('id', '=', (eb) =>
+          eb
+            .selectFrom('face')
+            .select('blobFaceId')
+            .where('id', '=', lost.id)
+            .$asScalar()
+            .$notNull(),
+        )
+        .execute(),
+    );
+    expect(await faceOf(a, person)).toBe(largest.id);
+  });
+
   it('falls back when the chosen face names somebody else now', async () => {
     const a = await newFamily().person();
     const [person, other] = [await seedPerson(a, 'Анна'), await seedPerson(a, 'Борис')];

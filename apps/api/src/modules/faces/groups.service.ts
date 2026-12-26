@@ -269,16 +269,20 @@ export class GroupsService {
             eb('asset.status', '!=', 'failed'),
             eb.or([eb('blob.facesStatus', 'is', null), eb('blob.facesStatus', '=', 'pending')]),
           ]),
-          eb(
-            'asset.id',
-            'in',
-            eb
-              .selectFrom('face')
-              .select('face.assetId')
-              .where('face.state', '=', 'open')
-              .where('face.placedAt', 'is', null)
-              .where('face.blobFaceId', 'is not', null),
-          ),
+          eb.and([
+            // Where the current model failed, faces of a former one stay and are never placed.
+            eb('blob.facesStatus', '=', 'ready'),
+            eb(
+              'asset.id',
+              'in',
+              eb
+                .selectFrom('face')
+                .select('face.assetId')
+                .where('face.state', '=', 'open')
+                .where('face.placedAt', 'is', null)
+                .where('face.blobFaceId', 'is not', null),
+            ),
+          ]),
         ]),
       )
       .select(sql<number>`count(*)::int`.as('count'))
