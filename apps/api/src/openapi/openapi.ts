@@ -10,6 +10,7 @@ import { EXPORTS_SCHEMAS } from '../modules/exports/index.js';
 import { ASSETS_SCHEMAS } from '../modules/assets/index.js';
 import { DOCUMENTS_SCHEMAS } from '../modules/documents/index.js';
 import { IDENTITY_SCHEMAS } from '../modules/identity/index.js';
+import { PEOPLE_SCHEMAS } from '../modules/people/index.js';
 
 /** The error body of every `/api/v1` route: a code with params, never text. */
 const API_ERROR: SchemaObject = {
@@ -47,6 +48,7 @@ export function buildOpenApi(app: INestApplication): OpenAPIObject {
       ...ALBUMS_SCHEMAS,
       ...EXPORTS_SCHEMAS,
       ...DOCUMENTS_SCHEMAS,
+      ...PEOPLE_SCHEMAS,
     },
   };
   return doc;

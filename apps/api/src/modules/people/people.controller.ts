@@ -10,13 +10,10 @@ import {
 import type { FamilyContext } from '../../database/index.js';
 import { ApiErrors, ref } from '../assets/index.js';
 import { Family, RequirePermission } from '../identity/index.js';
-import { MAX_NAME, parseText } from './document-input.js';
+import { parseCardPatch, parseNewCard } from './card-input.js';
 import { PeopleService } from './people.service.js';
 
-const parseName = (body: unknown) =>
-  parseText((body as { name?: unknown } | null)?.name, MAX_NAME, 'name');
-
-/** The family's people: named on documents, not necessarily users. */
+/** The family's people and their cards; not necessarily users. */
 @ApiTags('people')
 @Controller('people')
 export class PeopleController {
@@ -30,24 +27,33 @@ export class PeopleController {
     return this.people.list(ctx);
   }
 
+  @Get(':id')
+  @RequirePermission('asset', 'read')
+  @ApiOperation({ operationId: 'getPerson', summary: 'A person’s card' })
+  @ApiOkResponse({ schema: ref('PersonCard') })
+  @ApiErrors(403, 404)
+  card(@Family() ctx: FamilyContext, @Param('id') id: string) {
+    return this.people.card(ctx, id);
+  }
+
   @Post()
   @RequirePermission('asset', 'create')
   @ApiOperation({ operationId: 'createPerson', summary: 'Add a person' })
-  @ApiBody({ schema: ref('PersonInput') })
-  @ApiCreatedResponse({ schema: ref('Person') })
+  @ApiBody({ schema: ref('NewPersonInput') })
+  @ApiCreatedResponse({ schema: ref('PersonCard') })
   @ApiErrors(400, 403, 409)
   create(@Family() ctx: FamilyContext, @Body() body: unknown) {
-    return this.people.create(ctx, parseName(body));
+    return this.people.create(ctx, parseNewCard(body));
   }
 
   @Patch(':id')
   @RequirePermission('asset', 'create')
-  @ApiOperation({ operationId: 'renamePerson', summary: 'Rename a person' })
+  @ApiOperation({ operationId: 'updatePerson', summary: 'Change a person’s card' })
   @ApiBody({ schema: ref('PersonInput') })
-  @ApiOkResponse({ schema: ref('Person') })
+  @ApiOkResponse({ schema: ref('PersonCard') })
   @ApiErrors(400, 403, 404, 409)
-  rename(@Family() ctx: FamilyContext, @Param('id') id: string, @Body() body: unknown) {
-    return this.people.rename(ctx, id, parseName(body));
+  update(@Family() ctx: FamilyContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.people.update(ctx, id, parseCardPatch(body));
   }
 
   @Delete(':id')

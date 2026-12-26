@@ -216,6 +216,7 @@ export interface Invitation {
   inviterId: string;
   locale: string | null;
   organizationId: string;
+  personId: string | null;
   role: string | null;
   status: string;
   uiSize: string | null;
@@ -261,12 +262,31 @@ export interface Passkey {
 }
 
 export interface Person {
+  birthDate: string | null;
+  birthSurname: string | null;
   createdAt: Generated<Timestamp>;
   createdBy: string | null;
+  deathDate: string | null;
+  familyId: string;
+  firstName: string | null;
+  id: Generated<string>;
+  middleName: string | null;
+  name: string;
+  note: string | null;
+  surname: string | null;
+  updatedAt: Generated<Timestamp>;
+  userId: string | null;
+}
+
+export interface PersonContact {
   familyId: string;
   id: Generated<string>;
-  name: string;
-  updatedAt: Generated<Timestamp>;
+  kind: string;
+  label: string | null;
+  personId: string;
+  position: number;
+  type: string | null;
+  value: string;
 }
 
 export interface PhotoMeta {
@@ -394,6 +414,7 @@ export interface DB {
   orphanObject: OrphanObject;
   passkey: Passkey;
   person: Person;
+  personContact: PersonContact;
   photoMeta: PhotoMeta;
   rateLimit: RateLimit;
   session: Session;
