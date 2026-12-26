@@ -6,7 +6,7 @@ import { type BetterAuthOptions, betterAuth } from 'better-auth';
 import { getAuthTables } from 'better-auth/db';
 import { bearer, organization, twoFactor } from 'better-auth/plugins';
 import { type Database, FamilyDb } from '../../database/index.js';
-import { restoreMemberFiles } from './member-files.js';
+import { type FilesAreBack, restoreMemberFiles } from './member-files.js';
 import { PERSON_NOT_FREE, ensureCard, isFreeCard } from './member-card.js';
 import { noteJoin } from './newcomers.js';
 import type { AuthEnv } from './auth-env.js';
@@ -43,7 +43,13 @@ function localeOf(record: object): string {
 }
 
 /** The options as `authentication.md` specifies them, with an optional snake_case mapping. */
-function buildOptions(env: AuthEnv, mailer: Mailer, map: Mapping, db?: Database) {
+function buildOptions(
+  env: AuthEnv,
+  mailer: Mailer,
+  map: Mapping,
+  db?: Database,
+  filesAreBack?: FilesAreBack,
+) {
   return {
     appName: 'Swarm Keeper',
     baseURL: env.baseURL,
@@ -115,7 +121,10 @@ function buildOptions(env: AuthEnv, mailer: Mailer, map: Mapping, db?: Database)
                   try {
                     await new FamilyDb(db).run(
                       { familyId: family.id, userId: member.userId },
-                      (trx) => restoreMemberFiles(trx, family.id, member.userId),
+                      async (trx) => {
+                        const ids = await restoreMemberFiles(trx, family.id, member.userId);
+                        await filesAreBack?.(trx, family.id, ids);
+                      },
                     );
                   } catch (error) {
                     new Logger('Members').error(
@@ -173,17 +182,27 @@ function buildOptions(env: AuthEnv, mailer: Mailer, map: Mapping, db?: Database)
 }
 
 /** The final options: built once to learn the tables, then again with every name in snake_case. */
-export function authOptions(env: AuthEnv, mailer: Mailer, db?: Database) {
+export function authOptions(
+  env: AuthEnv,
+  mailer: Mailer,
+  db?: Database,
+  filesAreBack?: FilesAreBack,
+) {
   const tables = getAuthTables(buildOptions(env, mailer, {}));
-  return buildOptions(env, mailer, snakeCaseSchema(tables), db);
+  return buildOptions(env, mailer, snakeCaseSchema(tables), db, filesAreBack);
 }
 
 /** Better Auth over our pool. Without plugins: Better Auth maps column names itself. */
-export function createAuth(db: Database, env: AuthEnv, mailer: Mailer) {
+export function createAuth(
+  db: Database,
+  env: AuthEnv,
+  mailer: Mailer,
+  filesAreBack?: FilesAreBack,
+) {
   // Hooks need the finished instance to resolve sessions; bound right after creation.
   let lookupSession: SessionLookup = async () => null;
   const auth = betterAuth({
-    ...authOptions(env, mailer, db),
+    ...authOptions(env, mailer, db, filesAreBack),
     // Transactions on: a passkey sign-up writes the user, membership and passkey atomically.
     database: { db: db.withoutPlugins(), type: 'postgres', transaction: true },
     databaseHooks: { ...inviteOnlyHooks(db), ...activeFamilyHooks(db) },

@@ -9,7 +9,7 @@ import { type DB, type FamilyContext, FamilyDb } from '../../../database/index.j
 import { recordAuditEvent } from '../../audit/index.js';
 import { TRASH_DAYS } from '../../identity/index.js';
 import { JobsService } from '../../jobs/index.js';
-import { releaseFaces, requestFaces } from '../face-request.js';
+import { facesAreBack } from '../face-request.js';
 import { LOCAL_TEXT, type TimelineItem, parseLimit, toItem } from '../timeline.service.js';
 import { visibleAssets } from '../visibility.js';
 import { PurgeService, purgeAssets } from './purge.service.js';
@@ -241,7 +241,7 @@ export class TrashService {
       const { others } = await deleteRights(trx, ctx);
       const rows = await inTrash(trx, ctx, others)
         .where('asset.id', 'in', ids)
-        .select(['asset.id', 'asset.ownerId', 'asset.blobId', 'asset.kind'])
+        .select(['asset.id', 'asset.ownerId', 'asset.blobId'])
         .orderBy('asset.id')
         .forUpdate()
         .execute();
@@ -282,15 +282,7 @@ export class TrashService {
         });
         restored.push(id);
       }
-      // Nobody looks at a photo in the trash, nor compares its faces: both are due now.
-      const photos = restored.filter((id) => found.get(id)!.kind === 'photo');
-      await requestFaces(
-        trx,
-        this.jobs,
-        ctx.familyId,
-        photos.map((id) => found.get(id)!.blobId),
-      );
-      await releaseFaces(trx, this.jobs, ctx.familyId, photos);
+      await facesAreBack(trx, this.jobs, ctx.familyId, restored);
       return { restored, alreadyLive };
     });
   }

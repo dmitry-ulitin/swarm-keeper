@@ -18,5 +18,10 @@ export {
 export { SmtpMailer } from './smtp-mailer.js';
 export { IDENTITY_SCHEMAS } from './openapi.js';
 export { composeEmail, emailLocale } from './auth-emails.js';
-export { exportStorageKeys, restoreMemberFiles } from './member-files.js';
+export {
+  FILES_ARE_BACK,
+  type FilesAreBack,
+  exportStorageKeys,
+  restoreMemberFiles,
+} from './member-files.js';
 export { TRASH_DAYS } from './retention.js';

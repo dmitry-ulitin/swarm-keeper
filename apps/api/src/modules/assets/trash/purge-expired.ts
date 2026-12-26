@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DATABASE, type Database, FamilyDb, SYSTEM_ACTOR } from '../../../database/index.js';
 import { JobsService } from '../../jobs/index.js';
+import { facesAreBack } from '../face-request.js';
 import { PurgeService, purgeAssets } from './purge.service.js';
 import { TRASH_DAYS } from './trash.service.js';
 import { restoreMemberFiles } from '../../identity/index.js';
@@ -57,7 +58,9 @@ export class PurgeExpired {
           .execute();
         const back = new Set([...withFiles, ...withAlbums].map((r) => r.userId));
         for (const userId of [...back].sort()) {
-          if (userId) await restoreMemberFiles(trx, familyId, userId);
+          if (!userId) continue;
+          const ids = await restoreMemberFiles(trx, familyId, userId);
+          await facesAreBack(trx, this.jobs, familyId, ids);
         }
       });
       for (;;) {

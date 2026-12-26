@@ -72,6 +72,8 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       retryDelay?: number;
       retryBackoff?: boolean;
       expireInSeconds?: number;
+      /** Seconds before the job may start. */
+      startAfter?: number;
     } = {},
   ): Promise<void> {
     await this.ensureQueue(name);

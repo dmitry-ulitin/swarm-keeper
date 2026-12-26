@@ -3,6 +3,7 @@ import type { DB } from '../../database/index.js';
 import type { JobsService } from '../jobs/index.js';
 import { type Box, SAME_FACE, overlap } from './face-place.js';
 import { FACES_RETRY, FIND_FACES, GROUP_FACES } from './jobs.js';
+import { MAX_IDS } from './trash/ids-input.js';
 
 /**
  * The model photos are looked at with now; a blob looked at by another one is asked for again.
@@ -87,13 +88,17 @@ export async function requestFaces(
   if (changed > 0) await requestGrouping(trx, jobs, familyId);
 }
 
-/** Asks for the family's faces to be grouped, in `trx`; a run that finds nothing to do is cheap. */
+/**
+ * Asks for the family's faces to be grouped, in `trx`, `startAfter` seconds from now; a run that
+ * finds nothing to do is cheap.
+ */
 export async function requestGrouping(
   trx: Transaction<DB>,
   jobs: JobsService,
   familyId: string,
+  startAfter = 0,
 ): Promise<void> {
-  await jobs.send(trx, GROUP_FACES, { familyId });
+  await jobs.send(trx, GROUP_FACES, { familyId }, { startAfter });
 }
 
 /**
@@ -120,6 +125,39 @@ export async function releaseFaces(
   }
   await markStale(trx, faces);
   await requestGrouping(trx, jobs, familyId);
+}
+
+/**
+ * These assets are out of the trash. Nobody looks at a photo in there, nor compares its faces:
+ * both are due now.
+ */
+export async function facesAreBack(
+  trx: Transaction<DB>,
+  jobs: JobsService,
+  familyId: string,
+  assetIds: readonly string[],
+): Promise<void> {
+  // Everything a member had may come back at once.
+  for (let from = 0; from < assetIds.length; from += MAX_IDS) {
+    const photos = await trx
+      .selectFrom('asset')
+      .select(['id', 'blobId'])
+      .where('id', 'in', assetIds.slice(from, from + MAX_IDS))
+      .where('kind', '=', 'photo')
+      .execute();
+    await requestFaces(
+      trx,
+      jobs,
+      familyId,
+      photos.map((p) => p.blobId),
+    );
+    await releaseFaces(
+      trx,
+      jobs,
+      familyId,
+      photos.map((p) => p.id),
+    );
+  }
 }
 
 /**

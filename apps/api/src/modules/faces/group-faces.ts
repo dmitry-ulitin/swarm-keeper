@@ -14,6 +14,8 @@ const PEOPLE_AT_ONCE = 50;
 const GROUPS_AT_ONCE = 500;
 /** Vectors read at once while going through every face placed before. */
 const READ_AT_ONCE = 2000;
+/** Seconds until a run looks again at faces somebody held: soon, but not over and over. */
+const HELD_FOR = 10;
 /** Faces compared before others get their turn in this process. */
 const BREATH = 50;
 
@@ -92,6 +94,8 @@ export async function needsGrouping(trx: Transaction<DB>): Promise<boolean> {
  * while a run is under way. So once it began a run never waits for a row somebody else holds: it
  * skips those faces, groups and people. Whoever changes faces or marks groups sends `face.group`
  * when done; those who edit a person's card do not, so for them the run asks for another itself.
+ * A placed face it had to skip waits for nothing any more, whatever its holder does: the people
+ * it should have been compared with stay stale, and a later run comes back for it.
  */
 @Injectable()
 export class GroupFaces {
@@ -116,11 +120,23 @@ export class GroupFaces {
         .execute();
       const run: Run = { trx, familyId, now: new Date() };
       await dropFormerModels(run);
-      await averagePeople(run);
+      const missed = await averagePeople(run);
       const moreGroups = await averageGroups(run);
       // Faces are compared with averages that are up to date: the rest of these come first.
       const again = moreGroups || (await anyStalePeople(trx)) || (await place(run));
-      if (again) await requestGrouping(trx, this.jobs, familyId);
+      if (missed.length > 0) {
+        // Last, as faces are placed beside up-to-date people only, and theirs are; the next run
+        // goes through the placed faces for them once more.
+        await trx
+          .updateTable('person')
+          .set({ facesStale: true })
+          .where('id', 'in', missed)
+          .execute();
+      }
+      if (again || missed.length > 0) {
+        // Not at once when something is held: with many people it would be the same ones each time.
+        await requestGrouping(trx, this.jobs, familyId, missed.length > 0 ? HELD_FOR : 0);
+      }
     });
   }
 }
@@ -172,8 +188,11 @@ async function dropFormerModels({ trx }: Run): Promise<void> {
     .execute();
 }
 
-/** Makes the averages of stale people again, and looks which placed faces they change. */
-async function averagePeople(run: Run): Promise<void> {
+/**
+ * Makes the averages of stale people again, and looks which placed faces they change. Returns
+ * those of them whose faces it could not all change.
+ */
+async function averagePeople(run: Run): Promise<string[]> {
   const { trx, familyId } = run;
   const ids = (
     await trx
@@ -186,7 +205,7 @@ async function averagePeople(run: Run): Promise<void> {
       .skipLocked()
       .execute()
   ).map((p) => p.id);
-  if (ids.length === 0) return;
+  if (ids.length === 0) return [];
   // Before their faces are read: a name given from now on waits for this run, and marks again.
   await trx.updateTable('person').set({ facesStale: false }).where('id', 'in', ids).execute();
   await trx.deleteFrom('facePrototype').where('personId', 'in', ids).execute();
@@ -220,14 +239,15 @@ async function averagePeople(run: Run): Promise<void> {
     people.set(personId, averages);
     await setImmediate();
   }
-  await compareAgain(run, people);
+  return compareAgain(run, people);
 }
 
 /**
  * Faces placed before, against these people's new averages. A suggestion no longer alike enough
  * waits again; one of a group, or alike another person more, is suggested the nearest of these.
+ * Returns the people with faces that could not be changed now.
  */
-async function compareAgain(run: Run, people: ReadonlyMap<string, Averages>): Promise<void> {
+async function compareAgain(run: Run, people: ReadonlyMap<string, Averages>): Promise<string[]> {
   const { trx } = run;
   const refused = await refusals(trx, { people: [...people.keys()] });
   const ids = (
@@ -238,6 +258,7 @@ async function compareAgain(run: Run, people: ReadonlyMap<string, Averages>): Pr
       .orderBy('face.id')
       .execute()
   ).map((f) => f.id);
+  const missed = new Set<string>();
   for (let from = 0; from < ids.length; from += READ_AT_ONCE) {
     const faces = await comparable(trx)
       .select(['face.id', 'face.groupId', 'face.suggestedId', 'face.similarity'])
@@ -274,21 +295,46 @@ async function compareAgain(run: Run, people: ReadonlyMap<string, Averages>): Pr
         refreshed.push({ id: face.id, suggested, group: null, similarity });
       }
     }
-    await replace(run, faces, places, released, refreshed);
+    const skipped = new Set(await replace(run, faces, places, released, refreshed));
+    // Whom each was to leave, and whom it was to go to.
+    for (const { id, suggested } of [
+      ...faces.map((f) => ({ id: f.id, suggested: f.suggestedId })),
+      ...places,
+    ]) {
+      if (skipped.has(id) && suggested !== null && people.has(suggested)) missed.add(suggested);
+    }
   }
+  return [...missed];
 }
 
-/** Writes what `compareAgain` found for `faces`, where they still are as it read them. */
+/**
+ * Writes what `compareAgain` found for `faces`, where they still are as it read them. Returns the
+ * others that are still placed somewhere: held by somebody, or just moved by an answer.
+ */
 async function replace(
   run: Run,
   faces: readonly { id: string; groupId: string | null; suggestedId: string | null }[],
   places: readonly Place[],
   released: readonly string[],
   refreshed: readonly Place[],
-): Promise<void> {
+): Promise<string[]> {
   const { trx } = run;
   const read = new Map(faces.map((f) => [f.id, f]));
-  const locked = await lockOpen(trx, [...[...places, ...refreshed].map((p) => p.id), ...released]);
+  const wanted = [...[...places, ...refreshed].map((p) => p.id), ...released];
+  const locked = await lockOpen(trx, wanted);
+  // The groups that faces leave are made again. A face whose group is held stays for now.
+  const leaving = [...new Set(places.flatMap((p) => read.get(p.id)!.groupId ?? []))];
+  const groups = new Set(
+    (
+      await trx
+        .selectFrom('faceGroup')
+        .select('id')
+        .where('id', '=', anyOf(leaving))
+        .forNoKeyUpdate()
+        .skipLocked()
+        .execute()
+    ).map((g) => g.id),
+  );
   // An answer given since they were read moved them, or took them off for good.
   const same = new Set(
     locked
@@ -300,6 +346,10 @@ async function replace(
       })
       .map((f) => f.id),
   );
+  for (const { id } of places) {
+    const { groupId } = read.get(id)!;
+    if (groupId !== null && !groups.has(groupId)) same.delete(id);
+  }
   const moved = places.filter((p) => same.has(p.id));
   await write(run, moved);
   await letGo(
@@ -315,21 +365,18 @@ async function replace(
       where face.id = v.id and face.state = 'open'`.execute(trx);
   }
   const left = [...new Set(moved.flatMap((p) => read.get(p.id)!.groupId ?? []))];
-  if (left.length > 0) {
-    // One held by somebody else is being marked by them.
-    await trx
-      .updateTable('faceGroup')
-      .set({ stale: true })
-      .where('id', 'in', (eb) =>
-        eb
-          .selectFrom('faceGroup')
-          .select('id')
-          .where('id', '=', anyOf(left))
-          .forNoKeyUpdate()
-          .skipLocked(),
-      )
-      .execute();
-  }
+  await trx.updateTable('faceGroup').set({ stale: true }).where('id', '=', anyOf(left)).execute();
+  const others = wanted.filter((id) => !same.has(id));
+  if (others.length === 0) return [];
+  // Named, deleted or released meanwhile, they need nothing of this run.
+  const placed = await trx
+    .selectFrom('face')
+    .select('id')
+    .where('id', '=', anyOf(others))
+    .where('state', '=', 'open')
+    .where('placedAt', 'is not', null)
+    .execute();
+  return placed.map((f) => f.id);
 }
 
 /**

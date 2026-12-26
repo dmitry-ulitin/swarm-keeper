@@ -1,9 +1,12 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
+import { FILES_ARE_BACK, type FilesAreBack } from '../identity/index.js';
+import { JobsService } from '../jobs/index.js';
 import { AssetsController } from './assets.controller.js';
 import { StorageModule } from '../storage/index.js';
 import { CleanupUploads } from './cleanup-uploads.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
 import { ExtractText } from './extract-text.js';
+import { facesAreBack } from './face-request.js';
 import { FavoriteController } from './favorite.controller.js';
 import { FavoriteService } from './favorite.service.js';
 import { TextSafetyNet } from './text-safety-net.js';
@@ -31,9 +34,26 @@ import { KindService } from './kind.service.js';
 import { VisibilityController } from './visibility.controller.js';
 import { VisibilityService } from './visibility.service.js';
 
+/** What identity asks of the archive. Global: identity cannot import it, as assets imports identity. */
+@Global()
+@Module({
+  providers: [
+    {
+      provide: FILES_ARE_BACK,
+      inject: [JobsService],
+      useFactory:
+        (jobs: JobsService): FilesAreBack =>
+        (trx, familyId, assetIds) =>
+          facesAreBack(trx, jobs, familyId, assetIds),
+    },
+  ],
+  exports: [FILES_ARE_BACK],
+})
+class ForIdentityModule {}
+
 /** Files of the archive: uploads, verification, processing, video renditions, previews and the timeline. Needs JobsModule.forRoot. */
 @Module({
-  imports: [StorageModule],
+  imports: [StorageModule, ForIdentityModule],
   controllers: [
     UploadsController,
     PreviewsController,

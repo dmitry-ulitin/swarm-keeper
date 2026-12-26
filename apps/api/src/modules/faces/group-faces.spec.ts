@@ -1,13 +1,16 @@
 import type { INestApplication } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
+import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type DB, type Database, FamilyDb } from '../../database/index.js';
 import { GROUP_FACES } from '../assets/index.js';
 // Test helpers of other modules: tests only.
 /* eslint-disable @sheriff-arch/sheriff/encapsulation */
 import type { Person } from '../assets/people.testing.js';
+import { PurgeExpired } from '../assets/trash/purge-expired.js';
 import { purgeAssets } from '../assets/trash/purge.service.js';
 import type { Auth } from '../identity/create-auth.js';
+import { addMember, clientIp, createInvitation } from '../identity/testing.js';
 /* eslint-enable @sheriff-arch/sheriff/encapsulation */
 import { JobsService } from '../jobs/index.js';
 import { similarity } from './engine/face-engine.js';
@@ -600,6 +603,89 @@ describe('photos nobody is shown', () => {
   });
 });
 
+describe('a member who comes back', () => {
+  /** B's private photos before they leave, and what A does with the name meanwhile. */
+  async function away() {
+    const family = newFamily();
+    const a = await family.person('owner');
+    const b = await family.person();
+    const [anna, vera] = [await card(a, 'Anna'), await card(a, 'Vera')];
+    const named = await face(a, { vector: vector(1), person: anna });
+    const mine = await face(b, { vector: vector(1, NOISE), visibility: 'private' });
+    await face(b, { vector: vector(2), person: vera, visibility: 'private' });
+    const alikeVera = await face(b, { vector: vector(2, NOISE), visibility: 'private' });
+    const unseen = await seed(b, { visibility: 'private' });
+    await run(a);
+    expect((await faceOf(a, mine.id)).suggestedId).toBe(anna);
+    expect((await faceOf(a, alikeVera.id)).suggestedId).toBe(vera);
+
+    await b.post('/family/leave').expect(200);
+    await show(a, [named.assetId], 'private');
+    // Vera's averages are made again while what B named is in the trash.
+    await inFamily(a, (trx) =>
+      trx.updateTable('person').set({ facesStale: true }).where('id', '=', vera).execute(),
+    );
+    await run(a);
+    expect((await averagesOf(a)).map((p) => p.ownerId)).toEqual([a.ctx.userId]);
+    return { a, b, vera, mine, alikeVera, unseen };
+  }
+
+  async function expectBack({
+    a,
+    b,
+    vera,
+    mine,
+    alikeVera,
+    unseen,
+  }: Awaited<ReturnType<typeof away>>) {
+    // At once, before any job: nothing B sees rests on a photo they do not see.
+    expect(await faceOf(b, mine.id)).toMatchObject({ suggestedId: null, placedAt: null });
+    await run(a);
+    expect(await faceOf(b, mine.id)).toMatchObject({
+      suggestedId: null,
+      groupId: expect.any(String),
+    });
+    expect((await averagesOf(a)).map((p) => [p.personId, p.ownerId])).toContainEqual([
+      vera,
+      b.ctx.userId,
+    ]);
+    expect((await faceOf(b, alikeVera.id)).suggestedId).toBe(vera);
+    const blob = await inFamily(b, (trx) =>
+      trx
+        .selectFrom('blob')
+        .select('facesStatus')
+        .where('id', '=', unseen.blobId)
+        .executeTakeFirstOrThrow(),
+    );
+    expect(blob.facesStatus).toBe('pending');
+  }
+
+  it('by an invitation: their faces are compared again, their names count again', async () => {
+    const left = await away();
+    const { a, b } = left;
+    const { id: invitationId } = await createInvitation(db, {
+      familyId: a.ctx.familyId,
+      inviterId: a.ctx.userId,
+      email: b.name,
+    });
+    const session = await (await auth.$context).internalAdapter.createSession(b.ctx.userId);
+    await request(app.getHttpServer())
+      .post('/api/auth/organization/accept-invitation')
+      .set('Authorization', `Bearer ${session.token}`)
+      .set('x-forwarded-for', clientIp())
+      .send({ invitationId })
+      .expect(200);
+    await expectBack(left);
+  });
+
+  it('by the nightly purge, when the invitation could not restore them', async () => {
+    const left = await away();
+    await addMember(db, left.a.ctx.familyId, left.b.ctx.userId, 'member');
+    await app.get(PurgeExpired).run();
+    await expectBack(left);
+  });
+});
+
 describe('another model', () => {
   it('its groups and averages go, and named faces make new ones', async () => {
     const a = await newFamily().person();
@@ -718,5 +804,82 @@ describe('never waits for a row somebody holds', () => {
     expect(await sent(a)).toBe(2);
     await run(a);
     expect((await personOf(a, anna)).facesStale).toBe(false);
+  });
+
+  /** When the family's jobs start, in seconds from when they were sent. */
+  const delays = async (who: Person) =>
+    (
+      await sql<{ delay: number }>`select extract(epoch from start_after - created_on)::int as delay
+        from pgboss.job where name = ${GROUP_FACES} and data->>'familyId' = ${who.ctx.familyId}
+        order by created_on`.execute(db)
+    ).rows.map((r) => r.delay);
+
+  it('a suggested face: what it rested on is gone, and it goes too once it is let go', async () => {
+    const family = newFamily();
+    const a = await family.person();
+    const b = await family.person();
+    const anna = await card(a, 'Anna');
+    const named = await face(a, { vector: vector(1), person: anna });
+    const shared = await face(b, { vector: vector(1, NOISE) });
+    await run(a);
+    expect((await faceOf(b, shared.id)).suggestedId).toBe(anna);
+    await show(a, [named.assetId], 'private');
+    const before = (await delays(a)).length;
+    const [other] = await faces(b, 1, 2);
+    await whileLocked(a, lockFace(shared.id), async () => {
+      await run(a);
+      // The others do not wait for it.
+      expect((await faceOf(b, other)).groupId).not.toBeNull();
+    });
+    expect((await personOf(a, anna)).facesStale).toBe(true);
+    // Later, not over and over while the face is held.
+    const [again, ...more] = (await delays(a)).slice(before);
+    expect(more).toEqual([]);
+    expect(again).toBeGreaterThanOrEqual(5);
+    // The holder changed nothing and asked for nothing.
+    await run(a);
+    expect(await faceOf(b, shared.id)).toMatchObject({
+      suggestedId: null,
+      groupId: expect.any(String),
+    });
+    expect((await personOf(a, anna)).facesStale).toBe(false);
+    expect(await delays(a)).toHaveLength(before + 1);
+  });
+
+  it('a face in a group that is a named person’s: it moves to them once it is let go', async () => {
+    const a = await newFamily().person();
+    const [first, held, free] = await faces(a, 3, 1);
+    await run(a);
+    const anna = await card(a, 'Anna', false);
+    await name(a, [first], anna);
+    await whileLocked(a, lockFace(held), async () => {
+      await run(a);
+      expect((await faceOf(a, free)).suggestedId).toBe(anna);
+      expect((await faceOf(a, held)).groupId).not.toBeNull();
+    });
+    expect((await personOf(a, anna)).facesStale).toBe(true);
+    await run(a);
+    expect(await faceOf(a, held)).toMatchObject({ suggestedId: anna, groupId: null });
+    expect(await groupsOf(a)).toEqual([]);
+  });
+
+  it('a group whose faces are a named person’s: they move once it is let go', async () => {
+    const a = await newFamily().person();
+    const two = await faces(a, 2, 1);
+    await run(a);
+    const [group] = await groupsOf(a);
+    const anna = await card(a, 'Anna');
+    await face(a, { vector: vector(1), person: anna });
+    await whileLocked(
+      a,
+      (trx) =>
+        trx.selectFrom('faceGroup').select('id').where('id', '=', group.id).forUpdate().execute(),
+      () => run(a),
+    );
+    await run(a);
+    for (const f of await facesOf(a, two)) {
+      expect(f).toMatchObject({ suggestedId: anna, groupId: null });
+    }
+    expect(await groupsOf(a)).toEqual([]);
   });
 });
