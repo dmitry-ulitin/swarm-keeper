@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { StorageModule } from '../storage/index.js';
+import { AnswersService } from './answers.service.js';
 import { CropFace } from './crop-face.js';
 import { FACE_ENGINE, OnnxFaceEngine } from './engine/face-engine.js';
 import { FaceJobs } from './face-jobs.js';
@@ -10,7 +11,7 @@ import { FindFaces } from './find-faces.js';
 import { GroupFaces } from './group-faces.js';
 import { GroupsService } from './groups.service.js';
 
-/** Faces on photos: finding and grouping them in the worker, and what people see of them. Needs JobsModule.forRoot. */
+/** Faces on photos: finding and grouping them in the worker, what people see of them and what they say. Needs JobsModule.forRoot. */
 @Module({
   imports: [StorageModule],
   controllers: [FacesController],
@@ -24,6 +25,7 @@ import { GroupsService } from './groups.service.js';
     FaceJobs,
     GroupsService,
     FacesService,
+    AnswersService,
   ],
 })
 export class FacesModule {}

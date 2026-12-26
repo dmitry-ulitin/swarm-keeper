@@ -107,20 +107,21 @@ describe('CropFace', () => {
     expect(await orphans(a)).toEqual([]);
   });
 
-  it('takes its key back when the face was deleted and brought back', async () => {
-    const { a, faceId, job } = await drawn();
-    const key = `families/${a.ctx.familyId}/faces/${faceId}.webp`;
-    await app
-      .get(FamilyDb)
-      .run(a.ctx, (trx) =>
-        trx
-          .insertInto('orphanObject')
-          .values({ familyId: a.ctx.familyId, storageKey: key })
-          .execute(),
-      );
+  it('tells whoever has the photo that the picture is there', async () => {
+    const { a, p, job } = await drawn();
+    const updatedAt = () =>
+      app
+        .get(FamilyDb)
+        .run(a.ctx, (trx) =>
+          trx
+            .selectFrom('asset')
+            .select('updatedAt')
+            .where('id', '=', p.id)
+            .executeTakeFirstOrThrow(),
+        );
+    const before = await updatedAt();
     await app.get(CropFace).run(job);
-    expect(await keyOf(a, faceId)).toBe(key);
-    expect(await orphans(a)).toEqual([]);
+    expect((await updatedAt()).updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
   });
 
   it('parks the picture of a face deleted meanwhile', async () => {

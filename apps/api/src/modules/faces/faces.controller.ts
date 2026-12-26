@@ -1,8 +1,19 @@
-import { Controller, Get, Param, Query, Redirect, Res } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Redirect, Res } from '@nestjs/common';
+import {
+  ApiBody,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { FamilyContext } from '../../database/index.js';
 import { ApiErrors, type HeaderResponse, redirect, ref } from '../assets/index.js';
 import { Family, RequirePermission } from '../identity/index.js';
+import { parsePersonChoice } from '../people/index.js';
+import { AnswersService } from './answers.service.js';
 import { FacesService } from './faces.service.js';
 import {
   DEFAULT_GROUPS,
@@ -14,6 +25,7 @@ import {
   parseKey,
 } from './group-input.js';
 import { GroupsService } from './groups.service.js';
+import { parseBox, parseRefused, parseTarget } from './target-input.js';
 
 /** Faces on photos: everything depends only on photos the caller sees. */
 @ApiTags('faces')
@@ -23,6 +35,7 @@ export class FacesController {
   constructor(
     private readonly groups: GroupsService,
     private readonly faces: FacesService,
+    private readonly answers: AnswersService,
   ) {}
 
   @Get('faces/groups')
@@ -103,5 +116,76 @@ export class FacesController {
   @ApiErrors(404)
   ofPhoto(@Family() ctx: FamilyContext, @Param('id') id: string) {
     return this.faces.ofPhoto(ctx, id);
+  }
+
+  @Post('faces/name')
+  @HttpCode(200)
+  @RequirePermission('face', 'name')
+  @ApiOperation({
+    operationId: 'nameFaces',
+    summary: 'Say who faces are, by a card or by a name',
+    description:
+      'Only faces nobody named: others keep their name and are not counted. A name nobody has makes a card. `except` are not this person and are never suggested to be. Nothing left to name: `409 FACES_GONE`.',
+  })
+  @ApiBody({ schema: { allOf: [ref('FaceTarget'), ref('PersonChoice')] } })
+  @ApiOkResponse({ schema: ref('FaceAnswer') })
+  @ApiErrors(400, 403, 404, 409)
+  name(@Family() ctx: FamilyContext, @Body() body: unknown) {
+    return this.answers.name(ctx, parseTarget(body), parsePersonChoice(body));
+  }
+
+  @Post('faces/refuse')
+  @HttpCode(200)
+  @RequirePermission('face', 'name')
+  @ApiOperation({
+    operationId: 'refuseFaces',
+    summary: 'Say that faces are not this person, named or suggested',
+    description:
+      'A suggestion refused as a group (`p:<personId>`) becomes a nameless group: `key` and `asOf` are what to name it with. Faces given by id wait to be grouped, and both are null.',
+  })
+  @ApiBody({ schema: { allOf: [ref('FaceTarget'), ref('RefusedPerson')] } })
+  @ApiOkResponse({ schema: ref('RefuseAnswer') })
+  @ApiErrors(400, 403, 409)
+  refuse(@Family() ctx: FamilyContext, @Body() body: unknown) {
+    const target = parseTarget(body);
+    return this.answers.refuse(ctx, target, parseRefused(body, target));
+  }
+
+  @Post('faces/delete')
+  @HttpCode(200)
+  // The service lets a viewer delete frames they drew and faces on photos of their own.
+  @RequirePermission('face', 'name')
+  @ApiOperation({
+    operationId: 'deleteFaces',
+    summary: 'Take faces off their photos, for everybody; all or nothing',
+  })
+  @ApiBody({ schema: ref('FaceTarget') })
+  @ApiOkResponse({ schema: ref('FaceAnswer') })
+  @ApiErrors(400, 403, 409)
+  delete(@Family() ctx: FamilyContext, @Body() body: unknown) {
+    return this.answers.delete(ctx, parseTarget(body));
+  }
+
+  @Post('faces/actions/:id/undo')
+  @HttpCode(204)
+  @RequirePermission('face', 'name')
+  @ApiOperation({
+    operationId: 'undoFaceAction',
+    summary: 'Take back one’s own answer about faces, once, within an hour',
+  })
+  @ApiNoContentResponse()
+  @ApiErrors(403, 404)
+  async undo(@Family() ctx: FamilyContext, @Param('id') id: string) {
+    await this.answers.undo(ctx, id);
+  }
+
+  @Post('assets/:id/faces')
+  @RequirePermission('face', 'name')
+  @ApiOperation({ operationId: 'markFace', summary: 'Mark a person on a photo by hand' })
+  @ApiBody({ schema: { allOf: [ref('FaceBox'), ref('PersonChoice')] } })
+  @ApiCreatedResponse({ schema: ref('MarkedFace') })
+  @ApiErrors(400, 403, 404)
+  mark(@Family() ctx: FamilyContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.answers.mark(ctx, id, parseBox(body), parsePersonChoice(body));
   }
 }

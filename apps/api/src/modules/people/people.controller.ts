@@ -22,7 +22,14 @@ import {
 import type { FamilyContext } from '../../database/index.js';
 import { ApiErrors, ref } from '../assets/index.js';
 import { Family, RequirePermission } from '../identity/index.js';
-import { MAX_QUERY, parseCardPatch, parseNewCard, parseQuery, parseUserId } from './card-input.js';
+import {
+  MAX_QUERY,
+  parseCardPatch,
+  parseFaceId,
+  parseNewCard,
+  parseQuery,
+  parseUserId,
+} from './card-input.js';
 import { PeopleService } from './people.service.js';
 
 /** The family's people and their cards; not necessarily users. */
@@ -76,6 +83,22 @@ export class PeopleController {
     return this.people.update(ctx, id, parseCardPatch(body));
   }
 
+  @Put(':id/face')
+  // As changing the card: the service lets a viewer choose on their own.
+  @RequirePermission('asset', 'read')
+  @ApiOperation({
+    operationId: 'setPersonFace',
+    summary: 'Choose the face shown for a person; null leaves it to the archive',
+    description:
+      'The face must be named as them on a photo the caller sees. The card answered shows another one while the chosen one has no picture yet.',
+  })
+  @ApiBody({ schema: ref('PersonFaceInput') })
+  @ApiOkResponse({ schema: ref('PersonCard') })
+  @ApiErrors(400, 403, 404)
+  setFace(@Family() ctx: FamilyContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.people.setFace(ctx, id, parseFaceId(body));
+  }
+
   @Put(':id/account')
   @RequirePermission('member', 'update')
   @ApiOperation({
@@ -94,7 +117,7 @@ export class PeopleController {
   @RequirePermission('asset', 'manage')
   @ApiOperation({
     operationId: 'deletePerson',
-    summary: 'Delete a person; their documents stay, without them',
+    summary: 'Delete a person; their documents and photos stay, without them',
   })
   @ApiNoContentResponse()
   @ApiErrors(403, 404, 409)

@@ -91,16 +91,22 @@ export class CropFace {
     const picture = await facePicture(await readPixels(this.storage, face.preview), face);
     await this.storage.put(key, picture, DERIVATIVE_MIME);
     await this.familyDb.run(ctx, async (trx) => {
+      const now = new Date();
+      // The photo first, the order everyone who changes faces locks in.
+      await trx
+        .updateTable('asset')
+        .set({ updatedAt: now })
+        .where('id', '=', (eb) =>
+          eb.selectFrom('face').select('assetId').where('id', '=', faceId).$asScalar().$notNull(),
+        )
+        .execute();
       const kept = await trx
         .updateTable('face')
-        .set({ pictureKey: key, updatedAt: new Date() })
+        .set({ pictureKey: key, updatedAt: now })
         .where('id', '=', faceId)
         .returning('id')
         .executeTakeFirst();
-      if (kept) {
-        // Parked when the face was deleted, and the deletion was undone since.
-        await trx.deleteFrom('orphanObject').where('storageKey', '=', key).execute();
-      } else {
+      if (!kept) {
         this.logger.log(`Face ${faceId}: deleted while its picture was made`);
         await orphanKeys(trx, familyId, [key]);
       }

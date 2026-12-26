@@ -222,7 +222,8 @@ export interface paths {
     /** The faces on a photo, left to right */
     get: operations['listAssetFaces'];
     put?: never;
-    post?: never;
+    /** Mark a person on a photo by hand */
+    post: operations['markFace'];
     delete?: never;
     options?: never;
     head?: never;
@@ -590,6 +591,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/faces/actions/{id}/undo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Take back one’s own answer about faces, once, within an hour */
+    post: operations['undoFaceAction'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/faces/delete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Take faces off their photos, for everybody; all or nothing */
+    post: operations['deleteFaces'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/faces/groups': {
     parameters: {
       query?: never;
@@ -621,6 +656,46 @@ export interface paths {
     get: operations['listGroupFaces'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/faces/name': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Say who faces are, by a card or by a name
+     * @description Only faces nobody named: others keep their name and are not counted. A name nobody has makes a card. `except` are not this person and are never suggested to be. Nothing left to name: `409 FACES_GONE`.
+     */
+    post: operations['nameFaces'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/faces/refuse': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Say that faces are not this person, named or suggested
+     * @description A suggestion refused as a group (`p:<personId>`) becomes a nameless group: `key` and `asOf` are what to name it with. Faces given by id wait to be grouped, and both are null.
+     */
+    post: operations['refuseFaces'];
     delete?: never;
     options?: never;
     head?: never;
@@ -946,7 +1021,7 @@ export interface paths {
     get: operations['getPerson'];
     put?: never;
     post?: never;
-    /** Delete a person; their documents stay, without them */
+    /** Delete a person; their documents and photos stay, without them */
     delete: operations['deletePerson'];
     options?: never;
     head?: never;
@@ -964,6 +1039,26 @@ export interface paths {
     get?: never;
     /** Say whose card it is; two members exchange cards */
     put: operations['setPersonAccount'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/people/{id}/face': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Choose the face shown for a person; null leaves it to the archive
+     * @description The face must be named as them on a photo the caller sees. The card answered shows another one while the chosen one has no picture yet.
+     */
+    put: operations['setPersonFace'];
     post?: never;
     delete?: never;
     options?: never;
@@ -1495,6 +1590,28 @@ export interface components {
       /** @enum {string} */
       status: 'queued' | 'building' | 'ready';
     };
+    FaceAnswer: {
+      /**
+       * Format: uuid
+       * @description What `undoFaceAction` takes back, for an hour
+       */
+      actionId: string;
+      /** @description Faces answered about: those asked for that were still there */
+      count: number;
+      /** @description Named, or refused; null after a deletion */
+      person: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+      } | null;
+    };
+    /** @description A place on the upright photo, in fractions of its sides */
+    FaceBox: {
+      h: number;
+      w: number;
+      x: number;
+      y: number;
+    };
     FaceGroup: {
       /** @description Its faces the caller sees */
       count: number;
@@ -1535,6 +1652,22 @@ export interface components {
       x: number;
       y: number;
     };
+    /** @description Faces by id, or a group as the caller was shown it */
+    FaceTarget:
+      | {
+          faceIds: string[];
+        }
+      | {
+          /**
+           * Format: date-time
+           * @description Of the list the group was shown in: later faces are left alone
+           */
+          asOf: string;
+          /** @description Faces taken out of the group */
+          except?: string[];
+          /** @description The key of a `FaceGroup` */
+          group: string;
+        };
     FamilyMember: {
       /** Format: date-time */
       createdAt: string;
@@ -1604,6 +1737,10 @@ export interface components {
       filesDeleteAt: string;
       /** @enum {boolean} */
       left: true;
+    };
+    MarkedFace: components['schemas']['PhotoFace'] & {
+      /** Format: uuid */
+      actionId: string;
     };
     Me: {
       activeFamilyId: string | null;
@@ -1749,6 +1886,15 @@ export interface components {
       /** @description Opaque; sent back with a change */
       version: string;
     };
+    /** @description Somebody’s card, or a name: whoever has it, in any case, or a new card */
+    PersonChoice:
+      | {
+          /** Format: uuid */
+          personId: string;
+        }
+      | {
+          name: string;
+        };
     PersonContact: {
       /** @enum {string} */
       kind: 'phone' | 'email' | 'messenger' | 'address' | 'link';
@@ -1760,6 +1906,10 @@ export interface components {
        */
       type?: 'mobile' | 'home' | 'work' | null;
       value: string;
+    };
+    PersonFaceInput: {
+      /** Format: uuid */
+      faceId: string | null;
     };
     PersonInput: {
       /** @description `1921`, `1921-03`, `1921-03-12`, or `--03-12` without a year */
@@ -1822,6 +1972,19 @@ export interface components {
     };
     PurgeResult: {
       purged: string[];
+    };
+    RefuseAnswer: components['schemas']['FaceAnswer'] & {
+      /**
+       * Format: date-time
+       * @description To be sent with the next answer about that group
+       */
+      asOf: string | null;
+      /** @description The nameless group a refused suggestion became */
+      key: string | null;
+    };
+    RefusedPerson: {
+      /** Format: uuid */
+      personId: string;
     };
     RemoveAlbumAssetsResult: {
       removed: string[];
@@ -2717,6 +2880,59 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PhotoFaces'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  markFace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FaceBox'] &
+          components['schemas']['PersonChoice'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MarkedFace'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
         };
       };
       /** @description An error code with params */
@@ -3626,6 +3842,93 @@ export interface operations {
       };
     };
   };
+  undoFaceAction: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  deleteFaces: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FaceTarget'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FaceAnswer'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
   listFaceGroups: {
     parameters: {
       query?: {
@@ -3694,6 +3997,117 @@ export interface operations {
       };
       /** @description An error code with params */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  nameFaces: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FaceTarget'] &
+          components['schemas']['PersonChoice'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FaceAnswer'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  refuseFaces: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FaceTarget'] &
+          components['schemas']['RefusedPerson'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RefuseAnswer'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -4516,6 +4930,58 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['PersonAccountInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonCard'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  setPersonFace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PersonFaceInput'];
       };
     };
     responses: {

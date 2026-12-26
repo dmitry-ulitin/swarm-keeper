@@ -88,6 +88,22 @@ export const PEOPLE_SCHEMAS: Record<string, SchemaObject> = {
     required: ['userId'],
     properties: { userId: uuid },
   },
+  PersonChoice: {
+    description: 'Somebody’s card, or a name: whoever has it, in any case, or a new card',
+    oneOf: [
+      { type: 'object', required: ['personId'], properties: { personId: uuid } },
+      {
+        type: 'object',
+        required: ['name'],
+        properties: { name: { type: 'string', minLength: 1, maxLength: MAX_NAME } },
+      },
+    ],
+  },
+  PersonFaceInput: {
+    type: 'object',
+    required: ['faceId'],
+    properties: { faceId: { ...uuid, nullable: true } },
+  },
   PersonCard: {
     type: 'object',
     required: [

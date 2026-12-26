@@ -1,7 +1,8 @@
-import type { Transaction } from 'kysely';
+import { type Transaction, sql } from 'kysely';
 import type { DB } from '../../database/index.js';
 import type { JobsService } from '../jobs/index.js';
 import { type Box, SAME_FACE, overlap } from './face-place.js';
+import { anyOf } from './ids.js';
 import { FACES_RETRY, FIND_FACES, GROUP_FACES } from './jobs.js';
 import { MAX_IDS } from './trash/ids-input.js';
 
@@ -128,6 +129,57 @@ export async function releaseFaces(
 }
 
 /**
+ * A card is about to be deleted: the faces named as this person, whoever sees them, are open
+ * again, and they and those suggested to be them wait for grouping; asks for it when there are
+ * any. Called before the card is locked, since a face is locked before its person: deleted the
+ * other way round, the card met everyone who changes faces.
+ */
+export async function releasePerson(
+  trx: Transaction<DB>,
+  jobs: JobsService,
+  familyId: string,
+  personId: string,
+): Promise<void> {
+  const photos = await trx
+    .selectFrom('asset')
+    .select('id')
+    .where('id', 'in', (eb) =>
+      eb
+        .selectFrom('face')
+        .select('assetId')
+        .where('personId', '=', personId)
+        .where('state', '=', 'named'),
+    )
+    .orderBy('id')
+    .forNoKeyUpdate()
+    .execute();
+  const faces = await trx
+    .selectFrom('face')
+    .select('id')
+    .where((eb) => eb.or([eb('personId', '=', personId), eb('suggestedId', '=', personId)]))
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+  if (faces.length === 0) return;
+  const now = new Date();
+  await trx
+    .updateTable('face')
+    .set({
+      state: sql`case state when 'named' then 'open' else state end`,
+      ...{ personId: null, namedBy: null, suggestedId: null, similarity: null, placedAt: null },
+      updatedAt: now,
+    })
+    .where('id', '=', anyOf(faces.map((f) => f.id)))
+    .execute();
+  await trx
+    .updateTable('asset')
+    .set({ updatedAt: now })
+    .where('id', '=', anyOf(photos.map((p) => p.id)))
+    .execute();
+  await requestGrouping(trx, jobs, familyId);
+}
+
+/**
  * These assets are out of the trash. Nobody looks at a photo in there, nor compares its faces:
  * both are due now.
  */
@@ -178,7 +230,7 @@ export function lockFaces(trx: Transaction<DB>, assetIds: readonly string[]) {
 
 /**
  * The averages these faces went into are made again by the next grouping. Everyone who changes
- * faces locks in this order: faces, groups, people, each by id.
+ * faces locks in this order: photos, faces, groups, people, each by id.
  */
 export async function markStale(
   trx: Transaction<DB>,

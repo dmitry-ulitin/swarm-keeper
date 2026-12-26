@@ -59,7 +59,7 @@ function optionalText(value: unknown, max: number, field: string): string | null
   return text || null;
 }
 
-function text(value: unknown, max: number, field: string): string {
+export function text(value: unknown, max: number, field: string): string {
   const found = optionalText(value, max, field);
   if (found === null) throw invalid(field);
   return found;
@@ -142,6 +142,14 @@ export function parseUserId(body: unknown): string {
   const userId = (body as { userId?: unknown } | null)?.userId;
   if (typeof userId !== 'string' || !isUuid(userId)) throw invalid('userId');
   return userId;
+}
+
+/** `{ faceId }`: the face chosen for a card; null leaves the choice to the archive. */
+export function parseFaceId(body: unknown): string | null {
+  const faceId = (body as { faceId?: unknown } | null)?.faceId;
+  if (faceId === null) return null;
+  if (typeof faceId !== 'string' || !isUuid(faceId)) throw invalid('faceId');
+  return faceId.toLowerCase();
 }
 
 /** What the list is searched by, or null. */

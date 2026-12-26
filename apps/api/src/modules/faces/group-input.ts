@@ -37,13 +37,18 @@ export interface FaceCursor {
 
 export const formatKey = ({ suggested, id }: GroupKey) => `${suggested ? 'p' : 'g'}:${id}`;
 
+/** Null when it is not a key at all. */
+export function readKey(key: string): GroupKey | null {
+  const [kind, id, ...rest] = key.split(':');
+  if ((kind !== 'p' && kind !== 'g') || !id || !isUuid(id) || rest.length > 0) return null;
+  return { suggested: kind === 'p', id: id.toLowerCase() };
+}
+
 /** An unknown key and one that is not a key at all are the same to the caller. */
 export function parseKey(key: string): GroupKey {
-  const [kind, id, ...rest] = key.split(':');
-  if ((kind !== 'p' && kind !== 'g') || !id || !isUuid(id) || rest.length > 0) {
-    throw new NotFoundException({ code: 'NOT_FOUND', params: {} });
-  }
-  return { suggested: kind === 'p', id };
+  const read = readKey(key);
+  if (read === null) throw new NotFoundException({ code: 'NOT_FOUND', params: {} });
+  return read;
 }
 
 function parseLimit(value: unknown, fallback: number, max: number): number {

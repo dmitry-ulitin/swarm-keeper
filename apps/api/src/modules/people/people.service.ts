@@ -5,11 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
-import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
-import { isUuid, visibleAssets } from '../assets/index.js';
-import { recordAuditEvent } from '../audit/index.js';
+import { type DB, type FamilyContext, FamilyDb, unlessDeadlocked } from '../../database/index.js';
+import { isUuid, releasePerson, visibleAssets } from '../assets/index.js';
 import { memberCan } from '../identity/index.js';
+import { JobsService } from '../jobs/index.js';
 import { type CardInput, type Contact, invalid } from './card-input.js';
+import { auditPerson, deletePerson, personNotFound as notFound } from './name-person.js';
 import { endsBefore } from './partial-date.js';
 import { matches } from './people-search.js';
 
@@ -63,8 +64,6 @@ const HAS_PICTURE = sql<boolean>`(face.blob_face_id is not null or face.picture_
 /** Of the row outside, in the subqueries about a person's faces. */
 const PERSON = sql.ref<string>('person.id');
 
-const notFound = (id: string) =>
-  new NotFoundException({ code: 'PERSON_NOT_FOUND', params: { id } });
 const nameTaken = (id: string) =>
   new ConflictException({ code: 'PERSON_NAME_TAKEN', params: { id } });
 const changed = (id: string) => new ConflictException({ code: 'PERSON_CHANGED', params: { id } });
@@ -86,7 +85,10 @@ function checkDates(birthDate: string | null, deathDate: string | null): void {
 /** The family's people and their cards: not necessarily users (grandparents, children). */
 @Injectable()
 export class PeopleService {
-  constructor(private readonly familyDb: FamilyDb) {}
+  constructor(
+    private readonly familyDb: FamilyDb,
+    private readonly jobs: JobsService,
+  ) {}
 
   /** By name; with `q`, those whose names or contacts match it. */
   async list(ctx: FamilyContext, q: string | null): Promise<{ people: PersonSummary[] }> {
@@ -114,7 +116,7 @@ export class PeopleService {
           .returning('id')
           .executeTakeFirstOrThrow();
         await this.setContacts(trx, ctx, id, input.contacts ?? []);
-        await this.audit(trx, ctx, id, 'person.create');
+        await auditPerson(trx, ctx, id, 'person.create');
         return this.read(trx, ctx, id);
       }),
     );
@@ -147,11 +149,11 @@ export class PeopleService {
         }
         if (contacts) await this.setContacts(trx, ctx, id, contacts);
         if (fields.includes('name')) {
-          await this.audit(trx, ctx, id, 'person.rename', { from: row.name, to: next.name });
+          await auditPerson(trx, ctx, id, 'person.rename', { from: row.name, to: next.name });
         }
         const others = [...fields.filter((f) => f !== 'name'), ...(contacts ? ['contacts'] : [])];
         if (others.length > 0) {
-          await this.audit(trx, ctx, id, 'person.update', { fields: others });
+          await auditPerson(trx, ctx, id, 'person.update', { fields: others });
         }
         return this.read(trx, ctx, id);
       }),
@@ -201,33 +203,73 @@ export class PeopleService {
       await give(id, null);
       if (former) {
         await give(former.id, holder);
-        await this.audit(trx, ctx, former.id, 'person.account', { from: userId, to: holder });
+        await auditPerson(trx, ctx, former.id, 'person.account', { from: userId, to: holder });
       }
       await give(id, userId);
-      await this.audit(trx, ctx, id, 'person.account', { from: card.userId, to: userId });
+      await auditPerson(trx, ctx, id, 'person.account', { from: card.userId, to: userId });
       return this.read(trx, ctx, id);
     });
   }
 
-  /** Not a member's card. Removes the person, their contacts and links; the documents stay, their sync state is bumped. */
+  /**
+   * Chooses the face shown for the person, one named as them on a photo the caller sees; null
+   * leaves it to the archive. For those who may change the card. Others see it as far as they see
+   * its photo.
+   */
+  async setFace(ctx: FamilyContext, id: string, faceId: string | null): Promise<PersonCard> {
+    if (!isUuid(id)) throw notFound(id);
+    return unlessDeadlocked(() =>
+      this.familyDb.run(ctx, async (trx) => {
+        // Before the card: everyone who changes faces locks in this order.
+        const face =
+          faceId === null
+            ? null
+            : await photoFaces(trx, ctx)
+                .select('face.id')
+                .where('face.id', '=', faceId)
+                .where('face.state', '=', 'named')
+                .where('face.personId', '=', id)
+                .forShare('face')
+                .executeTakeFirst();
+        const row = await this.lock(trx, id);
+        if (row.userId !== ctx.userId && !(await this.mayEdit(trx, ctx))) throw forbidden(id);
+        if (face === undefined) throw new NotFoundException({ code: 'NOT_FOUND', params: {} });
+        if (row.faceId !== faceId) {
+          await trx
+            .updateTable('person')
+            .set({ faceId, updatedAt: sql`clock_timestamp()` })
+            .where('id', '=', id)
+            .execute();
+          await auditPerson(trx, ctx, id, 'person.update', { fields: ['face'] });
+        }
+        return this.read(trx, ctx, id);
+      }),
+    );
+  }
+
+  /**
+   * Not a member's card. Removes the person, their contacts and links; the documents stay, their
+   * sync state is bumped, and the faces named as them are nobody's again.
+   */
   async delete(ctx: FamilyContext, id: string): Promise<void> {
-    await this.familyDb.run(ctx, async (trx) => {
-      const { userId } = await this.lock(trx, id);
-      if (userId && (await this.isMember(trx, ctx, userId))) throw isMember(id);
-      await trx
-        .updateTable('asset')
-        .set({ updatedAt: new Date() })
-        .where('id', 'in', (eb) =>
-          eb.selectFrom('assetPerson').select('assetId').where('personId', '=', id),
-        )
-        .execute();
-      await trx.deleteFrom('person').where('id', '=', id).execute();
-      await trx
-        .insertInto('tombstone')
-        .values({ familyId: ctx.familyId, entityType: 'person', entityId: id })
-        .execute();
-      await this.audit(trx, ctx, id, 'person.delete');
-    });
+    if (!isUuid(id)) throw notFound(id);
+    await unlessDeadlocked(() =>
+      this.familyDb.run(ctx, async (trx) => {
+        await releasePerson(trx, this.jobs, ctx.familyId, id);
+        const { userId } = await this.lock(trx, id);
+        if (userId && (await this.isMember(trx, ctx, userId))) throw isMember(id);
+        // Named while the card was waited for; nobody can name one as them any more.
+        await releasePerson(trx, this.jobs, ctx.familyId, id);
+        await trx
+          .updateTable('asset')
+          .set({ updatedAt: new Date() })
+          .where('id', 'in', (eb) =>
+            eb.selectFrom('assetPerson').select('assetId').where('personId', '=', id),
+          )
+          .execute();
+        await deletePerson(trx, ctx, id);
+      }),
+    );
   }
 
   /**
@@ -389,29 +431,12 @@ export class PeopleService {
     if (!isUuid(id)) throw notFound(id);
     const row = await trx
       .selectFrom('person')
-      .select([...FIELDS, 'id', 'userId', VERSION.as('version')])
+      .select([...FIELDS, 'id', 'userId', 'faceId', VERSION.as('version')])
       .where('id', '=', id)
       .forUpdate()
       .executeTakeFirst();
     if (!row) throw notFound(id);
     return row;
-  }
-
-  private audit(
-    trx: Transaction<DB>,
-    ctx: FamilyContext,
-    id: string,
-    action: string,
-    params?: Record<string, unknown>,
-  ) {
-    return recordAuditEvent(trx, {
-      familyId: ctx.familyId,
-      actorId: ctx.userId,
-      action,
-      targetType: 'person',
-      targetId: id,
-      ...(params && { params }),
-    });
   }
 }
 

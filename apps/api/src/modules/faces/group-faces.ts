@@ -2,7 +2,7 @@ import { setImmediate } from 'node:timers/promises';
 import { Injectable } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
 import { type DB, FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
-import { FACE_MODEL, type GroupFacesJob, requestGrouping } from '../assets/index.js';
+import { FACE_MODEL, type GroupFacesJob, anyOf, requestGrouping } from '../assets/index.js';
 import { JobsService } from '../jobs/index.js';
 import { type Average, Averages, GROUP_AT, SUGGEST_AT, average, clusters } from './grouping.js';
 import { vectorBytes, vectorOf } from './vectors.js';
@@ -57,8 +57,6 @@ const LAYER = sql<string | null>`case when asset.visibility = 'family' then null
 
 const waiting = (trx: Transaction<DB>) =>
   comparable(trx).where('face.state', '=', 'open').where('face.placedAt', 'is', null);
-
-const anyOf = (ids: readonly string[]) => sql<string>`any(${ids}::uuid[])`;
 
 /** Whether `face.group` has anything to do for the family of `trx`. */
 export async function needsGrouping(trx: Transaction<DB>): Promise<boolean> {

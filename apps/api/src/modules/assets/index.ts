@@ -1,6 +1,6 @@
 export { AssetsModule } from './assets.module.js';
 export { ASSETS_SCHEMAS, ApiErrors, ref } from './openapi.js';
-export { isUuid } from './ids.js';
+export { anyOf, isUuid } from './ids.js';
 export { contentDisposition } from './content-disposition.js';
 export { PurgeService, orphanKeys } from './trash/purge.service.js';
 export { HEIF_DECODER, type HeifDecoder } from './media/heif-decoder.js';
@@ -26,6 +26,7 @@ export {
   FACE_MODEL,
   blobsToLookAt,
   markStale,
+  releasePerson,
   releaseFaces,
   requestFaces,
   requestGrouping,

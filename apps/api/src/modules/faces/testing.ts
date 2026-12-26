@@ -3,11 +3,12 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { INestApplication } from '@nestjs/common';
-import { type Database, FamilyDb } from '../../database/index.js';
+import { type Transaction, sql } from 'kysely';
+import { type DB, type Database, FamilyDb } from '../../database/index.js';
 import { AssetsModule, FACE_MODEL } from '../assets/index.js';
 // Test helpers of other modules: tests only.
 /* eslint-disable @sheriff-arch/sheriff/encapsulation */
-import { type Person, peopleKit } from '../assets/people.testing.js';
+import { type Person, type Seed, peopleKit } from '../assets/people.testing.js';
 import { type InitAnswer, fixture, putParts, sha256 } from '../assets/testing.js';
 import { VerifyUpload } from '../assets/verify-upload.js';
 import type { Auth } from '../identity/create-auth.js';
@@ -51,6 +52,8 @@ const unit = (values: Float32Array) => {
   return values.map((v) => v / length);
 };
 
+const LONG_AGO = new Date('2020-01-01T00:00:00Z');
+
 let noises = 0;
 
 /**
@@ -90,6 +93,8 @@ export interface FaceSeed {
 
 /** Families, assets and faces, for a faces app the spec starts (read lazily). */
 export function faceKit(env: () => { app: INestApplication; db: Database; auth: Auth }) {
+  const kit = peopleKit(env);
+
   /** The archive with faces, looked for by `engine`; without one, by the real models. */
   const startFacesApp = (options: { worker?: boolean; engine?: FaceEngine } = {}) =>
     startAuthApp([], {
@@ -196,8 +201,8 @@ export function faceKit(env: () => { app: INestApplication; db: Database; auth: 
       });
   }
 
-  /** A nameless group of the family's for `seedFace`; its average is made up. */
-  const seedGroup = (who: Person): Promise<string> =>
+  /** A nameless group for `seedFace`, the family's or `ownerId`'s; its average is made up. */
+  const seedGroup = (who: Person, ownerId: string | null = null): Promise<string> =>
     env()
       .app.get(FamilyDb)
       .run(who.ctx, async (trx) => {
@@ -205,6 +210,7 @@ export function faceKit(env: () => { app: INestApplication; db: Database; auth: 
           .insertInto('faceGroup')
           .values({
             familyId: who.ctx.familyId,
+            ownerId,
             vector: vectorBytes(vector(1)),
             size: 1,
             model: FACE_MODEL,
@@ -218,5 +224,78 @@ export function faceKit(env: () => { app: INestApplication; db: Database; auth: 
   const seedPerson = async (who: Person, name: string): Promise<string> =>
     ((await who.post('/people', { name }).expect(201)).body as { id: string }).id;
 
-  return { ...peopleKit(env), startFacesApp, upload, vector, seedFace, seedGroup, seedPerson };
+  const inFamily = <T>(who: Person, fn: (trx: Transaction<DB>) => Promise<T>) =>
+    env().app.get(FamilyDb).run(who.ctx, fn);
+
+  /** A face on a photo of its own, which last changed long ago: see `touched`. */
+  async function lone(who: Person, o: FaceSeed = {}, photo: Seed = {}) {
+    const { id: assetId, blobId } = await kit.seed(who, photo);
+    const id = await seedFace(who, assetId, o);
+    await inFamily(who, (trx) =>
+      trx.updateTable('asset').set({ updatedAt: LONG_AGO }).where('id', '=', assetId).execute(),
+    );
+    return { id, assetId, blobId };
+  }
+
+  /** Which of these photos changed since `lone` made them. */
+  const touched = async (who: Person, faces: { assetId: string }[]) =>
+    (
+      await inFamily(who, (trx) =>
+        trx
+          .selectFrom('asset')
+          .select('id')
+          .where(
+            'id',
+            'in',
+            faces.map((f) => f.assetId),
+          )
+          .where('updatedAt', '>', LONG_AGO)
+          .execute(),
+      )
+    )
+      .map((r) => r.id)
+      .sort();
+
+  /** What answers change of a face; undefined when it is gone. */
+  const stateOf = (who: Person, id: string) =>
+    inFamily(who, (trx) =>
+      trx
+        .selectFrom('face')
+        .select(['state', 'personId', 'namedBy', 'groupId', 'suggestedId', 'similarity'])
+        .select('placedAt')
+        .where('id', '=', id)
+        .executeTakeFirst(),
+    );
+
+  /** The people refused for a face. */
+  const refusedFor = async (who: Person, faceId: string) =>
+    (
+      await inFamily(who, (trx) =>
+        trx.selectFrom('faceRefusal').select('personId').where('faceId', '=', faceId).execute(),
+      )
+    ).map((r) => r.personId);
+
+  /** Jobs of a queue sent for the family. */
+  const jobsOf = async (who: Person, queue: string) =>
+    (
+      await sql<{ data: Record<string, string> }>`select data from pgboss.job
+        where name = ${queue} and data->>'familyId' = ${who.ctx.familyId}`.execute(env().db)
+    ).rows.map((r) => r.data);
+
+  /** The family's audit events whose code begins so, oldest first. */
+  const events = (who: Person, like: string) =>
+    inFamily(who, (trx) =>
+      trx
+        .selectFrom('auditEvent')
+        .select(['actorId', 'action', 'targetType', 'targetId', 'params'])
+        .where('action', 'like', `${like}%`)
+        .orderBy('id')
+        .execute(),
+    );
+
+  return {
+    ...kit,
+    ...{ startFacesApp, upload, vector, seedFace, seedGroup, seedPerson, inFamily },
+    ...{ lone, touched, stateOf, refusedFor, jobsOf, events },
+  };
 }
