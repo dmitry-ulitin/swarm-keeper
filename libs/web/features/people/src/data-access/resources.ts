@@ -8,5 +8,5 @@ export function cardResource(id: () => string | undefined) {
 
 /** The family's members, to choose whose card it is. Call in an injection context. */
 export function membersResource() {
-  return httpResource<{ members: FamilyMember[] }>(() => '/api/v1/family/members');
+  return httpResource<FamilyMember[]>(() => '/api/v1/family/members');
 }

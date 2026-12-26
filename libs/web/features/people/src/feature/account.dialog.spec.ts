@@ -4,11 +4,11 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
 import { describe, expect, it, vi } from 'vitest';
-import type { PersonCard } from '../data-access';
+import type { FamilyMember, PersonCard } from '../data-access';
 import { AccountDialog } from './account.dialog';
 import { FEATURE, card, fileLoader, literalText, tick } from './testing';
 
-const member = (userId: string, name: string, personId: string | null) => ({
+const member = (userId: string, name: string, personId: string | null): FamilyMember => ({
   id: `m-${userId}`,
   userId,
   name,
@@ -17,7 +17,8 @@ const member = (userId: string, name: string, personId: string | null) => ({
   createdAt: '2026-11-23T10:00:00.000Z',
   personId,
 });
-const MEMBERS = [
+/** As `GET /family/members` answers: a bare list. */
+const MEMBERS: FamilyMember[] = [
   member('u1', 'Дмитрий', 'p1'),
   member('u2', 'Анна', 'p2'),
   member('u3', 'Пётр', null),
@@ -44,7 +45,7 @@ async function render(shown: PersonCard) {
     fixture.detectChanges();
     await tick();
   };
-  http.expectOne('/api/v1/family/members').flush({ members: MEMBERS });
+  http.expectOne('/api/v1/family/members').flush(MEMBERS);
   await settle();
   const el = fixture.nativeElement as HTMLElement;
   const q = (name: string) => el.querySelector<HTMLElement>(`[data-test="${name}"]`);

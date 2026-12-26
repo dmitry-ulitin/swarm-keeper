@@ -26,7 +26,7 @@ export class AccountDialog {
   protected readonly members = membersResource();
   protected readonly others = computed(() =>
     this.members.hasValue()
-      ? this.members.value().members.filter((m) => m.userId !== this.card.account?.userId)
+      ? this.members.value().filter((m) => m.userId !== this.card.account?.userId)
       : [],
   );
   protected readonly chosen = signal<string | null>(null);
