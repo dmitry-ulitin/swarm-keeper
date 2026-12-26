@@ -1,6 +1,7 @@
 // Global styles. Values come only from tokens (libs/shared/design-tokens/src/tokens.css,
 // loaded before this file); see docs/design/README.md, "Mapping to Angular Material".
 @use 'sass:map';
+@use 'sass:string';
 @use '@angular/material' as mat;
 
 // Every key must be a known system token: theme-overrides silently drops unknown names.
@@ -93,6 +94,15 @@ $type-roles: (
   }
 }
 
+// A density-only mat.theme re-emits the shape tokens with Material's values, and nothing else we
+// override: after it only the corners need restoring.
+$corners: ();
+@each $name, $value in $overrides {
+  @if string.index($name, 'corner-') == 1 {
+    $corners: map.set($corners, $name, $value);
+  }
+}
+
 html {
   @include mat.theme(
     (
@@ -129,8 +139,20 @@ html:not([data-size='large']) {
       density: -3,
     )
   );
-  // mat.theme re-emits the shape tokens with Material's values; restore ours.
-  @include mat.theme-overrides($overrides);
+  @include mat.theme-overrides($corners);
+}
+
+// On a high-density screen a CSS pixel is physically smaller: compact is one step larger there,
+// together with the --fa-* variables (libs/web/ui/src/styles/size-modes.css).
+@media (min-resolution: 1.5dppx) {
+  html:not([data-size='large']) {
+    @include mat.theme(
+      (
+        density: -2,
+      )
+    );
+    @include mat.theme-overrides($corners);
+  }
 }
 
 // The signed-in shell's header is sticky (it sets --shell-bar-h): focus and anchors scroll

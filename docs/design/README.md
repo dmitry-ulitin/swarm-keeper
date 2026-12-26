@@ -77,7 +77,7 @@ The palette is warm and "papery": background `surface-100`, cards `surface-000`,
 
 ## Typography
 
-One typeface — **Inter** (weights 400/500/600, with Cyrillic) for the whole interface; **JetBrains Mono** only for hashes and recovery codes (the `code` style). Compact-mode scale: `display` 24, `title-lg` 18, `title` 15, `body` 13, `body-strong` 13/600, `label` 12/500, `caption` 11. In large mode these map to the `large-` styles (32, 24, 19, 17, 17, 16, 15).
+One typeface — **Inter** (weights 400/500/600, with Cyrillic) for the whole interface; **JetBrains Mono** only for hashes and recovery codes (the `code` style). Compact-mode scale: `display` 24, `title-lg` 18, `title` 15, `body` 13, `body-strong` 13/600, `label` 12/500, `caption` 11. In large mode these map to the `large-` styles (32, 24, 19, 17, 17, 16, 15); on a high-density screen compact uses the `hidpi-` styles (see "Size modes").
 
 Fonts are bundled with the app (`@fontsource/inter`, `@fontsource/jetbrains-mono`), never loaded from Google Fonts or another CDN: a family archive makes no requests to third parties.
 
@@ -89,16 +89,19 @@ Fonts are bundled with the app (`@fontsource/inter`, `@fontsource/jetbrains-mono
 
 Interface size is a personal member setting ("Settings → Appearance"). It is stored in the profile, returned by `GET /me` as `uiSize`, and applies both on the web and in the native app. Compact is the default; an admin can pick large when inviting someone.
 
-| | Compact (default) | Large |
-| --- | --- | --- |
-| Controls | `control-height` 28px | `control-height-large` 44px |
-| List row | `row-height` 32px | `row-height-large` 52px |
-| Icons | `icon-size` 18px | `icon-size-large` 24px |
-| Body text | `body` 13/18 | `large-body` 17/24 |
-| Buttons, menus | `label` 12/16 | `large-label` 16/22 |
-| Metadata | `caption` 11/14 | `large-caption` 15/20 |
-| Horizontal padding of buttons and rows | `space-3` | `space-5` |
-| Material density | -3 | 0 |
+| | Compact (default) | Compact, high-density screen | Large |
+| --- | --- | --- | --- |
+| Controls | `control-height` 28px | `control-height-hidpi` 32px | `control-height-large` 44px |
+| List row | `row-height` 32px | `row-height-hidpi` 36px | `row-height-large` 52px |
+| Icons | `icon-size` 18px | `icon-size-hidpi` 20px | `icon-size-large` 24px |
+| Card and group titles | `title` 15/20 | `hidpi-title` 16/22 | `large-title` 19/26 |
+| Body text | `body` 13/18 | `hidpi-body` 14/20 | `large-body` 17/24 |
+| Buttons, menus | `label` 12/16 | `hidpi-label` 13/18 | `large-label` 16/22 |
+| Metadata | `caption` 11/14 | `hidpi-caption` 12/16 | `large-caption` 15/20 |
+| Horizontal padding of buttons and rows | `space-3` | `space-3` | `space-5` |
+| Material density | -3 | -2 | 0 |
+
+**High-density screens (web).** A CSS pixel on a laptop's Retina screen is physically smaller than on a desktop monitor (about 127 per inch against 92–109), so compact looks too small there. At `min-resolution: 1.5dppx` compact is one step larger. It is not a third mode: there is nothing to choose, and large mode is the same on every screen. The browser knows the pixel density, not the physical size, so phones, 4K monitors scaled to 150% or more and a page zoomed in that far get the larger step too. When a window moves to another screen, the sizes follow.
 
 **What doesn't change:** colors, radii, spacing between page blocks, the set of screens, and the size of photo tiles.
 
@@ -122,7 +125,14 @@ html {
 
 html:not([data-size='large']) {
   @include mat.theme((density: -3));
-  @include mat.theme-overrides($overrides); // mat.theme re-emits the shape tokens
+  @include mat.theme-overrides($corners); // mat.theme re-emits the shape tokens
+}
+
+@media (min-resolution: 1.5dppx) {
+  html:not([data-size='large']) {
+    @include mat.theme((density: -2));
+    @include mat.theme-overrides($corners);
+  }
 }
 ```
 

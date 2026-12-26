@@ -18,7 +18,8 @@
         [formField]="inviteForm.email"
       />
     </mat-form-field>
-    <mat-form-field>
+    <!-- The hint may take two lines on a phone: the next field moves down. -->
+    <mat-form-field subscriptSizing="dynamic">
       <mat-label>{{ 'family.dialog.role' | transloco }}</mat-label>
       <select matNativeControl data-test="role" [formField]="inviteForm.role">
         @for (role of roles(); track role) {
