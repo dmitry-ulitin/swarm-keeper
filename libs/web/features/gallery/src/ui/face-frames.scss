@@ -1,0 +1,129 @@
+// Lies over the stage; what is not a frame lets the pointer through. Tokens only.
+:host {
+  position: absolute;
+  inset: 0;
+  // The frames' reach for a finger stays under the frames, and the labels over them, in here.
+  isolation: isolate;
+  pointer-events: none;
+}
+
+// The line goes around the face, which may be small, and has dark under and beside it, so that it
+// is seen on any photo, a dashed one too.
+.frame {
+  --line: var(--focus-ring-width);
+  --hair: calc(var(--space-0) / 2);
+  --under: 0 0 0 calc(var(--line) + var(--hair)) var(--scrim), inset 0 0 0 var(--hair) var(--scrim);
+
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  box-shadow: var(--under);
+  color: var(--on-viewer);
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.frame::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--line));
+  border: var(--line) solid var(--on-viewer);
+  border-radius: calc(var(--radius-sm) + var(--line));
+}
+
+.dashed::before {
+  border-style: dashed;
+}
+
+// Amber over a light line.
+.on {
+  --line: calc(var(--focus-ring-width) + var(--hair));
+
+  box-shadow:
+    0 0 0 calc(var(--line) + var(--hair)) var(--on-viewer),
+    0 0 0 calc(var(--line) + var(--hair) * 2) var(--scrim),
+    inset 0 0 0 var(--hair) var(--scrim);
+}
+
+.on::before {
+  border-color: var(--accent);
+}
+
+.frame:focus-visible {
+  --ring: calc(var(--line) + var(--focus-ring-width) + var(--space-0) * 2);
+
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(var(--line) + var(--space-0));
+  box-shadow:
+    var(--under),
+    0 0 0 var(--ring) var(--on-viewer);
+}
+
+// Under the frame and in the middle of it, moved as far as it takes to stay in the stage.
+.label {
+  --gap: calc(var(--line) + var(--space-0));
+
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(100% + var(--gap));
+  left: 50%;
+  max-inline-size: min(calc(var(--fa-row-h) * 6), calc((var(--before) + var(--after)) * 0.6));
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--scrim);
+  // On a white photo the scrim alone leaves too little contrast.
+  backdrop-filter: brightness(0.5);
+  font-size: var(--fa-fs-caption);
+  font-weight: 500;
+  line-height: var(--fa-lh-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translate(
+    clamp(calc(-1 * var(--before)), -50%, calc(var(--after) - 100%)),
+    min(0px, calc(var(--below) - var(--gap) - 100%))
+  );
+}
+
+// It would hide another one: it shows when its frame is pointed at or picked.
+.quiet {
+  visibility: hidden;
+}
+
+.on .label,
+.frame:hover .label,
+.frame:focus-visible .label {
+  z-index: 2;
+  visibility: visible;
+}
+
+.on .label {
+  background: var(--on-viewer);
+  color: var(--viewer-bg);
+}
+
+:host(.drawing) .frame {
+  pointer-events: none;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  cursor: crosshair;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+// Never too small for a finger; where faces are close together, each keeps its own frame.
+@media (pointer: coarse) {
+  .frame::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: min(0px, calc((100% - var(--hit-target-touch)) / 2));
+  }
+}

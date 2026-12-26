@@ -325,6 +325,11 @@ export const ViewerStore = signalStore(
         patchState(store, { neighbors: { ...found, isCover: true } });
     }
 
+    /** Who is on a photo changed: what was fetched ahead may not match any more. */
+    function facesChanged(): void {
+      neighborCache.clear();
+    }
+
     return {
       setFilter,
       show,
@@ -338,6 +343,7 @@ export const ViewerStore = signalStore(
       setAlbum,
       removeFromAlbum,
       makeCover,
+      facesChanged,
     };
   }),
 );

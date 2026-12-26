@@ -132,6 +132,7 @@
                     data-test="card-photo"
                     [routerLink]="['/photos', photo.id]"
                     [queryParams]="{ person: card.id }"
+                    [state]="{ fromTimeline: true }"
                   >
                     <sk-photo-tile [item]="photo" [lang]="lang()" [locks]="!personal()" />
                   </a>

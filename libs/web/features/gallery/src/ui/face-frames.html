@@ -1,0 +1,55 @@
+@for (face of frames(); track face.id) {
+  <button
+    #frame
+    type="button"
+    class="frame"
+    data-test="face-frame"
+    [class.dashed]="face.state !== 'named'"
+    [class.on]="face.id === selected()"
+    [style.left.px]="face.place.left"
+    [style.top.px]="face.place.top"
+    [style.width.px]="face.place.width"
+    [style.height.px]="face.place.height"
+    [style]="room(face.place)"
+    [attr.aria-pressed]="face.id === selected()"
+    [attr.aria-label]="
+      face.state === 'named'
+        ? face.person?.name
+        : face.person
+          ? ('gallery.viewer.people.isThis' | transloco: { name: face.person.name })
+          : ('gallery.viewer.people.who' | transloco)
+    "
+    (click)="picked.emit(face.id)"
+  >
+    <span class="label" [class.quiet]="quiet().has(face.id)">
+      @if (face.state === 'named') {
+        {{ face.person?.name }}
+      } @else if (face.person) {
+        {{ 'gallery.viewer.people.maybe' | transloco: { name: face.person.name } }}
+      } @else {
+        {{ 'gallery.viewer.people.who' | transloco }}
+      }
+    </span>
+  </button>
+}
+@if (drawing()) {
+  <div
+    class="layer"
+    data-test="face-draw"
+    (pointerdown)="press($event)"
+    (pointermove)="move($event)"
+    (pointerup)="release($event)"
+    (pointercancel)="drop($event)"
+  >
+    @if (rubber(); as place) {
+      <span
+        class="frame on"
+        data-test="face-rubber"
+        [style.left.px]="place.left"
+        [style.top.px]="place.top"
+        [style.width.px]="place.width"
+        [style.height.px]="place.height"
+      ></span>
+    }
+  </div>
+}

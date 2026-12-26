@@ -77,8 +77,15 @@
   position: relative;
   flex: 1;
   min-inline-size: 0;
+  // On a phone the stage gives way to the panel below it, whatever the photo's height.
+  min-block-size: 0;
   padding: var(--space-2);
   touch-action: pan-y pinch-zoom;
+}
+
+// Exactly over the photo, which keeps the stage's padding.
+.faces {
+  inset: var(--space-2);
 }
 
 .arrow {

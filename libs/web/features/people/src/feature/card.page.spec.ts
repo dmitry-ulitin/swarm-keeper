@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
@@ -190,6 +191,10 @@ describe('CardPage', () => {
     );
     expect(links[0]!.querySelector('img')?.alt).toContain('a.jpg');
     expect(el.querySelectorAll('[data-test="card-photo-place"]')).toHaveLength(0);
+    // The viewer's own way back leads to the card then.
+    links[0]!.click();
+    await settle();
+    expect(TestBed.inject(Location).getState()).toMatchObject({ fromTimeline: true });
   });
 
   it('one photo takes one place, and photos that did not load take none', async () => {

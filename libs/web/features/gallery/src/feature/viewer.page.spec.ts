@@ -5,13 +5,20 @@ import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import type { AlbumNeighbors, AssetDetails, AssetNeighbors, FilterQuery } from '../data-access';
-import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
+import {
+  AppearanceService,
+  AuthService,
+  FacesApi,
+  PeopleApi,
+  provideWebCore,
+} from '@swarm-keeper/web-core';
 import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AlbumStore,
   PRELOAD,
+  PhotoFacesStore,
   TimelineApi,
   TimelineStore,
   ViewerApi,
@@ -142,13 +149,19 @@ async function open(
       provideTranslocoScope('gallery'),
       provideRouter([
         { path: '', component: Timeline },
-        { path: 'photos/:id', component: ViewerPage, providers: [ViewerStore] },
+        { path: 'photos/:id', component: ViewerPage, providers: [ViewerStore, PhotoFacesStore] },
         // As in the app: the outlet belongs to the page beneath, which another page does not have yet.
         { path: 'elsewhere', component: Timeline },
         {
           path: 'beneath',
           component: AlbumHost,
-          children: [{ path: 'photos/:id', component: ViewerPage, providers: [ViewerStore] }],
+          children: [
+            {
+              path: 'photos/:id',
+              component: ViewerPage,
+              providers: [ViewerStore, PhotoFacesStore],
+            },
+          ],
         },
         {
           path: 'albums/:albumId',
@@ -156,13 +169,23 @@ async function open(
           providers: [{ provide: AlbumStore, useValue: album }],
           children: [
             { path: '', pathMatch: 'full', children: [] },
-            { path: 'photos/:id', component: ViewerPage, providers: [ViewerStore] },
+            {
+              path: 'photos/:id',
+              component: ViewerPage,
+              providers: [ViewerStore, PhotoFacesStore],
+            },
           ],
         },
       ]),
       { provide: ViewerApi, useValue: api },
       { provide: TimelineApi, useValue: api },
       { provide: PRELOAD, useValue: () => undefined },
+      // Who is on the photo has tests of its own (viewer-faces.spec.ts).
+      {
+        provide: FacesApi,
+        useValue: { ofPhoto: vi.fn(async () => ({ status: 'ready', faces: [] })) },
+      },
+      { provide: PeopleApi, useValue: { list: vi.fn(async () => ({ people: [] })) } },
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: TimelineStore, useValue: timeline },
