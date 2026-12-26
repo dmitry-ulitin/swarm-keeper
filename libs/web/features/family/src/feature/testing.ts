@@ -55,6 +55,7 @@ export const ME: MeResponse = {
   ],
   twoFactorRequired: false,
   newcomers: [],
+  personId: null,
 };
 
 export const MEMBERS: FamilyMember[] = [
@@ -66,6 +67,7 @@ export const MEMBERS: FamilyMember[] = [
     role: 'owner',
     createdAt: '2026-11-23T10:00:00.000Z',
     birthday: null,
+    personId: null,
   },
   {
     id: 'm2',
@@ -75,6 +77,7 @@ export const MEMBERS: FamilyMember[] = [
     role: 'member',
     createdAt: '2026-11-24T10:00:00.000Z',
     birthday: '12-31',
+    personId: null,
   },
 ];
 

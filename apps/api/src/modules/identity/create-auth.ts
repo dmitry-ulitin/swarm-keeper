@@ -1,3 +1,4 @@
+import { APIError } from 'better-auth/api';
 import { Logger } from '@nestjs/common';
 import { passkey } from '@better-auth/passkey';
 import { ac, roles } from '@swarm-keeper/permissions';
@@ -6,6 +7,7 @@ import { getAuthTables } from 'better-auth/db';
 import { bearer, organization, twoFactor } from 'better-auth/plugins';
 import { type Database, FamilyDb } from '../../database/index.js';
 import { restoreMemberFiles } from './member-files.js';
+import { PERSON_NOT_FREE, ensureCard, isFreeCard } from './member-card.js';
 import { noteJoin } from './newcomers.js';
 import type { AuthEnv } from './auth-env.js';
 import { inviteOnlyHooks } from './invite-only.js';
@@ -98,6 +100,17 @@ function buildOptions(env: AuthEnv, mailer: Mailer, map: Mapping, db?: Database)
         ...(db
           ? {
               organizationHooks: {
+                // Not asked on `resend`; joining checks the card again anyway.
+                beforeCreateInvitation: async ({ invitation, organization: family }) => {
+                  const personId: unknown = invitation['personId'];
+                  if (personId === undefined || personId === null) return;
+                  if (!(await isFreeCard(db, family.id, personId))) {
+                    throw new APIError('BAD_REQUEST', {
+                      code: PERSON_NOT_FREE,
+                      message: PERSON_NOT_FREE,
+                    });
+                  }
+                },
                 afterAcceptInvitation: async ({ member, organization: family }) => {
                   try {
                     await new FamilyDb(db).run(
@@ -110,6 +123,7 @@ function buildOptions(env: AuthEnv, mailer: Mailer, map: Mapping, db?: Database)
                     );
                   }
                   await noteJoin(db, family.id, member.userId);
+                  await ensureCard(db, family.id, member.userId);
                 },
               },
             }
@@ -133,6 +147,8 @@ function buildOptions(env: AuthEnv, mailer: Mailer, map: Mapping, db?: Database)
             additionalFields: {
               locale: { type: 'string', required: false, fieldName: 'locale' },
               uiSize: { type: 'string', required: false, fieldName: 'ui_size' },
+              // Whose card it will be (A13).
+              personId: { type: 'string', required: false, fieldName: 'person_id' },
             },
           },
         },

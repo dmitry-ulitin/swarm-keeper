@@ -31,6 +31,8 @@ export interface MeResponse {
   twoFactorRequired: boolean;
   /** Who joined the active family since the person was alone in it, until they have read it. */
   newcomers: string[];
+  /** The caller's card in the active family. */
+  personId: string | null;
 }
 
 /** A failed auth call; `code` is Better Auth's or ours (`errors.auth.<code>`). */

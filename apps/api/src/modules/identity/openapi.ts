@@ -26,6 +26,7 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
       'permissions',
       'twoFactorRequired',
       'newcomers',
+      'personId',
     ],
     properties: {
       user: {
@@ -68,6 +69,12 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
       role: { type: 'string', enum: [...FAMILY_ROLES], nullable: true },
       permissions: { type: 'array', items: { type: 'string' }, example: ['asset:read'] },
       twoFactorRequired: { type: 'boolean' },
+      personId: {
+        type: 'string',
+        format: 'uuid',
+        nullable: true,
+        description: 'The caller’s card in the active family',
+      },
       newcomers: {
         type: 'array',
         items: { type: 'string' },
@@ -152,7 +159,7 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
   },
   FamilyMember: {
     type: 'object',
-    required: ['id', 'userId', 'name', 'email', 'role', 'createdAt', 'birthday'],
+    required: ['id', 'userId', 'name', 'email', 'role', 'createdAt', 'birthday', 'personId'],
     properties: {
       id: { type: 'string' },
       userId: { type: 'string' },
@@ -166,6 +173,7 @@ export const IDENTITY_SCHEMAS: Record<string, SchemaObject> = {
         pattern: '^\\d{2}-\\d{2}$',
         description: 'Month and day (MM-DD); the year stays private',
       },
+      personId: { type: 'string', format: 'uuid', nullable: true, description: 'Their card' },
     },
   },
   FamilyNameInput: {

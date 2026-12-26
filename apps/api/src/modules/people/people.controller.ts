@@ -55,7 +55,8 @@ export class PeopleController {
   }
 
   @Patch(':id')
-  @RequirePermission('asset', 'create')
+  // The service lets those who upload change any card, and a viewer their own.
+  @RequirePermission('asset', 'read')
   @ApiOperation({ operationId: 'updatePerson', summary: 'Change a person’s card' })
   @ApiBody({ schema: ref('PersonInput') })
   @ApiOkResponse({ schema: ref('PersonCard') })
@@ -72,7 +73,7 @@ export class PeopleController {
     summary: 'Delete a person; their documents stay, without them',
   })
   @ApiNoContentResponse()
-  @ApiErrors(403, 404)
+  @ApiErrors(403, 404, 409)
   async delete(@Family() ctx: FamilyContext, @Param('id') id: string) {
     await this.people.delete(ctx, id);
   }

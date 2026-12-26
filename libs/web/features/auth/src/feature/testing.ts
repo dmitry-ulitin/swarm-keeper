@@ -87,4 +87,5 @@ export const ME: MeResponse = {
   permissions: [],
   twoFactorRequired: false,
   newcomers: [],
+  personId: null,
 };

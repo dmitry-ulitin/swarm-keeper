@@ -237,3 +237,43 @@ describe('a person’s card', () => {
     expect(await contactRows(a)).toEqual([]);
   });
 });
+
+describe('a member’s card', () => {
+  const own = async (who: Person) => (await who.get('/me').expect(200)).body.personId as string;
+
+  it('says whose account it is, while they are a member', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const viewer = await f.person('viewer');
+    const id = await own(viewer);
+    expect(await card(a, id)).toMatchObject({
+      userId: viewer.ctx.userId,
+      account: { userId: viewer.ctx.userId, name: viewer.name, role: 'viewer' },
+    });
+    await viewer.post('/family/leave').expect(200);
+    expect(await card(a, id)).toMatchObject({ userId: null, account: null });
+  });
+
+  it('a viewer edits their own card and no other, and adds nobody', async () => {
+    const f = newFamily();
+    const a = await f.person();
+    const viewer = await f.person('viewer');
+    const id = await own(viewer);
+    const other = await person(a, 'Иван');
+    await viewer.patch(`/people/${id}`, { note: 'x' }).expect(200);
+    const refused = await viewer.patch(`/people/${other.id}`, { note: 'x' }).expect(403);
+    expect(refused.body).toEqual({ code: 'FORBIDDEN', params: { id: other.id } });
+    await viewer.post('/people', { name: 'X' }).expect(403);
+  });
+
+  it('cannot be deleted until they leave', async () => {
+    const f = newFamily();
+    const admin = await f.person('admin');
+    const member = await f.person();
+    const id = await own(member);
+    const refused = await admin.del(`/people/${id}`).expect(409);
+    expect(refused.body).toEqual({ code: 'PERSON_IS_MEMBER', params: { id } });
+    await member.post('/family/leave').expect(200);
+    await admin.del(`/people/${id}`).expect(204);
+  });
+});

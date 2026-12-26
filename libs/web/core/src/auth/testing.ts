@@ -19,6 +19,7 @@ export const ME: MeResponse = {
   permissions: ['asset:read', 'asset:create'],
   twoFactorRequired: false,
   newcomers: [],
+  personId: null,
 };
 
 export const ok = <T>(data: T) => Promise.resolve({ data, error: null });

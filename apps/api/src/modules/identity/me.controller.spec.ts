@@ -54,6 +54,7 @@ describe('GET /me', () => {
       permissions: ['album:read', 'asset:read'],
       twoFactorRequired: false,
       newcomers: [],
+      personId: expect.any(String),
     });
   });
 

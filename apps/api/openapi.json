@@ -1062,6 +1062,12 @@
           "name": {
             "type": "string"
           },
+          "personId": {
+            "description": "Their card",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
           "role": {
             "type": "string"
           },
@@ -1076,7 +1082,8 @@
           "email",
           "role",
           "createdAt",
-          "birthday"
+          "birthday",
+          "personId"
         ],
         "type": "object"
       },
@@ -1333,6 +1340,12 @@
             },
             "type": "array"
           },
+          "personId": {
+            "description": "The caller’s card in the active family",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
           "role": {
             "enum": [
               "owner",
@@ -1396,7 +1409,8 @@
           "role",
           "permissions",
           "twoFactorRequired",
-          "newcomers"
+          "newcomers",
+          "personId"
         ],
         "type": "object"
       },
@@ -5435,6 +5449,16 @@
             "description": "An error code with params"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {

@@ -35,6 +35,7 @@ const ME: MeResponse = {
   permissions: ['member:create'],
   twoFactorRequired: false,
   newcomers: [],
+  personId: null,
 };
 
 /** As long as a request takes: the page has time to render in between. */

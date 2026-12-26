@@ -94,6 +94,7 @@ export async function createInvitation(
     expiresAt?: Date;
     locale?: string;
     uiSize?: string;
+    personId?: string;
   },
 ) {
   return db
@@ -107,6 +108,7 @@ export async function createInvitation(
       expiresAt: input.expiresAt ?? new Date(Date.now() + 24 * 60 * 60 * 1000),
       locale: input.locale ?? 'en',
       uiSize: input.uiSize ?? 'compact',
+      personId: input.personId ?? null,
     })
     .returning('id')
     .executeTakeFirstOrThrow();

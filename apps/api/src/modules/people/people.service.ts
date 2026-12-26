@@ -1,8 +1,14 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
 import { isUuid } from '../assets/index.js';
 import { recordAuditEvent } from '../audit/index.js';
+import { memberCan } from '../identity/index.js';
 import { type CardInput, type Contact, invalid } from './card-input.js';
 import { endsBefore } from './partial-date.js';
 import { matches } from './people-search.js';
@@ -50,6 +56,9 @@ const notFound = (id: string) =>
 const nameTaken = (id: string) =>
   new ConflictException({ code: 'PERSON_NAME_TAKEN', params: { id } });
 const changed = (id: string) => new ConflictException({ code: 'PERSON_CHANGED', params: { id } });
+const forbidden = (id: string) => new ForbiddenException({ code: 'FORBIDDEN', params: { id } });
+const isMember = (id: string) =>
+  new ConflictException({ code: 'PERSON_IS_MEMBER', params: { id } });
 
 /** A write that met another person's name: the unique index on `(family_id, lower(name))`. */
 const isNameConflict = (error: unknown) =>
@@ -99,11 +108,15 @@ export class PeopleService {
     );
   }
 
-  /** Changes the fields given; what is the same already is neither written nor audited. */
+  /**
+   * Changes the fields given; what is the same already is neither written nor audited. Anyone who
+   * uploads may, and everyone their own card.
+   */
   async update(ctx: FamilyContext, id: string, input: CardInput): Promise<PersonCard> {
     return this.unlessTaken(ctx, input.name, () =>
       this.familyDb.run(ctx, async (trx) => {
         const row = await this.lock(trx, id);
+        if (row.userId !== ctx.userId && !(await this.mayEdit(trx, ctx))) throw forbidden(id);
         if (input.version !== undefined && input.version !== row.version) throw changed(id);
         const fields = FIELDS.filter((f) => input[f] !== undefined && input[f] !== row[f]);
         const values = Object.fromEntries(fields.map((f) => [f, input[f]]));
@@ -133,10 +146,11 @@ export class PeopleService {
     );
   }
 
-  /** Removes the person, their contacts and links; the documents stay, their sync state is bumped. */
+  /** Not a member's card. Removes the person, their contacts and links; the documents stay, their sync state is bumped. */
   async delete(ctx: FamilyContext, id: string): Promise<void> {
     await this.familyDb.run(ctx, async (trx) => {
-      await this.lock(trx, id);
+      const { userId } = await this.lock(trx, id);
+      if (userId && (await this.isMember(trx, ctx, userId))) throw isMember(id);
       await trx
         .updateTable('asset')
         .set({ updatedAt: new Date() })
@@ -260,6 +274,20 @@ export class PeopleService {
         })),
       )
       .execute();
+  }
+
+  private mayEdit(trx: Transaction<DB>, ctx: FamilyContext): Promise<boolean> {
+    return memberCan(trx, ctx.familyId, ctx.userId, 'asset', 'create');
+  }
+
+  private async isMember(trx: Transaction<DB>, ctx: FamilyContext, userId: string) {
+    const row = await trx
+      .selectFrom('member')
+      .select('id')
+      .where('organizationId', '=', ctx.familyId)
+      .where('userId', '=', userId)
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   private async lock(trx: Transaction<DB>, id: string) {

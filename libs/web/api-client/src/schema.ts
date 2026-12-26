@@ -1415,6 +1415,11 @@ export interface components {
       email: string;
       id: string;
       name: string;
+      /**
+       * Format: uuid
+       * @description Their card
+       */
+      personId: string | null;
       role: string;
       userId: string;
     };
@@ -1487,6 +1492,11 @@ export interface components {
        *     ]
        */
       permissions: string[];
+      /**
+       * Format: uuid
+       * @description The caller’s card in the active family
+       */
+      personId: string | null;
       /** @enum {string|null} */
       role: 'owner' | 'admin' | 'member' | 'viewer' | null;
       twoFactorRequired: boolean;
@@ -4113,6 +4123,15 @@ export interface operations {
       };
       /** @description An error code with params */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
         headers: {
           [name: string]: unknown;
         };
