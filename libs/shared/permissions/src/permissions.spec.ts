@@ -23,6 +23,8 @@ const matrix: [row: string, request: Record<string, string[]>, allowed: Allowed]
     { member: ['create', 'update', 'delete'], invitation: ['create', 'cancel'] },
     managers,
   ],
+  ['say who a face on a photo is', { face: ['name'] }, everyone],
+  ['delete faces on family photos', { face: ['delete'] }, contributors],
   ['empty the trash, export the archive', { archive: ['purge-trash', 'export'] }, managers],
   ['delete the family', { organization: ['delete'] }, ownerOnly],
 ];

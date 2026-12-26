@@ -49,12 +49,15 @@ export const person = (id: string, name: string, change: Partial<Person> = {}): 
   birthDate: null,
   deathDate: null,
   documentCount: 0,
+  photoCount: 0,
+  faceId: null,
   userId: null,
   ...change,
 });
 
 export const card = (id: string, name: string, change: Partial<PersonCard> = {}): PersonCard => ({
   ...person(id, name),
+  suggestedCount: 0,
   birthSurname: null,
   note: null,
   contacts: [],

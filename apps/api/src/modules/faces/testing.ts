@@ -14,6 +14,7 @@ import type { Auth } from '../identity/create-auth.js';
 import { startAuthApp } from '../identity/testing.js';
 /* eslint-enable @sheriff-arch/sheriff/encapsulation */
 import { JobsModule } from '../jobs/index.js';
+import { PeopleModule } from '../people/index.js';
 import { StorageModule, faceKey } from '../storage/index.js';
 import { FACE_ENGINE, type FaceEngine, type FoundFace } from './engine/face-engine.js';
 import type { Box } from './engine/geometry.js';
@@ -77,6 +78,12 @@ export interface FaceSeed {
   /** The id of the person suggested. */
   suggested?: string;
   state?: 'open' | 'named' | 'deleted';
+  /** How sure the engine was, 0 to 1. */
+  score?: number;
+  /** The member who drew it. */
+  createdBy?: string;
+  /** A drawn face's picture (default: not made yet). */
+  pictureKey?: string;
   /** Default: now when it has a person, a group or a suggestion, else null (it waits). */
   placedAt?: Date | null;
 }
@@ -91,6 +98,7 @@ export function faceKit(env: () => { app: INestApplication; db: Database; auth: 
         JobsModule.forRoot({ worker: options.worker ?? false }),
         AssetsModule,
         FacesModule,
+        PeopleModule,
       ],
       overrides: options.engine ? [{ provide: FACE_ENGINE, useValue: options.engine }] : [],
     });
@@ -151,7 +159,7 @@ export function faceKit(env: () => { app: INestApplication; db: Database; auth: 
               familyId,
               blobId,
               ...box,
-              score: 0.9,
+              score: o.score ?? 0.9,
               vector: vectorBytes(o.vector ?? vector(1)),
               model: FACE_MODEL,
               pictureKey: faceKey(familyId, randomUUID()),
@@ -174,6 +182,8 @@ export function faceKit(env: () => { app: INestApplication; db: Database; auth: 
             blobFaceId,
             ...box,
             source: o.drawn ? 'drawn' : 'found',
+            createdBy: o.createdBy ?? null,
+            pictureKey: o.pictureKey ?? null,
             state: o.state ?? (o.person ? 'named' : 'open'),
             personId: o.person ?? null,
             groupId: o.group ?? null,
@@ -186,5 +196,27 @@ export function faceKit(env: () => { app: INestApplication; db: Database; auth: 
       });
   }
 
-  return { ...peopleKit(env), startFacesApp, upload, vector, seedFace };
+  /** A nameless group of the family's for `seedFace`; its average is made up. */
+  const seedGroup = (who: Person): Promise<string> =>
+    env()
+      .app.get(FamilyDb)
+      .run(who.ctx, async (trx) => {
+        const { id } = await trx
+          .insertInto('faceGroup')
+          .values({
+            familyId: who.ctx.familyId,
+            vector: vectorBytes(vector(1)),
+            size: 1,
+            model: FACE_MODEL,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return id;
+      });
+
+  /** A person's card, made by `who` (a member or above); returns its id. */
+  const seedPerson = async (who: Person, name: string): Promise<string> =>
+    ((await who.post('/people', { name }).expect(201)).body as { id: string }).id;
+
+  return { ...peopleKit(env), startFacesApp, upload, vector, seedFace, seedGroup, seedPerson };
 }

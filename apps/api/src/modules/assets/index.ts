@@ -6,6 +6,7 @@ export { PurgeService, orphanKeys } from './trash/purge.service.js';
 export { HEIF_DECODER, type HeifDecoder } from './media/heif-decoder.js';
 export { ExifToolHost } from './media/exiftool.provider.js';
 export { printJpeg } from './media/print-jpeg.js';
+export { type HeaderResponse, presignPicture, redirect } from './preview-redirect.js';
 export { type Visibility, mayChangeVisibility, visibleAssets } from './visibility.js';
 export { hideOwnTrashedIn, ownTrashedFamily, setVisibilityIn } from './visibility.service.js';
 export { MAX_IDS, parseIds } from './trash/ids-input.js';

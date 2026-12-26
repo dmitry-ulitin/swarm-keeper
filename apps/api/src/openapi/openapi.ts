@@ -9,6 +9,7 @@ import { ALBUMS_SCHEMAS } from '../modules/albums/index.js';
 import { EXPORTS_SCHEMAS } from '../modules/exports/index.js';
 import { ASSETS_SCHEMAS } from '../modules/assets/index.js';
 import { DOCUMENTS_SCHEMAS } from '../modules/documents/index.js';
+import { FACES_SCHEMAS } from '../modules/faces/index.js';
 import { IDENTITY_SCHEMAS } from '../modules/identity/index.js';
 import { PEOPLE_SCHEMAS } from '../modules/people/index.js';
 
@@ -49,6 +50,7 @@ export function buildOpenApi(app: INestApplication): OpenAPIObject {
       ...EXPORTS_SCHEMAS,
       ...DOCUMENTS_SCHEMAS,
       ...PEOPLE_SCHEMAS,
+      ...FACES_SCHEMAS,
     },
   };
   return doc;

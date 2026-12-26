@@ -3,17 +3,14 @@ import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import { contentDisposition } from './content-disposition.js';
 import { isUuid } from './ids.js';
+import { IMMUTABLE, URL_SECONDS, presignPicture } from './preview-redirect.js';
 import { deleteRights } from './trash/rights.js';
 import { inTrash } from './trash/trash.service.js';
 import { visibleAssets } from './visibility.js';
 import type { DerivativeKind } from './media/derivatives.js';
 
-/** Presigned URLs live an hour; the redirect to one is cached for less, so it never goes stale. */
-const URL_SECONDS = 60 * 60;
 /** A video's URL outlives a long film watched with pauses. */
 const VIDEO_URL_SECONDS = 6 * 60 * 60;
-/** Derivative bytes never change under their key: the browser may keep them for good. */
-const IMMUTABLE = 'private, max-age=31536000, immutable';
 
 const notFound = (code: string) => new NotFoundException({ code, params: {} });
 
@@ -53,11 +50,7 @@ export class PreviewsService {
       throw notFound('NOT_FOUND');
     }
     if (row.storageKey) {
-      return this.storage.presignGet(row.storageKey, {
-        expiresIn: URL_SECONDS,
-        contentType: 'image/webp',
-        cacheControl: IMMUTABLE,
-      });
+      return presignPicture(this.storage, row.storageKey);
     }
     throw notFound(row.status === 'processing' ? 'PREVIEW_NOT_READY' : 'PREVIEW_UNAVAILABLE');
   }

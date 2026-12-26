@@ -77,6 +77,8 @@ describe('a person’s card', () => {
         birthDate: '1948-03-12',
         deathDate: '2020-05',
         documentCount: 0,
+        photoCount: 0,
+        faceId: null,
         userId: null,
       },
     ]);
