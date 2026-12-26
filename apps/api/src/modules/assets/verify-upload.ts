@@ -8,6 +8,7 @@ import { memberCan } from '../identity/index.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
 import { titleFromName } from './document-title.js';
+import { requestFaces } from './face-request.js';
 import { PROCESS_BLOB, PROCESS_RETRY, type VerifyUploadJob } from './jobs.js';
 import { requestText } from './text-request.js';
 
@@ -184,6 +185,9 @@ export class VerifyUpload {
             .execute();
           // Bytes already processed are read for search now; processing asks for the rest.
           await requestText(trx, this.jobs, job.familyId, [blob.id]);
+        } else {
+          // Likewise faces: bytes looked at already give this photo its own at once.
+          await requestFaces(trx, this.jobs, job.familyId, [blob.id]);
         }
         // The same file in the owner's trash goes for good: an owner never holds it twice.
         const trashed = await trx

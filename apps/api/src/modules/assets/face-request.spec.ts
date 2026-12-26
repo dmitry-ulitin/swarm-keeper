@@ -1,0 +1,168 @@
+import type { INestApplication } from '@nestjs/common';
+import { type Transaction, sql } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type DB, type Database, FamilyDb } from '../../database/index.js';
+// Test helpers of other modules: tests only.
+/* eslint-disable @sheriff-arch/sheriff/encapsulation */
+import { faceKit } from '../faces/testing.js';
+import type { Auth } from '../identity/create-auth.js';
+/* eslint-enable @sheriff-arch/sheriff/encapsulation */
+import { JobsService } from '../jobs/index.js';
+import { FACE_MODEL, requestFaces, spreadFaces } from './face-request.js';
+import { FIND_FACES, GROUP_FACES } from './jobs.js';
+import type { Person } from './people.testing.js';
+import { startArchiveApp } from './testing.js';
+
+describe('requestFaces', () => {
+  let app: INestApplication;
+  let db: Database;
+  let auth: Auth;
+  const { newFamily, seed, seedFace } = faceKit(() => ({ app, db, auth }));
+
+  beforeAll(async () => {
+    ({ app, db, auth } = await startArchiveApp());
+  });
+  afterAll(() => app.close());
+
+  const run = <T>(who: Person, fn: (trx: Transaction<DB>) => Promise<T>) =>
+    app.get(FamilyDb).run(who.ctx, fn);
+  const request = (who: Person, blobIds: string[], now?: Date) =>
+    run(who, (trx) => requestFaces(trx, app.get(JobsService), who.ctx.familyId, blobIds, now));
+  const set = (who: Person, blobId: string, values: Record<string, unknown>) =>
+    run(who, (trx) => trx.updateTable('blob').set(values).where('id', '=', blobId).execute());
+  const blobOf = (who: Person, blobId: string) =>
+    run(who, (trx) =>
+      trx
+        .selectFrom('blob')
+        .select(['facesStatus', 'facesError', 'facesRequestedAt'])
+        .where('id', '=', blobId)
+        .executeTakeFirstOrThrow(),
+    );
+  const count = async (name: string, who: Person) =>
+    (
+      await sql`select 1 from pgboss.job
+        where name = ${name} and data->>'familyId' = ${who.ctx.familyId}`.execute(db)
+    ).rows.length;
+
+  it('asks for ready blobs of live photos, never looked at or by another model', async () => {
+    const a = await newFamily().person();
+    const fresh = await seed(a);
+    const former = await seed(a);
+    await set(a, former.blobId, {
+      facesStatus: 'failed',
+      facesError: 'FACES_FAILED',
+      facesModel: 'former',
+    });
+    const unprocessed = await seed(a);
+    await set(a, unprocessed.blobId, { processingStatus: 'pending' });
+    const others = [
+      unprocessed,
+      await seed(a, { kind: 'document' }),
+      await seed(a, { kind: 'video' }),
+      await seed(a, { deleted: true }),
+    ];
+    const now = new Date('2026-12-20T10:00:00Z');
+    await request(
+      a,
+      [fresh, former, ...others].map((o) => o.blobId),
+      now,
+    );
+    for (const { blobId } of [fresh, former]) {
+      expect(await blobOf(a, blobId)).toEqual({
+        facesStatus: 'pending',
+        facesError: null,
+        facesRequestedAt: now,
+      });
+    }
+    for (const { blobId } of others) expect((await blobOf(a, blobId)).facesStatus).toBeNull();
+    expect(await count(FIND_FACES, a)).toBe(2);
+    await request(a, [fresh.blobId, former.blobId]);
+    expect(await count(FIND_FACES, a)).toBe(2);
+    expect(await count(GROUP_FACES, a)).toBe(0);
+  });
+
+  it('gives a photo the faces of a blob looked at already, and asks for one grouping', async () => {
+    const family = newFamily();
+    const a = await family.person();
+    const b = await family.person();
+    const copies: { id: string; blobId: string }[] = [];
+    for (let i = 0; i < 2; i++) {
+      const mine = await seed(a);
+      await seedFace(a, mine.id, { state: 'deleted' });
+      copies.push(await seed(b, { blobId: mine.blobId }));
+    }
+    await request(
+      b,
+      copies.map((c) => c.blobId),
+    );
+    const faces = await run(b, (trx) =>
+      trx
+        .selectFrom('face')
+        .select(['assetId', 'state', 'placedAt'])
+        .where(
+          'assetId',
+          'in',
+          copies.map((c) => c.id),
+        )
+        .execute(),
+    );
+    // What A deleted on their copy is not deleted on B's.
+    expect(faces.map((f) => [f.state, f.placedAt])).toEqual([
+      ['open', null],
+      ['open', null],
+    ]);
+    expect(await count(GROUP_FACES, b)).toBe(1);
+    expect(await count(FIND_FACES, b)).toBe(0);
+  });
+
+  it('waits for a run that is settling the blob, and then gives its faces', async () => {
+    const family = newFamily();
+    const a = await family.person();
+    const b = await family.person();
+    const mine = await seed(a);
+    await set(a, mine.blobId, { facesStatus: 'pending' });
+    const doc = await seed(b, { kind: 'document', blobId: mine.blobId });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const started = new Promise<void>((resolve) => (locked = resolve));
+    const settling = run(a, async (trx) => {
+      await trx.selectFrom('blob').select('id').where('id', '=', mine.blobId).forUpdate().execute();
+      await trx
+        .insertInto('blobFace')
+        .values({
+          familyId: a.ctx.familyId,
+          blobId: mine.blobId,
+          x: 0.1,
+          y: 0.1,
+          w: 0.2,
+          h: 0.2,
+          score: 0.9,
+          vector: Buffer.alloc(2048),
+          model: FACE_MODEL,
+          pictureKey: 'k',
+        })
+        .execute();
+      await trx
+        .updateTable('blob')
+        .set({ facesStatus: 'ready', facesModel: FACE_MODEL })
+        .where('id', '=', mine.blobId)
+        .execute();
+      expect(await spreadFaces(trx, a.ctx.familyId, mine.blobId)).toEqual([mine.id]);
+      locked();
+      await held;
+    });
+    await started;
+    const switched = b
+      .post('/assets/kind', { ids: [doc.id], kind: 'photo' })
+      .expect(200)
+      .then();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    release();
+    await Promise.all([settling, switched]);
+    const faces = await run(b, (trx) =>
+      trx.selectFrom('face').select('id').where('assetId', '=', doc.id).execute(),
+    );
+    expect(faces).toHaveLength(1);
+  });
+});

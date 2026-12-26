@@ -8,6 +8,7 @@ import { AssetsModule } from './modules/assets/index.js';
 import { AuditModule } from './modules/audit/index.js';
 import { DocumentsModule } from './modules/documents/index.js';
 import { ExportsModule } from './modules/exports/index.js';
+import { FacesModule } from './modules/faces/index.js';
 import { IdentityModule } from './modules/identity/index.js';
 import { JobsModule } from './modules/jobs/index.js';
 import { PeopleModule } from './modules/people/index.js';
@@ -22,6 +23,7 @@ import { SearchModule } from './modules/search/index.js';
     DocumentsModule,
     PeopleModule,
     ExportsModule,
+    FacesModule,
     SearchModule,
     AuditModule,
     JobsModule.forRoot({ worker: false }),

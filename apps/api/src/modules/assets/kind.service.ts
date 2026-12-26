@@ -9,6 +9,7 @@ import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { JobsService } from '../jobs/index.js';
 import { titleFromName } from './document-title.js';
+import { requestFaces } from './face-request.js';
 import { requestText } from './text-request.js';
 import { parseIds } from './trash/ids-input.js';
 import { mayChangeVisibility, visibleAssets } from './visibility.js';
@@ -91,6 +92,14 @@ export class KindService {
           .execute();
         // Read for search, unless these bytes were read (or asked for) before.
         await requestText(
+          trx,
+          this.jobs,
+          ctx.familyId,
+          changed.map((id) => found.get(id)!.blobId),
+        );
+      } else {
+        // Its faces, unless it has them from when it was a photo.
+        await requestFaces(
           trx,
           this.jobs,
           ctx.familyId,

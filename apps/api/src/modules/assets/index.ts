@@ -21,5 +21,18 @@ export {
   timelineItems,
   toItem,
 } from './timeline.service.js';
+export { FACE_MODEL, blobsToLookAt, requestFaces, spreadFaces } from './face-request.js';
+export { type Box, overlap } from './face-place.js';
+export {
+  CROP_FACE,
+  type CropFaceJob,
+  FACES_RETRY,
+  FACES_SAFETY_NET,
+  FIND_FACES,
+  type FindFacesJob,
+  GROUP_FACES,
+  type GroupFacesJob,
+} from './jobs.js';
+export { DERIVATIVE_MIME } from './derivative-rows.js';
 export { MAX_TITLE, titleFromName } from './document-title.js';
 export type { AssetKind } from './upload-input.js';

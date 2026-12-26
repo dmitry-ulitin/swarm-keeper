@@ -41,3 +41,27 @@ export interface ExtractTextJob {
   familyId: string;
   blobId: string;
 }
+
+export const FIND_FACES = 'face.find';
+export const CROP_FACE = 'face.crop';
+export const GROUP_FACES = 'face.group';
+export const FACES_SAFETY_NET = 'face.safety-net';
+/** A photo takes a second or two, and the models some seconds to load. */
+export const FACES_RETRY = { ...EXTRACT_RETRY, expireInSeconds: 10 * 60 };
+
+/** The faces of a ready blob that a photo uses (A15); handled by the faces module. */
+export interface FindFacesJob {
+  familyId: string;
+  blobId: string;
+}
+
+/** The picture of a face drawn by hand. */
+export interface CropFaceJob {
+  familyId: string;
+  faceId: string;
+}
+
+/** Faces wait to be put into groups (`face.placed_at` is null), or averages are stale. */
+export interface GroupFacesJob {
+  familyId: string;
+}

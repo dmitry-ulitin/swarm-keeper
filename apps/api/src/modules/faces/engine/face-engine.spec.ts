@@ -1,9 +1,12 @@
 import { fileURLToPath } from 'node:url';
 import { InferenceSession } from 'onnxruntime-node';
 import sharp, { type Sharp } from 'sharp';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { OnnxFaceEngine, similarity, type FoundFace, type RgbImage } from './face-engine.js';
-import { hasModels } from './models.js';
+import { RECOGNIZER_FILE, hasModels } from './models.js';
+
+/** Loading the models from a cold disk takes a while, on a busy CI machine above all. */
+const LOADS_MODELS = 120_000;
 
 const engine = new OnnxFaceEngine();
 
@@ -43,22 +46,51 @@ async function faceOfSize(face: FoundFace, side: number): Promise<RgbImage> {
 
 // First in the file: the sessions are made once per process, so only the first use can fail.
 describe('the sessions', () => {
-  it('are tried again after a failure, and made once for calls that come together', async () => {
-    const image = await fixture('faces/collins-1998.jpg');
-    const create = vi.spyOn(InferenceSession, 'create');
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
 
+  it('fail without the models', async () => {
     vi.stubEnv('FACE_MODELS_DIR', '/nowhere');
     expect(hasModels()).toBe(false);
-    await expect(engine.find(image)).rejects.toThrow();
-    vi.unstubAllEnvs();
-
-    expect(hasModels()).toBe(true);
-    create.mockClear();
-    await Promise.all([engine.find(image), new OnnxFaceEngine().find(image)]);
-    await engine.find(image);
-    expect(create).toHaveBeenCalledTimes(2);
-    create.mockRestore();
+    await expect(engine.find(await fixture('faces/collins-1998.jpg'))).rejects.toThrow();
   });
+
+  it('let the detector go when only the recognizer fails', { timeout: LOADS_MODELS }, async () => {
+    const create = InferenceSession.create.bind(InferenceSession);
+    const released = vi.fn();
+    vi.spyOn(InferenceSession, 'create').mockImplementation((async (
+      file: string,
+      options: InferenceSession.SessionOptions,
+    ) => {
+      if (file.endsWith(RECOGNIZER_FILE)) throw new Error('recognizer is broken');
+      const session = await create(file, options);
+      const release = session.release.bind(session);
+      session.release = async () => {
+        released();
+        await release();
+      };
+      return session;
+    }) as typeof InferenceSession.create);
+    await expect(engine.find(await fixture('faces/collins-1998.jpg'))).rejects.toThrow(
+      'recognizer is broken',
+    );
+    expect(released).toHaveBeenCalledOnce();
+  });
+
+  it(
+    'are tried again after a failure, and made once for calls that come together',
+    { timeout: LOADS_MODELS },
+    async () => {
+      const image = await fixture('faces/collins-1998.jpg');
+      const create = vi.spyOn(InferenceSession, 'create');
+      expect(hasModels()).toBe(true);
+      await Promise.all([engine.find(image), new OnnxFaceEngine().find(image)]);
+      await engine.find(image);
+      expect(create).toHaveBeenCalledTimes(2);
+    },
+  );
 });
 
 describe('OnnxFaceEngine', () => {
@@ -82,14 +114,18 @@ describe('OnnxFaceEngine', () => {
     for (const name of Object.keys(counts) as Name[]) {
       found.set(name, await engine.find(await fixture(`faces/${name}.jpg`)));
     }
-  });
+  }, LOADS_MODELS);
 
-  it('finds the faces of a picture, and none where there are none', async () => {
-    for (const [name, count] of Object.entries(counts)) {
-      expect(faces(name as Name), name).toHaveLength(count);
-    }
-    expect(await engine.find(await fixture('ocr-photo.jpg'))).toEqual([]);
-  });
+  it(
+    'finds the faces of a picture, and none where there are none',
+    { timeout: LOADS_MODELS },
+    async () => {
+      for (const [name, count] of Object.entries(counts)) {
+        expect(faces(name as Name), name).toHaveLength(count);
+      }
+      expect(await engine.find(await fixture('ocr-photo.jpg'))).toEqual([]);
+    },
+  );
 
   it('places boxes inside the picture and gives vectors of length 1', () => {
     for (const { box, vector, score } of [...found.values()].flat()) {
@@ -125,14 +161,14 @@ describe('OnnxFaceEngine', () => {
     }
   });
 
-  it('leaves out a face under 40 px', async () => {
+  it('leaves out a face under 40 px', { timeout: LOADS_MODELS }, async () => {
     const [collins] = faces('collins-1998');
     // At 50 px it is taken: what hides it below is its size, not the detector.
     expect(await engine.find(await faceOfSize(collins, 50))).toHaveLength(1);
     expect(await engine.find(await faceOfSize(collins, 30))).toEqual([]);
   });
 
-  it('finds nothing on a strip of a picture', async () => {
+  it('finds nothing on a strip of a picture', { timeout: LOADS_MODELS }, async () => {
     for (const [width, height] of [
       [20, 2000],
       [5000, 1],

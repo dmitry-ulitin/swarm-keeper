@@ -1,19 +1,23 @@
 import path from 'node:path';
 import { InferenceSession, Tensor } from 'onnxruntime-node';
 import sharp from 'sharp';
+import { FACE_MODEL } from '../../assets/index.js';
 import { alignment, thin, type Box, type Point } from './geometry.js';
-import { DETECTOR_FILE, FACE_MODEL, modelsDir, RECOGNIZER_FILE } from './models.js';
+import { DETECTOR_FILE, modelsDir, RECOGNIZER_FILE } from './models.js';
 
+/** Upright pixels, 3 channels. */
 export interface RgbImage {
   data: Uint8Array;
   width: number;
   height: number;
-} // 3 channels
+}
+
+/** `box` is in fractions, clamped to the picture; `vector` is of length 1. */
 export interface FoundFace {
   box: Box;
   score: number;
   vector: Float32Array;
-} // box in fractions, clamped to the picture
+}
 
 export const FACE_ENGINE = Symbol('FACE_ENGINE');
 export interface FaceEngine {

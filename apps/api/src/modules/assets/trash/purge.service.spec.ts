@@ -2,6 +2,8 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, type FamilyContext, FamilyDb } from '../../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { faceKit } from '../../faces/testing.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { createMember } from '../../identity/testing.js';
@@ -127,6 +129,45 @@ describe('purge', () => {
     r = await rows(s.ctx, s.blobId, live.id);
     expect([r.asset.length, r.blob.length, r.derivatives.length, r.orphans]).toEqual([1, 1, 3, []]);
     for (const key of keys) expect(await storage.head(key)).not.toBeNull();
+  });
+
+  it('purge parks the pictures of faces: a drawn one with its photo, found ones with the bytes', async () => {
+    const { newFamily, seed, seedFace } = faceKit(() => ({ app, db, auth }));
+    const family = newFamily();
+    const a = await family.person();
+    const b = await family.person();
+    const mine = await seed(a, { deleted: true });
+    const theirs = await seed(b, { blobId: mine.blobId, deleted: true });
+    await seedFace(a, mine.id);
+    for (const { who, id, key } of [
+      { who: a, id: mine.id, key: 'drawn-a' },
+      { who: b, id: theirs.id, key: 'drawn-b' },
+    ]) {
+      const drawn = await seedFace(who, id, { drawn: true });
+      await familyDb.run(who.ctx, (trx) =>
+        trx.updateTable('face').set({ pictureKey: key }).where('id', '=', drawn).execute(),
+      );
+    }
+    const state = () =>
+      familyDb.run(a.ctx, async (trx) => ({
+        found: (await trx.selectFrom('blobFace').select('pictureKey').execute()).map(
+          (r) => r.pictureKey,
+        ),
+        parked: (
+          await trx.selectFrom('orphanObject').select('storageKey').orderBy('storageKey').execute()
+        ).map((r) => r.storageKey),
+        faces: (await trx.selectFrom('face').select('assetId').execute()).map((r) => r.assetId),
+      }));
+    const purgeOne = (id: string) =>
+      familyDb.run(a.ctx, (trx) => purgeAssets(trx, a.ctx.familyId, null, [id]));
+    const { found } = await state();
+    expect(found).toHaveLength(1);
+    await purgeOne(mine.id);
+    expect(await state()).toEqual({ found, parked: ['drawn-a'], faces: [theirs.id] });
+    await purgeOne(theirs.id);
+    const end = await state();
+    expect([end.found, end.faces]).toEqual([[], []]);
+    expect(end.parked).toEqual(expect.arrayContaining(['drawn-a', 'drawn-b', ...found]));
   });
 
   it('purge leaves an asset that is no longer in the trash (restored meanwhile)', async () => {

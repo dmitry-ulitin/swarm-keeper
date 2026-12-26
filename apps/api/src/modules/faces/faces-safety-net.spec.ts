@@ -1,0 +1,200 @@
+import type { INestApplication } from '@nestjs/common';
+import { sql } from 'kysely';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type Database, FamilyDb } from '../../database/index.js';
+import { FACE_MODEL, FIND_FACES } from '../assets/index.js';
+// Test helpers of other modules: tests only.
+/* eslint-disable @sheriff-arch/sheriff/encapsulation */
+import type { Person } from '../assets/people.testing.js';
+import type { Auth } from '../identity/create-auth.js';
+/* eslint-enable @sheriff-arch/sheriff/encapsulation */
+import { JobsService } from '../jobs/index.js';
+import { FacesSafetyNet } from './faces-safety-net.js';
+import { FakeEngine, faceKit } from './testing.js';
+
+const DAY = 24 * 60 * 60 * 1000;
+
+describe('FacesSafetyNet', () => {
+  let app: INestApplication;
+  let db: Database;
+  let auth: Auth;
+  const kit = faceKit(() => ({ app, db, auth }));
+  const { newFamily, seed } = kit;
+  const now = new Date();
+
+  beforeAll(async () => {
+    ({ app, db, auth } = await kit.startFacesApp({ engine: new FakeEngine() }));
+  });
+  afterAll(() => app.close());
+  afterEach(() => vi.unstubAllEnvs());
+
+  const run = (at = now) => app.get(FacesSafetyNet).run(at);
+  const jobsFor = async (blobId: string) =>
+    (
+      await sql`select 1 from pgboss.job
+        where name = ${FIND_FACES} and data->>'blobId' = ${blobId}`.execute(db)
+    ).rows.length;
+  const set = (who: Person, blobId: string, values: Record<string, unknown>) =>
+    app
+      .get(FamilyDb)
+      .run(who.ctx, (trx) =>
+        trx.updateTable('blob').set(values).where('id', '=', blobId).execute(),
+      );
+  const statusOf = (who: Person, blobId: string) =>
+    app
+      .get(FamilyDb)
+      .run(who.ctx, (trx) =>
+        trx
+          .selectFrom('blob')
+          .select(['facesStatus', 'facesError', 'facesModel'])
+          .where('id', '=', blobId)
+          .executeTakeFirstOrThrow(),
+      );
+
+  it('asks for photos nobody asked about, and leaves everything else alone', async () => {
+    const a = await newFamily().person();
+    const photo = await seed(a);
+    const others = [
+      await seed(a, { kind: 'document' }),
+      await seed(a, { kind: 'video' }),
+      await seed(a, { deleted: true }),
+      await seed(a, { failed: true }),
+    ];
+    await run();
+    expect((await statusOf(a, photo.blobId)).facesStatus).toBe('pending');
+    expect(await jobsFor(photo.blobId)).toBe(1);
+    for (const other of others) {
+      expect((await statusOf(a, other.blobId)).facesStatus).toBeNull();
+      expect(await jobsFor(other.blobId)).toBe(0);
+    }
+  });
+
+  it('asks again for those of another model, looked at or failed', async () => {
+    const a = await newFamily().person();
+    const [ready, failed, current, currentFailed] = [
+      await seed(a),
+      await seed(a),
+      await seed(a),
+      await seed(a),
+    ];
+    await set(a, ready.blobId, { facesStatus: 'ready', facesModel: 'former' });
+    await set(a, failed.blobId, { facesStatus: 'failed', facesModel: 'former' });
+    await set(a, current.blobId, { facesStatus: 'ready', facesModel: FACE_MODEL });
+    await set(a, currentFailed.blobId, { facesStatus: 'failed', facesModel: FACE_MODEL });
+    await run();
+    for (const { blobId } of [ready, failed]) {
+      expect(await statusOf(a, blobId)).toMatchObject({ facesStatus: 'pending' });
+      expect(await jobsFor(blobId)).toBe(1);
+    }
+    expect((await statusOf(a, current.blobId)).facesStatus).toBe('ready');
+    expect((await statusOf(a, currentFailed.blobId)).facesStatus).toBe('failed');
+  });
+
+  it('goes through more photos than one batch, two runs at once', async () => {
+    const a = await newFamily().person();
+    const ids = await app.get(FamilyDb).run(a.ctx, async (trx) => {
+      const { rows } = await sql<{ id: string }>`with b as (
+          insert into blob (family_id, sha256, size, mime, storage_key, processing_status)
+          select ${a.ctx.familyId}::uuid, encode(sha256(n::text::bytea), 'hex'), 1, 'image/jpeg', 'k', 'ready'
+          from generate_series(1, 1001) n returning id)
+        insert into asset (family_id, owner_id, blob_id, kind, original_name, status)
+        select ${a.ctx.familyId}::uuid, ${a.ctx.userId}::uuid, id, 'photo', 'a.jpg', 'ready' from b
+        returning blob_id as id`.execute(trx);
+      return rows.map((r) => r.id);
+    });
+    // Two workers starting together ask once all the same.
+    await Promise.all([run(), run()]);
+    const { rows } = await sql<{ n: number }>`select count(*)::int as n
+      from pgboss.job where name = ${FIND_FACES}
+        and data->>'familyId' = ${a.ctx.familyId}`.execute(db);
+    expect(rows[0].n).toBe(ids.length);
+  });
+
+  it('queues a pending one again when its job is lost, once', async () => {
+    const a = await newFamily().person();
+    const lost = await seed(a);
+    const waiting = await seed(a);
+    for (const { blobId } of [lost, waiting]) {
+      await set(a, blobId, { facesStatus: 'pending', facesRequestedAt: now });
+    }
+    await app.get(FamilyDb).run(a.ctx, (trx) =>
+      app.get(JobsService).send(trx, FIND_FACES, {
+        familyId: a.ctx.familyId,
+        blobId: waiting.blobId,
+      }),
+    );
+    await run();
+    await run();
+    expect(await jobsFor(lost.blobId)).toBe(1);
+    expect(await jobsFor(waiting.blobId)).toBe(1);
+  });
+
+  it('gives up after 3 days without a job, but never while the models are missing', async () => {
+    const a = await newFamily().person();
+    const old = await seed(a);
+    const young = await seed(a);
+    await set(a, old.blobId, {
+      facesStatus: 'pending',
+      facesRequestedAt: new Date(now.getTime() - 3 * DAY - 60_000),
+    });
+    await set(a, young.blobId, {
+      facesStatus: 'pending',
+      facesRequestedAt: new Date(now.getTime() - 3 * DAY + 60_000),
+    });
+    const queued = await seed(a);
+    await set(a, queued.blobId, {
+      facesStatus: 'pending',
+      facesRequestedAt: new Date(now.getTime() - 9 * DAY),
+    });
+    await app.get(FamilyDb).run(a.ctx, (trx) =>
+      app.get(JobsService).send(trx, FIND_FACES, {
+        familyId: a.ctx.familyId,
+        blobId: queued.blobId,
+      }),
+    );
+    await run();
+    expect(await statusOf(a, old.blobId)).toEqual({
+      facesStatus: 'failed',
+      facesError: 'FACES_FAILED',
+      facesModel: FACE_MODEL,
+    });
+    expect((await statusOf(a, young.blobId)).facesStatus).toBe('pending');
+    expect((await statusOf(a, queued.blobId)).facesStatus).toBe('pending');
+    // Failed by the current model: the next night does not ask again.
+    await run();
+    expect((await statusOf(a, old.blobId)).facesStatus).toBe('failed');
+
+    vi.stubEnv('FACE_MODELS_DIR', '/nowhere');
+    const other = await seed(a);
+    await set(a, other.blobId, {
+      facesStatus: 'pending',
+      facesRequestedAt: new Date(now.getTime() - 9 * DAY),
+    });
+    await run();
+    expect((await statusOf(a, other.blobId)).facesStatus).toBe('pending');
+    expect(await jobsFor(other.blobId)).toBe(1);
+  });
+
+  it('forgets what could be undone after a day', async () => {
+    const a = await newFamily().person();
+    await app.get(FamilyDb).run(a.ctx, (trx) =>
+      trx
+        .insertInto('faceAction')
+        .values(
+          [DAY + 60_000, DAY - 60_000].map((age) => ({
+            familyId: a.ctx.familyId,
+            actorId: a.ctx.userId,
+            kind: 'name',
+            before: '[]',
+            createdAt: new Date(now.getTime() - age),
+          })),
+        )
+        .execute(),
+    );
+    await run();
+    const left = await app
+      .get(FamilyDb)
+      .run(a.ctx, (trx) => trx.selectFrom('faceAction').select('createdAt').execute());
+    expect(left).toEqual([{ createdAt: new Date(now.getTime() - DAY + 60_000) }]);
+  });
+});

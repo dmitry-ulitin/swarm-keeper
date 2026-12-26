@@ -1,9 +1,7 @@
-export interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+import { type Box, overlap } from '../../assets/index.js';
+
+// Assets match faces by their place too, and cannot import this module.
+export { type Box, overlap };
 export type Point = readonly [number, number];
 
 /** Where the recognizer expects the eyes, the nose and the corners of the mouth, in 112×112 px. */
@@ -14,14 +12,6 @@ const TEMPLATE: readonly Point[] = [
   [41.5493, 92.3655],
   [70.7299, 92.2041],
 ];
-
-/** Intersection over union. */
-export function overlap(a: Box, b: Box): number {
-  const w = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
-  const h = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-  const common = w * h;
-  return common === 0 ? 0 : common / (a.w * a.h + b.w * b.h - common);
-}
 
 /** The best of each pile: a face that overlaps a better one by more than `max` is dropped. */
 export function thin<T extends { box: Box; score: number }>(found: T[], max = 0.4): T[] {

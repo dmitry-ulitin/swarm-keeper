@@ -1,0 +1,190 @@
+// Test helpers for faces: an app with a fake engine, made-up vectors, and faces seeded straight
+// into the database.
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import type { INestApplication } from '@nestjs/common';
+import { type Database, FamilyDb } from '../../database/index.js';
+import { AssetsModule, FACE_MODEL } from '../assets/index.js';
+// Test helpers of other modules: tests only.
+/* eslint-disable @sheriff-arch/sheriff/encapsulation */
+import { type Person, peopleKit } from '../assets/people.testing.js';
+import { type InitAnswer, fixture, putParts, sha256 } from '../assets/testing.js';
+import { VerifyUpload } from '../assets/verify-upload.js';
+import type { Auth } from '../identity/create-auth.js';
+import { startAuthApp } from '../identity/testing.js';
+/* eslint-enable @sheriff-arch/sheriff/encapsulation */
+import { JobsModule } from '../jobs/index.js';
+import { StorageModule, faceKey } from '../storage/index.js';
+import { FACE_ENGINE, type FaceEngine, type FoundFace } from './engine/face-engine.js';
+import type { Box } from './engine/geometry.js';
+import { FacesModule } from './faces.module.js';
+import { vectorBytes } from './vectors.js';
+
+/** Finds what the test says, on any photo. */
+export class FakeEngine implements FaceEngine {
+  model = FACE_MODEL;
+  faces: FoundFace[] = [];
+  /** Happens while a photo is looked at. */
+  meanwhile?: () => Promise<void>;
+
+  async find(): Promise<FoundFace[]> {
+    await this.meanwhile?.();
+    return this.faces;
+  }
+}
+
+/** Numbers around 0, always the same for a seed (mulberry32, by Box and Muller). */
+function normals(seed: number): () => number {
+  let state = seed;
+  const random = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
+  return () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+}
+
+const unit = (values: Float32Array) => {
+  const length = Math.hypot(...values);
+  return values.map((v) => v / length);
+};
+
+let noises = 0;
+
+/**
+ * A vector of length 1 for a made-up person: the same `seed` gives the same one, other seeds
+ * unlike ones (similarity near 0). With `noise` every call gives another of that person's:
+ * two of them are alike by about `1 / (1 + noise²)`.
+ */
+export function vector(seed: number, noise = 0): Float32Array {
+  const of = normals(seed);
+  const person = unit(Float32Array.from({ length: 512 }, of));
+  if (noise === 0) return person;
+  noises += 1;
+  const other = unit(Float32Array.from({ length: 512 }, normals(1_000_000 + noises)));
+  return unit(person.map((v, i) => v + noise * other[i]));
+}
+
+export interface FaceSeed {
+  vector?: Float32Array;
+  box?: Box;
+  /** Drawn by hand: no `blob_face`, no vector. */
+  drawn?: boolean;
+  /** The id of the person it is named as. */
+  person?: string;
+  group?: string;
+  /** The id of the person suggested. */
+  suggested?: string;
+  state?: 'open' | 'named' | 'deleted';
+  /** Default: now when it has a person, a group or a suggestion, else null (it waits). */
+  placedAt?: Date | null;
+}
+
+/** Families, assets and faces, for a faces app the spec starts (read lazily). */
+export function faceKit(env: () => { app: INestApplication; db: Database; auth: Auth }) {
+  /** The archive with faces, looked for by `engine`; without one, by the real models. */
+  const startFacesApp = (options: { worker?: boolean; engine?: FaceEngine } = {}) =>
+    startAuthApp([], {
+      imports: [
+        StorageModule,
+        JobsModule.forRoot({ worker: options.worker ?? false }),
+        AssetsModule,
+        FacesModule,
+      ],
+      overrides: options.engine ? [{ provide: FACE_ENGINE, useValue: options.engine }] : [],
+    });
+
+  /** Uploads and verifies a file (a fixture's name, or bytes) as `who`. */
+  async function upload(
+    who: Person,
+    file: string | Uint8Array,
+    mime = 'image/jpeg',
+    kind?: 'document',
+  ): Promise<{ id: string; blobId: string }> {
+    const { app } = env();
+    const bytes = typeof file === 'string' ? await readFile(fixture(file)) : file;
+    const answer = (
+      await who
+        .post('/uploads', {
+          size: bytes.length,
+          mime,
+          sha256: sha256(bytes),
+          originalName: 'a',
+          kind,
+        })
+        .expect(201)
+    ).body as InitAnswer;
+    await who
+      .post(`/uploads/${answer.uploadId!}/complete`, { parts: await putParts(bytes, answer) })
+      .expect(202);
+    await app.get(VerifyUpload).run({ ...who.ctx, uploadId: answer.uploadId! });
+    return app
+      .get(FamilyDb)
+      .run(who.ctx, (trx) =>
+        trx
+          .selectFrom('upload')
+          .innerJoin('asset', 'asset.id', 'upload.assetId')
+          .select(['asset.id', 'asset.blobId'])
+          .where('upload.id', '=', answer.uploadId!)
+          .executeTakeFirstOrThrow(),
+      );
+  }
+
+  /** A face on a photo, and the `blob_face` it was found as; returns the face's id. */
+  async function seedFace(who: Person, assetId: string, o: FaceSeed = {}): Promise<string> {
+    const { familyId } = who.ctx;
+    const box = o.box ?? { x: 0.4, y: 0.4, w: 0.2, h: 0.2 };
+    return env()
+      .app.get(FamilyDb)
+      .run(who.ctx, async (trx) => {
+        const { blobId } = await trx
+          .selectFrom('asset')
+          .select('blobId')
+          .where('id', '=', assetId)
+          .executeTakeFirstOrThrow();
+        let blobFaceId: string | null = null;
+        if (!o.drawn) {
+          const found = await trx
+            .insertInto('blobFace')
+            .values({
+              familyId,
+              blobId,
+              ...box,
+              score: 0.9,
+              vector: vectorBytes(o.vector ?? vector(1)),
+              model: FACE_MODEL,
+              pictureKey: faceKey(familyId, randomUUID()),
+            })
+            .returning('id')
+            .executeTakeFirstOrThrow();
+          blobFaceId = found.id;
+          await trx
+            .updateTable('blob')
+            .set({ facesStatus: 'ready', facesModel: FACE_MODEL })
+            .where('id', '=', blobId)
+            .execute();
+        }
+        const placed = o.person ?? o.group ?? o.suggested;
+        const face = await trx
+          .insertInto('face')
+          .values({
+            familyId,
+            assetId,
+            blobFaceId,
+            ...box,
+            source: o.drawn ? 'drawn' : 'found',
+            state: o.state ?? (o.person ? 'named' : 'open'),
+            personId: o.person ?? null,
+            groupId: o.group ?? null,
+            suggestedId: o.suggested ?? null,
+            placedAt: o.placedAt === undefined ? (placed ? new Date() : null) : o.placedAt,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return face.id;
+      });
+  }
+
+  return { ...peopleKit(env), startFacesApp, upload, vector, seedFace };
+}

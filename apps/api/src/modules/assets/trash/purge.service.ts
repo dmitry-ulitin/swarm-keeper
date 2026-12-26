@@ -7,8 +7,9 @@ import { BLOB_STORAGE, type BlobStorage } from '../../storage/index.js';
 /**
  * Deletes assets for good, inside the caller's transaction: their rows go, each leaves a
  * tombstone (for sync) and an `asset.purge` audit event, and a blob no asset uses any more
- * (live or in the trash, anyone's) goes with its metadata and derivatives. The storage keys it
- * frees wait in `orphan_object`; `PurgeService.sweep` deletes the objects after the commit.
+ * (live or in the trash, anyone's) goes with its metadata, derivatives and faces. The storage
+ * keys it frees, and those of faces drawn on the assets, wait in `orphan_object`;
+ * `PurgeService.sweep` deletes the objects after the commit.
  * Only assets still in the trash go: one restored or purged meanwhile is left alone.
  */
 export async function purgeAssets(
@@ -40,6 +41,23 @@ export async function purgeAssets(
     .orderBy('id')
     .forUpdate()
     .execute();
+  // Drawn faces go before their photos do, for the keys of their pictures: a picture being made
+  // right now is waited for, or finds its face gone and parks itself.
+  const drawn = await trx
+    .deleteFrom('face')
+    .where(
+      'assetId',
+      'in',
+      assets.map((a) => a.id),
+    )
+    .where('source', '=', 'drawn')
+    .returning('pictureKey')
+    .execute();
+  await orphanKeys(
+    trx,
+    familyId,
+    drawn.flatMap((f) => f.pictureKey ?? []),
+  );
   await trx
     .deleteFrom('asset')
     .where(
@@ -75,16 +93,16 @@ export async function purgeAssets(
       .select('storageKey')
       .where('blobId', 'in', unused)
       .execute()),
+    ...(await trx
+      .deleteFrom('blobFace')
+      .where('blobId', 'in', unused)
+      .returning('pictureKey as storageKey')
+      .execute()),
   ].map((r) => r.storageKey);
   await trx.deleteFrom('photoMeta').where('blobId', 'in', unused).execute();
   await trx.deleteFrom('blobDerivative').where('blobId', 'in', unused).execute();
   await trx.deleteFrom('blob').where('id', 'in', unused).execute();
-  if (keys.length > 0) {
-    await trx
-      .insertInto('orphanObject')
-      .values(keys.map((storageKey) => ({ familyId, storageKey })))
-      .execute();
-  }
+  await orphanKeys(trx, familyId, keys);
 }
 
 /**

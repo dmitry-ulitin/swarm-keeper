@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const FACE_MODEL = 'buffalo_l';
 /** The files of `FACE_MODEL` that `pnpm models:fetch` puts into `modelsDir()`. */
 export const DETECTOR_FILE = 'det_10g.onnx';
 export const RECOGNIZER_FILE = 'w600k_r50.onnx';
