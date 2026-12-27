@@ -26,13 +26,13 @@ const list = (q?: string) => ({
 });
 
 const FACES = { method: 'GET', url: '/api/v1/faces/groups?limit=1' };
-const faces = (total: number, rare: number) => ({
+const faces = (total: number, rare: number, waiting = 0) => ({
   asOf: '2026-12-27T10:00:00.000Z',
   groups: [],
   nextCursor: null,
   total,
   rare,
-  waiting: 0,
+  waiting,
 });
 
 async function render(
@@ -231,6 +231,35 @@ describe('PeoplePage', () => {
     await failed.answer();
     expect(failed.hook('people-faces')).toBeNull();
     expect(failed.rows()).toHaveLength(3);
+  });
+
+  it('brings the new faces by itself while photos are being looked at', async () => {
+    const { http, hook, wait } = await render();
+    vi.useFakeTimers();
+    http.expectOne(FACES).flush(faces(0, 0, 2));
+    await wait(1);
+    expect(hook('people-faces')).toBeNull();
+    await wait(5_000);
+    http.expectOne(FACES).flush(null, { status: 500, statusText: 'x' });
+    await wait(10_000);
+    // Somebody moves the pointer when the answer comes: the list must not move under it.
+    const early = http.expectOne(FACES);
+    document.dispatchEvent(new Event('pointermove'));
+    early.flush(faces(1, 0, 0));
+    await wait(1);
+    expect(hook('people-faces')).toBeNull();
+    await wait(1_500);
+    http.expectOne(FACES).flush(faces(1, 0, 0));
+    await wait(1);
+    expect(hook('people-faces')?.textContent?.trim()).toBe('Новые лица: 1 группа');
+  });
+
+  it('does not ask again when no photo waits', async () => {
+    const { http, wait } = await render();
+    vi.useFakeTimers();
+    http.expectOne(FACES).flush(faces(1, 0));
+    await wait(120_000);
+    http.expectNone(FACES);
   });
 
   it("leaves the header's Upload to photos", async () => {

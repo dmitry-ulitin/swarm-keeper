@@ -138,7 +138,8 @@ export class NewFacesPage {
 
   protected async open(person = this.person()): Promise<void> {
     await this.store.load(person ?? null);
-    if (this.store.waiting() > 0) this.fresh.soon();
+    // Also when no photo waits: an answer given just before, here or elsewhere, is still at work.
+    if (this.store.status() !== 'error') this.fresh.soon();
   }
 
   protected confirm(row: Row): Promise<void> {

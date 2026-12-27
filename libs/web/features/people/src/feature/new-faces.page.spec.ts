@@ -811,9 +811,22 @@ describe('NewFacesPage', () => {
       expect(await answer('name', named('lyosha', 'Лёша', 7))).toMatchObject({ asOf: T2 });
     });
 
+    it('brings what follows from an answer given before the page was opened, or by another', async () => {
+      const { asks, http, pass, settle } = await render({ page: facePage([NOBODY]) });
+      expect(asks()).toEqual(['Who is this? 214 photos']);
+      await pass(6000);
+      http.expectOne(AGAIN).flush(facePage([VALYA, NOBODY], { asOf: T2 }));
+      await settle();
+      expect(asks()).toEqual(['Is this Бабушка Валя? 38 photos', 'Who is this? 214 photos']);
+    });
+
     it('asks less and less often, and stops some time after the last answer', async () => {
       const { rows, q, click, answer, http, pass } = await render();
-      await pass(60_000);
+      for (let second = 0; second < 600; second++) {
+        await pass(1000);
+        for (const request of http.match(AGAIN)) request.flush(ALL);
+      }
+      await pass(120_000);
       http.expectNone(AGAIN);
       await click(q('faces-yes', rows()[0]));
       await answer('name', named('valya', 'Бабушка Валя', 38));

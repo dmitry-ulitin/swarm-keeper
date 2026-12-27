@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
@@ -13,10 +14,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { AppearanceService, CanDirective, peopleResource } from '@swarm-keeper/web-core';
+import { AppearanceService, CanDirective, FacesApi, peopleResource } from '@swarm-keeper/web-core';
 import { PersonAvatar } from '@swarm-keeper/web-ui';
 import { type Person, newFacesResource } from '../data-access';
 import { fullName, lifeYears } from '../ui';
+import { keepFresh } from './keep-fresh';
 
 /** Typing settles this long before the list is asked again. */
 const SEARCH_MS = 300;
@@ -45,6 +47,7 @@ export class PeoplePage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly lang = inject(AppearanceService).lang;
+  private readonly facesApi = inject(FacesApi);
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   /** What the list is searched by. */
@@ -86,8 +89,33 @@ export class PeoplePage {
   /** Groups of faces nobody has said a word about, the rare ones apart; null while not known. */
   protected readonly newFaces = computed(() => (this.faces.hasValue() ? this.faces.value() : null));
 
+  /** Photos are being looked at: their faces are to show without a reload. */
+  private readonly fresh = keepFresh({
+    waiting: () => (this.newFaces()?.waiting ?? 0) > 0,
+    quiet: () => this.timer === undefined,
+    ask: (calm) => this.lookAgain(calm),
+  });
+
   constructor() {
+    const first = effect(() => {
+      const faces = this.newFaces();
+      if (!faces) return;
+      first.destroy();
+      if (faces.waiting > 0) this.fresh.soon();
+    });
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+  }
+
+  /** False: somebody is busy with the page, and the line must not move the list under them. */
+  private async lookAgain(calm: () => boolean): Promise<boolean> {
+    try {
+      const faces = await this.facesApi.groups({ limit: 1 });
+      if (!calm()) return false;
+      this.faces.set(faces);
+    } catch {
+      // The next time, perhaps.
+    }
+    return true;
   }
 
   protected search(value: string): void {
