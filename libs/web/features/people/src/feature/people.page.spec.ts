@@ -254,6 +254,21 @@ describe('PeoplePage', () => {
     expect(hook('people-faces')?.textContent?.trim()).toBe('Новые лица: 1 группа');
   });
 
+  it('asks for the new faces again when the first reading failed, then goes on while photos wait', async () => {
+    const { http, hook, wait } = await render();
+    vi.useFakeTimers();
+    http.expectOne(FACES).flush(null, { status: 500, statusText: 'x' });
+    await wait(1);
+    await wait(5_000);
+    http.expectOne(FACES).flush(faces(0, 0, 2));
+    await wait(1);
+    expect(hook('people-faces')).toBeNull();
+    await wait(10_000);
+    http.expectOne(FACES).flush(faces(1, 0));
+    await wait(1);
+    expect(hook('people-faces')?.textContent?.trim()).toBe('Новые лица: 1 группа');
+  });
+
   it('does not ask again when no photo waits', async () => {
     const { http, wait } = await render();
     vi.useFakeTimers();

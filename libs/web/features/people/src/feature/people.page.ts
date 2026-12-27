@@ -99,9 +99,10 @@ export class PeoplePage {
   constructor() {
     const first = effect(() => {
       const faces = this.newFaces();
-      if (!faces) return;
+      const failed = this.faces.error() !== undefined;
+      if (!faces && !failed) return;
       first.destroy();
-      if (faces.waiting > 0) this.fresh.soon();
+      if (failed || (faces?.waiting ?? 0) > 0) this.fresh.soon();
     });
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
   }
