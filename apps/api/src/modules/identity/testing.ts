@@ -41,7 +41,12 @@ export function ownerDatabase(): Database {
 
 export async function startAuthApp(
   controllers: Type[] = [],
-  options: { mailer?: Mailer; imports?: (Type | DynamicModule)[] } = {},
+  options: {
+    mailer?: Mailer;
+    imports?: (Type | DynamicModule)[];
+    /** Providers of the imported modules to put something else in place of. */
+    overrides?: { provide: symbol; useValue: unknown }[];
+  } = {},
 ): Promise<{ app: INestApplication; db: Database; auth: Auth }> {
   let builder = Test.createTestingModule({
     imports: [DatabaseModule, IdentityModule, ...(options.imports ?? [])],
@@ -49,6 +54,9 @@ export async function startAuthApp(
   });
   if (options.mailer) {
     builder = builder.overrideProvider(MAILER).useValue(options.mailer);
+  }
+  for (const { provide, useValue } of options.overrides ?? []) {
+    builder = builder.overrideProvider(provide).useValue(useValue);
   }
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ bodyParser: false, logger: false });

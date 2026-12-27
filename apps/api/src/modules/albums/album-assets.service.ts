@@ -16,6 +16,7 @@ import {
   toItem,
   visibleAssets,
 } from '../assets/index.js';
+import { JobsService } from '../jobs/index.js';
 import { albumRights, mayAdd, mayRemove } from './album-rights.js';
 import { AlbumsService, audit, findVisible } from './albums.service.js';
 
@@ -54,6 +55,7 @@ export class AlbumAssetsService {
   constructor(
     private readonly familyDb: FamilyDb,
     private readonly albums: AlbumsService,
+    private readonly jobs: JobsService,
   ) {}
 
   /** Oldest first, `(sort_at, id)` ascending, in cursor pages like the timeline's. */
@@ -164,7 +166,7 @@ export class AlbumAssetsService {
           const row = found.get(id)!;
           return row.ownerId === ctx.userId && row.visibility === 'private';
         });
-        if (own.length > 0) shared = await setVisibilityIn(trx, ctx, own, 'family');
+        if (own.length > 0) shared = await setVisibilityIn(trx, ctx, own, 'family', this.jobs);
       }
       const inserted = await trx
         .insertInto('albumAsset')

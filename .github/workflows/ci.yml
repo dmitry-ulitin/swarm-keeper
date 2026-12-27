@@ -42,6 +42,12 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The face models (289 MB to download) change only with the script that names them.
+      - uses: actions/cache@v6
+        with:
+          path: .models
+          key: face-models-${{ hashFiles('infra/fetch-face-models.sh') }}
+      - run: pnpm models:fetch
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm build
@@ -99,6 +105,12 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The face models (289 MB to download) change only with the script that names them.
+      - uses: actions/cache@v6
+        with:
+          path: .models
+          key: face-models-${{ hashFiles('infra/fetch-face-models.sh') }}
+      - run: pnpm models:fetch
       - run: pnpm --filter @swarm-keeper/web-e2e exec playwright install --with-deps chromium
       # The upload scenario stores bytes in Garage, bootstrapped as in the check job.
       - run: docker compose up -d --wait --wait-timeout 60 garage

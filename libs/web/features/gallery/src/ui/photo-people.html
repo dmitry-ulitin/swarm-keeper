@@ -1,0 +1,155 @@
+@if (!blank()) {
+  <section data-test="photo-people">
+    <h2 class="title" tabindex="-1">{{ 'gallery.viewer.people.title' | transloco }}</h2>
+    @if (waiting()) {
+      <p class="note" data-test="photo-people-waiting">
+        {{ 'gallery.viewer.people.waiting' | transloco }}
+      </p>
+    }
+    @if (failed()) {
+      <p class="note" role="alert">
+        {{ 'gallery.viewer.people.loadError' | transloco }}
+        <button
+          matButton="text"
+          type="button"
+          data-test="photo-people-retry"
+          (click)="retried.emit()"
+        >
+          {{ 'gallery.retry' | transloco }}
+        </button>
+      </p>
+    }
+    @if (faces().length > 0) {
+      <ul>
+        @for (face of faces(); track face.id) {
+          @let on = face.id === selected();
+          <li [class.on]="on" [attr.data-face]="face.id">
+            <button
+              type="button"
+              class="who"
+              data-test="photo-person"
+              [attr.aria-expanded]="on"
+              (click)="picked.emit(face.id)"
+            >
+              <sk-person-avatar
+                [personId]="face.person?.id ?? face.id"
+                [name]="face.state === 'named' ? (face.person?.name ?? '') : '?'"
+                [faceId]="face.id === draft() ? null : face.id"
+              />
+              <span class="name" [class.nobody]="!face.person">
+                @if (face.state === 'named') {
+                  {{ face.person?.name }}
+                } @else if (face.person) {
+                  {{ 'gallery.viewer.people.isThis' | transloco: { name: face.person.name } }}
+                } @else {
+                  {{ 'gallery.viewer.people.who' | transloco }}
+                }
+              </span>
+            </button>
+            @if (on) {
+              <div class="acts">
+                @if (face.state === 'named') {
+                  <a
+                    matButton="outlined"
+                    data-test="photo-person-card"
+                    [routerLink]="['/people', face.person?.id]"
+                    >{{ 'gallery.viewer.people.card' | transloco }}</a
+                  >
+                  @if (face.canName) {
+                    <button
+                      matButton="outlined"
+                      type="button"
+                      data-test="photo-person-other"
+                      (click)="refused.emit(face.id)"
+                    >
+                      {{ 'gallery.viewer.people.other' | transloco }}
+                    </button>
+                  }
+                  @if (canUse()) {
+                    <button
+                      matButton="outlined"
+                      type="button"
+                      data-test="photo-person-use"
+                      (click)="used.emit(face.id)"
+                    >
+                      {{ 'gallery.viewer.people.use' | transloco }}
+                    </button>
+                  }
+                } @else if (face.canName && face.person) {
+                  <button
+                    matButton="filled"
+                    type="button"
+                    data-test="photo-person-yes"
+                    (click)="confirmed.emit(face.id)"
+                  >
+                    {{ 'gallery.viewer.people.yes' | transloco }}
+                  </button>
+                  <button
+                    matButton="outlined"
+                    type="button"
+                    data-test="photo-person-no"
+                    (click)="refused.emit(face.id)"
+                  >
+                    {{ 'gallery.viewer.people.no' | transloco }}
+                  </button>
+                } @else if (face.canName) {
+                  <sk-person-pick
+                    #pick
+                    class="pick"
+                    [people]="people()"
+                    [label]="'gallery.viewer.people.who' | transloco"
+                    [placeholder]="'gallery.viewer.people.field' | transloco"
+                    [busy]="busy().includes(face.id)"
+                    (focusout)="left(face.id, $event)"
+                    (picked)="named.emit({ id: face.id, who: $event })"
+                  />
+                  <button
+                    matButton="filled"
+                    type="button"
+                    data-test="photo-person-name"
+                    (click)="pick.submit()"
+                  >
+                    {{ 'gallery.viewer.people.name' | transloco }}
+                  </button>
+                }
+                @if (face.canDelete) {
+                  <button
+                    matButton="text"
+                    type="button"
+                    data-test="photo-person-delete"
+                    (click)="removed.emit(face.id)"
+                  >
+                    {{
+                      (face.state === 'named' || face.id === draft()
+                        ? 'gallery.viewer.people.remove'
+                        : 'gallery.viewer.people.delete'
+                      ) | transloco
+                    }}
+                  </button>
+                }
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    }
+    @if (canMark()) {
+      <button
+        matButton="outlined"
+        type="button"
+        class="mark"
+        data-test="mark-person"
+        [class.drawing]="drawing()"
+        [attr.aria-pressed]="drawing()"
+        [disabled]="!canDraw()"
+        disabledInteractive
+        (click)="canDraw() && marking.emit()"
+      >
+        <mat-icon svgIcon="add" />
+        {{
+          (drawing() ? 'gallery.viewer.people.marking' : 'gallery.viewer.people.mark') | transloco
+        }}
+      </button>
+    }
+  </section>
+}

@@ -4,6 +4,15 @@
 # CI service containers). Schema work runs as the owner; the API runs as the application role.
 set -eu
 cd "$(dirname "$0")/../.."
+# The worker starts without the face models and leaves the photos waiting, so the faces scenarios
+# would only run out of time: say why instead. As the worker does, a relative path is read from here.
+MODELS=${FACE_MODELS_DIR:-.models}
+for model in det_10g.onnx w600k_r50.onnx; do
+  if [ ! -f "$MODELS/$model" ]; then
+    echo "No face model $MODELS/$model: run pnpm models:fetch" >&2
+    exit 1
+  fi
+done
 export NODE_ENV=development
 export DATABASE_OWNER_URL=postgres://swarm:swarm@127.0.0.1:5432/swarm_keeper_e2e
 export DATABASE_URL=postgres://swarm_app:swarm_app@127.0.0.1:5432/swarm_keeper_e2e

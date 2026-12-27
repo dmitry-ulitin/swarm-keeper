@@ -26,6 +26,13 @@ export {
   toggleGroup,
   togglePick,
 } from './picks';
+export {
+  type Box,
+  FacesApi,
+  type FaceTarget,
+  type GroupsQuery,
+  type Who,
+} from './people/faces-api';
 export { PeopleApi, peopleResource } from './people/people-api';
 export { provideWebCore } from './provide-web-core';
 export { type MayLeave, UnsavedChanges, keepUnsaved } from './unsaved-changes';

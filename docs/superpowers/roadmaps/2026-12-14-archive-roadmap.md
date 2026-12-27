@@ -36,7 +36,7 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A12 | A personal archive | A11d | While a family has one member, nothing in the interface speaks of private and family: it looks like one person's archive |
 | A13 | People: cards with contacts | A12 | One list of people with names, dates, contacts and a note; every member has a card; People is a section of its own |
 | A14 | Family tree | A13 | Kinship between people and a way to look at it |
-| A15 | Faces on photos | A13 | Faces on photos marked with people |
+| A15 | Faces on photos | A13 | The archive finds faces and groups the ones that look alike, a group is named once, and photos are found by the people on them |
 
 A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise. A5 waits for the home NAS (its design is written, not yet approved), so A6a went ahead of it on 2026-12-15; A6 was split into A6a, A6b and A6c.
 
@@ -214,7 +214,9 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 ### A15. Faces on photos
 
-- Faces on photos point at the people of A13. To be settled in its design. It needs only A13, so it can swap with A14.
+- **Settled** (design `docs/superpowers/specs/2026-12-26-faces-design.md`, plan `docs/superpowers/plans/2026-12-26-faces.md`): the worker finds faces on every photo and puts similar ones together; nobody gets a name without a person's confirmation. New faces, opened from People, is where groups are confirmed, named or deleted. The viewer shows who is on a photo and takes corrections and faces marked by hand; cards have a face and their photos; the photos page is filtered by one or several people. Viewers name too. What anyone sees depends only on the photos they see. The model (InsightFace `buffalo_l`) is licensed for non-commercial research only.
+- **Left for later:** how careful the grouping is gets tuned on real photos once the archive runs; replacing the model if the project stops being personal.
+- **Left for later (the owner, 2026-12-26):** taking the faces and names already marked in Lightroom from a photo's metadata (XMP face regions, in the file or in an `.xmp` beside a RAW). A piece of work of its own, possibly after this step.
 
 ## Carried items
 

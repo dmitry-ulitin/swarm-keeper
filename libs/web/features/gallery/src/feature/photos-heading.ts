@@ -16,6 +16,10 @@ import type { PhotosFilter } from './photos-filter';
       <sk-filter-button
         [sections]="filter().sections()"
         [active]="filter().conditions()"
+        [people]="filter().people()"
+        (opened)="filter().readPeople()"
+        (personToggled)="filter().togglePerson($event)"
+        (peopleRetried)="filter().readPeople()"
         (changed)="filter().change($event)"
         (cleared)="filter().clear()"
       />

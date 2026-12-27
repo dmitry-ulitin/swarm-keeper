@@ -5,7 +5,7 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
-import type { Transaction } from 'kysely';
+import { type Transaction, sql } from 'kysely';
 import { type JobWithMetadata, PgBoss, fromKysely } from 'pg-boss';
 import type { DB } from '../../database/index.js';
 import { JOBS_OPTIONS, type JobsOptions } from './jobs-options.js';
@@ -72,10 +72,40 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       retryDelay?: number;
       retryBackoff?: boolean;
       expireInSeconds?: number;
+      /** Seconds before the job may start. */
+      startAfter?: number;
+      /** A queue starts its jobs from the highest (default 0) down, then in the order sent. */
+      priority?: number;
     } = {},
   ): Promise<void> {
     await this.ensureQueue(name);
     await this.boss.send(name, data, { ...options, db: fromKysely(trx) });
+  }
+
+  /**
+   * The jobs of a queue nobody began yet, put off ones too, whose data has all of `data`; with
+   * `minPriority`, only from there up. A job is seen once its transaction is through, and
+   * everything else that transaction wrote with it.
+   */
+  async waiting<T extends object>(
+    trx: Transaction<DB>,
+    name: string,
+    data: Partial<T>,
+    minPriority?: number,
+  ): Promise<{ id: string; data: T }[]> {
+    const { rows } = await sql<{ id: string; data: T }>`select id, data from pgboss.job
+      where name = ${name} and state < 'active' and not blocked
+        and data @> ${JSON.stringify(data)}::jsonb
+        ${minPriority === undefined ? sql`` : sql`and priority >= ${minPriority}`}`.execute(trx);
+    return rows;
+  }
+
+  /** Takes jobs that wait out of a queue: what they ask for is done. One begun meanwhile goes on. */
+  async drop(trx: Transaction<DB>, name: string, jobs: readonly { id: string }[]): Promise<void> {
+    if (jobs.length === 0) return;
+    const ids = jobs.map((job) => job.id);
+    await sql`delete from pgboss.job where name = ${name} and id = any(${ids}::uuid[])
+      and state < 'active'`.execute(trx);
   }
 
   /**

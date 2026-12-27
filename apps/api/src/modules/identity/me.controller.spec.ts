@@ -33,7 +33,7 @@ describe('GET /me', () => {
       .set('x-forwarded-for', clientIp());
   }
 
-  it('describes a viewer: read-only permissions, no 2FA prompt', async () => {
+  it('describes a viewer: permissions to read and name faces, no 2FA prompt', async () => {
     const { familyId } = await createFamily(db);
     const user = await createMember(db, familyId, 'viewer');
     const res = await me(await sessionFor(auth, db, user.id, familyId)).expect(200);
@@ -50,7 +50,7 @@ describe('GET /me', () => {
       families: [{ id: familyId, name: 'Family', role: 'viewer', memberCount: 2 }],
       activeFamilyId: familyId,
       role: 'viewer',
-      permissions: ['album:read', 'asset:read'],
+      permissions: ['album:read', 'asset:read', 'face:name'],
       twoFactorRequired: false,
       newcomers: [],
       personId: expect.any(String),

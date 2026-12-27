@@ -5,15 +5,23 @@ import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import type { AlbumNeighbors, AssetDetails, AssetNeighbors, FilterQuery } from '../data-access';
-import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
+import {
+  AppearanceService,
+  AuthService,
+  FacesApi,
+  PeopleApi,
+  provideWebCore,
+} from '@swarm-keeper/web-core';
 import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AlbumStore,
   PRELOAD,
+  PhotoFacesStore,
   TimelineApi,
   TimelineStore,
+  VIEWER_POLL_MS,
   ViewerApi,
   ViewerStore,
 } from '../data-access';
@@ -142,20 +150,43 @@ async function open(
       provideTranslocoScope('gallery'),
       provideRouter([
         { path: '', component: Timeline },
-        { path: 'photos/:id', component: ViewerPage, providers: [ViewerStore] },
+        { path: 'photos/:id', component: ViewerPage, providers: [ViewerStore, PhotoFacesStore] },
+        // As in the app: the outlet belongs to the page beneath, which another page does not have yet.
+        { path: 'elsewhere', component: Timeline },
+        {
+          path: 'beneath',
+          component: AlbumHost,
+          children: [
+            {
+              path: 'photos/:id',
+              component: ViewerPage,
+              providers: [ViewerStore, PhotoFacesStore],
+            },
+          ],
+        },
         {
           path: 'albums/:albumId',
           component: AlbumHost,
           providers: [{ provide: AlbumStore, useValue: album }],
           children: [
             { path: '', pathMatch: 'full', children: [] },
-            { path: 'photos/:id', component: ViewerPage, providers: [ViewerStore] },
+            {
+              path: 'photos/:id',
+              component: ViewerPage,
+              providers: [ViewerStore, PhotoFacesStore],
+            },
           ],
         },
       ]),
       { provide: ViewerApi, useValue: api },
       { provide: TimelineApi, useValue: api },
       { provide: PRELOAD, useValue: () => undefined },
+      // Who is on the photo has tests of its own (viewer-faces.spec.ts).
+      {
+        provide: FacesApi,
+        useValue: { ofPhoto: vi.fn(async () => ({ status: 'ready', faces: [] })) },
+      },
+      { provide: PeopleApi, useValue: { list: vi.fn(async () => ({ people: [] })) } },
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: TimelineStore, useValue: timeline },
@@ -342,6 +373,30 @@ describe('ViewerPage', () => {
     expect(failed.q('viewer-video-failed')?.textContent).toContain('Скачайте');
   });
 
+  it.each(['processing', 'failed'] as const)(
+    'a poster not there yet is asked for again with a video read anew (%s), not after a star',
+    async (status) => {
+      const api = new FakeApi();
+      const video = (now: 'processing' | 'failed') => async () =>
+        details('v', { kind: 'video', durationMs: 1000, video: { status: now } });
+      api.detailsOf['v'] = video('processing');
+      const timers = vi.spyOn(globalThis, 'setTimeout');
+      const v = await open('/photos/v', { api });
+      v.q('viewer-poster')!.dispatchEvent(new Event('error'));
+      await v.settle();
+      expect(v.q('viewer-poster')).toBeNull();
+      await v.key('f', { code: 'KeyF' });
+      expect(api.setFavorite).toHaveBeenCalled();
+      expect(v.q('viewer-poster')).toBeNull();
+      api.detailsOf['v'] = video(status);
+      const poll = timers.mock.calls.find(([, delay]) => delay === VIEWER_POLL_MS)![0];
+      (poll as () => void)();
+      await v.settle();
+      expect(v.q('viewer-poster')).not.toBeNull();
+      timers.mockRestore();
+    },
+  );
+
   it('closing tells the timeline what was shown last', async () => {
     const v = await open('/photos/b');
     await v.key('ArrowRight');
@@ -352,6 +407,17 @@ describe('ViewerPage', () => {
     });
     await v.key('Escape');
     expect(v.timeline.reveal).toHaveBeenCalledExactlyOnceWith('c');
+  });
+
+  it('opened from a tile of another page, closing goes back to that page', async () => {
+    const v = await open('/elsewhere');
+    // The app's router listens to the browser's history from its first navigation on.
+    v.router.setUpLocationChangeListener();
+    await v.router.navigate(['/beneath/photos/b'], { state: { fromTimeline: true } });
+    await v.settle();
+    expect(v.q('viewer')).not.toBeNull();
+    await v.key('Escape');
+    await vi.waitFor(() => expect(v.router.url).toBe('/elsewhere'));
   });
 
   it('closing in an album returns focus to the tile', async () => {

@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import type { Transaction } from 'kysely';
-import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
+import { type DB, type FamilyContext, FamilyDb, unlessDeadlocked } from '../../database/index.js';
 import {
   MAX_IDS,
   hideOwnTrashedIn,
@@ -8,6 +8,7 @@ import {
   setVisibilityIn,
   visibleAssets,
 } from '../assets/index.js';
+import { JobsService } from '../jobs/index.js';
 import { audit, othersPhotos, visibleAlbums } from './albums.service.js';
 
 /** What everyone in the family sees; `canHide`: some of it is the caller's to make private. */
@@ -30,7 +31,10 @@ export interface Shown {
  */
 @Injectable()
 export class ShownService {
-  constructor(private readonly familyDb: FamilyDb) {}
+  constructor(
+    private readonly familyDb: FamilyDb,
+    private readonly jobs: JobsService,
+  ) {}
 
   count(ctx: FamilyContext): Promise<Shown> {
     return this.familyDb.run(ctx, (trx) => shown(trx, ctx));
@@ -42,7 +46,7 @@ export class ShownService {
    * Only while they are alone: it must never take photos away from relatives.
    */
   hide(ctx: FamilyContext): Promise<Shown> {
-    return this.familyDb.run(ctx, async (trx) => {
+    const work = async (trx: Transaction<DB>) => {
       // A joining insert holds a share of this row: one of the two waits for the other.
       await trx
         .selectFrom('organization')
@@ -60,9 +64,9 @@ export class ShownService {
       const assets = await ownAssets(trx, ctx).orderBy('asset.id').execute();
       const ids = assets.map((row) => row.id);
       for (let i = 0; i < ids.length; i += MAX_IDS) {
-        await setVisibilityIn(trx, ctx, ids.slice(i, i + MAX_IDS), 'private');
+        await setVisibilityIn(trx, ctx, ids.slice(i, i + MAX_IDS), 'private', this.jobs);
       }
-      await hideOwnTrashedIn(trx, ctx);
+      await hideOwnTrashedIn(trx, ctx, this.jobs);
       const albums = await ownAlbums(trx, ctx).orderBy('album.id').forUpdate('album').execute();
       for (const { id } of albums) {
         await trx
@@ -73,7 +77,8 @@ export class ShownService {
         await audit(trx, ctx, id, 'album.visibility', { from: 'family', to: 'private' });
       }
       return shown(trx, ctx);
-    });
+    };
+    return unlessDeadlocked(() => this.familyDb.run(ctx, work));
   }
 }
 

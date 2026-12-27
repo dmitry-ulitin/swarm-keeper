@@ -46,7 +46,10 @@ export function navSection(url: string): 'photos' | 'albums' | 'documents' | 'pe
 /** Pages made of photo tiles or album cards use the whole window; text and forms keep a column. */
 export function isWide(url: string): boolean {
   const path = url.split(/[?#]/)[0] ?? '';
-  return ['photos', 'albums'].includes(navSection(url) ?? '') || under(path, '/trash');
+  return (
+    ['photos', 'albums'].includes(navSection(url) ?? '') ||
+    ['/trash', '/people/faces'].some((page) => under(path, page))
+  );
 }
 
 /**

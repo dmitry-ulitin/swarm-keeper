@@ -1,0 +1,134 @@
+@let question =
+  row().person
+    ? ('people.faces.isThis' | transloco: { name: row().person?.name })
+    : ('people.faces.who' | transloco);
+<div class="faces" role="group" [attr.aria-label]="question" (keydown)="move($event)">
+  @for (face of shown(); track face.id) {
+    @let out = row().out.has(face.id);
+    <span class="face" [class.out]="out" [attr.data-face]="face.id">
+      <button
+        type="button"
+        class="picture"
+        data-test="faces-face"
+        [attr.data-id]="face.id"
+        [tabindex]="stop() === face.id ? 0 : -1"
+        [attr.aria-pressed]="out"
+        [attr.aria-label]="'people.faces.face' | transloco: { number: $index + 1 }"
+        [title]="(out ? 'people.faces.putBack' : 'people.faces.takeOut') | transloco"
+        (focus)="current.set(face.id)"
+        (click)="toggled.emit(face.id)"
+      >
+        <img
+          alt=""
+          loading="lazy"
+          decoding="async"
+          [src]="'/api/v1/faces/' + face.id + '/picture'"
+        />
+        @if (out) {
+          <mat-icon svgIcon="close" aria-hidden="true" />
+        }
+      </button>
+      <button
+        type="button"
+        class="photo"
+        data-test="faces-photo"
+        [tabindex]="stop() === face.id ? 0 : -1"
+        [attr.aria-label]="'people.faces.photo' | transloco"
+        [title]="'people.faces.photo' | transloco"
+        (click)="photo.emit(face)"
+      >
+        <mat-icon svgIcon="image" aria-hidden="true" />
+      </button>
+    </span>
+  }
+  @if (!row().open && rest() > 0) {
+    <button
+      #restButton
+      type="button"
+      class="rest"
+      data-test="faces-more"
+      aria-expanded="false"
+      [attr.aria-label]="'people.faces.showAll' | transloco: { count: row().count }"
+      (click)="expand()"
+    >
+      {{ 'people.faces.more' | transloco: { count: rest() } }}
+    </button>
+  }
+  @if (row().open && row().next !== null && row().reading !== 'error') {
+    <span #end class="end"></span>
+  }
+</div>
+@if (row().open && row().reading === 'error') {
+  <p class="failed" role="alert">
+    {{ 'people.faces.moreFailed' | transloco }}
+    <button matButton="text" type="button" data-test="faces-more-retry" (click)="more.emit()">
+      {{ 'people.faces.tryAgain' | transloco }}
+    </button>
+  </p>
+}
+
+<div class="ask">
+  <p class="question" tabindex="-1" #asked>
+    {{ question }}
+    <span class="count">{{ 'people.faces.photos' | transloco: { count: left() } }}</span>
+  </p>
+  <div class="acts">
+    @if (row().person) {
+      <button
+        #yes
+        matButton="filled"
+        type="button"
+        data-test="faces-yes"
+        [disabled]="left() === 0"
+        (click)="answer($event, confirmed)"
+      >
+        {{ 'people.faces.yes' | transloco: { count: left() } }}
+      </button>
+      <button
+        matButton="outlined"
+        type="button"
+        data-test="faces-no"
+        (click)="answer($event, refused)"
+      >
+        {{ 'people.faces.no' | transloco }}
+      </button>
+    } @else {
+      <sk-person-pick
+        class="pick"
+        [people]="offered()"
+        [label]="'people.faces.who' | transloco"
+        [placeholder]="'people.faces.field' | transloco"
+        [text]="typed()"
+        (input)="onTyped($event)"
+        (keydown)="onPickKey($event)"
+        (focusout)="onPickLeft()"
+        (picked)="onPicked($event)"
+      />
+      <button
+        matButton="filled"
+        type="button"
+        data-test="faces-name"
+        [disabled]="left() === 0"
+        (click)="submit($event)"
+      >
+        {{ 'people.faces.name' | transloco }}
+      </button>
+      @if (canDelete()) {
+        <button
+          matButton="text"
+          type="button"
+          data-test="faces-delete"
+          [disabled]="left() === 0"
+          (click)="answer($event, removed)"
+        >
+          {{ 'people.faces.delete' | transloco }}
+        </button>
+      }
+    }
+    @if (row().open) {
+      <button matButton="text" type="button" data-test="faces-fold" (click)="fold()">
+        {{ 'people.faces.fold' | transloco }}
+      </button>
+    }
+  </div>
+</div>

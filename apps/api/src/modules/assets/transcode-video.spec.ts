@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
+import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, videoKey } from '../storage/index.js';
 import { ProcessBlob } from './process-blob.js';
 import { PurgeService, purgeAssets } from './trash/purge.service.js';
@@ -162,7 +163,7 @@ describe('TranscodeVideo', () => {
         .set({ deletedAt: new Date() })
         .where('id', '=', s.assetId)
         .execute();
-      await purgeAssets(trx, s.ctx.familyId, null, [s.assetId]);
+      await purgeAssets(trx, s.ctx.familyId, null, [s.assetId], app.get(JobsService));
     });
   }
   const sweep = (familyId: string) => app.get(PurgeService).sweep(familyId);

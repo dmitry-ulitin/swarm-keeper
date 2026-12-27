@@ -37,6 +37,19 @@
     }
   </mat-form-field>
 
+  @if (newFaces(); as faces) {
+    @if (faces.total > 0 || faces.rare > 0) {
+      <a class="faces" routerLink="/people/faces" data-test="people-faces">
+        @if (faces.total > 0) {
+          {{ 'people.faces.line' | transloco: { count: faces.total } }}
+        } @else {
+          {{ 'people.faces.lineRare' | transloco }}
+        }
+        <mat-icon svgIcon="chevron_right" aria-hidden="true" />
+      </a>
+    }
+  }
+
   @if (people.error()) {
     <p class="note" role="alert">
       {{ 'people.loadError' | transloco }}
@@ -49,7 +62,7 @@
       @for (row of rows(); track row.id) {
         <li>
           <a class="row" [routerLink]="['/people', row.id]" data-test="person-row">
-            <sk-person-avatar [personId]="row.id" [name]="row.name" />
+            <sk-person-avatar [personId]="row.id" [name]="row.name" [faceId]="row.faceId" />
             <span class="who">
               <span class="name">{{ row.name }}</span>
               @if (row.about) {

@@ -20,7 +20,7 @@ import type { Condition } from './filter-panel';
  * t(gallery.filter.chip.favorite.yes, gallery.filter.chip.show.mine, gallery.filter.chip.show.private,
  * gallery.filter.chip.uploaded.day, gallery.filter.chip.uploaded.week,
  * gallery.filter.chip.uploaded.month, gallery.filter.chip.kind.photo,
- * gallery.filter.chip.kind.video)
+ * gallery.filter.chip.kind.video, gallery.filter.chip.person, gallery.filter.person.unknown)
  */
 @Component({
   selector: 'sk-filter-chips',
@@ -34,11 +34,17 @@ import type { Condition } from './filter-panel';
 export class FilterChips {
   readonly active = input.required<readonly Condition[]>();
   readonly disabled = input(false);
-  /** The key of the condition to take off. */
-  readonly removed = output<string>();
+  /** The condition to take off. */
+  readonly removed = output<Condition>();
   readonly cleared = output<void>();
   /** The last condition went with the keyboard's focus on it: the page finds it another place. */
   readonly lastGone = output<void>();
+
+  /** The text of a condition that has no name of its own. */
+  protected textOf({ key, value, unknown }: Condition): string {
+    if (unknown) return 'gallery.filter.person.unknown';
+    return key === 'person' ? 'gallery.filter.chip.person' : `gallery.filter.chip.${key}.${value}`;
+  }
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 

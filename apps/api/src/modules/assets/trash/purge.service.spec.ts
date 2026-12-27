@@ -2,9 +2,12 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, type FamilyContext, FamilyDb } from '../../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { faceKit } from '../../faces/testing.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { createMember } from '../../identity/testing.js';
+import { JobsService } from '../../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../../storage/index.js';
 import { ProcessBlob } from '../process-blob.js';
 import { startArchiveApp, storedFixture } from '../testing.js';
@@ -85,7 +88,9 @@ describe('purge', () => {
     const keys = await keysOf(s.ctx, s.blobId);
     expect(keys).toHaveLength(5);
     await trash(s.ctx, s.assetId);
-    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, s.ctx.userId, [s.assetId]));
+    await familyDb.run(s.ctx, (trx) =>
+      purgeAssets(trx, s.ctx.familyId, s.ctx.userId, [s.assetId], app.get(JobsService)),
+    );
     await purge.sweep(s.ctx.familyId);
     const r = await rows(s.ctx, s.blobId, s.assetId);
     expect([r.asset, r.blob, r.derivatives, r.meta, r.orphans]).toEqual([[], [], [], [], []]);
@@ -117,23 +122,70 @@ describe('purge', () => {
     const trashedTwin = await add(true);
     const keys = await keysOf(s.ctx, s.blobId);
     await trash(s.ctx, s.assetId);
-    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [s.assetId]));
+    await familyDb.run(s.ctx, (trx) =>
+      purgeAssets(trx, s.ctx.familyId, null, [s.assetId], app.get(JobsService)),
+    );
     await purge.sweep(s.ctx.familyId);
     let r = await rows(s.ctx, s.blobId, s.assetId);
     expect([r.asset, r.blob.length, r.derivatives.length, r.orphans]).toEqual([[], 1, 3, []]);
     const live = await add(false);
-    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [trashedTwin.id]));
+    await familyDb.run(s.ctx, (trx) =>
+      purgeAssets(trx, s.ctx.familyId, null, [trashedTwin.id], app.get(JobsService)),
+    );
     await purge.sweep(s.ctx.familyId);
     r = await rows(s.ctx, s.blobId, live.id);
     expect([r.asset.length, r.blob.length, r.derivatives.length, r.orphans]).toEqual([1, 1, 3, []]);
     for (const key of keys) expect(await storage.head(key)).not.toBeNull();
   });
 
+  it('purge parks the pictures of faces: a drawn one with its photo, found ones with the bytes', async () => {
+    const { newFamily, seed, seedFace } = faceKit(() => ({ app, db, auth }));
+    const family = newFamily();
+    const a = await family.person();
+    const b = await family.person();
+    const mine = await seed(a, { deleted: true });
+    const theirs = await seed(b, { blobId: mine.blobId, deleted: true });
+    await seedFace(a, mine.id);
+    for (const { who, id, key } of [
+      { who: a, id: mine.id, key: 'drawn-a' },
+      { who: b, id: theirs.id, key: 'drawn-b' },
+    ]) {
+      const drawn = await seedFace(who, id, { drawn: true });
+      await familyDb.run(who.ctx, (trx) =>
+        trx.updateTable('face').set({ pictureKey: key }).where('id', '=', drawn).execute(),
+      );
+    }
+    const state = () =>
+      familyDb.run(a.ctx, async (trx) => ({
+        found: (await trx.selectFrom('blobFace').select('pictureKey').execute()).map(
+          (r) => r.pictureKey,
+        ),
+        parked: (
+          await trx.selectFrom('orphanObject').select('storageKey').orderBy('storageKey').execute()
+        ).map((r) => r.storageKey),
+        faces: (await trx.selectFrom('face').select('assetId').execute()).map((r) => r.assetId),
+      }));
+    const purgeOne = (id: string) =>
+      familyDb.run(a.ctx, (trx) =>
+        purgeAssets(trx, a.ctx.familyId, null, [id], app.get(JobsService)),
+      );
+    const { found } = await state();
+    expect(found).toHaveLength(1);
+    await purgeOne(mine.id);
+    expect(await state()).toEqual({ found, parked: ['drawn-a'], faces: [theirs.id] });
+    await purgeOne(theirs.id);
+    const end = await state();
+    expect([end.found, end.faces]).toEqual([[], []]);
+    expect(end.parked).toEqual(expect.arrayContaining(['drawn-a', 'drawn-b', ...found]));
+  });
+
   it('purge leaves an asset that is no longer in the trash (restored meanwhile)', async () => {
     const s = await storedFixture(app, db, auth, 'exif-orient6.jpg', 'image/jpeg');
     await app.get(ProcessBlob).run(s.job);
     // A purge picked the id while it was in the trash; a restore won the row before the delete.
-    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [s.assetId]));
+    await familyDb.run(s.ctx, (trx) =>
+      purgeAssets(trx, s.ctx.familyId, null, [s.assetId], app.get(JobsService)),
+    );
     await purge.sweep(s.ctx.familyId);
     const r = await rows(s.ctx, s.blobId, s.assetId);
     expect([r.asset.length, r.blob.length, r.derivatives.length]).toEqual([1, 1, 3]);
@@ -148,12 +200,12 @@ describe('purge', () => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     const first = familyDb.run(s.ctx, async (trx) => {
-      await purgeAssets(trx, s.ctx.familyId, null, [s.assetId]);
+      await purgeAssets(trx, s.ctx.familyId, null, [s.assetId], app.get(JobsService));
       await held;
     });
     await new Promise((resolve) => setTimeout(resolve, 150));
     const second = familyDb.run(s.ctx, (trx) =>
-      purgeAssets(trx, s.ctx.familyId, null, [s.assetId]),
+      purgeAssets(trx, s.ctx.familyId, null, [s.assetId], app.get(JobsService)),
     );
     await new Promise((resolve) => setTimeout(resolve, 150));
     release();
@@ -166,7 +218,9 @@ describe('purge', () => {
     const s = await storedFixture(app, db, auth, 'exif-orient6.jpg', 'image/jpeg');
     await app.get(ProcessBlob).run(s.job);
     await trash(s.ctx, s.assetId);
-    await familyDb.run(s.ctx, (trx) => purgeAssets(trx, s.ctx.familyId, null, [s.assetId]));
+    await familyDb.run(s.ctx, (trx) =>
+      purgeAssets(trx, s.ctx.familyId, null, [s.assetId], app.get(JobsService)),
+    );
     let failures = 1;
     const flaky: BlobStorage = Object.create(storage, {
       delete: {

@@ -29,6 +29,7 @@
     "kysely": "catalog:",
     "libheif-js": "catalog:",
     "nodemailer": "10.6.1",
+    "onnxruntime-node": "catalog:",
     "pdfjs-dist": "catalog:",
     "pg": "catalog:",
     "pg-boss": "catalog:",

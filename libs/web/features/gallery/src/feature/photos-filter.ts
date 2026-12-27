@@ -1,18 +1,28 @@
-import { type Signal, computed, inject } from '@angular/core';
+import {
+  type Signal,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AuthService } from '@swarm-keeper/web-core';
+import { AuthService, PeopleApi } from '@swarm-keeper/web-core';
 import {
+  type ChoiceKey,
   FILTER_SECTIONS,
-  type FilterKey,
+  MAX_PEOPLE,
   NO_FILTER,
+  type Person,
   type TimelineFilter,
   activeConditions,
   filterParams,
   parseFilter,
   sameFilter,
 } from '../data-access';
-import type { ConditionChange, Level } from '../ui';
+import type { Condition, ConditionChange, Level, PeopleChoice } from '../ui';
 
 /** Where each level of the photos page lives. */
 export const LEVEL_PATH: Record<Level, string> = { years: '/years', months: '/months', all: '/' };
@@ -24,13 +34,31 @@ export const LEVEL_PATH: Record<Level, string> = { years: '/years', months: '/mo
 export class PhotosFilter {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly api = inject(PeopleApi);
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
 
   readonly value = computed<TimelineFilter>(
     () => parseFilter(this.params(), this.auth.personal()),
     { equal: sameFilter },
   );
-  readonly conditions = computed(() => activeConditions(this.value()));
+  /** What was asked for last: the address follows a moment later, and two presses may be faster. */
+  private readonly asked = linkedSignal(() => this.value());
+  /** The family's people as last read; null: not read yet. They are asked for when needed. */
+  private readonly known = signal<readonly Person[] | null>(null);
+  private readonly failed = signal(false);
+  private readings = 0;
+  readonly people = computed<PeopleChoice>(() => ({
+    ...{ list: this.known(), failed: this.failed(), max: MAX_PEOPLE },
+  }));
+  /** The conditions that are on, with the names of people. */
+  readonly conditions = computed<Condition[]>(() => {
+    const known = this.known();
+    return activeConditions(this.value()).map((condition) => {
+      if (condition.key !== 'person' || !known) return condition;
+      const label = known.find(({ id }) => id === condition.value)?.name;
+      return label === undefined ? { ...condition, unknown: true } : { ...condition, label };
+    });
+  });
   /** What the panel offers the caller. */
   readonly sections = computed(() => {
     const uploads = this.auth.permissions().includes('asset:create');
@@ -40,10 +68,46 @@ export class PhotosFilter {
     );
   });
 
-  constructor(readonly level: Signal<Level>) {}
+  constructor(readonly level: Signal<Level>) {
+    // Somebody in the address needs a name.
+    effect(() => {
+      if (this.value().person.length === 0) return;
+      untracked(() => {
+        if (!this.known() && this.auth.activeFamily()) void this.readPeople();
+      });
+    });
+  }
+
+  /** Reads the people; those known stay until then, or if it fails. */
+  async readPeople(): Promise<void> {
+    const mine = ++this.readings;
+    try {
+      const { people } = await this.api.list();
+      if (mine !== this.readings) return;
+      this.known.set(people);
+      this.failed.set(false);
+    } catch {
+      if (mine === this.readings) this.failed.set(true);
+    }
+  }
 
   change({ key, value }: ConditionChange): void {
-    this.go({ ...this.value(), [key as FilterKey]: value });
+    this.go({ ...this.asked(), [key as ChoiceKey]: value });
+  }
+
+  /** Asks for photos of somebody too, or no longer. */
+  togglePerson(id: string): void {
+    const { person } = this.asked();
+    const others = person.filter((one) => one !== id);
+    const adding = others.length === person.length;
+    // The panel offers nobody more then, but two presses may be faster than it.
+    if (adding && person.length >= MAX_PEOPLE) return;
+    this.go({ ...this.asked(), person: adding ? [...person, id] : others });
+  }
+
+  remove({ key, value }: Condition): void {
+    if (key === 'person') this.togglePerson(value);
+    else this.change({ key, value: null });
   }
 
   clear(): void {
@@ -51,6 +115,7 @@ export class PhotosFilter {
   }
 
   private go(filter: TimelineFilter): void {
+    this.asked.set(filter);
     void this.router.navigate([LEVEL_PATH[this.level()]], {
       // The page keeps its place by itself: the one in the address was for opening it.
       queryParams: { ...filterParams(filter), at: null },

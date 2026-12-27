@@ -22,9 +22,25 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
 import { map } from 'rxjs';
-import { AlbumStore, type FilterQuery, TimelineStore, ViewerStore } from '../data-access';
-import { InfoPanel, type MediaItem, MediaView, formatOffset, formatTaken } from '../ui';
+import {
+  AlbumStore,
+  DRAFT,
+  type FilterQuery,
+  PhotoFacesStore,
+  TimelineStore,
+  ViewerStore,
+} from '../data-access';
+import {
+  FaceFrames,
+  InfoPanel,
+  type MediaItem,
+  MediaView,
+  PhotoPeople,
+  formatOffset,
+  formatTaken,
+} from '../ui';
 import { AddToAlbum } from './add-to-album';
+import { FaceAnswers } from './face-answers';
 import { FavoriteStar } from './favorite-star';
 
 /** Keys the viewer answers to, besides F on any keyboard layout, unless a field or a playing video has focus. */
@@ -53,17 +69,20 @@ const NO_QUERY: FilterQuery = {};
 @Component({
   selector: 'sk-viewer-page',
   imports: [
+    FaceFrames,
     InfoPanel,
     MatButtonModule,
     MatIconModule,
     MatMenuModule,
     MediaView,
+    PhotoPeople,
     TranslocoPipe,
     MatTooltipModule,
   ],
   templateUrl: './viewer.page.html',
   // The viewer is dark in both themes: its tooltips take the viewer's colors (styles.scss).
   providers: [
+    FaceAnswers,
     {
       provide: MAT_TOOLTIP_DEFAULT_OPTIONS,
       useValue: { tooltipClass: 'sk-viewer-tooltip', showDelay: 300 },
@@ -115,13 +134,37 @@ export class ViewerPage {
   private alive = true;
 
   /** Opened from a tile: closing goes back in history, so the page beneath keeps its place. */
-  private readonly fromTile =
-    this.router.currentNavigation()?.extras.state?.['fromTimeline'] === true ||
-    this.router.currentNavigation()?.extras.state?.['fromAlbum'] === true;
+  private readonly fromTile = this.openedFromTile();
   private readonly id = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('id') ?? '')),
     { requireSync: true },
   );
+  protected readonly faces = inject(PhotoFacesStore);
+  protected readonly answers = inject(FaceAnswers);
+  private readonly people = viewChild(PhotoPeople);
+  protected readonly draft = DRAFT;
+  /** The photo whose people are shown: with Information open, and once it has its previews. */
+  protected readonly peopled = computed(() => {
+    const details = this.store.details();
+    if (!this.store.panelOpen() || details?.kind !== 'photo') return null;
+    return details.width && details.height ? details.id : null;
+  });
+  private readonly mediaView = viewChild(MediaView);
+  /** The picture their frames lie on: as shown, and not before it is. */
+  protected readonly picture = computed(() =>
+    this.peopled() ? (this.mediaView()?.shown() ?? null) : null,
+  );
+  protected readonly canMark = computed(() => this.auth.permissions().includes('face:name'));
+  /** The selected face can go on its person's card: the caller may edit it, and it has another. */
+  protected readonly canUse = computed(() => {
+    const face = this.faces.faces().find(({ id }) => id === this.faces.selected());
+    if (face?.state !== 'named') return false;
+    const person = this.faces.people().find(({ id }) => id === face.person?.id);
+    if (!person || person.faceId === face.id) return false;
+    return (
+      this.auth.permissions().includes('asset:create') || person.userId === this.auth.user()?.id
+    );
+  });
   private readonly dialog = viewChild<ElementRef<HTMLElement>>('dialog');
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
   private swipeStart: { x: number; y: number } | null = null;
@@ -156,6 +199,7 @@ export class ViewerPage {
   protected readonly original = computed(() => `/api/v1/assets/${this.id()}/original`);
 
   constructor() {
+    this.answers.list = this.people;
     this.store.setAlbum(this.albumId);
     effect(() => {
       const id = this.id();
@@ -164,6 +208,10 @@ export class ViewerPage {
         this.store.setFilter(query);
         void this.store.show(id);
       });
+    });
+    effect(() => {
+      const id = this.peopled();
+      untracked(() => void this.faces.show(id));
     });
     effect(() => {
       const neighbors = this.store.neighbors();
@@ -185,6 +233,7 @@ export class ViewerPage {
     root.style.background = 'var(--viewer-bg)';
     inject(DestroyRef).onDestroy(() => {
       this.alive = false;
+      this.faces.leave();
       root.style.overflow = '';
       root.style.background = '';
       const shown = this.store.landing();
@@ -210,6 +259,15 @@ export class ViewerPage {
     this.step('next', this.store.nextId());
   }
 
+  private openedFromTile(): boolean {
+    // Opened from another page (People), the viewer is made when the navigation is over: the
+    // outlet comes with the page beneath. The entry in history still has the state.
+    const state =
+      this.router.currentNavigation()?.extras.state ??
+      (this.location.getState() as Record<string, unknown> | null);
+    return state?.['fromTimeline'] === true || state?.['fromAlbum'] === true;
+  }
+
   protected close(): void {
     if (this.fromTile) this.location.back();
     else if (this.albumId) void this.router.navigateByUrl(`/albums/${this.albumId}`);
@@ -225,9 +283,17 @@ export class ViewerPage {
     const star = event.code === 'KeyF';
     if (!(star || KEYS.has(event.key)) || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target instanceof Element ? event.target : null;
+    // An open list has taken Escape before it gets here.
+    if (event.key === 'Escape' && this.answers.leaveOff()) {
+      event.preventDefault();
+      return;
+    }
+    if (this.faces.engaged()) return;
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
     // A focused video seeks with the arrows.
     if (target?.closest('video') && event.key.startsWith('Arrow')) return;
+    // Among the faces it could be meant for one of them.
+    if (event.key === 'Delete' && target?.closest('sk-face-frames, sk-photo-people')) return;
     event.preventDefault();
     if (star) {
       if (!event.repeat) this.star();
@@ -431,8 +497,10 @@ export class ViewerPage {
 
   protected pointerDown(event: PointerEvent): void {
     const target = event.target instanceof Element ? event.target : null;
-    // Dragging a video's controls is not a swipe.
-    this.swipeStart = target?.closest('video') ? null : { x: event.clientX, y: event.clientY };
+    // Dragging a video's controls is not a swipe, nor is anything while a person is named.
+    const busy = this.faces.engaged() || document.activeElement?.closest('input, textarea');
+    this.swipeStart =
+      busy || target?.closest('video') ? null : { x: event.clientX, y: event.clientY };
   }
 
   /** A mostly horizontal swipe over a quarter of the stage pages: left for next. */

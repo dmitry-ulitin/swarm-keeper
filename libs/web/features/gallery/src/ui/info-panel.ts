@@ -20,7 +20,10 @@ export interface PanelDetails {
   visibility: 'private' | 'family';
 }
 
-/** The viewer's "Information": a row per known fact, beside the media or as a bottom sheet. */
+/**
+ * The viewer's "Information": a row per known fact, beside the media or as a bottom sheet. What is
+ * put into it comes first.
+ */
 @Component({
   selector: 'sk-info-panel',
   imports: [MatIconModule, TranslocoPipe],

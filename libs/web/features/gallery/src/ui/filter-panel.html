@@ -19,6 +19,19 @@
       </div>
     </div>
   }
+  @if (peopled()) {
+    <div role="group" aria-labelledby="filter-title-person" data-test="filter-people">
+      <h2 class="title" id="filter-title-person">
+        {{ 'gallery.filter.person.title' | transloco }}
+      </h2>
+      <sk-people-filter
+        [people]="people()"
+        [chosen]="persons()"
+        (toggled)="personToggled.emit($event)"
+        (retried)="peopleRetried.emit()"
+      />
+    </div>
+  }
   <div class="actions">
     <button
       matButton="text"
@@ -30,7 +43,13 @@
     >
       {{ 'gallery.filter.clear' | transloco }}
     </button>
-    <button matButton="filled" type="button" data-test="filter-done" (click)="done.emit()">
+    <button
+      #finish="matButton"
+      matButton="filled"
+      type="button"
+      data-test="filter-done"
+      (click)="done.emit()"
+    >
       {{ 'gallery.filter.done' | transloco }}
     </button>
   </div>

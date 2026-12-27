@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import type { TimelineItem, TimelineMonth, TimelinePage } from '@swarm-keeper/api-client';
 import { UploadHub } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
 import { TimelineApi } from './timeline-api';
 import { type FilterQuery, NO_FILTER } from './timeline-filter';
@@ -66,11 +67,15 @@ class FakeApi {
     }
   }
 
+  /** Who is named on the photos, for those a test says. */
+  named: Record<string, string[]> = {};
+
   private matching(items: TimelineItem[], query: FilterQuery): TimelineItem[] {
     return items.filter(
       (item) =>
         (query.visibility !== 'private' || !this.family.has(item.id)) &&
-        (!query.favorite || item.favorite),
+        (!query.favorite || item.favorite) &&
+        (query.person ?? []).every((who) => this.named[item.id]?.includes(who)),
     );
   }
 
@@ -1037,6 +1042,68 @@ describe('TimelineStore', () => {
       await expect(store.makeDocuments()).rejects.toEqual({ status: 409 });
       expect(store.items().map((i) => i.id)).toEqual(['a', 'b']);
       expect(store.selectedCount()).toBe(1);
+    });
+  });
+
+  describe('people', () => {
+    const VALYA = '01980000-0000-7000-8000-000000000001';
+    const KOLYA = '01980000-0000-7000-8000-000000000002';
+
+    async function openedPeople(...person: string[]) {
+      api.named = { a: [VALYA, KOLYA], b: [VALYA, KOLYA], c: [VALYA] };
+      const { store } = setup();
+      store.apply({ ...NO_FILTER, person });
+      store.want(['2024-03', '2023-12']);
+      await settle();
+      api.summary.mockClear();
+      api.monthPage.mockClear();
+      return store;
+    }
+    async function answer(id: string, named: string[], known: string[] | null = named) {
+      api.named[id] = named;
+      TestBed.inject(FaceChanges).tell(id, known);
+      await settle();
+    }
+
+    it('are asked for all together', async () => {
+      const store = await openedPeople(VALYA, KOLYA);
+      expect(store.query()).toEqual({ person: [VALYA, KOLYA] });
+      expect(ids(store)).toEqual(['a', 'b']);
+    });
+
+    it('a photo that lost the name leaves with its count, at once', async () => {
+      const store = await openedPeople(VALYA, KOLYA);
+      api.named['b'] = [KOLYA];
+      TestBed.inject(FaceChanges).tell('b', [KOLYA]);
+      expect(ids(store)).toEqual(['a']);
+      await settle();
+      expect(store.months().map(({ month, photos }) => [month, photos])).toEqual([['2024-03', 1]]);
+    });
+
+    it('it comes back with the name, whether or not the names are known here', async () => {
+      const store = await openedPeople(VALYA);
+      await answer('c', []);
+      expect(ids(store)).toEqual(['a', 'b']);
+      expect(store.months()).toHaveLength(1);
+      await answer('c', [VALYA]);
+      expect(ids(store)).toEqual(['a', 'b', 'c']);
+      await answer('a', [], null);
+      expect(ids(store)).toEqual(['b', 'c']);
+    });
+
+    it('an answer about somebody else on a photo shown reads nothing', async () => {
+      await openedPeople(VALYA);
+      await answer('a', [VALYA]);
+      expect(api.summary).not.toHaveBeenCalled();
+      expect(api.monthPage).not.toHaveBeenCalled();
+    });
+
+    it('without people in the filter an answer changes nothing here', async () => {
+      const { store } = await opened('2024-03');
+      api.summary.mockClear();
+      await answer('a', []);
+      expect(ids(store)).toEqual(['a', 'b']);
+      expect(api.summary).not.toHaveBeenCalled();
     });
   });
 

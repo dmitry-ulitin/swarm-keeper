@@ -18,10 +18,17 @@ import {
   toggleGroup,
   togglePick,
 } from '@swarm-keeper/web-core';
+import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
 import { MAX_IDS, chunks, goneId } from './requests';
 import { TimelineApi } from './timeline-api';
-import { type FilterQuery, type TimelineFilter, filterQuery, sameFilter } from './timeline-filter';
+import {
+  type FilterQuery,
+  type TimelineFilter,
+  allNamed,
+  filterQuery,
+  sameFilter,
+} from './timeline-filter';
 import {
   type MonthView,
   addPage,
@@ -463,6 +470,21 @@ export const TimelineStore = signalStore(
       } else if (!favorite) {
         removeLocally(ids);
         if (step === 'saved') void refreshSummary();
+      }
+    });
+
+    /**
+     * A timeline of certain people loses a photo they are no longer all named on, and is read again
+     * for one that may have come back.
+     */
+    inject(FaceChanges).listen((id, people) => {
+      const { person } = store.query();
+      if (!person) return;
+      if (people && !allNamed(person, people)) {
+        removeLocally([id]);
+        void refreshSummary();
+      } else if (!people || !store.items().some((item) => item.id === id)) {
+        void load();
       }
     });
 

@@ -5,6 +5,8 @@ export { NothingMatches } from './nothing-matches';
 export { PeriodCard } from './period-card';
 export { TimelineScale } from './timeline-scale';
 export { InfoPanel, type PanelDetails } from './info-panel';
+export { FaceFrames, type FrameFace } from './face-frames';
+export { PhotoPeople } from './photo-people';
 export { type MediaItem, MediaView } from './media-view';
 export { cameraName, formatInstant, formatOffset, formatTaken } from './viewer-format';
 export { SelectionBar } from './selection-bar';
@@ -33,4 +35,6 @@ export {
 } from './add-to-album.dialog';
 export { FilterButton } from './filter-button';
 export { FilterChips } from './filter-chips';
+export { FilterPanel } from './filter-panel';
 export type { Condition, ConditionChange, FilterSection } from './filter-panel';
+export type { FilterPerson, PeopleChoice } from './people-filter';

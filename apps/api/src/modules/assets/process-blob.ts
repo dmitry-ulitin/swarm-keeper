@@ -8,6 +8,7 @@ import { FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
 import { type JobAttempt, JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, derivativeKey } from '../storage/index.js';
 import { DERIVATIVE_MIME, upsertDerivative } from './derivative-rows.js';
+import { requestFaces } from './face-request.js';
 import { type ProcessBlobJob, TRANSCODE_RETRY, TRANSCODE_VIDEO } from './jobs.js';
 import { type Rendered, MediaError, renderDerivatives } from './media/derivatives.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
@@ -228,6 +229,8 @@ export class ProcessBlob {
       if (document) {
         await requestText(trx, this.jobs, ctx.familyId, [blobId]);
       }
+      // A photo's faces are looked for on its preview; on nothing else.
+      await requestFaces(trx, this.jobs, ctx.familyId, [blobId]);
     });
   }
 

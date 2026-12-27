@@ -24,7 +24,10 @@
   <sk-filter-panel
     [sections]="sections()"
     [active]="active()"
+    [people]="people()"
     (changed)="changed.emit($event)"
+    (personToggled)="personToggled.emit($event)"
+    (peopleRetried)="peopleRetried.emit()"
     (cleared)="cleared.emit()"
     (done)="close()"
   />
@@ -38,6 +41,9 @@
   [cdkConnectedOverlayOpen]="open() && wide()"
   [cdkConnectedOverlayPositions]="positions"
   [cdkConnectedOverlayPush]="true"
+  cdkConnectedOverlayFlexibleDimensions
+  cdkConnectedOverlayGrowAfterOpen
+  [cdkConnectedOverlayMinHeight]="1"
   (backdropClick)="close()"
   (detach)="close()"
 >

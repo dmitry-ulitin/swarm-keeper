@@ -8,13 +8,13 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AppearanceService, AuthService, PeopleApi } from '@swarm-keeper/web-core';
+import { PersonAvatar, PhotoTile } from '@swarm-keeper/web-ui';
 import { firstValueFrom } from 'rxjs';
-import { type PersonCard, cardResource, errorKey } from '../data-access';
+import { type PersonCard, cardResource, errorKey, latestPhotosResource } from '../data-access';
 import {
   CardGone,
   ConfirmPersonDeleteDialog,
   type ConfirmPersonDeleteData,
-  PersonAvatar,
   contactHref,
   formatPartialDate,
   fullName,
@@ -27,6 +27,8 @@ import { AccountDialog, type AccountDialogData } from './account.dialog';
  */
 
 const SAY_MS = 6000;
+/** The latest photos a card shows. */
+const LATEST = 4;
 
 /** `/people/:id`: everything the family wrote down about a person, and what may be done with it. */
 @Component({
@@ -37,6 +39,7 @@ const SAY_MS = 6000;
     MatIconModule,
     MatMenuModule,
     PersonAvatar,
+    PhotoTile,
     RouterLink,
     TranslocoPipe,
   ],
@@ -54,7 +57,7 @@ export class CardPage {
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
   private readonly transloco = inject(TranslocoService);
-  private readonly lang = inject(AppearanceService).lang;
+  protected readonly lang = inject(AppearanceService).lang;
 
   protected readonly resource = cardResource(this.id);
   protected readonly card = computed(() =>
@@ -87,11 +90,12 @@ export class CardPage {
       key: contact.type ? `people.types.${contact.type}` : `people.kinds.${contact.kind}`,
     })),
   );
-  /** Nothing but the shown name, and maybe an account. */
+  /** Nothing but the shown name, and maybe an account: not even a photo. */
   protected readonly bare = computed(() => {
     const card = this.card();
     return (
       !!card &&
+      card.photoCount === 0 &&
       card.contacts.length === 0 &&
       ![
         card.surname,
@@ -104,6 +108,24 @@ export class CardPage {
       ].some(Boolean)
     );
   });
+
+  /** Asked for only when there are some, and once for a person, however often the card changes. */
+  private readonly pictured = computed(() => {
+    const card = this.card();
+    return card && card.photoCount > 0 ? card.id : undefined;
+  });
+  private readonly latest = latestPhotosResource(this.pictured, LATEST);
+  protected readonly photos = computed(() =>
+    this.latest.hasValue() ? this.latest.value().items : [],
+  );
+  /** Places held for the photos while they load. */
+  protected readonly places = computed(() =>
+    this.latest.isLoading()
+      ? Array.from({ length: Math.min(this.card()?.photoCount ?? 0, LATEST) }, (_, i) => i)
+      : [],
+  );
+  /** Alone in the archive nothing is told of who sees what. */
+  protected readonly personal = this.auth.personal;
 
   protected readonly canEdit = computed(
     () => this.can('asset:create') || this.card()?.account?.userId === this.auth.user()?.id,
@@ -138,7 +160,11 @@ export class CardPage {
   }
 
   protected async remove(card: PersonCard): Promise<void> {
-    const data: ConfirmPersonDeleteData = { name: card.name, count: card.documentCount };
+    const data: ConfirmPersonDeleteData = {
+      name: card.name,
+      documents: card.documentCount,
+      photos: card.photoCount,
+    };
     const ref = this.dialog.open(ConfirmPersonDeleteDialog, { data });
     if ((await firstValueFrom(ref.afterClosed())) !== true || this.busy()) return;
     this.busy.set(true);

@@ -22,7 +22,10 @@ export interface Sidecar {
   camera: { make: string | null; model: string | null; lens: string | null } | null;
   albums: string[];
   tags: string[];
+  /** Who the document is about, or whose names are confirmed on the photo. */
   people: string[];
+  /** The photo's confirmed faces, from left to right; places are fractions of the upright picture. */
+  faces: { name: string; x: number; y: number; w: number; h: number }[];
   document: { title: string; date: string | null } | null;
 }
 
@@ -91,7 +94,29 @@ export async function sidecars(
     .where(among('assetPerson.assetId'))
     .select(['assetPerson.assetId', 'person.name'])
     .execute();
-  const [albumsOf, tagsOf, peopleOf] = [grouped(albums), grouped(tags), grouped(people)];
+  // Only confirmed names, and only on photos: a document that was one does not show its faces.
+  // Never the vectors or what is merely suggested.
+  const faces = await trx
+    .selectFrom('face')
+    .innerJoin('asset', 'asset.id', 'face.assetId')
+    .innerJoin('person', 'person.id', 'face.personId')
+    .where('face.familyId', '=', ctx.familyId)
+    .where(among('face.assetId'))
+    .where('face.state', '=', 'named')
+    .where('asset.kind', '=', 'photo')
+    .select(['face.assetId', 'person.name', 'face.x', 'face.y', 'face.w', 'face.h'])
+    .orderBy('face.x')
+    .orderBy('face.y')
+    .execute();
+  const facesOf = new Map<string, Sidecar['faces']>();
+  for (const { assetId, ...face } of faces) {
+    facesOf.set(assetId, [...(facesOf.get(assetId) ?? []), face]);
+  }
+  const [albumsOf, tagsOf, peopleOf] = [
+    grouped(albums),
+    grouped(tags),
+    grouped([...people, ...faces]),
+  ];
 
   return new Map(
     rows.map((row) => [
@@ -117,7 +142,8 @@ export async function sidecars(
             : null,
         albums: albumsOf.get(row.id) ?? [],
         tags: tagsOf.get(row.id) ?? [],
-        people: peopleOf.get(row.id) ?? [],
+        people: [...new Set(peopleOf.get(row.id))],
+        faces: facesOf.get(row.id) ?? [],
         document: row.title === null ? null : { title: row.title, date: row.documentDate },
       },
     ]),

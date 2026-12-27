@@ -17,6 +17,7 @@
     "@angular/material": "catalog:",
     "@angular/router": "catalog:",
     "@jsverse/transloco": "8.4.0",
+    "@ngrx/signals": "22.0.1",
     "@swarm-keeper/api-client": "workspace:*",
     "@swarm-keeper/permissions": "workspace:*",
     "@swarm-keeper/web-core": "workspace:*",
@@ -35,6 +36,7 @@
     "@angular/material": "catalog:",
     "@angular/router": "catalog:",
     "@jsverse/transloco": "8.4.0",
+    "@ngrx/signals": "22.0.1",
     "@swarm-keeper/api-client": "workspace:*",
     "@swarm-keeper/permissions": "workspace:*",
     "@swarm-keeper/web-core": "workspace:*"

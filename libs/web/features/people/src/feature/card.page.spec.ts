@@ -1,6 +1,7 @@
+import { Location } from '@angular/common';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { MatDialog } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
@@ -8,8 +9,8 @@ import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/we
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import type { PersonCard } from '../data-access';
-import { ConfirmPersonDeleteDialog } from '../ui';
+import type { PersonCard, TimelineItem } from '../data-access';
+import { ConfirmPersonDeleteDialog, type ConfirmPersonDeleteData } from '../ui';
 import { AccountDialog } from './account.dialog';
 import { CardPage } from './card.page';
 import { ADMIN, FEATURE, MEMBER, UI, VIEWER, card, fileLoader, literalText, tick } from './testing';
@@ -32,6 +33,22 @@ const FULL = card('p1', 'Бабушка Валя', {
   ],
 });
 const EMPTY = card('p2', 'Сергей Юрьевич, врач');
+const LATEST = { method: 'GET', url: '/api/v1/timeline?person=p1&limit=4' };
+const photo = (id: string): TimelineItem => ({
+  id,
+  kind: 'photo',
+  status: 'ready',
+  durationMs: null,
+  width: 300,
+  height: 200,
+  favorite: false,
+  canDelete: true,
+  canChangeVisibility: true,
+  visibility: 'private',
+  originalName: `${id}.jpg`,
+  takenAt: null,
+  sortAt: '2024-03-02T10:00:00.000',
+});
 const ANNA = { userId: 'u2', name: 'Анна', role: 'member' };
 
 async function render(
@@ -41,6 +58,7 @@ async function render(
     lang?: 'en' | 'ru';
     twoFactorRequired?: boolean;
     closed?: unknown;
+    personal?: boolean;
   } = {},
 ) {
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.closed) }));
@@ -59,6 +77,7 @@ async function render(
         useValue: {
           user: () => ({ id: 'u1' }),
           permissions: () => o.permissions ?? MEMBER,
+          personal: () => o.personal ?? false,
           twoFactorRequired: () => o.twoFactorRequired ?? false,
           refresh,
         },
@@ -149,6 +168,74 @@ describe('CardPage', () => {
     expect(q('card-documents')?.getAttribute('href')).toBe('/documents?person=p1');
   });
 
+  it('shows their face, large', async () => {
+    const { el } = await render({ ...FULL, faceId: 'f1' });
+    const avatar = el.querySelector('sk-person-avatar')!;
+    expect(avatar.classList.contains('large')).toBe(true);
+    expect(avatar.querySelector('img')?.getAttribute('src')).toBe('/api/v1/faces/f1/picture');
+  });
+
+  it('Photos leads to all of theirs, and shows the latest four', async () => {
+    const { q, el, http, settle } = await render({ ...EMPTY, id: 'p1', photoCount: 38 });
+    const all = q('card-photos')!;
+    expect(all.getAttribute('href')).toBe('/?person=p1');
+    expect(all.textContent?.trim()).toBe('38');
+    expect(all.getAttribute('aria-label')).toBe('38 фотографий');
+    // Their places are held while they load.
+    expect(el.querySelectorAll('[data-test="card-photo-place"]')).toHaveLength(4);
+    http.expectOne(LATEST).flush({ items: ['a', 'b', 'c', 'd'].map(photo), nextCursor: 'x' });
+    await settle();
+    const links = [...el.querySelectorAll<HTMLElement>('[data-test="card-photo"]')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(
+      ['a', 'b', 'c', 'd'].map((id) => `/photos/${id}?person=p1`),
+    );
+    expect(links[0]!.querySelector('img')?.alt).toContain('a.jpg');
+    expect(el.querySelectorAll('[data-test="card-photo-place"]')).toHaveLength(0);
+    // The viewer's own way back leads to the card then.
+    links[0]!.click();
+    await settle();
+    expect(TestBed.inject(Location).getState()).toMatchObject({ fromTimeline: true });
+  });
+
+  it('one photo takes one place, and photos that did not load take none', async () => {
+    const { q, el, http, settle } = await render({ ...EMPTY, id: 'p1', photoCount: 1 });
+    const places = () => el.querySelectorAll('[data-test="card-photo-place"]').length;
+    expect(places()).toBe(1);
+    http.expectOne(LATEST).flush(null, { status: 500, statusText: 'x' });
+    await settle();
+    expect(places()).toBe(0);
+    expect(q('card-photos')).not.toBeNull();
+  });
+
+  it('a lock shows on a private photo, but not in a personal archive', async () => {
+    for (const personal of [false, true]) {
+      const { el, http, settle } = await render(
+        { ...EMPTY, id: 'p1', photoCount: 1 },
+        { personal },
+      );
+      http.expectOne(LATEST).flush({ items: [photo('a')], nextCursor: null });
+      await settle();
+      expect(el.querySelector('[data-test="tile-private"]') === null).toBe(personal);
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('similar faces lead to their suggestion', async () => {
+    const { q } = await render({ ...EMPTY, id: 'p1', suggestedCount: 3 });
+    expect(q('card-similar')?.textContent?.trim()).toBe('Ещё 3 похожих лица');
+    expect(q('card-similar')?.getAttribute('href')).toBe('/people/faces?person=p1');
+    expect(q('card-photos')).toBeNull();
+  });
+
+  it('says nothing of photos and faces there are none of', async () => {
+    const { q, el, http } = await render(EMPTY);
+    http.expectNone(LATEST);
+    expect(q('card-photos')).toBeNull();
+    expect(q('card-similar')).toBeNull();
+    expect(el.querySelectorAll('[data-test="card-photo-place"]')).toHaveLength(0);
+    expect(el.textContent).not.toContain('Фото');
+  });
+
   it('members edit any card, a viewer their own only', async () => {
     const own = { ...FULL, userId: 'u1', account: { userId: 'u1', name: 'Я', role: 'viewer' } };
     for (const [shown, permissions, may] of [
@@ -170,16 +257,71 @@ describe('CardPage', () => {
     expect(viewer.q('card-empty')).toBeNull();
   });
 
+  it('a card with photos is more than a name', async () => {
+    const { q } = await render({ ...EMPTY, id: 'p1', photoCount: 2 });
+    expect(q('card-photos')).not.toBeNull();
+    expect(q('card-empty')).toBeNull();
+  });
+
   it('an admin deletes a card after confirming', async () => {
     const r = await render(FULL, { permissions: ADMIN, closed: true });
     await pressDelete(r);
     expect(r.dialog).toHaveBeenCalledWith(ConfirmPersonDeleteDialog, {
-      data: { name: 'Бабушка Валя', count: 12 },
+      data: { name: 'Бабушка Валя', documents: 12, photos: 0 },
     });
     r.http.expectOne({ method: 'DELETE', url: '/api/v1/people/p1' }).flush(null);
     await r.settle();
     expect(r.router.url).toBe('/people');
   });
+
+  it.each([
+    ['ru', 0, 0, 'Этот человек не отмечен ни на фотографиях, ни в документах.'],
+    ['ru', 0, 1, 'Имя будет снято с 1 фотографии; фотография останется.'],
+    ['ru', 0, 38, 'Имя будет снято с 38 фотографий; фотографии останутся.'],
+    ['ru', 1, 0, 'Человек будет убран с 1 документа; документ останется.'],
+    [
+      'ru',
+      2,
+      5,
+      'Человек будет убран с 2 документов; документы останутся. Имя будет снято с 5 фотографий; фотографии останутся.',
+    ],
+    ['en', 0, 0, 'No photos or documents name this person.'],
+    ['en', 0, 1, 'The name is taken off 1 photo; the photo stays.'],
+    [
+      'en',
+      1,
+      38,
+      'The person is taken off 1 document; the document stays. The name is taken off 38 photos; the photos stay.',
+    ],
+  ] as const)(
+    'deleting says what loses the name (%s, %i documents, %i photos)',
+    async (lang, documents, photos, text) => {
+      const data: ConfirmPersonDeleteData = { name: 'Валя', documents, photos };
+      TestBed.configureTestingModule({
+        providers: [
+          provideWebCore(),
+          provideHttpClientTesting(),
+          fileLoader,
+          provideTranslocoScope('people'),
+          { provide: MAT_DIALOG_DATA, useValue: data },
+        ],
+      });
+      TestBed.inject(AppearanceService).setLang(lang);
+      const fixture = TestBed.createComponent(ConfirmPersonDeleteDialog);
+      await fixture.whenStable();
+      await tick();
+      await fixture.whenStable();
+      const said = (fixture.nativeElement as HTMLElement)
+        .querySelector('mat-dialog-content')!
+        .textContent!.replace(/\s+/g, ' ')
+        .trim();
+      const start =
+        lang === 'ru'
+          ? 'Карточка и её контакты будут удалены.'
+          : 'The card and its contacts are deleted.';
+      expect(said).toBe(`${start} ${text}`);
+    },
+  );
 
   it('a card that could not be deleted stays and says why', async () => {
     const r = await render(FULL, { permissions: ADMIN, closed: true });

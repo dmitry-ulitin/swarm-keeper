@@ -1,6 +1,6 @@
 import type { Routes, UrlMatcher } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { AlbumStore, AlbumsStore, ViewerStore } from '../data-access';
+import { AlbumStore, AlbumsStore, PhotoFacesStore, ViewerStore } from '../data-access';
 
 /** `/years` and `/months` as one route: going from one to the other keeps the page. */
 export const overviewMatcher: UrlMatcher = (segments) => {
@@ -29,7 +29,7 @@ export const GALLERY_ROUTES: Routes = [
       { path: '', pathMatch: 'full', children: [] },
       {
         path: 'photos/:id',
-        providers: [ViewerStore],
+        providers: [ViewerStore, PhotoFacesStore],
         loadComponent: () => import('./viewer.page').then((m) => m.ViewerPage),
       },
     ],
@@ -47,7 +47,7 @@ export const GALLERY_ROUTES: Routes = [
       { path: '', pathMatch: 'full', children: [] },
       {
         path: 'photos/:id',
-        providers: [ViewerStore],
+        providers: [ViewerStore, PhotoFacesStore],
         loadComponent: () => import('./viewer.page').then((m) => m.ViewerPage),
       },
     ],

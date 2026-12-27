@@ -1,0 +1,110 @@
+// The first part of the information panel; tokens only.
+:host {
+  display: block;
+}
+
+section {
+  margin-block-end: var(--space-6);
+}
+
+.title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+  outline: none;
+}
+
+.note {
+  margin: 0 0 var(--space-3);
+  color: var(--ink-muted);
+}
+
+ul {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  border-block-start: thin solid var(--border);
+}
+
+// The selected face and what can be done with it, as one piece, a little wider than the rows.
+.on {
+  margin-inline: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+  border-block-start-color: transparent;
+  border-radius: var(--radius-md);
+  background: var(--surface-200);
+}
+
+.on + li {
+  border-block-start-color: transparent;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+  min-block-size: calc(var(--fa-control-h) + var(--space-3));
+  padding: var(--space-1) 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.nobody {
+  color: var(--ink-muted);
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-1) var(--space-3);
+}
+
+.acts:empty {
+  display: none;
+}
+
+.pick {
+  flex: 1 1 calc(var(--fa-row-h) * 4);
+}
+
+.who:focus-visible,
+.mark:focus-visible,
+.acts button:focus-visible,
+.acts a:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--space-0);
+}
+
+.drawing {
+  background: var(--brand-container);
+  color: var(--on-brand-container);
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  :host {
+    --mat-button-filled-container-height: var(--hit-target-touch);
+    --mat-button-outlined-container-height: var(--hit-target-touch);
+    --mat-button-text-container-height: var(--hit-target-touch);
+  }
+
+  .who {
+    min-block-size: max(var(--hit-target-touch), calc(var(--fa-control-h) + var(--space-3)));
+  }
+}

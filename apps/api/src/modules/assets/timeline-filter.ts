@@ -2,6 +2,7 @@ import { BadRequestException, applyDecorators } from '@nestjs/common';
 import { ApiQuery } from '@nestjs/swagger';
 import { type Transaction, sql } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
+import { isUuid } from './ids.js';
 import { type Visibility, visibleAssets } from './visibility.js';
 
 /** Which of the photos and videos the caller sees are asked for; null: any. */
@@ -14,6 +15,8 @@ export interface TimelineFilter {
   kind: 'photo' | 'video' | null;
   /** Only the caller's own favorites. */
   favorite: boolean;
+  /** Only photos with all of these people on them, by confirmed names (ids); empty: any. */
+  person: string[];
 }
 
 export const NO_FILTER: TimelineFilter = {
@@ -22,6 +25,7 @@ export const NO_FILTER: TimelineFilter = {
   uploadedAfter: null,
   kind: null,
   favorite: false,
+  person: [],
 };
 
 /** The filter's query parameters as they came. */
@@ -50,6 +54,24 @@ function parseInstant(field: string, value: unknown): string | null {
   return date.toISOString();
 }
 
+const MAX_PEOPLE = 10;
+
+/** `person` given once or repeated; each id once. */
+function parsePeople(query: Record<string, unknown>): string[] {
+  // The query parser leaves `person[]` and `person[x]` as names of their own, which would
+  // otherwise pass as no filter at all.
+  if (Object.keys(query).some((key) => key.startsWith('person['))) throw invalid('person');
+  const { person } = query;
+  if (person === undefined) return [];
+  const sent: unknown[] = Array.isArray(person) ? person : [person];
+  if (sent.length > MAX_PEOPLE) throw invalid('person');
+  const ids = sent.map((id) => {
+    if (typeof id !== 'string' || !isUuid(id)) throw invalid('person');
+    return id.toLowerCase();
+  });
+  return [...new Set(ids)];
+}
+
 /** Throws `400 INVALID_REQUEST { field }` for a value no parameter takes. */
 export function parseFilter(query: FilterQuery): TimelineFilter {
   return {
@@ -58,6 +80,7 @@ export function parseFilter(query: FilterQuery): TimelineFilter {
     uploadedAfter: parseInstant('uploadedAfter', query.uploadedAfter),
     kind: oneOf('kind', query.kind, ['photo', 'video']),
     favorite: oneOf('favorite', query.favorite, ['true']) !== null,
+    person: parsePeople(query),
   };
 }
 
@@ -67,12 +90,21 @@ export const isFavorite = (ctx: FamilyContext) => sql<boolean>`exists (
   where favorite.asset_id = asset.id and favorite.user_id = ${ctx.userId} and favorite.marked)`;
 
 /**
+ * Whether the row's photo has a face confirmed as this person. A document that was once a photo
+ * keeps its faces, so ask for photos alongside.
+ */
+const shows = (ctx: FamilyContext, personId: string) => sql<boolean>`exists (
+  select from face
+  where face.asset_id = asset.id and face.family_id = ${ctx.familyId}
+    and face.state = 'named' and face.person_id = ${personId})`;
+
+/**
  * The timeline's photos and videos the caller may see that match `filter`, which only narrows
  * them. Use inside `FamilyDb.run`.
  */
 export function matchingAssets(trx: Transaction<DB>, ctx: FamilyContext, filter: TimelineFilter) {
-  const { owner, visibility, uploadedAfter, kind, favorite } = filter;
-  return visibleAssets(trx, ctx)
+  const { owner, visibility, uploadedAfter, kind, favorite, person } = filter;
+  let seen = visibleAssets(trx, ctx)
     .where('asset.kind', 'in', ['photo', 'video'])
     .$if(owner === 'me', (query) => query.where('asset.ownerId', '=', ctx.userId))
     .$if(visibility !== null, (query) => query.where('asset.visibility', '=', visibility!))
@@ -80,7 +112,10 @@ export function matchingAssets(trx: Transaction<DB>, ctx: FamilyContext, filter:
       query.where('asset.createdAt', '>=', new Date(uploadedAfter!)),
     )
     .$if(kind !== null, (query) => query.where('asset.kind', '=', kind!))
-    .$if(favorite, (query) => query.where(isFavorite(ctx)));
+    .$if(favorite, (query) => query.where(isFavorite(ctx)))
+    .$if(person.length > 0, (query) => query.where('asset.kind', '=', 'photo'));
+  for (const id of person) seen = seen.where(shows(ctx, id));
+  return seen;
 }
 
 /** The filter's parameters in the OpenAPI spec. */
@@ -115,5 +150,14 @@ export const ApiTimelineFilter = () =>
       required: false,
       description: "`true`: only the caller's own favorites",
       schema: { type: 'string', enum: ['true'] },
+    }),
+    ApiQuery({
+      name: 'person',
+      required: false,
+      description:
+        'Only photos with all of these people, by confirmed names; repeat the parameter for each',
+      style: 'form',
+      explode: true,
+      schema: { type: 'array', items: { type: 'string', format: 'uuid' }, maxItems: MAX_PEOPLE },
     }),
   );

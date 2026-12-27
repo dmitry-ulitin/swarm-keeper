@@ -1,5 +1,6 @@
 import type { Browser, Page } from '@playwright/test';
-import { createFamily, signInPage, signUp, sql, uniqueEmail } from '../support/api.js';
+import { signInPage, signUp, sql, uniqueEmail } from '../support/api.js';
+import { startArchive } from '../support/archive.js';
 import { uniqueJpeg } from '../support/files.js';
 import { type Lang, expect, hook, t, test, text } from '../support/fixtures.js';
 
@@ -19,15 +20,6 @@ const TOGETHER = [
   'archive-mine',
   'archive-family',
 ];
-
-/** The owner of a new family, alone in it: signed up with a passkey, so no second factor. */
-async function startArchive(page: Page, lang: Lang, tag: string): Promise<void> {
-  const id = await createFamily(`Архив ${tag}`, uniqueEmail('alone'), lang);
-  await page.goto(`/invite/${id}`);
-  await page.locator(hook('name')).fill('Ольга');
-  await page.locator(hook('passkey-sign-up')).click();
-  await expect(page).toHaveURL(/\/$/);
-}
 
 async function uploadPhoto(page: Page, name: string, tag: string): Promise<void> {
   await page.goto('/upload');

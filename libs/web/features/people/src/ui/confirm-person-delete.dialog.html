@@ -1,6 +1,8 @@
 <h2 mat-dialog-title>{{ 'people.confirm.title' | transloco: { name: data.name } }}</h2>
 <mat-dialog-content>
-  <p>{{ 'people.confirm.text' | transloco: { count: data.count } }}</p>
+  <p>
+    {{ 'people.confirm.text' | transloco: { documents: data.documents, photos: data.photos } }}
+  </p>
 </mat-dialog-content>
 <mat-dialog-actions align="end">
   <button matButton="text" type="button" [mat-dialog-close]="false">

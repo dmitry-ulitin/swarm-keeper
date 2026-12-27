@@ -1,0 +1,116 @@
+// Tokens only. Wider than a page of text, for the faces; no wider than one looks at in one go.
+:host {
+  display: block;
+  max-inline-size: 64rem;
+  margin-inline: auto;
+}
+
+.page {
+  // The rows lay themselves out by its width.
+  container-type: inline-size;
+}
+
+.back {
+  margin-block-end: var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-3));
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+}
+
+.title:focus {
+  outline: none;
+}
+
+.left {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.all {
+  color: var(--brand);
+}
+
+.all:focus-visible,
+.rare:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--space-0);
+}
+
+.waiting,
+.only-rare {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-muted);
+}
+
+.section {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rare {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: var(--fa-control-h);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rare mat-icon {
+  inline-size: var(--fa-icon);
+  block-size: var(--fa-icon);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-8) var(--space-4);
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.note {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+  font-size: var(--fa-fs-caption);
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  .rare {
+    min-block-size: var(--hit-target-touch);
+  }
+}

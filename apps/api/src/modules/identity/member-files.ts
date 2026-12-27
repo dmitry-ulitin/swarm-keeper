@@ -68,10 +68,21 @@ export async function hidePrivateAlbums(
 }
 
 /**
+ * What the archive does, in the same transaction, with the files a returning member got back.
+ * Identity does not import assets, which provides it; an app without the archive has none.
+ */
+export const FILES_ARE_BACK = Symbol('FILES_ARE_BACK');
+export type FilesAreBack = (
+  trx: Transaction<DB>,
+  familyId: string,
+  assetIds: string[],
+) => Promise<void>;
+
+/**
  * A member is back: their hidden albums return, and the private assets that went to the trash with
  * them come back; a download of those files asked for meanwhile goes. One whose
  * owner already has the same bytes live stays in the trash, unmarked, and expires as usual.
- * Returns the restored ids.
+ * Returns the restored ids: the caller tells the archive (`FilesAreBack`).
  */
 export async function restoreMemberFiles(
   trx: Transaction<DB>,

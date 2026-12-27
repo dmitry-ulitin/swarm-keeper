@@ -1041,6 +1041,256 @@
         ],
         "type": "object"
       },
+      "FaceAnswer": {
+        "properties": {
+          "actionId": {
+            "description": "What `undoFaceAction` takes back, for an hour",
+            "format": "uuid",
+            "type": "string"
+          },
+          "count": {
+            "description": "Faces answered about: those asked for that were still there",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "person": {
+            "description": "Named, or refused; null after a deletion",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "actionId",
+          "count",
+          "person"
+        ],
+        "type": "object"
+      },
+      "FaceBox": {
+        "description": "A place on the upright photo, in fractions of its sides",
+        "properties": {
+          "h": {
+            "maximum": 1,
+            "minimum": 0.02,
+            "type": "number"
+          },
+          "w": {
+            "maximum": 1,
+            "minimum": 0.02,
+            "type": "number"
+          },
+          "x": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "y": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "type": "object"
+      },
+      "FaceGroup": {
+        "properties": {
+          "count": {
+            "description": "Its faces the caller sees",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "faces": {
+            "description": "The best ones",
+            "items": {
+              "$ref": "#/components/schemas/FaceRef"
+            },
+            "maxItems": 6,
+            "type": "array"
+          },
+          "key": {
+            "description": "`p:<personId>`: a suggestion; `g:<groupId>`: a nameless group",
+            "type": "string"
+          },
+          "person": {
+            "description": "Who is suggested; null: who is this?",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "key",
+          "person",
+          "count",
+          "faces"
+        ],
+        "type": "object"
+      },
+      "FaceGroupPage": {
+        "properties": {
+          "asOf": {
+            "description": "Sent back with an answer about a group, so that it reaches no face that came after the list was read. When paging, keep the first page’s.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/FaceGroup"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rare": {
+            "description": "Nameless groups of one or two faces",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "description": "Groups on this list, all pages",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Photos not looked at yet, or whose faces are not grouped yet",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asOf",
+          "groups",
+          "nextCursor",
+          "total",
+          "rare",
+          "waiting"
+        ],
+        "type": "object"
+      },
+      "FaceRef": {
+        "description": "A face and its place on the upright photo, in fractions of its sides",
+        "properties": {
+          "assetId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "h": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "w": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "x": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "y": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "assetId",
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "type": "object"
+      },
+      "FaceTarget": {
+        "description": "Faces by id, or a group as the caller was shown it",
+        "oneOf": [
+          {
+            "properties": {
+              "faceIds": {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "faceIds"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "asOf": {
+                "description": "Of the list the group was shown in: later faces are left alone",
+                "format": "date-time",
+                "type": "string"
+              },
+              "except": {
+                "description": "Faces taken out of the group",
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              "group": {
+                "description": "The key of a `FaceGroup`",
+                "type": "string"
+              }
+            },
+            "required": [
+              "group",
+              "asOf"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "FamilyMember": {
         "properties": {
           "createdAt": {
@@ -1142,6 +1392,25 @@
         },
         "required": [
           "changed"
+        ],
+        "type": "object"
+      },
+      "GroupFacePage": {
+        "properties": {
+          "faces": {
+            "items": {
+              "$ref": "#/components/schemas/FaceRef"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "faces",
+          "nextCursor"
         ],
         "type": "object"
       },
@@ -1283,6 +1552,25 @@
           "filesDeleteAt"
         ],
         "type": "object"
+      },
+      "MarkedFace": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PhotoFace"
+          },
+          {
+            "properties": {
+              "actionId": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "actionId"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Me": {
         "properties": {
@@ -1548,6 +1836,12 @@
             "description": "Documents the caller sees",
             "type": "integer"
           },
+          "faceId": {
+            "description": "The face to show for them, on a photo the caller sees: `/faces/:id/picture`",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
           "firstName": {
             "nullable": true,
             "type": "string"
@@ -1563,6 +1857,10 @@
           "name": {
             "description": "What the family calls them; unique in the family",
             "type": "string"
+          },
+          "photoCount": {
+            "description": "Photos the caller sees that they are named on",
+            "type": "integer"
           },
           "surname": {
             "nullable": true,
@@ -1584,6 +1882,8 @@
           "birthDate",
           "deathDate",
           "documentCount",
+          "photoCount",
+          "faceId",
           "userId"
         ],
         "type": "object"
@@ -1655,6 +1955,12 @@
             "description": "Documents the caller sees",
             "type": "integer"
           },
+          "faceId": {
+            "description": "The face to show for them, on a photo the caller sees: `/faces/:id/picture`",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
           "firstName": {
             "nullable": true,
             "type": "string"
@@ -1674,6 +1980,14 @@
           "note": {
             "nullable": true,
             "type": "string"
+          },
+          "photoCount": {
+            "description": "Photos the caller sees that they are named on",
+            "type": "integer"
+          },
+          "suggestedCount": {
+            "description": "Faces the caller sees that may be them: the size of their suggestion",
+            "type": "integer"
           },
           "surname": {
             "nullable": true,
@@ -1699,7 +2013,10 @@
           "birthDate",
           "deathDate",
           "documentCount",
+          "photoCount",
+          "faceId",
           "userId",
+          "suggestedCount",
           "birthSurname",
           "note",
           "contacts",
@@ -1707,6 +2024,36 @@
           "account"
         ],
         "type": "object"
+      },
+      "PersonChoice": {
+        "description": "Somebody’s card, or a name: whoever has it, in any case, or a new card",
+        "oneOf": [
+          {
+            "properties": {
+              "personId": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "personId"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "name": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "PersonContact": {
         "properties": {
@@ -1745,6 +2092,19 @@
         "required": [
           "kind",
           "value"
+        ],
+        "type": "object"
+      },
+      "PersonFaceInput": {
+        "properties": {
+          "faceId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "faceId"
         ],
         "type": "object"
       },
@@ -1816,6 +2176,82 @@
         },
         "required": [
           "people"
+        ],
+        "type": "object"
+      },
+      "PhotoFace": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FaceRef"
+          },
+          {
+            "properties": {
+              "canDelete": {
+                "description": "Take it off the photo, for everybody",
+                "type": "boolean"
+              },
+              "canName": {
+                "description": "Name, confirm, refuse or correct it",
+                "type": "boolean"
+              },
+              "person": {
+                "description": "The named or the suggested one",
+                "nullable": true,
+                "properties": {
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "state": {
+                "enum": [
+                  "named",
+                  "suggested",
+                  "open"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "person",
+              "canName",
+              "canDelete"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "PhotoFaces": {
+        "properties": {
+          "faces": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoFace"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Whether the photo was looked at; faces drawn by hand do not need it",
+            "enum": [
+              "waiting",
+              "ready",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "faces"
         ],
         "type": "object"
       },
@@ -1894,6 +2330,45 @@
         },
         "required": [
           "purged"
+        ],
+        "type": "object"
+      },
+      "RefuseAnswer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FaceAnswer"
+          },
+          {
+            "properties": {
+              "asOf": {
+                "description": "To be sent with the next answer about that group",
+                "format": "date-time",
+                "nullable": true,
+                "type": "string"
+              },
+              "key": {
+                "description": "The nameless group a refused suggestion became",
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "asOf"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "RefusedPerson": {
+        "properties": {
+          "personId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "personId"
         ],
         "type": "object"
       },
@@ -3437,6 +3912,123 @@
         ]
       }
     },
+    "/api/v1/assets/{id}/faces": {
+      "get": {
+        "operationId": "listAssetFaces",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoFaces"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The faces on a photo, left to right",
+        "tags": [
+          "faces"
+        ]
+      },
+      "post": {
+        "operationId": "markFace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FaceBox"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonChoice"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkedFace"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Mark a person on a photo by hand",
+        "tags": [
+          "faces"
+        ]
+      }
+    },
     "/api/v1/assets/{id}/neighbors": {
       "get": {
         "operationId": "getAssetNeighbors",
@@ -3509,6 +4101,22 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "Only photos with all of these people, by confirmed names; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -4640,6 +5248,443 @@
         ]
       }
     },
+    "/api/v1/faces/actions/{id}/undo": {
+      "post": {
+        "operationId": "undoFaceAction",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Take back one’s own answer about faces, once, within an hour",
+        "tags": [
+          "faces"
+        ]
+      }
+    },
+    "/api/v1/faces/delete": {
+      "post": {
+        "operationId": "deleteFaces",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaceTarget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceAnswer"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Take faces off their photos, for everybody; all or nothing",
+        "tags": [
+          "faces"
+        ]
+      }
+    },
+    "/api/v1/faces/groups": {
+      "get": {
+        "description": "When paging, keep the `asOf` of the first page and send that one with answers: a later page may know of faces the first did not show.",
+        "operationId": "listFaceGroups",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the suggestion of this person",
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true`: only nameless groups of one or two faces, which are left out otherwise",
+            "in": "query",
+            "name": "rare",
+            "required": false,
+            "schema": {
+              "default": "false",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceGroupPage"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "New faces: suggestions first, then nameless groups, the largest first",
+        "tags": [
+          "faces"
+        ]
+      }
+    },
+    "/api/v1/faces/groups/{key}/faces": {
+      "get": {
+        "operationId": "listGroupFaces",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupFacePage"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "All faces of a group, the best first",
+        "tags": [
+          "faces"
+        ]
+      }
+    },
+    "/api/v1/faces/name": {
+      "post": {
+        "description": "Only faces nobody named: others keep their name and are not counted. A name nobody has makes a card. `except` are not this person and are never suggested to be. Nothing left to name: `409 FACES_GONE`.",
+        "operationId": "nameFaces",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FaceTarget"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonChoice"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceAnswer"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Say who faces are, by a card or by a name",
+        "tags": [
+          "faces"
+        ]
+      }
+    },
+    "/api/v1/faces/refuse": {
+      "post": {
+        "description": "A suggestion refused as a group (`p:<personId>`) becomes a nameless group: `key` and `asOf` are what to name it with. Faces given by id wait to be grouped, and both are null.",
+        "operationId": "refuseFaces",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FaceTarget"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RefusedPerson"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefuseAnswer"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Say that faces are not this person, named or suggested",
+        "tags": [
+          "faces"
+        ]
+      }
+    },
+    "/api/v1/faces/{id}/picture": {
+      "get": {
+        "operationId": "getFacePicture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned image/webp URL"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Redirects to a presigned WebP picture of a face",
+        "tags": [
+          "faces"
+        ]
+      }
+    },
     "/api/v1/family": {
       "patch": {
         "operationId": "renameFamily",
@@ -5457,7 +6502,7 @@
             "description": "An error code with params"
           }
         },
-        "summary": "Delete a person; their documents stay, without them",
+        "summary": "Delete a person; their documents and photos stay, without them",
         "tags": [
           "people"
         ]
@@ -5662,6 +6707,78 @@
         ]
       }
     },
+    "/api/v1/people/{id}/face": {
+      "put": {
+        "description": "The face must be named as them on a photo the caller sees. The card answered shows another one while the chosen one has no picture yet.",
+        "operationId": "setPersonFace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonFaceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonCard"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Choose the face shown for a person; null leaves it to the archive",
+        "tags": [
+          "people"
+        ]
+      }
+    },
     "/api/v1/timeline": {
       "get": {
         "operationId": "getTimeline",
@@ -5726,6 +6843,22 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "Only photos with all of these people, by confirmed names; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
             "description": "Only this month (`YYYY-MM` of `sortAt`)",
@@ -5849,6 +6982,22 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "Only photos with all of these people, by confirmed names; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -5943,6 +7092,22 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "Only photos with all of these people, by confirmed names; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
           }
         ],
         "responses": {

@@ -112,6 +112,10 @@ export interface AuditEvent {
 export interface Blob {
   createdAt: Generated<Timestamp>;
   durationMs: number | null;
+  facesError: string | null;
+  facesModel: string | null;
+  facesRequestedAt: Timestamp | null;
+  facesStatus: string | null;
   familyId: string;
   height: number | null;
   id: Generated<string>;
@@ -141,6 +145,20 @@ export interface BlobDerivative {
   size: Int8;
   storageKey: string;
   width: number;
+}
+
+export interface BlobFace {
+  blobId: string;
+  familyId: string;
+  h: number;
+  id: Generated<string>;
+  model: string;
+  pictureKey: string;
+  score: number;
+  vector: Buffer;
+  w: number;
+  x: number;
+  y: number;
 }
 
 export interface BlobPageText {
@@ -198,6 +216,67 @@ export interface ExportPart {
   status: Generated<string>;
   storageKey: string | null;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface Face {
+  actionId: string | null;
+  assetId: string;
+  blobFaceId: string | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string | null;
+  familyId: string;
+  groupId: string | null;
+  h: number;
+  id: Generated<string>;
+  namedBy: string | null;
+  personId: string | null;
+  pictureKey: string | null;
+  placedAt: Timestamp | null;
+  similarity: number | null;
+  source: string;
+  state: Generated<string>;
+  suggestedId: string | null;
+  updatedAt: Generated<Timestamp>;
+  w: number;
+  x: number;
+  y: number;
+}
+
+export interface FaceAction {
+  actorId: string;
+  before: Json;
+  createdAt: Generated<Timestamp>;
+  createdPerson: Generated<boolean>;
+  familyId: string;
+  id: Generated<string>;
+  kind: string;
+  personId: string | null;
+}
+
+export interface FaceGroup {
+  familyId: string;
+  id: Generated<string>;
+  model: string;
+  ownerId: string | null;
+  size: number;
+  stale: Generated<boolean>;
+  vector: Buffer;
+}
+
+export interface FacePrototype {
+  familyId: string;
+  id: Generated<string>;
+  model: string;
+  ownerId: string | null;
+  personId: string;
+  size: number;
+  vector: Buffer;
+}
+
+export interface FaceRefusal {
+  faceId: string;
+  familyId: string;
+  personId: string;
 }
 
 export interface Favorite {
@@ -267,6 +346,9 @@ export interface Person {
   createdAt: Generated<Timestamp>;
   createdBy: string | null;
   deathDate: string | null;
+  faceId: string | null;
+  facesCompare: string | null;
+  facesStale: Generated<boolean>;
   familyId: string;
   firstName: string | null;
   id: Generated<string>;
@@ -402,10 +484,16 @@ export interface DB {
   auditEvent: AuditEvent;
   blob: Blob;
   blobDerivative: BlobDerivative;
+  blobFace: BlobFace;
   blobPageText: BlobPageText;
   documentMeta: DocumentMeta;
   export: Export;
   exportPart: ExportPart;
+  face: Face;
+  faceAction: FaceAction;
+  faceGroup: FaceGroup;
+  facePrototype: FacePrototype;
+  faceRefusal: FaceRefusal;
   favorite: Favorite;
   invitation: Invitation;
   member: Member;

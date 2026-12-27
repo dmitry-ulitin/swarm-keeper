@@ -34,10 +34,10 @@ Success: on the NAS, `docker compose pull && docker compose up -d` brings up a r
 
 ## Constraints
 
-- Hardware: Intel Pentium-class CPU, 8 GB RAM to be shared with UGOS. The worker keeps its concurrency (process-blob 2, transcode 1).
+- Hardware: Intel Pentium-class CPU, no graphics card, 24 GB RAM or more, shared with UGOS. The worker keeps its concurrency (process-blob 2, transcode 1, faces 1). The face models (A15) take about 600 MB of the worker's memory, and `FACE_THREADS` (default 2) bounds the processor threads each may use, so the first pass over a large archive is slow but leaves room for uploads.
 - Images are built for `linux/amd64` only.
-- Versions are pinned exactly, as everywhere in the repo: base images by tag (Node 26 Alpine or slim, `postgres:18.7-alpine`, `dxflrs/garage:v2.5.0`, `axllent/mailpit:v1.34.0`, a pinned Caddy).
-- The worker image needs **perl** (exiftool). ffmpeg comes from `ffmpeg-static` as in dev; sharp's prebuilt binary must match the image's libc (choose Debian slim if Alpine/musl causes trouble; builder's call).
+- Versions are pinned exactly, as everywhere in the repo: base images by tag (Node 26 on Debian slim, `postgres:18.7-alpine`, `dxflrs/garage:v2.5.0`, `axllent/mailpit:v1.34.0`, a pinned Caddy).
+- The worker image needs **perl** (exiftool). ffmpeg comes from `ffmpeg-static` as in dev. Both app images are Debian slim, not Alpine: the Linux binaries of `onnxruntime-node` (faces, A15) are built against glibc and do not load on musl, and sharp's prebuilt binary must match the image's libc.
 - Two database roles as in dev: migrations as the owner, the API and the worker as `swarm_app` in `swarm_keeper_app` (`db:roles`).
 - Browsers upload straight to S3 with presigned URLs. Garage therefore must be reachable over HTTPS from the browser too, under its own host name, with CORS for the app's origin.
 - Passkeys are bound to `PASSKEY_RP_ID`. Passkeys made against `archive.home.arpa` will not work once A5b moves to a real domain; that is accepted (only the owner uses A5a).
@@ -55,7 +55,7 @@ Success: on the NAS, `docker compose pull && docker compose up -d` brings up a r
 Three images, `ghcr.io/<owner>/swarm-keeper-{api,worker,web}`, private.
 
 - **api:** the built API plus what the operator tools need: `db-roles.js`, `seed.js`, `family.js`, `s3-cors.js`, and the migrations with the Kysely migrator. The same image runs the one-shot `migrate` service and operator commands (`docker compose run --rm api node dist/…/family.js create …`).
-- **worker:** the built worker, with perl. It runs only the worker.
+- **worker:** the built worker, with perl and the face models (A15): the build runs `pnpm models:fetch`, which checks their pinned sums, and the image sets `FACE_MODELS_DIR` to where they are; nothing is downloaded at run time. They add about 190 MB. Their licence is for non-commercial research only, so the image stays private. `onnxruntime-node`'s prebuilt binary must match the image's libc, as sharp's must. It runs only the worker.
 - **web:** Caddy with the built Angular app baked in. It serves the app shell (SPA fallback to `index.html`, long cache for hashed assets, no cache for `index.html` and the service worker), proxies `/api/*` to the API, and fronts Garage on the S3 host name.
 
 Tags: `sha-<short sha>` on every push to `main`, plus `main` pointing at the latest. The workflow publishes only after the `check` job passes. It can also be run by hand (`workflow_dispatch`). Production dependencies only (`pnpm deploy --prod` or equivalent); no dev tools in the runtime images.
@@ -130,7 +130,7 @@ A documented, idempotent bootstrap (a script run through `docker compose run`/`e
 
 ## Left to the builder
 
-- Base image choice (Alpine or Debian slim) for the API and worker, as long as sharp, perl and ffmpeg-static work.
+- Which Debian slim release for the API and worker (glibc is needed, see above), as long as sharp, perl and ffmpeg-static work.
 - How the migrator runs in the image (kysely-ctl with the `.ts` migrations, which Node 26 loads directly, or a small compiled runner).
 - The exact Caddyfile, cache headers, and whether it is baked into the web image or mounted.
 - The secret-generation script's language (shell is fine).

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { TimelineApi } from './timeline-api';
 import {
   FILTER_SECTIONS,
+  MAX_PEOPLE,
   NO_FILTER,
   activeConditions,
   filterParams,
@@ -15,19 +16,35 @@ import {
 import { ViewerApi } from './viewer-api';
 
 const from = (query: string) => parseFilter(new URLSearchParams(query));
+const id = (n: number) => `01980000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const ids = (count: number) => Array.from({ length: count }, (_, n) => id(n));
 
 describe('timeline filter', () => {
   it('reads the address and writes it back', () => {
-    const filter = from('favorite=yes&show=private&uploaded=week&kind=video');
+    const filter = from(
+      `favorite=yes&show=private&uploaded=week&kind=video&person=${id(1)},${id(2)}`,
+    );
     const all = { favorite: 'yes', show: 'private', uploaded: 'week', kind: 'video' };
-    expect(filter).toEqual(all);
-    expect(filterParams(filter)).toEqual(all);
+    expect(filter).toEqual({ ...all, person: [id(1), id(2)] });
+    expect(filterParams(filter)).toEqual({ ...all, person: `${id(1)},${id(2)}` });
     expect(filterParams(NO_FILTER)).toEqual({
       favorite: null,
       show: null,
       uploaded: null,
       kind: null,
+      person: null,
     });
+  });
+
+  it('takes people from one parameter or several, and drops junk, repeats and all past ten', () => {
+    const people = (query: string) => from(query).person;
+    expect(people(`person=${id(1)}`)).toEqual([id(1)]);
+    expect(people(`person=${id(2)}&person=${id(1)},${id(3)}`)).toEqual([id(2), id(1), id(3)]);
+    expect(people(`person=valya,,${id(1)}x, ${id(2)} ,${id(2)}`)).toEqual([id(2)]);
+    const capital = '0198ABCD-0000-7000-8000-000000000001';
+    expect(people(`person=${capital},${capital.toLowerCase()}`)).toEqual([capital.toLowerCase()]);
+    expect(MAX_PEOPLE).toBe(10);
+    expect(people(`person=junk,${id(0)},${ids(12).join()}`)).toEqual(ids(10));
   });
 
   it('ignores what it does not know', () => {
@@ -53,6 +70,7 @@ describe('timeline filter', () => {
     expect(query('show=mine')).toEqual({ owner: 'me' });
     expect(query('favorite=yes')).toEqual({ favorite: true });
     expect(query('show=private&kind=photo')).toEqual({ visibility: 'private', kind: 'photo' });
+    expect(query(`person=${id(1)},${id(2)}`)).toEqual({ person: [id(1), id(2)] });
     expect(query('uploaded=day')).toEqual({ uploadedAfter: '2026-12-24T12:00:00.000Z' });
     expect(query('uploaded=week')).toEqual({ uploadedAfter: '2026-12-18T12:00:00.000Z' });
     expect(query('uploaded=month')).toEqual({ uploadedAfter: '2026-11-25T12:00:00.000Z' });
@@ -63,6 +81,11 @@ describe('timeline filter', () => {
       { key: 'favorite', value: 'yes' },
       { key: 'show', value: 'mine' },
       { key: 'kind', value: 'video' },
+    ]);
+    expect(activeConditions(from(`person=${id(2)},${id(1)}&kind=photo`))).toEqual([
+      { key: 'kind', value: 'photo' },
+      { key: 'person', value: id(2) },
+      { key: 'person', value: id(1) },
     ]);
     expect(activeConditions(NO_FILTER)).toEqual([]);
   });
@@ -75,6 +98,14 @@ describe('timeline filter', () => {
     }
   });
 
+  it('people are the same in any order', () => {
+    const one = from(`person=${id(1)},${id(2)}`);
+    expect(sameFilter(one, from(`person=${id(2)},${id(1)}`))).toBe(true);
+    expect(sameFilter(one, from(`person=${id(1)}`))).toBe(false);
+    expect(sameFilter(one, from(`person=${id(1)},${id(3)}`))).toBe(false);
+    expect(sameFilter(from(''), one)).toBe(false);
+  });
+
   it('goes with the summary, the months and the timeline’s neighbours, not an album’s', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
@@ -84,10 +115,17 @@ describe('timeline filter', () => {
     const viewer = TestBed.inject(ViewerApi);
     void timeline.summary({ owner: 'me', favorite: true });
     void timeline.monthPage('2024-03', null, { kind: 'video' });
+    void timeline.monthPage('2024-02', null, { person: [id(1), id(2)] });
+    void timeline.covers({ person: [id(1)] });
+    void viewer.neighbors('b', null, { person: [id(1), id(2)] });
     void viewer.neighbors('a', null, { visibility: 'private' });
     void viewer.neighbors('a', 'album', { visibility: 'private' });
     http.expectOne('/api/v1/timeline/summary?owner=me&favorite=true');
     http.expectOne('/api/v1/timeline?month=2024-03&limit=500&kind=video');
+    const both = `person=${id(1)}&person=${id(2)}`;
+    http.expectOne(`/api/v1/timeline?month=2024-02&limit=500&${both}`);
+    http.expectOne(`/api/v1/timeline/covers?person=${id(1)}`);
+    http.expectOne(`/api/v1/assets/b/neighbors?${both}`);
     http.expectOne('/api/v1/assets/a/neighbors?visibility=private');
     http.expectOne('/api/v1/albums/album/assets/a/neighbors');
   });

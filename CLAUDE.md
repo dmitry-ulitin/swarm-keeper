@@ -10,7 +10,7 @@ Guidance for Claude Code in this repository.
 - Angular 22 web app;
 - a separate native mobile app (its stack is not chosen yet, and it lives outside this repo).
 
-**Status:** design is done, there is no code yet. The documents in `docs/` are the specification. Read the relevant one before starting a task.
+**Status:** in development. The documents in `docs/` are the specification. Read the relevant one before starting a task.
 
 | Topic | Document |
 | --- | --- |
@@ -54,6 +54,7 @@ libs/web/features/<name>  @swarm-keeper/feature-<name>  layers in src/{data-acce
 
 ```
 pnpm install                                  install everything
+pnpm models:fetch                             download the face models into .models (289 MB once, sums checked); needed by the worker, pnpm test and pnpm e2e
 pnpm build                                    build all apps
 pnpm typecheck                                type-check every package
 pnpm test                                     unit tests (Vitest) in every package
@@ -104,7 +105,7 @@ pnpm db:demo --email <member's email> [--count 50000]   add a synthetic archive,
 - API tests drop and recreate `swarm_keeper_test` and migrate it, the email tests read Mailpit, and the upload tests use Garage, so the infrastructure must be up (`pnpm infra:up`).
 - `pnpm s3:cors` (run by `infra:up`) lets browsers on the web dev and e2e origins upload straight to the dev bucket. Upload settings: `S3_PUBLIC_ENDPOINT` (host in presigned URLs, default `S3_ENDPOINT`) and `UPLOAD_MAX_BYTES` (default 20 GiB).
 - The queue is pg-boss in the `pgboss` schema, created by a migration; the API only sends jobs, `apps/worker` works them (run it to see uploads reach `done` and assets get previews).
-- The worker reads metadata with `exiftool-vendored`, which needs **perl** on the host; previews use the prebuilt `sharp`, HEIC goes through `libheif-js` (WebAssembly), videos use ffmpeg from `ffmpeg-static` (downloaded by `pnpm install`; `FFMPEG_PATH` overrides it), and PDF first pages render with `pdfjs-dist` on the prebuilt `@napi-rs/canvas` in a worker thread (`media/pdf-render.worker.ts`, listed in the worker's `tsconfig.build.json` because nothing imports it), and documents' text is read by the `asset.extract-text` job: the PDF text layer, or OCR with `tesseract.js` (WebAssembly) and the `rus`/`eng` models from the npm packages `@tesseract.js-data/*` (never fetched at runtime), and ZIP downloads are built by `export.build` / `export.build-large` with `yazl` straight into storage (JPEG for printing through `sharp` and exiftool; an archive export is built part by part and `export.announce` emails its link, so the worker needs `BETTER_AUTH_URL`, `SMTP_URL` and `MAIL_FROM`), so no other OS packages are needed. Media test fixtures live in `apps/api/test/fixtures`; `make-fixtures.sh` regenerates them in a throwaway Alpine container.
+- The worker reads metadata with `exiftool-vendored`, which needs **perl** on the host; previews use the prebuilt `sharp`, HEIC goes through `libheif-js` (WebAssembly), videos use ffmpeg from `ffmpeg-static` (downloaded by `pnpm install`; `FFMPEG_PATH` overrides it), and PDF first pages render with `pdfjs-dist` on the prebuilt `@napi-rs/canvas` in a worker thread (`media/pdf-render.worker.ts`, listed in the worker's `tsconfig.build.json` because nothing imports it), and documents' text is read by the `asset.extract-text` job: the PDF text layer, or OCR with `tesseract.js` (WebAssembly) and the `rus`/`eng` models from the npm packages `@tesseract.js-data/*` (never fetched at runtime), and ZIP downloads are built by `export.build` / `export.build-large` with `yazl` straight into storage (JPEG for printing through `sharp` and exiftool; an archive export is built part by part and `export.announce` emails its link, so the worker needs `BETTER_AUTH_URL`, `SMTP_URL` and `MAIL_FROM`), and faces on photos are found by `face.find` with `onnxruntime-node` and InsightFace's `buffalo_l` models (licence: non-commercial research only), then put into groups and suggestions by `face.group`, so no other OS packages are needed. The models are never committed nor fetched at run time: `pnpm models:fetch` puts them into `.models`, or `FACE_MODELS_DIR`; `FACE_THREADS` (default 2) is the threads each may use. A worker without them says so in its log and does everything else, while photos wait. Media test fixtures live in `apps/api/test/fixtures`; `make-fixtures.sh` regenerates them in a throwaway Alpine container.
 - `pnpm db:types` leaves out the `pgboss` schema and maps `timestamp` (without zone) to `string`: `taken_at_local` is read as text, never shifted by the process's zone.
 - Auth emails go over SMTP (`SMTP_URL`, `MAIL_FROM`); in development they land in Mailpit at http://127.0.0.1:8025.
 - Every setting has a dev default (`compose.yaml`, `infra/dev/env.sh`). Copy `.env.example` to `.env` only to override one.
@@ -128,6 +129,7 @@ pnpm family:list                                                          famili
 - Family work runs in `FamilyDb.run(ctx, trx => …)` (`apps/api/src/database`), which sets `app.family_id` and `app.user_id` with `set_config(…, true)` for that transaction. `ctx` comes from `@Family()` on a `@RequirePermission` route (the verified `member` row) or, in the worker, from the job; only in the `/departed/:familyId` routes does it come from the caller's own private files marked `trashed_with_member`, for someone no longer in the family. Outside `run` an archive table shows no rows.
 - Authorization lives in the service layer and uses `libs/shared/permissions`. The UI hides actions using the permission list from `GET /me`, but the server always checks again.
 - Private assets (`visibility = private`) are visible only to their owner, whatever the role.
+- What one sees of faces (groups, sizes, suggestions, counts, avatars, the filter) depends only on photos one sees: every read goes through `visibleAssets`, and averages of the family's layer are made of faces on family photos only. The jobs only group and suggest; a name takes a person's answer. Face vectors never go into an API answer, a log, an audit event or an export.
 - IDs are UUIDv7.
 
 **Storage**
@@ -169,7 +171,7 @@ pnpm family:list                                                          famili
 ## Tests
 
 - Vitest for unit tests: stores, the permission directive, the gallery layout, the upload queue.
-- Playwright for end-to-end tests (`apps/web-e2e`, `pnpm e2e`): it starts the real API on 3100 and the worker against a fresh `swarm_keeper_e2e` database, and the web dev server on 4300, with Postgres, Mailpit and Garage from `pnpm infra:up` (the worker needs perl). Every scenario runs in `chromium-en` and `chromium-ru`; passkeys use Chromium's virtual authenticator. `pnpm test` does not run it.
+- Playwright for end-to-end tests (`apps/web-e2e`, `pnpm e2e`): it starts the real API on 3100 and the worker against a fresh `swarm_keeper_e2e` database, and the web dev server on 4300, with Postgres, Mailpit and Garage from `pnpm infra:up` (the worker needs perl and the face models: `pnpm models:fetch`). Every scenario runs in `chromium-en` and `chromium-ru`; passkeys use Chromium's virtual authenticator. `pnpm test` does not run it.
 - CI (`.github/workflows/ci.yml`) runs on every pull request and on `main`: job `check` (lint, typecheck, build, `pnpm test` against Postgres and Mailpit service containers) and job `e2e` (Playwright, with Garage from `compose.yaml`). Lint fails on `.skip`, `.only`, `.todo`, `.skipIf`, `.runIf` and `.fixme` in spec files.
 - Never skip these auth integration tests:
   - sign-up without an invitation is rejected;

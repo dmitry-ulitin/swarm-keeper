@@ -100,6 +100,47 @@ describe('JobsService', () => {
     });
   });
 
+  it('finds the jobs that wait by their data, and takes out those not begun', async () => {
+    const name = `test.waiting-${randomUUID()}`;
+    await familyDb.run(ctx, async (trx) => {
+      await api.send(trx, name, { of: 'a', n: 1 });
+      await api.send(trx, name, { of: 'a', n: 2 }, { startAfter: 60 });
+      await api.send(trx, name, { of: 'b', n: 3 }, { priority: 1 });
+    });
+    const waiting = (data: object, minPriority?: number) =>
+      familyDb.run(ctx, (trx) => api.waiting<object>(trx, name, data, minPriority));
+    const ids = await waiting({ of: 'a' });
+    expect(ids).toHaveLength(2);
+    expect((await waiting({ n: 2 })).map((job) => job.data)).toEqual([{ of: 'a', n: 2 }]);
+    expect(await waiting({ of: 'c' })).toEqual([]);
+    expect(await waiting({}, 1)).toEqual(await waiting({ of: 'b' }));
+
+    // Whatever became of one in the meantime is not undone.
+    await sql`update pgboss.job set state = 'active' where id = ${ids[0].id}`.execute(db);
+    await familyDb.run(ctx, (trx) => api.drop(trx, name, ids));
+    expect(await waiting({ of: 'a' })).toEqual([]);
+    expect(await queued(name)).toBe(2);
+  });
+
+  it('starts those of a higher priority first, however long the others wait', async () => {
+    const name = `test.priority-${randomUUID()}`;
+    await familyDb.run(ctx, async (trx) => {
+      for (const n of [1, 2]) await api.send(trx, name, { n });
+    });
+    await familyDb.run(ctx, (trx) => api.send(trx, name, { n: 3 }, { priority: 1 }));
+    const order: number[] = [];
+    await new Promise<void>((resolve) => {
+      void worker.work<{ n: number }>(
+        name,
+        async ({ n }) => {
+          if (order.push(n) === 3) resolve();
+        },
+        { concurrency: 1 },
+      );
+    });
+    expect(order).toEqual([3, 1, 2]);
+  });
+
   it('sends a job outside any transaction, from the worker only', async () => {
     const name = `test.now-${randomUUID()}`;
     const received = new Promise<unknown>((resolve) => {

@@ -5,11 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
-import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
-import { isUuid } from '../assets/index.js';
-import { recordAuditEvent } from '../audit/index.js';
+import { type DB, type FamilyContext, FamilyDb, unlessDeadlocked } from '../../database/index.js';
+import { isUuid, releasePerson, visibleAssets } from '../assets/index.js';
 import { memberCan } from '../identity/index.js';
+import { JobsService } from '../jobs/index.js';
 import { type CardInput, type Contact, invalid } from './card-input.js';
+import { auditPerson, deletePerson, personNotFound as notFound } from './name-person.js';
 import { endsBefore } from './partial-date.js';
 import { matches } from './people-search.js';
 
@@ -24,11 +25,17 @@ export interface PersonSummary {
   deathDate: string | null;
   /** Live documents linked to the person that the caller sees. */
   documentCount: number;
+  /** Photos the caller sees that they are named on. */
+  photoCount: number;
+  /** The face shown for them, always on a photo the caller sees and with a picture. */
+  faceId: string | null;
   /** The account the card belongs to, while it is a member of the family. */
   userId: string | null;
 }
 
 export interface PersonCard extends PersonSummary {
+  /** Faces the caller sees that may be them: what New faces lists as their suggestion. */
+  suggestedCount: number;
   birthSurname: string | null;
   note: string | null;
   contacts: Contact[];
@@ -51,8 +58,12 @@ const FIELDS = [
 
 const VERSION = sql<string>`to_char(person.updated_at at time zone 'UTC', 'YYYYMMDDHH24MISSUS')`;
 
-const notFound = (id: string) =>
-  new NotFoundException({ code: 'PERSON_NOT_FOUND', params: { id } });
+/** A found face has one from the start, a drawn one once the worker made it. */
+const HAS_PICTURE = sql<boolean>`(face.blob_face_id is not null or face.picture_key is not null)`;
+
+/** Of the row outside, in the subqueries about a person's faces. */
+const PERSON = sql.ref<string>('person.id');
+
 const nameTaken = (id: string) =>
   new ConflictException({ code: 'PERSON_NAME_TAKEN', params: { id } });
 const changed = (id: string) => new ConflictException({ code: 'PERSON_CHANGED', params: { id } });
@@ -74,7 +85,10 @@ function checkDates(birthDate: string | null, deathDate: string | null): void {
 /** The family's people and their cards: not necessarily users (grandparents, children). */
 @Injectable()
 export class PeopleService {
-  constructor(private readonly familyDb: FamilyDb) {}
+  constructor(
+    private readonly familyDb: FamilyDb,
+    private readonly jobs: JobsService,
+  ) {}
 
   /** By name; with `q`, those whose names or contacts match it. */
   async list(ctx: FamilyContext, q: string | null): Promise<{ people: PersonSummary[] }> {
@@ -102,7 +116,7 @@ export class PeopleService {
           .returning('id')
           .executeTakeFirstOrThrow();
         await this.setContacts(trx, ctx, id, input.contacts ?? []);
-        await this.audit(trx, ctx, id, 'person.create');
+        await auditPerson(trx, ctx, id, 'person.create');
         return this.read(trx, ctx, id);
       }),
     );
@@ -135,11 +149,11 @@ export class PeopleService {
         }
         if (contacts) await this.setContacts(trx, ctx, id, contacts);
         if (fields.includes('name')) {
-          await this.audit(trx, ctx, id, 'person.rename', { from: row.name, to: next.name });
+          await auditPerson(trx, ctx, id, 'person.rename', { from: row.name, to: next.name });
         }
         const others = [...fields.filter((f) => f !== 'name'), ...(contacts ? ['contacts'] : [])];
         if (others.length > 0) {
-          await this.audit(trx, ctx, id, 'person.update', { fields: others });
+          await auditPerson(trx, ctx, id, 'person.update', { fields: others });
         }
         return this.read(trx, ctx, id);
       }),
@@ -189,33 +203,73 @@ export class PeopleService {
       await give(id, null);
       if (former) {
         await give(former.id, holder);
-        await this.audit(trx, ctx, former.id, 'person.account', { from: userId, to: holder });
+        await auditPerson(trx, ctx, former.id, 'person.account', { from: userId, to: holder });
       }
       await give(id, userId);
-      await this.audit(trx, ctx, id, 'person.account', { from: card.userId, to: userId });
+      await auditPerson(trx, ctx, id, 'person.account', { from: card.userId, to: userId });
       return this.read(trx, ctx, id);
     });
   }
 
-  /** Not a member's card. Removes the person, their contacts and links; the documents stay, their sync state is bumped. */
+  /**
+   * Chooses the face shown for the person, one named as them on a photo the caller sees; null
+   * leaves it to the archive. For those who may change the card. Others see it as far as they see
+   * its photo.
+   */
+  async setFace(ctx: FamilyContext, id: string, faceId: string | null): Promise<PersonCard> {
+    if (!isUuid(id)) throw notFound(id);
+    return unlessDeadlocked(() =>
+      this.familyDb.run(ctx, async (trx) => {
+        // Before the card: everyone who changes faces locks in this order.
+        const face =
+          faceId === null
+            ? null
+            : await photoFaces(trx, ctx)
+                .select('face.id')
+                .where('face.id', '=', faceId)
+                .where('face.state', '=', 'named')
+                .where('face.personId', '=', id)
+                .forShare('face')
+                .executeTakeFirst();
+        const row = await this.lock(trx, id);
+        if (row.userId !== ctx.userId && !(await this.mayEdit(trx, ctx))) throw forbidden(id);
+        if (face === undefined) throw new NotFoundException({ code: 'NOT_FOUND', params: {} });
+        if (row.faceId !== faceId) {
+          await trx
+            .updateTable('person')
+            .set({ faceId, updatedAt: sql`clock_timestamp()` })
+            .where('id', '=', id)
+            .execute();
+          await auditPerson(trx, ctx, id, 'person.update', { fields: ['face'] });
+        }
+        return this.read(trx, ctx, id);
+      }),
+    );
+  }
+
+  /**
+   * Not a member's card. Removes the person, their contacts and links; the documents stay, their
+   * sync state is bumped, and the faces named as them are nobody's again.
+   */
   async delete(ctx: FamilyContext, id: string): Promise<void> {
-    await this.familyDb.run(ctx, async (trx) => {
-      const { userId } = await this.lock(trx, id);
-      if (userId && (await this.isMember(trx, ctx, userId))) throw isMember(id);
-      await trx
-        .updateTable('asset')
-        .set({ updatedAt: new Date() })
-        .where('id', 'in', (eb) =>
-          eb.selectFrom('assetPerson').select('assetId').where('personId', '=', id),
-        )
-        .execute();
-      await trx.deleteFrom('person').where('id', '=', id).execute();
-      await trx
-        .insertInto('tombstone')
-        .values({ familyId: ctx.familyId, entityType: 'person', entityId: id })
-        .execute();
-      await this.audit(trx, ctx, id, 'person.delete');
-    });
+    if (!isUuid(id)) throw notFound(id);
+    await unlessDeadlocked(() =>
+      this.familyDb.run(ctx, async (trx) => {
+        await releasePerson(trx, this.jobs, ctx.familyId, id);
+        const { userId } = await this.lock(trx, id);
+        if (userId && (await this.isMember(trx, ctx, userId))) throw isMember(id);
+        // Named while the card was waited for; nobody can name one as them any more.
+        await releasePerson(trx, this.jobs, ctx.familyId, id);
+        await trx
+          .updateTable('asset')
+          .set({ updatedAt: new Date() })
+          .where('id', 'in', (eb) =>
+            eb.selectFrom('assetPerson').select('assetId').where('personId', '=', id),
+          )
+          .execute();
+        await deletePerson(trx, ctx, id);
+      }),
+    );
   }
 
   /**
@@ -247,6 +301,26 @@ export class PeopleService {
   }
 
   private summaries(trx: Transaction<DB>, ctx: FamilyContext) {
+    const named = photoFaces(trx, ctx)
+      .where('face.state', '=', 'named')
+      .where('face.personId', 'is not', null);
+    // Everybody's at once: person by person it took half a second in a family of 50,000 photos.
+    // One photo may have somebody twice: a collage, a mirror.
+    const photos = named
+      .groupBy('face.personId')
+      .select([
+        'face.personId',
+        sql<number>`count(distinct asset.id)::int`.as('count'),
+        sql<string | null>`(array_agg(face.id order by face.w * face.h desc, face.id)
+          filter (where ${HAS_PICTURE}))[1]`.as('largestFace'),
+      ])
+      .as('photos');
+    // Nothing when the caller does not see it, it has no picture, or it names somebody else now.
+    const chosen = named
+      .select('face.id')
+      .where('face.personId', '=', PERSON)
+      .where('face.id', '=', sql.ref<string>('person.faceId'))
+      .where(HAS_PICTURE);
     return trx
       .selectFrom('person')
       .leftJoin('member', (join) =>
@@ -254,6 +328,7 @@ export class PeopleService {
           .onRef('member.userId', '=', 'person.userId')
           .onRef('member.organizationId', '=', 'person.familyId'),
       )
+      .leftJoin(photos, 'photos.personId', 'person.id')
       .select([
         'person.id',
         'person.name',
@@ -265,6 +340,8 @@ export class PeopleService {
         sql<number>`(select count(*)::int from asset_person ap join asset a on a.id = ap.asset_id
           where ap.person_id = person.id and a.kind = 'document' and a.deleted_at is null
           and (a.owner_id = ${ctx.userId}::uuid or a.visibility = 'family'))`.as('documentCount'),
+        sql<number>`coalesce(photos.count, 0)`.as('photoCount'),
+        sql<string | null>`coalesce((${chosen}), photos.largest_face)`.as('faceId'),
         'member.userId',
       ])
       .orderBy(sql`lower(person.name)`)
@@ -276,6 +353,15 @@ export class PeopleService {
     const row = await this.summaries(trx, ctx)
       .leftJoin('user', 'user.id', 'member.userId')
       .select([
+        // As `groupedFaces` of the faces module has it.
+        photoFaces(trx, ctx)
+          .where('face.state', '=', 'open')
+          .where('face.blobFaceId', 'is not', null)
+          .where('face.suggestedId', '=', PERSON)
+          .select(sql<number>`count(*)::int`.as('n'))
+          .$asScalar()
+          .$notNull()
+          .as('suggestedCount'),
         'person.birthSurname',
         'person.note',
         VERSION.as('version'),
@@ -345,31 +431,20 @@ export class PeopleService {
     if (!isUuid(id)) throw notFound(id);
     const row = await trx
       .selectFrom('person')
-      .select([...FIELDS, 'id', 'userId', VERSION.as('version')])
+      .select([...FIELDS, 'id', 'userId', 'faceId', VERSION.as('version')])
       .where('id', '=', id)
       .forUpdate()
       .executeTakeFirst();
     if (!row) throw notFound(id);
     return row;
   }
-
-  private audit(
-    trx: Transaction<DB>,
-    ctx: FamilyContext,
-    id: string,
-    action: string,
-    params?: Record<string, unknown>,
-  ) {
-    return recordAuditEvent(trx, {
-      familyId: ctx.familyId,
-      actorId: ctx.userId,
-      action,
-      targetType: 'person',
-      targetId: id,
-      ...(params && { params }),
-    });
-  }
 }
+
+/** Faces on photos the caller sees. */
+const photoFaces = (trx: Transaction<DB>, ctx: FamilyContext) =>
+  visibleAssets(trx, ctx)
+    .innerJoin('face', 'face.assetId', 'asset.id')
+    .where('asset.kind', '=', 'photo');
 
 function sameContacts(a: Contact[], b: Contact[]): boolean {
   return (

@@ -18,6 +18,7 @@
     [src]="preview()"
     [alt]="item().label"
     decoding="async"
+    (load)="loaded($event)"
     (error)="broken.set(true)"
   />
 }

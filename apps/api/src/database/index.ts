@@ -20,3 +20,4 @@ export { createMigrator } from './migrator.js';
 export type { DB } from './schema.js';
 export { checkDatabaseRole, watchDatabaseRole } from './check-database-role.js';
 export { type FamilyContext, FamilyDb, SYSTEM_ACTOR } from './family-db.js';
+export { unlessDeadlocked } from './unless-deadlocked.js';

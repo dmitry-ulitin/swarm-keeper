@@ -1,15 +1,19 @@
 export { AlbumsApi } from './albums-api';
 export { AlbumsStore } from './albums.store';
 export { type AlbumStatus, AlbumStore } from './album.store';
+export { FaceChanges } from './face-changes';
 export { FavoriteMarks } from './favorite-marks';
 export { OverviewStore } from './overview.store';
 export { type Period, type Year, nearestPeriod, yearsOf } from './periods';
 export { MAX_IDS } from './requests';
+export { DRAFT, PhotoFacesStore, type Said } from './photo-faces.store';
 export { TimelineApi } from './timeline-api';
 export {
+  type ChoiceKey,
   FILTER_SECTIONS,
   type FilterKey,
   type FilterQuery,
+  MAX_PEOPLE,
   NO_FILTER,
   type TimelineFilter,
   activeConditions,
@@ -28,6 +32,9 @@ export type {
   AlbumNeighbors,
   AssetDetails,
   AssetNeighbors,
+  Person,
+  PhotoFace,
+  PhotoFaces,
   TimelineItem,
   TimelineMonth,
 } from '@swarm-keeper/api-client';

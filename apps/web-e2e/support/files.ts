@@ -7,8 +7,11 @@ export const fixture = (name: string) =>
   readFileSync(new URL(`../../api/test/fixtures/${name}`, import.meta.url));
 
 /** Bytes after a JPEG's end marker are ignored by decoders: a fresh sha256, the same image. */
-export const uniqueJpeg = (tag: string) =>
-  Buffer.concat([fixture('no-offset.jpg'), Buffer.from(tag)]);
+export const uniqueJpeg = (tag: string, name = 'no-offset.jpg') =>
+  Buffer.concat([fixture(name), Buffer.from(tag)]);
+
+/** Photos of real faces, by apps/api/test/fixtures/README.md: Eileen Collins is on the first three. */
+export type FacePhoto = 'collins-1998' | 'crew-1994' | 'crew-2005' | 'williams-2004' | 'crew-2012';
 
 /** A ZIP of `entries`: the first is stored, the rest are compressed. */
 export async function zipOf(entries: Record<string, Buffer>): Promise<Buffer> {

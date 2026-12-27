@@ -34,6 +34,12 @@ const ARCHIVE_TABLES = [
   'export',
   'export_part',
   'favorite',
+  'blob_face',
+  'face',
+  'face_group',
+  'face_prototype',
+  'face_refusal',
+  'face_action',
 ] as const;
 
 describe('archive tables under the family policy', () => {
@@ -139,6 +145,26 @@ describe('archive tables under the family policy', () => {
           array['2024/a.jpg'], 5)`.execute(trx);
       await sql`insert into favorite (family_id, user_id, asset_id, marked)
         values (${ctx.familyId}, ${ctx.userId}, ${asset.id}, true)`.execute(trx);
+      const vector = Buffer.alloc(2048);
+      const personId = person.rows[0]!.id;
+      const blobFace = await sql<{ id: string }>`insert into blob_face
+        (family_id, blob_id, x, y, w, h, score, vector, model, picture_key)
+        values (${ctx.familyId}, ${blob.id}, 0.1, 0.1, 0.2, 0.2, 0.9, ${vector}, 'm', 'k')
+        returning id`.execute(trx);
+      const group = await sql<{
+        id: string;
+      }>`insert into face_group (family_id, vector, size, model)
+        values (${ctx.familyId}, ${vector}, 1, 'm') returning id`.execute(trx);
+      const face = await sql<{ id: string }>`insert into face
+        (family_id, asset_id, blob_face_id, x, y, w, h, source, group_id)
+        values (${ctx.familyId}, ${asset.id}, ${blobFace.rows[0]!.id}, 0.1, 0.1, 0.2, 0.2,
+          'found', ${group.rows[0]!.id}) returning id`.execute(trx);
+      await sql`insert into face_prototype (family_id, person_id, vector, size, model)
+        values (${ctx.familyId}, ${personId}, ${vector}, 1, 'm')`.execute(trx);
+      await sql`insert into face_refusal (family_id, face_id, person_id)
+        values (${ctx.familyId}, ${face.rows[0]!.id}, ${personId})`.execute(trx);
+      await sql`insert into face_action (family_id, actor_id, kind, before)
+        values (${ctx.familyId}, ${ctx.userId}, 'name', '[]')`.execute(trx);
       return { blobId: blob.id, assetId: asset.id };
     });
   }

@@ -237,10 +237,22 @@
         @default {
           @if (media(); as item) {
             <sk-media-view [item]="item" />
+            @if (picture(); as size) {
+              <sk-face-frames
+                class="faces"
+                [faces]="faces.faces()"
+                [selected]="faces.selected()"
+                [width]="size.width"
+                [height]="size.height"
+                [drawing]="faces.drawing()"
+                (picked)="answers.pick($event)"
+                (drawn)="answers.drawn($event)"
+              />
+            }
           }
         }
       }
-      @if (store.previousId()) {
+      @if (store.previousId() && !faces.drawing()) {
         <button
           class="arrow previous"
           type="button"
@@ -252,7 +264,7 @@
           <mat-icon svgIcon="chevron_left" />
         </button>
       }
-      @if (store.nextId()) {
+      @if (store.nextId() && !faces.drawing()) {
         <button
           class="arrow next"
           type="button"
@@ -274,7 +286,31 @@
           [lang]="lang()"
           [personal]="personal()"
           [own]="details.canChangeVisibility"
-        />
+        >
+          @if (peopled()) {
+            <sk-photo-people
+              [faces]="faces.faces()"
+              [selected]="faces.selected()"
+              [draft]="draft"
+              [people]="faces.people()"
+              [busy]="faces.busy()"
+              [waiting]="faces.status() === 'waiting'"
+              [failed]="faces.status() === 'error'"
+              [canMark]="canMark()"
+              [canDraw]="picture() !== null"
+              [canUse]="canUse()"
+              [drawing]="faces.drawing()"
+              (picked)="answers.pick($event)"
+              (confirmed)="answers.confirm($event)"
+              (refused)="answers.refuse($event)"
+              (named)="answers.name($event.id, $event.who)"
+              (used)="answers.useOnCard($event)"
+              (removed)="answers.remove($event)"
+              (marking)="faces.draw(!faces.drawing())"
+              (retried)="faces.retry()"
+            />
+          }
+        </sk-info-panel>
       }
     }
   </div>

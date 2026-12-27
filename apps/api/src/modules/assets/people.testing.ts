@@ -1,8 +1,9 @@
 // Test helpers: families of people with sessions, and assets seeded straight into the database.
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import type { Transaction } from 'kysely';
 import request from 'supertest';
-import { type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
+import { type DB, type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
 // Test helpers of another module: tests only.
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
@@ -155,5 +156,45 @@ export function peopleKit(env: () => { app: INestApplication; db: Database; auth
     });
   }
 
-  return { newFamily, seed };
+  const inFamily = <T>(who: Pick<Person, 'ctx'>, fn: (trx: Transaction<DB>) => Promise<T>) =>
+    env().app.get(FamilyDb).run(who.ctx, fn);
+
+  /** A person's card straight into the database; returns its id. */
+  const seedPerson = (who: Pick<Person, 'ctx'>, name: string): Promise<string> =>
+    inFamily(who, async (trx) => {
+      const { id } = await trx
+        .insertInto('person')
+        .values({ familyId: who.ctx.familyId, name, createdBy: who.ctx.userId })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return id;
+    });
+
+  /** A face on a photo, confirmed as `personId` unless `o.state` says otherwise. */
+  const seedFace = (
+    who: Pick<Person, 'ctx'>,
+    assetId: string,
+    personId: string,
+    o: { state?: 'named' | 'suggested' | 'deleted'; x?: number; y?: number } = {},
+  ) =>
+    inFamily(who, (trx) => {
+      const state = o.state ?? 'named';
+      return trx
+        .insertInto('face')
+        .values({
+          familyId: who.ctx.familyId,
+          assetId,
+          x: o.x ?? 0.4,
+          y: o.y ?? 0.4,
+          w: 0.2,
+          h: 0.25,
+          source: 'drawn',
+          state: state === 'suggested' ? 'open' : state,
+          personId: state === 'suggested' ? null : personId,
+          suggestedId: state === 'suggested' ? personId : null,
+        })
+        .execute();
+    });
+
+  return { newFamily, seed, seedPerson, seedFace };
 }

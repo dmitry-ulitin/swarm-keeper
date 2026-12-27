@@ -1,11 +1,12 @@
 export { AssetsModule } from './assets.module.js';
 export { ASSETS_SCHEMAS, ApiErrors, ref } from './openapi.js';
-export { isUuid } from './ids.js';
+export { anyOf, isUuid } from './ids.js';
 export { contentDisposition } from './content-disposition.js';
 export { PurgeService, orphanKeys } from './trash/purge.service.js';
 export { HEIF_DECODER, type HeifDecoder } from './media/heif-decoder.js';
 export { ExifToolHost } from './media/exiftool.provider.js';
 export { printJpeg } from './media/print-jpeg.js';
+export { type HeaderResponse, presignPicture, redirect } from './preview-redirect.js';
 export { type Visibility, mayChangeVisibility, visibleAssets } from './visibility.js';
 export { hideOwnTrashedIn, ownTrashedFamily, setVisibilityIn } from './visibility.service.js';
 export { MAX_IDS, parseIds } from './trash/ids-input.js';
@@ -21,5 +22,29 @@ export {
   timelineItems,
   toItem,
 } from './timeline.service.js';
+export {
+  FACE_MODEL,
+  GATHER_FOR,
+  blobsToLookAt,
+  markStale,
+  releasePerson,
+  releaseFaces,
+  requestFaces,
+  requestGrouping,
+  spreadFaces,
+} from './face-request.js';
+export { type Box, overlap } from './face-place.js';
+export {
+  CROP_FACE,
+  type CropFaceJob,
+  FACES_RETRY,
+  FACES_SAFETY_NET,
+  FACES_SOON,
+  FIND_FACES,
+  type FindFacesJob,
+  GROUP_FACES,
+  type GroupFacesJob,
+} from './jobs.js';
+export { DERIVATIVE_MIME } from './derivative-rows.js';
 export { MAX_TITLE, titleFromName } from './document-title.js';
 export type { AssetKind } from './upload-input.js';

@@ -566,6 +566,8 @@ describe('Shell', () => {
         '/albums/a',
         '/albums/a/photos/x',
         '/trash',
+        '/people/faces',
+        '/people/faces?person=x',
       ]) {
         expect(isWide(url), url).toBe(true);
       }
@@ -573,6 +575,7 @@ describe('Shell', () => {
         '/documents',
         '/documents/x',
         '/people',
+        '/people/x',
         '/tags',
         '/settings/profile',
         '/upload',

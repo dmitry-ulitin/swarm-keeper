@@ -5,6 +5,7 @@ import { authEnv } from './auth-env.js';
 import { createAuth } from './create-auth.js';
 import { MailModule } from '../mail/index.js';
 import { MAILER, type Mailer } from './mailer.js';
+import { FILES_ARE_BACK, type FilesAreBack } from './member-files.js';
 import { InvitationsController } from './invitations.controller.js';
 import { MeController } from './me.controller.js';
 import { MembersController } from './members.controller.js';
@@ -29,9 +30,9 @@ class MailerModule {}
     MailerModule,
     AuthModule.forRootAsync({
       imports: [MailerModule],
-      inject: [DATABASE, MAILER],
-      useFactory: (db: Database, mailer: Mailer) => ({
-        auth: createAuth(db, authEnv(), mailer),
+      inject: [DATABASE, MAILER, { token: FILES_ARE_BACK, optional: true }],
+      useFactory: (db: Database, mailer: Mailer, filesAreBack?: FilesAreBack) => ({
+        auth: createAuth(db, authEnv(), mailer, filesAreBack),
         // A download of 5000 selected photos sends ~195 kB of ids; the default is 100 kB.
         bodyParser: { json: { limit: '1mb' } },
       }),

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { AssetDetails, AssetNeighbors } from '@swarm-keeper/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
 import { TimelineApi } from './timeline-api';
 import type { FilterQuery } from './timeline-filter';
@@ -45,6 +46,8 @@ class FakeApi {
   family = new Set<string>();
   /** The caller's favorites; the marks reach them only when they are saved. */
   stars = new Set<string>();
+  /** Who is named on each photo. */
+  named: Record<string, string[]> = {};
   setFavorite = vi.fn(async (ids: string[], favorite: boolean) => {
     for (const id of ids) {
       if (favorite) this.stars.add(id);
@@ -53,10 +56,12 @@ class FakeApi {
     return { changed: ids };
   });
   neighbors = vi.fn(async (id: string, albumId?: string | null, query: FilterQuery = {}) => {
-    if (query.visibility === 'private' || query.favorite) {
+    if (query.visibility === 'private' || query.favorite || query.person) {
       const at = this.order.indexOf(id);
-      const matches = (other: string) =>
-        query.favorite ? this.stars.has(other) : !this.family.has(other);
+      const matches = (other: string) => {
+        if (query.person) return query.person.every((who) => this.named[other]?.includes(who));
+        return query.favorite ? this.stars.has(other) : !this.family.has(other);
+      };
       return {
         previous: this.order.slice(0, at).findLast(matches) ?? null,
         next: this.order.slice(at + 1).find(matches) ?? null,
@@ -565,6 +570,68 @@ describe('ViewerStore', () => {
       await mark(['b'], true);
       expect(store.status()).toBe('missing');
       expect(store.details()).toBeNull();
+    });
+  });
+
+  describe('people', () => {
+    const BOTH = { person: ['valya', 'kolya'] };
+
+    async function opened(id: string, query: FilterQuery = BOTH) {
+      api.named = Object.fromEntries(api.order.map((one) => [one, ['valya', 'kolya']]));
+      const store = setup();
+      store.setFilter(query);
+      store.show(id);
+      await settle();
+      api.neighbors.mockClear();
+      return store;
+    }
+    /** What the server took, and what is known of it here. */
+    async function answer(id: string, named: string[], known: string[] | null = named) {
+      api.named[id] = named;
+      TestBed.inject(FaceChanges).tell(id, known);
+      await settle();
+    }
+
+    it('the photo without the name stays; the arrows and closing go on to the next that matches', async () => {
+      const store = await opened('b');
+      api.named['c'] = ['valya'];
+      api.order = ['a', 'b', 'c', 'd'];
+      api.named['d'] = ['kolya', 'petya', 'valya'];
+      await answer('b', ['valya']);
+      expect(store.id()).toBe('b');
+      expect(store.status()).toBe('ready');
+      expect([store.previousId(), store.nextId()]).toEqual(['a', 'd']);
+      expect(store.landing()).toBe('d');
+    });
+
+    it('closing lands on it again once the name is back', async () => {
+      const store = await opened('b');
+      await answer('b', []);
+      expect(store.landing()).toBe('c');
+      await answer('b', ['kolya', 'valya']);
+      expect(store.landing()).toBe('b');
+    });
+
+    it('the next photo is not taken for one that left', async () => {
+      const store = await opened('b');
+      await answer('b', []);
+      store.show('c');
+      await settle();
+      expect(store.landing()).toBe('c');
+      // An Undo about the one before it.
+      await answer('b', ['valya', 'kolya'], null);
+      expect(store.landing()).toBe('c');
+      expect(store.previousId()).toBe('b');
+    });
+
+    it('without people in the filter nothing is read at once, only what was fetched ahead goes', async () => {
+      const store = await opened('b', {});
+      await answer('b', []);
+      expect(api.neighbors).not.toHaveBeenCalled();
+      expect(store.landing()).toBe('b');
+      store.show('c');
+      await settle();
+      expect(api.neighbors).toHaveBeenCalledWith('c', null, {});
     });
   });
 });

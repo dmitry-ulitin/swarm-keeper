@@ -41,6 +41,12 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Owner · Admin · Member · Viewer | Владелец · Админ · Участник · Просмотр | Member roles. |
 | Person · People | Человек · Люди | `person` — someone the family keeps a card for: a relative, a great-grandfather, the family doctor; may have no account. |
 | Card · My card | Карточка · Моя карточка | What the family knows about a person: names, dates, contacts, a note. Every member has one. |
+| Face | Лицо | A face on a photo, found by the archive or marked by hand; named only by a person. |
+| New faces | Новые лица | The page where groups of similar faces are confirmed, named or deleted. |
+| Who is this? · Is this Grandma Valya? | Кто это? · Это бабушка Валя? | The question about a nameless face or group; about one that looks like somebody named. |
+| Rare faces | Редкие лица | Nameless groups of one or two faces, folded at the end of New faces. |
+| Mark a person | Отметить человека | Draw a frame around a face on a photo and say who it is. |
+| On this photo | На фото | The faces of a photo, in its information. |
 | Contact | Контакт | A phone, email, messenger, address or link on a card. |
 | Timeline | Лента | All of the family's photos and videos by date. |
 | Personal archive | Личный архив | The archive while its family has one member: the interface shows nothing about private and family. |

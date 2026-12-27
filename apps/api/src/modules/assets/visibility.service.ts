@@ -5,8 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Transaction } from 'kysely';
-import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
+import { type DB, type FamilyContext, FamilyDb, unlessDeadlocked } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
+import { JobsService } from '../jobs/index.js';
+import { releaseFaces } from './face-request.js';
 import { MAX_IDS, parseIds } from './trash/ids-input.js';
 import { type Visibility, mayChangeVisibility, visibleAssets } from './visibility.js';
 
@@ -28,15 +30,18 @@ export function parseVisibilityInput(body: unknown): { ids: string[]; visibility
 /** Who sees an asset: its owner changes it, for a batch at a time. */
 @Injectable()
 export class VisibilityService {
-  constructor(private readonly familyDb: FamilyDb) {}
+  constructor(
+    private readonly familyDb: FamilyDb,
+    private readonly jobs: JobsService,
+  ) {}
 
   /**
    * All or nothing: an id the caller cannot see (another member's private asset, another
    * family's, a deleted or unknown one) is NOT_FOUND; a visible one they do not own is FORBIDDEN.
    */
   async set(ctx: FamilyContext, ids: string[], visibility: Visibility): Promise<VisibilityResult> {
-    const changed = await this.familyDb.run(ctx, (trx) =>
-      setVisibilityIn(trx, ctx, ids, visibility),
+    const changed = await unlessDeadlocked(() =>
+      this.familyDb.run(ctx, (trx) => setVisibilityIn(trx, ctx, ids, visibility, this.jobs)),
     );
     return { changed };
   }
@@ -51,6 +56,7 @@ export async function setVisibilityIn(
   ctx: FamilyContext,
   ids: string[],
   visibility: Visibility,
+  jobs: JobsService,
 ): Promise<string[]> {
   const rows = await visibleAssets(trx, ctx)
     .where('asset.familyId', '=', ctx.familyId)
@@ -67,7 +73,7 @@ export async function setVisibilityIn(
     }
   }
   const changed = ids.filter((id) => found.get(id)!.visibility !== visibility);
-  await write(trx, ctx, changed, visibility);
+  await write(trx, ctx, changed, visibility, jobs);
   return changed;
 }
 
@@ -84,7 +90,11 @@ export const ownTrashedFamily = (trx: Transaction<DB>, ctx: FamilyContext) =>
  * Makes the caller's own assets in the trash private. One by one that takes a restore first; this
  * is for someone taking back everything at once.
  */
-export async function hideOwnTrashedIn(trx: Transaction<DB>, ctx: FamilyContext): Promise<void> {
+export async function hideOwnTrashedIn(
+  trx: Transaction<DB>,
+  ctx: FamilyContext,
+  jobs: JobsService,
+): Promise<void> {
   const rows = await ownTrashedFamily(trx, ctx)
     .select('asset.id')
     .orderBy('asset.id')
@@ -92,16 +102,20 @@ export async function hideOwnTrashedIn(trx: Transaction<DB>, ctx: FamilyContext)
     .execute();
   const ids = rows.map((row) => row.id);
   for (let i = 0; i < ids.length; i += MAX_IDS) {
-    await write(trx, ctx, ids.slice(i, i + MAX_IDS), 'private');
+    await write(trx, ctx, ids.slice(i, i + MAX_IDS), 'private', jobs);
   }
 }
 
-/** Changes assets that are at the other visibility now, with an audit event for each. */
+/**
+ * Changes assets that are at the other visibility now, with an audit event for each; what their
+ * faces told goes with them.
+ */
 async function write(
   trx: Transaction<DB>,
   ctx: FamilyContext,
   ids: string[],
   visibility: Visibility,
+  jobs: JobsService,
 ): Promise<void> {
   if (ids.length === 0) return;
   await trx
@@ -119,4 +133,5 @@ async function write(
       params: { from: visibility === 'private' ? 'family' : 'private', to: visibility },
     });
   }
+  await releaseFaces(trx, jobs, ctx.familyId, ids);
 }

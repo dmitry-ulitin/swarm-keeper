@@ -4,7 +4,13 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { AppearanceService, AuthService, UploadHub, provideWebCore } from '@swarm-keeper/web-core';
+import {
+  AppearanceService,
+  AuthService,
+  PeopleApi,
+  UploadHub,
+  provideWebCore,
+} from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -16,7 +22,7 @@ import {
 } from '../data-access';
 import { overviewMatcher } from './gallery.routes';
 import { OverviewPage } from './overview.page';
-import { FEATURE, fileLoader, literalText } from './testing';
+import { FEATURE, aPerson, fileLoader, literalText } from './testing';
 
 const month = (name: string, photos: number, videos = 0): TimelineMonth => ({
   month: name,
@@ -51,6 +57,9 @@ function fakeStore(given: TimelineMonth[]) {
   };
 }
 
+const VALYA = '01980000-0000-7000-8000-000000000001';
+const PETR = '01980000-0000-7000-8000-000000000002';
+
 let scrolled: { what: string; block?: ScrollLogicalPosition }[] = [];
 
 async function render(
@@ -70,6 +79,10 @@ async function render(
       provideIcons(),
       fileLoader,
       provideTranslocoScope('gallery'),
+      {
+        provide: PeopleApi,
+        useValue: { list: async () => ({ people: [aPerson(VALYA, { name: 'Valya' })] }) },
+      },
       {
         provide: AuthService,
         useValue: {
@@ -170,6 +183,19 @@ describe('OverviewPage', () => {
     await settle();
     expect(router.url).toBe('/months?kind=photo');
     expect(store.apply).toHaveBeenLastCalledWith({ ...NO_FILTER, kind: 'photo' });
+  });
+
+  it('people: applied, kept in the links, and taken off one by one', async () => {
+    const { store, cards, el, router, settle } = await render(`/months?person=${VALYA},${PETR}`);
+    expect(store.apply).toHaveBeenCalledExactlyOnceWith({ ...NO_FILTER, person: [VALYA, PETR] });
+    const link = new URL(cards('month')[0]!.getAttribute('href')!, 'http://localhost');
+    expect(link.searchParams.get('person')).toBe(`${VALYA},${PETR}`);
+    const chips = Array.from(el.querySelectorAll<HTMLElement>('[data-test="filter-chip-person"]'));
+    expect(chips.map((chip) => chip.textContent!.trim())).toEqual(['Valya', 'Unknown person']);
+    chips[1]!.click();
+    await settle();
+    expect(router.url).toBe(`/months?person=${VALYA}`);
+    expect(store.apply).toHaveBeenLastCalledWith({ ...NO_FILTER, person: [VALYA] });
   });
 
   it('shows captions before the covers arrive', async () => {
