@@ -77,13 +77,13 @@ Boundary rules:
 
 There is no global NgRx Store: simple reads use `httpResource`, complex state lives in a SignalStore per feature.
 
-| Case                                       | Tool                                   | Examples                                                |
-| ------------------------------------------ | -------------------------------------- | ------------------------------------------------------- |
-| Reading one entity or a short list         | `httpResource` in a component or store | Document card, member list, album                       |
+| Case                                       | Tool                                   | Examples                                                       |
+| ------------------------------------------ | -------------------------------------- | -------------------------------------------------------------- |
+| Reading one entity or a short list         | `httpResource` in a component or store | Document card, member list, album                              |
 | Large lists, selection, optimistic updates | NgRx SignalStore per feature           | Timeline loaded by month, multi-select of photos, trash |
-| Long-running background processes          | App-level service + RxJS + IndexedDB   | Upload queue                                            |
-| Session, active family, permissions        | Signals in `AuthService` (core)        | Header, guards, permission directive                    |
-| Forms                                      | Signal Forms                           | Invitation, editing document metadata                   |
+| Long-running background processes          | App-level service + RxJS + IndexedDB   | Upload queue                                                   |
+| Session, active family, permissions        | Signals in `AuthService` (core)        | Header, guards, permission directive                           |
+| Forms                                      | Signal Forms                           | Invitation, editing document metadata                          |
 
 Switching the active family resets every feature store and refetches `GET /me`. Stores are provided at the feature route level (`providers` in the lazy route), not in `root`, so leaving a page frees memory.
 
@@ -185,7 +185,6 @@ On the web, uploads cover manual scenarios: folders of old photos, document scan
 1. **Picking files:** drag and drop, file picker or a whole folder (File System Access API where available, otherwise `webkitdirectory`). PDFs go up as documents. Other files are skipped and counted, with a reason that fits where they were dropped: "not photos, videos or PDFs", or in Documents "not PDFs or images". The end-of-run message counts them; a drop where nothing could go says so at once. When the run also has failures or photos that could be documents, that message offers both Show to family and Details. Other archives (rar, 7z, tar, gz, and a ZIP inside a ZIP) are not unpacked: the message where it was dropped (for one inside a ZIP, the end-of-run message) and the upload summary name the archive and say to unpack it and drop the folder.
 
    **A ZIP** is unpacked in the browser (`@zip.js/zip.js`, loaded with the first ZIP; the dev server does not prebundle it, or it would reload the page at that moment) and its files join the queue as separate files, by the same rules as a dropped folder; a ZIP with nothing to upload counts as one skipped file. Only its table of contents is read at first. Each file is taken out inside its upload slot, so at most two are out at once, and its checksum is compared; a stored one is a slice of the ZIP and takes no memory (its checksum is computed on the main thread, with pauses, so a big video doesn't freeze the tab). The file date is the ZIP's: its exact time, else its local time in the browser's zone, and none for January 1, 1980 or a time in the future. Folders and system leftovers (`__MACOSX`, `._*`, `.DS_Store`, `Thumbs.db`) are left out silently. A ZIP that cannot be opened (damaged, or with a password) is named in the end-of-run message and the summary; a damaged file inside one fails alone. While a ZIP is being read it counts as an active file, so leaving the page or switching the family asks first.
-
 2. **Hashes:** SHA-256 is computed in a Web Worker as a stream (e.g. `hash-wasm`), so a 4 GB video doesn't freeze the tab.
 3. **Dedup:** each file's hash goes to the server at upload init; a file that already exists among the user's own or the family's shared files is shown as a neutral duplicate and not uploaded. (The batch check comes with the native sync, A9.) The type comes from `File.type`, or from the extension when it is empty (HEIC, DNG, `.mts` in a folder, any file from a ZIP).
 4. **Transfer:** multipart via presigned URLs, 3–4 parallel parts per file, 2–3 files at once, retries with exponential backoff.

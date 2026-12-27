@@ -47,16 +47,16 @@ The source of truth for families and their members is the Better Auth organizati
 
 An installation can host several families, and a person can belong to more than one (for example, their parents' family and their spouse's). The active family is picked with the switcher in the header and stored in `session.activeOrganizationId`. New families are created only by the installation administrator, with a server-side script.
 
-| Table                  | Source                        | Role in the archive                                    |
-| ---------------------- | ----------------------------- | ------------------------------------------------------ |
-| `user`                 | Better Auth core              | Account of a person who signs in                       |
-| `session`              | Better Auth core              | Sessions; `activeOrganizationId` is the current family |
-| `account`              | Better Auth core              | Sign-in methods: password, OAuth                       |
-| `verification`         | Better Auth core              | Email verification and password reset tokens           |
-| `passkey`, `twoFactor` | passkey and twoFactor plugins | WebAuthn keys and TOTP secrets                         |
-| `organization`         | organization plugin           | Family                                                 |
-| `member`               | organization plugin           | Family member and their role                           |
-| `invitation`           | organization plugin           | Email invitation with a role and an expiry             |
+| Table | Source | Role in the archive |
+| --- | --- | --- |
+| `user` | Better Auth core | Account of a person who signs in |
+| `session` | Better Auth core | Sessions; `activeOrganizationId` is the current family |
+| `account` | Better Auth core | Sign-in methods: password, OAuth |
+| `verification` | Better Auth core | Email verification and password reset tokens |
+| `passkey`, `twoFactor` | passkey and twoFactor plugins | WebAuthn keys and TOTP secrets |
+| `organization` | organization plugin | Family |
+| `member` | organization plugin | Family member and their role |
+| `invitation` | organization plugin | Email invitation with a role and an expiry |
 
 Links to archive tables:
 
@@ -90,13 +90,13 @@ Sign-up is by invitation only. The primary sign-in method is a passkey; a passwo
 
 Sign-up without an invitation is rejected by the `user.create.before` hook: if there is no valid invitation for the email, no record is created (error code `INVITE_REQUIRED`, HTTP 400). It is not a 403: with `requireEmailVerification`, Better Auth 1.7 turns a 403 from user creation into a fake success response to hide which emails exist, and the client would never see the code. Regular users cannot create new families.
 
-| Method                                              | For whom                                                    | Status                                                                  |
-| --------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Passkey (fingerprint, Face ID, PIN)                 | Everyone; the simplest option for elderly relatives         | v1                                                                      |
-| Email + password, with mandatory email verification | Fallback sign-in and account recovery                       | v1                                                                      |
-| 2FA (TOTP + backup codes)                           | Mandatory for owners and admins who sign in with a password | v1                                                                      |
-| Magic link / email code                             | Relatives without a passkey-capable device                  | Later, on request                                                       |
-| Sign in with Google / Apple                         | —                                                           | Not enabled: unnecessary attack surface (see "Operations and security") |
+| Method | For whom | Status |
+| --- | --- | --- |
+| Passkey (fingerprint, Face ID, PIN) | Everyone; the simplest option for elderly relatives | v1 |
+| Email + password, with mandatory email verification | Fallback sign-in and account recovery | v1 |
+| 2FA (TOTP + backup codes) | Mandatory for owners and admins who sign in with a password | v1 |
+| Magic link / email code | Relatives without a passkey-capable device | Later, on request |
+| Sign in with Google / Apple | — | Not enabled: unnecessary attack surface (see "Operations and security") |
 
 **Email language.** Every email template exists in English and Russian. The invitation goes out in the language the admin picked (`invitation.locale`, defaulting to the admin's own); the `/invite/:token` page opens in that language, and on sign-up it is saved to `user.locale`. Email verification, password reset and all other emails use `user.locale`: `mailer` picks the template by the recipient's language. The texts live in `apps/api/src/modules/identity/mail/i18n/{en,ru}.json` and use the design-system glossary; each email is HTML plus `text/plain`.
 
@@ -120,20 +120,20 @@ Encryption is server-side (SSE), not end to end, so the operator has technical a
 
 The plugin has owner, admin and member roles. We add a viewer role and our own resources (`asset`, `album`, `face`, `archive`) via `createAccessControl`, so all checks go through one mechanism.
 
-| Action                                              | owner | admin | member | viewer                                               |
-| --------------------------------------------------- | ----- | ----- | ------ | ---------------------------------------------------- |
-| View the family's shared photos and documents       | yes   | yes   | yes    | yes                                                  |
-| Upload, create albums                               | yes   | yes   | yes    | no                                                   |
-| Edit and delete own items                           | yes   | yes   | yes    | no                                                   |
-| Edit and delete others' shared items                | yes   | yes   | no     | no                                                   |
-| Invite and remove members, change roles             | yes   | yes   | no     | no                                                   |
-| Empty the trash, export the archive                 | yes   | yes   | no     | no                                                   |
-| Download photos and albums they see as a ZIP (A10a) | yes   | yes   | yes    | yes                                                  |
-| Download everything of their own (A10b)             | yes   | yes   | yes    | yes                                                  |
-| Delete the family, transfer ownership               | yes   | no    | no     | no                                                   |
-| Mark own favorites                                  | yes   | yes   | yes    | yes                                                  |
-| Say who is on a family photo (`face:name`, A15)     | yes   | yes   | yes    | yes                                                  |
-| Delete faces on family photos (`face:delete`, A15)  | yes   | yes   | yes    | only frames they drew, and faces on their own photos |
+| Action | owner | admin | member | viewer |
+| --- | --- | --- | --- | --- |
+| View the family's shared photos and documents | yes | yes | yes | yes |
+| Upload, create albums | yes | yes | yes | no |
+| Edit and delete own items | yes | yes | yes | no |
+| Edit and delete others' shared items | yes | yes | no | no |
+| Invite and remove members, change roles | yes | yes | no | no |
+| Empty the trash, export the archive | yes | yes | no | no |
+| Download photos and albums they see as a ZIP (A10a) | yes | yes | yes | yes |
+| Download everything of their own (A10b) | yes | yes | yes | yes |
+| Delete the family, transfer ownership | yes | no | no | no |
+| Mark own favorites | yes | yes | yes | yes |
+| Say who is on a family photo (`face:name`, A15) | yes | yes | yes | yes |
+| Delete faces on family photos (`face:delete`, A15) | yes | yes | yes | only frames they drew, and faces on their own photos |
 
 **Someone who left (A10b).** A person who left a family or was removed is not a member and has no role there. The `/departed/:familyId` routes let them download the private files they had, until those are erased: they need a session, and the access rule is owning private files marked `trashed_with_member` in that family. The link in the email carries no secret: opened without a session it leads to sign-in and back.
 
@@ -211,24 +211,24 @@ The defaults are designed for open SaaS, so here is what we must change.
 `auth.ts` skeleton (check option names against the docs of the exact version when installing):
 
 ```ts
-import { betterAuth } from 'better-auth';
-import { APIError } from 'better-auth/api';
-import { organization, twoFactor, bearer } from 'better-auth/plugins';
-import { passkey } from '@better-auth/passkey';
-import { Pool } from 'pg';
-import { ac, roles } from './permissions';
-import { findPendingInvitation } from './invitations';
-import { mailer } from './mailer';
+import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
+import { organization, twoFactor, bearer } from "better-auth/plugins";
+import { passkey } from "@better-auth/passkey";
+import { Pool } from "pg";
+import { ac, roles } from "./permissions";
+import { findPendingInvitation } from "./invitations";
+import { mailer } from "./mailer";
 
 export const auth = betterAuth({
-  appName: 'Swarm Keeper',
+  appName: "Swarm Keeper",
   baseURL: process.env.BETTER_AUTH_URL,
   database: new Pool({ connectionString: process.env.DATABASE_URL }),
 
   user: {
     additionalFields: {
-      locale: { type: 'string', defaultValue: 'en' }, // "en" | "ru"
-      uiSize: { type: 'string', defaultValue: 'compact' }, // "compact" | "large"
+      locale: { type: "string", defaultValue: "en" },      // "en" | "ru"
+      uiSize: { type: "string", defaultValue: "compact" }, // "compact" | "large"
     },
   },
 
@@ -236,27 +236,25 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: true,
     minPasswordLength: 12,
-    sendResetPassword: ({ user, url }) =>
-      mailer.resetPassword({ email: user.email, url, locale: user.locale }),
+    sendResetPassword: ({ user, url }) => mailer.resetPassword({ email: user.email, url, locale: user.locale }),
   },
   emailVerification: {
     sendOnSignUp: false, // on sign-up, the invitation link verifies the email
     autoSignInAfterVerification: true,
-    sendVerificationEmail: ({ user, url }) =>
-      mailer.verifyEmail({ email: user.email, url, locale: user.locale }),
+    sendVerificationEmail: ({ user, url }) => mailer.verifyEmail({ email: user.email, url, locale: user.locale }),
   },
 
   session: {
     expiresIn: 60 * 60 * 24 * 30, // 30 days
-    updateAge: 60 * 60 * 24, // extend once a day
+    updateAge: 60 * 60 * 24,      // extend once a day
   },
 
-  rateLimit: { enabled: true, storage: 'database' },
+  rateLimit: { enabled: true, storage: "database" },
   advanced: {
     // the default of 100 would cut the list of a family's invitations, used ones included
     database: { defaultFindManyLimit: 10_000 },
-    useSecureCookies: process.env.NODE_ENV === 'production',
-    ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
+    useSecureCookies: process.env.NODE_ENV === "production",
+    ipAddress: { ipAddressHeaders: ["x-forwarded-for"] },
   },
 
   databaseHooks: {
@@ -266,7 +264,7 @@ export const auth = betterAuth({
           // the invitation token arrives in the sign-up request body
           const invite = await findPendingInvitation(user.email, ctx?.body?.inviteToken);
           if (!invite) {
-            throw new APIError('BAD_REQUEST', { code: 'INVITE_REQUIRED' }); // not FORBIDDEN, see above
+            throw new APIError("BAD_REQUEST", { code: "INVITE_REQUIRED" }); // not FORBIDDEN, see above
           }
           // a link mailed to this address proves ownership of it
           return {
@@ -286,19 +284,19 @@ export const auth = betterAuth({
       schema: {
         invitation: {
           additionalFields: {
-            locale: { type: 'string' },
-            uiSize: { type: 'string' },
+            locale: { type: "string" },
+            uiSize: { type: "string" },
           },
         },
       },
       sendInvitationEmail: (data) => mailer.invitation(data), // + inviter name, family name, expiry, invitation.locale
     }),
     passkey({
-      rpID: process.env.PASSKEY_RP_ID, // the app's domain
-      rpName: 'Swarm Keeper',
+      rpID: process.env.PASSKEY_RP_ID,   // the app's domain
+      rpName: "Swarm Keeper",
       origin: process.env.BETTER_AUTH_URL,
     }),
-    twoFactor({ issuer: 'Swarm Keeper' }),
+    twoFactor({ issuer: "Swarm Keeper" }),
     bearer(),
   ],
 });
@@ -307,46 +305,24 @@ export const auth = betterAuth({
 Roles and resources (`permissions.ts`):
 
 ```ts
-import { createAccessControl } from 'better-auth/plugins/access';
-import {
-  defaultStatements,
-  ownerAc,
-  adminAc,
-  memberAc,
-} from 'better-auth/plugins/organization/access';
+import { createAccessControl } from "better-auth/plugins/access";
+import { defaultStatements, ownerAc, adminAc, memberAc } from "better-auth/plugins/organization/access";
 
 const statement = {
   ...defaultStatements,
-  asset: ['read', 'create', 'update', 'delete', 'manage'],
-  album: ['read', 'create', 'update', 'delete', 'manage'],
-  face: ['name', 'delete'],
-  archive: ['export', 'purge-trash'],
+  asset: ["read", "create", "update", "delete", "manage"],
+  album: ["read", "create", "update", "delete", "manage"],
+  face: ["name", "delete"],
+  archive: ["export", "purge-trash"],
 } as const;
 
 export const ac = createAccessControl(statement);
 
 export const roles = {
-  owner: ac.newRole({
-    ...ownerAc.statements,
-    asset: [...statement.asset],
-    album: [...statement.album],
-    face: [...statement.face],
-    archive: ['export', 'purge-trash'],
-  }),
-  admin: ac.newRole({
-    ...adminAc.statements,
-    asset: [...statement.asset],
-    album: [...statement.album],
-    face: [...statement.face],
-    archive: ['export', 'purge-trash'],
-  }),
-  member: ac.newRole({
-    ...memberAc.statements,
-    asset: ['read', 'create', 'update', 'delete'],
-    album: ['read', 'create', 'update', 'delete'],
-    face: ['name', 'delete'],
-  }),
-  viewer: ac.newRole({ asset: ['read'], album: ['read'], face: ['name'] }),
+  owner: ac.newRole({ ...ownerAc.statements, asset: [...statement.asset], album: [...statement.album], face: [...statement.face], archive: ["export", "purge-trash"] }),
+  admin: ac.newRole({ ...adminAc.statements, asset: [...statement.asset], album: [...statement.album], face: [...statement.face], archive: ["export", "purge-trash"] }),
+  member: ac.newRole({ ...memberAc.statements, asset: ["read", "create", "update", "delete"], album: ["read", "create", "update", "delete"], face: ["name", "delete"] }),
+  viewer: ac.newRole({ asset: ["read"], album: ["read"], face: ["name"] }),
 };
 ```
 
@@ -356,13 +332,13 @@ For members, `update` and `delete` apply to their own records; the service layer
 
 In 2026 vulnerabilities were found in Better Auth regularly and fixed quickly. Nearly all of them triggered only with default settings or in unneeded plugins, so the configuration above closes them even before updating. Updating is still required.
 
-| Vulnerability                                                                   | What it was                                                                                                     | Takeaway for us                                                                                                                                                                           |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vulnerability | What it was | Takeaway for us |
+| --- | --- | --- |
 | [CVE-2026-53514](https://advisories.gitlab.com/npm/better-auth/CVE-2026-53514/) | An organization invitation could be accepted from an unverified address by pre-registering someone else's email | `requireEmailVerification: true`; invitations can be accepted only from a verified address, and following the link from the invitation email counts as verification when the emails match |
-| [CVE-2026-53516](https://advisories.gitlab.com/npm/better-auth/CVE-2026-53516/) | A victim's OAuth account could be linked to a record pre-created by the attacker                                | Google/Apple sign-in stays off                                                                                                                                                            |
-| [CVE-2026-67337](https://www.rapid7.com/db/vulnerabilities/cve-2026-67337/)     | Before 1.4.9, with `cookieCache` enabled, the second factor could be bypassed                                   | `cookieCache` stays off unless needed                                                                                                                                                     |
-| [CVE-2026-45364](https://advisories.gitlab.com/npm/better-auth/CVE-2026-45364/) | Rate limiting could be bypassed by rotating IPv6 addresses within a /64                                         | A second rate-limit layer in the reverse proxy for `/api/auth/*`                                                                                                                          |
-| [CVE-2025-61928](https://advisories.gitlab.com/npm/better-auth/CVE-2025-61928/) | The api-key plugin allowed creating a key for any user without authentication                                   | No plugins enabled "for the future"                                                                                                                                                       |
+| [CVE-2026-53516](https://advisories.gitlab.com/npm/better-auth/CVE-2026-53516/) | A victim's OAuth account could be linked to a record pre-created by the attacker | Google/Apple sign-in stays off |
+| [CVE-2026-67337](https://www.rapid7.com/db/vulnerabilities/cve-2026-67337/) | Before 1.4.9, with `cookieCache` enabled, the second factor could be bypassed | `cookieCache` stays off unless needed |
+| [CVE-2026-45364](https://advisories.gitlab.com/npm/better-auth/CVE-2026-45364/) | Rate limiting could be bypassed by rotating IPv6 addresses within a /64 | A second rate-limit layer in the reverse proxy for `/api/auth/*` |
+| [CVE-2025-61928](https://advisories.gitlab.com/npm/better-auth/CVE-2025-61928/) | The api-key plugin allowed creating a key for any user without authentication | No plugins enabled "for the future" |
 
 **Process:**
 
