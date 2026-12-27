@@ -751,6 +751,26 @@ describe('NewFacesPage', () => {
     expect(q('faces-empty')).toBeNull();
   });
 
+  it('from a card: a No, a new list without that group, and its name leave nothing', async () => {
+    const { rows, q, click, type, enter, answer, http, pass, settle } = await render({
+      person: 'valya',
+      page: facePage([VALYA], { waiting: 3 }),
+    });
+    await click(q('faces-no', rows()[0]));
+    await answer('refuse', { ...named('valya', 'Бабушка Валя', 38), key: 'g:new', asOf: T2 });
+    // Nobody is suggested to be her now: the new list counts none, and the row stays to be named.
+    await pass(6000);
+    http
+      .expectOne((request) => request.url === LIST && request.params.get('limit') === '100')
+      .flush(facePage([], { asOf: T2 }));
+    await settle();
+    expect(rows()).toHaveLength(1);
+    await enter(await type(rows()[0]!, 'Лёша'));
+    await answer('name', named('lyosha', 'Лёша', 38));
+    expect(rows()).toHaveLength(0);
+    expect(q('faces-no-similar')).not.toBeNull();
+  });
+
   it('shows the photo of a face with the face framed, and comes back to the face', async () => {
     const { rows, all, click, focused, pass } = await render();
     await click(all('faces-photo', rows()[0])[2]!);

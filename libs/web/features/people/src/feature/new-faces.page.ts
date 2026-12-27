@@ -93,12 +93,15 @@ export class NewFacesPage {
       { name: 'name', title: 'people.faces.nameSection', rows: of('name') },
     ].filter(({ rows }) => rows.length > 0);
   });
-  /** Nothing on the page, and nothing more to come but by itself. */
+  /**
+   * Nothing on the page, and nothing more to come but by itself. From a card the count can fall
+   * below zero: a row refused stays to be named, while a list read anew no longer counts it.
+   */
   protected readonly none = computed(
     () =>
       this.store.groups().length === 0 &&
       this.store.next() === null &&
-      this.store.total() === 0 &&
+      this.store.total() <= 0 &&
       this.store.status() === 'ready',
   );
   protected readonly failed = computed(
