@@ -15,6 +15,7 @@ export async function openLongTimeline(page: Page, lang: string): Promise<string
   await createMember(email, PASSWORD, lang);
   // Rows only: no bytes and no previews, the tiles stay plain. Their faces count as looked for:
   // back from the trash, hundreds would fail one by one and hold up the faces of other scenarios.
+  // 'buffalo_l' is FACE_MODEL of apps/api/src/modules/assets/face-request.ts: change both.
   await sql(
     `with who as (
        select m.organization_id as family, u.id as owner

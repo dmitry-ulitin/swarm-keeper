@@ -278,13 +278,51 @@ test('no is remembered', async ({ page, lang }, info) => {
   await expect(row.locator(hook('faces-name'))).toBeVisible();
   await expect(message(page, name)).toBeVisible();
 
-  // The very same face on another photo is suggested; the refused one is not.
+  // Another photo of her is suggested, and Yes to it changes what she is compared by: every face
+  // without a name is looked at again, the refused one too.
   await upload(page, ['collins-1998'], `${tag}-again`);
   await openNewFaces(page);
   const again = await suggested(page, name);
   await expect(facesIn(again)).toHaveCount(1);
   await expect(facesIn(again)).not.toHaveAttribute('data-id', refused!);
+  await again.locator(hook('faces-yes')).click();
+  await expect(message(page, name)).toBeVisible();
+
+  // The very same face, on a copy of its photo with other bytes: suggested, and it alone.
+  await upload(page, ['crew-2005'], `${tag}-copy`);
+  await openNewFaces(page);
+  const copy = await suggested(page, name);
+  await expect(facesIn(copy)).toHaveCount(1);
+  await expect(facesIn(copy)).not.toHaveAttribute('data-id', refused!);
   await expect(
     (await openRare(page)).locator(`${hook('faces-face')}[data-id="${refused}"]`),
   ).toHaveCount(1);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true });
+
+  test('a tap on a face takes it out of the open group', async ({ page, lang }, info) => {
+    const tag = `${info.project.name}-${Date.now()}`;
+    await startArchive(page, lang, tag);
+    // More than a row shows until it is opened.
+    for (let copy = 0; copy < 7; copy++) {
+      await upload(page, ['williams-2004'], `${tag}-${copy}`);
+    }
+    await openNewFaces(page);
+    const row = rowsOf(page, 'name');
+    await expect(row).toHaveCount(1, FOUND);
+    await expect(page.locator(hook('faces-waiting'))).toHaveCount(0, FOUND);
+    await row.locator(hook('faces-more')).tap();
+    await expect(facesIn(row)).toHaveCount(7);
+
+    // The very middle: the way to the photo lies in the corner of the face, not over it.
+    const face = facesIn(row).nth(1);
+    await expect(face).toHaveAttribute('aria-pressed', 'false');
+    await face.scrollIntoViewIfNeeded();
+    const box = (await face.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(face).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('mat-dialog-container')).toHaveCount(0);
+  });
 });
