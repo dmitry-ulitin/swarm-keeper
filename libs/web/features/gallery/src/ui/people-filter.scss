@@ -1,0 +1,68 @@
+// Tokens only.
+:host {
+  // As tall as the buttons beside it.
+  --field-h: min(var(--fa-control-h), var(--hit-target-touch));
+  --mat-form-field-container-height: var(--field-h);
+  --mat-form-field-container-vertical-padding: calc((var(--field-h) - var(--fa-lh-body)) / 2);
+
+  // A row for a person.
+  --row-h: var(--fa-row-h);
+
+  display: block;
+  // A long name wraps rather than widens the panel, which would jump while one searches.
+  contain: inline-size;
+}
+
+.search {
+  inline-size: 100%;
+}
+
+.note,
+.failed {
+  margin: var(--space-1) 0;
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.note:empty {
+  margin: 0;
+}
+
+.row {
+  display: block;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--row-h);
+}
+
+// Nor does it jump when the search leaves fewer: it keeps the height it opened with.
+.rows {
+  min-block-size: calc(var(--opened) * var(--row-h));
+}
+
+// As wide as the avatars, so the names stand in one column.
+.person mat-icon {
+  flex: none;
+  inline-size: var(--fa-control-h);
+  block-size: var(--fa-icon);
+}
+
+.name {
+  min-inline-size: 0;
+  // Between names of several lines.
+  padding-block: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  :host {
+    --field-h: var(--hit-target-touch);
+    --row-h: max(var(--fa-row-h), var(--hit-target-touch));
+  }
+}

@@ -18,13 +18,15 @@ import { UI, fileLoader, literalText } from './testing';
     <sk-filter-button
       [sections]="sections"
       [active]="active()"
+      [people]="people"
+      (opened)="openings = openings + 1"
       (changed)="change($event)"
       (cleared)="on.set({})"
     />
     <sk-filter-chips
       [active]="active()"
       [disabled]="disabled()"
-      (removed)="change({ key: $event, value: null })"
+      (removed)="remove($event)"
       (cleared)="on.set({})"
       (lastGone)="emptied = true"
     />
@@ -32,13 +34,22 @@ import { UI, fileLoader, literalText } from './testing';
 })
 class Host {
   readonly sections = FILTER_SECTIONS;
+  readonly people = { list: [], failed: false, max: 10 };
+  openings = 0;
   readonly on = signal<Record<string, string>>({});
   readonly disabled = signal(false);
   emptied = false;
   readonly sent: { key: string; value: string | null }[] = [];
-  readonly active = computed<Condition[]>(() =>
-    Object.entries(this.on()).map(([key, value]) => ({ key, value })),
-  );
+  /** People, who may be several. */
+  readonly persons = signal<Condition[]>([]);
+  readonly active = computed<Condition[]>(() => [
+    ...Object.entries(this.on()).map(([key, value]) => ({ key, value })),
+    ...this.persons(),
+  ]);
+  remove(condition: Condition) {
+    if (condition.key !== 'person') this.change({ key: condition.key, value: null });
+    this.persons.update((all) => all.filter((one) => one !== condition));
+  }
   change(change: { key: string; value: string | null }) {
     this.sent.push(change);
     this.on.update((on) => {
@@ -127,6 +138,15 @@ describe('FilterButton', () => {
     await v.click('filter-show-private');
     expect(v.host.sent.at(-1)).toEqual({ key: 'show', value: null });
     expect(v.q('filter-panel')).not.toBeNull();
+  });
+
+  it('says each time it is opened, for the people to be read', async () => {
+    const v = await render();
+    expect(v.host.openings).toBe(0);
+    await v.click('filter');
+    await v.click('filter-done');
+    await v.click('filter');
+    expect(v.host.openings).toBe(2);
   });
 
   it('says how many conditions are on, and has no number without any', async () => {
@@ -230,6 +250,31 @@ describe('FilterChips', () => {
     expect(v.host.emptied).toBe(false);
     await v.click('filter-chip-show');
     expect(v.host.emptied).toBe(true);
+  });
+
+  it('people have a chip each, by name, and each goes by itself', async () => {
+    const v = await render({ lang: 'ru', on: { kind: 'photo' } });
+    v.host.persons.set([
+      { key: 'person', value: 'valya', label: 'Бабушка Валя' },
+      { key: 'person', value: 'gone', unknown: true },
+      { key: 'person', value: 'loading' },
+    ]);
+    await v.settle();
+    const chips = () => [
+      ...document.querySelectorAll<HTMLElement>('[data-test="filter-chip-person"]'),
+    ];
+    expect(chips().map((chip) => chip.getAttribute('aria-label'))).toEqual([
+      'Убрать: Бабушка Валя',
+      'Убрать: Неизвестный человек',
+      'Убрать: Человек',
+    ]);
+    expect(chips()[0]!.textContent).toContain('Бабушка Валя');
+    expect(v.q('filter-count')!.textContent!.trim()).toBe('4');
+    chips()[1]!.focus();
+    chips()[1]!.click();
+    await v.settle();
+    expect(v.host.persons().map(({ value }) => value)).toEqual(['valya', 'loading']);
+    expect(document.activeElement).toBe(chips()[1]);
   });
 
   it('disabled conditions stay readable and cannot be pressed', async () => {

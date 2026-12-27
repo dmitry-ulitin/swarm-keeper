@@ -153,6 +153,8 @@ interface Options {
   closed?: boolean;
   /** The size of the previews; null: none has come yet. */
   picture?: { width: number; height: number } | null;
+  /** The filter of the timeline beneath. */
+  query?: FilterQuery;
 }
 
 const MEMBER = ['asset:read', 'asset:create', 'asset:delete', 'face:name', 'face:delete'];
@@ -164,10 +166,16 @@ async function open(o: Options = {}, url = '/photos/a') {
   const order = ['a', 'b', 'c'];
   const api = {
     details: vi.fn(async (id: string) => details(id, o.details?.[id])),
-    neighbors: vi.fn(async (id: string) => ({
-      previous: order[order.indexOf(id) - 1] ?? null,
-      next: order[order.indexOf(id) + 1] ?? null,
-    })),
+    neighbors: vi.fn(async (id: string, _album: string | null, query: FilterQuery = {}) => {
+      const matches = (other: string) =>
+        (query.person ?? []).every((who) =>
+          server.photos[other]!.faces.some((f) => f.state === 'named' && f.person?.id === who),
+        );
+      return {
+        previous: order.slice(0, order.indexOf(id)).findLast(matches) ?? null,
+        next: order.slice(order.indexOf(id) + 1).find(matches) ?? null,
+      };
+    }),
     deleteAssets: vi.fn(async (ids: string[]) => ({ deleted: ids })),
     setFavorite: vi.fn(async (ids: string[]) => ({ changed: ids })),
     setVisibility: vi.fn(async (ids: string[]) => ({ changed: ids })),
@@ -194,7 +202,7 @@ async function open(o: Options = {}, url = '/photos/a') {
           ...{ patchVisibility: vi.fn(), patchFavorite: vi.fn(), removeLocally: vi.fn() },
           ...{ refreshSummary: vi.fn(async () => undefined) },
           ...{ load: vi.fn(async () => undefined), reveal: vi.fn(async () => undefined) },
-          query: signal<FilterQuery>({}),
+          query: signal<FilterQuery>(o.query ?? {}),
         },
       },
       {
@@ -690,6 +698,46 @@ describe('who is on the photo', () => {
       expect(v.focused()).toBe('mark-person');
       expect(v.router.url).toBe('/photos/a');
       expect(v.server.mark).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('under the filter by a person', () => {
+    /** She is on a and c, not on b. */
+    async function hers() {
+      const faces = new FakeFaces();
+      faces.photos['c'] = {
+        status: 'ready',
+        faces: [face('hers', 0.3, { assetId: 'c', state: 'named', person: VALYA })],
+      };
+      const v = await open({ faces, query: { person: ['valya'] } }, '/photos/a?person=valya');
+      return { ...v, reveal: vi.mocked(TestBed.inject(TimelineStore).reveal) };
+    }
+
+    it('a photo without the name stays for the right one; the arrows go on to the next of hers', async () => {
+      const v = await hers();
+      await v.select('Grandma Valya');
+      await v.press(v.q('photo-person-other'));
+      expect(v.router.url).toBe('/photos/a?person=valya');
+      expect(v.focused()).toBe('pick-input');
+      await v.type('Aunt Lena');
+      await v.key('Enter');
+      expect(v.names()[0]).toBe('Aunt Lena');
+      expect(v.router.url).toBe('/photos/a?person=valya');
+      await v.key('ArrowRight');
+      expect(v.router.url).toBe('/photos/c?person=valya');
+      expect(v.q('viewer-previous')).toBeNull();
+    });
+
+    it.each([
+      ['the next of hers', false, 'c'],
+      ['the photo itself after an Undo', true, 'a'],
+    ])('closing lands on %s', async (_, undone, landing) => {
+      const v = await hers();
+      await v.select('Grandma Valya');
+      await v.press(v.q('photo-person-delete'));
+      if (undone) await v.undo();
+      await v.key('Escape');
+      expect(v.reveal).toHaveBeenCalledExactlyOnceWith(landing);
     });
   });
 

@@ -2,7 +2,7 @@ import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import type { FaceAnswer, Person, PhotoFace, PhotoFaces } from '@swarm-keeper/api-client';
 import { type Box, FacesApi, PeopleApi, type Who } from '@swarm-keeper/web-core';
-import { ViewerStore } from './viewer.store';
+import { FaceChanges } from './face-changes';
 
 /** The id of a frame just drawn: it has no name yet, and the server knows nothing of it. */
 export const DRAFT = 'draft';
@@ -88,7 +88,7 @@ export const PhotoFacesStore = signalStore(
       store,
       api = inject(FacesApi),
       peopleApi = inject(PeopleApi),
-      viewer = inject(ViewerStore),
+      changes = inject(FaceChanges),
     ) => {
       /** Bumped by every photo shown: an answer about one before it is not for this one. */
       let shows = 0;
@@ -99,18 +99,23 @@ export const PhotoFacesStore = signalStore(
       /** The people were asked for since the viewer was opened. */
       let met = false;
 
-      /** Reads the shown photo's faces; `quiet`: those shown stay until then, or if it fails. */
-      async function read(quiet: boolean): Promise<void> {
+      /**
+       * Reads the shown photo's faces; `quiet`: those shown stay until then, or if it fails.
+       * Returns whether they are shown now.
+       */
+      async function read(quiet: boolean): Promise<boolean> {
         const id = store.assetId();
-        if (!id) return;
+        if (!id) return false;
         const mine = ++readings;
         reading = true;
         if (!quiet) patchState(store, { status: 'loading' });
         try {
           const { status, faces } = await api.ofPhoto(id);
-          if (mine !== readings) return;
+          if (mine !== readings) return false;
           const stays = [DRAFT, ...faces.map((face) => face.id)].includes(store.selected() ?? '');
           patchState(store, { status, found: faces, ...(stays ? {} : { selected: null }) });
+          reading = false;
+          return true;
         } catch {
           // A quiet one may have taken over from the first.
           if (mine === readings && (!quiet || store.status() === 'loading')) {
@@ -118,7 +123,17 @@ export const PhotoFacesStore = signalStore(
           }
         }
         if (mine === readings) reading = false;
+        return false;
       }
+
+      /** Who is named on the shown photo, once each. */
+      const named = () => [
+        ...new Set(
+          store
+            .found()
+            .flatMap(({ state, person }) => (state === 'named' && person ? person.id : [])),
+        ),
+      ];
 
       async function readPeople(): Promise<void> {
         const mine = ++peopleReadings;
@@ -149,9 +164,10 @@ export const PhotoFacesStore = signalStore(
         try {
           const { actionId, person } = await ask();
           if (mine === shows) change();
+          const known = mine === shows && !reading && store.status() !== 'error';
+          changes.tell(assetId, known ? named() : null);
           // Read before the answer was taken, the photo does not have it.
           if (store.assetId() === assetId && (mine !== shows || reading)) void read(true);
-          viewer.facesChanged();
           peopleChanged();
           return { actionId, assetId, faceId, person };
         } catch (error) {
@@ -279,10 +295,10 @@ export const PhotoFacesStore = signalStore(
         /** Takes an answer back, whatever is shown by now. */
         async undo({ actionId, assetId, faceId }: Said): Promise<void> {
           await api.undo(actionId);
-          viewer.facesChanged();
           peopleChanged();
+          const known = store.assetId() === assetId && (await read(true));
+          changes.tell(assetId, known ? named() : null);
           if (store.assetId() !== assetId) return;
-          await read(true);
           if (store.selected() === null && !store.engaged() && byId(faceId)) {
             patchState(store, { selected: faceId });
           }

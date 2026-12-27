@@ -7,6 +7,16 @@
   --mat-button-tonal-disabled-label-text-color: var(--ink-muted);
 }
 
+// A long name leaves room for the cross on a phone; the panel has it whole.
+.person {
+  display: inline-block;
+  max-inline-size: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 // On a phone one line, which scrolls sideways: more would take the screen from the photos.
 @media (max-width: 37.5em) {
   .chips {

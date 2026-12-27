@@ -35,4 +35,6 @@ export {
 } from './add-to-album.dialog';
 export { FilterButton } from './filter-button';
 export { FilterChips } from './filter-chips';
+export { FilterPanel } from './filter-panel';
 export type { Condition, ConditionChange, FilterSection } from './filter-panel';
+export type { FilterPerson, PeopleChoice } from './people-filter';

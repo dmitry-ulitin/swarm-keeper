@@ -4,12 +4,13 @@ import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import type { FilterQuery, MonthView, TimelineFilter, TimelineItem } from '../data-access';
+import type { FilterQuery, MonthView, Person, TimelineFilter, TimelineItem } from '../data-access';
 import {
   AppearanceService,
   AuthService,
   DownloadHub,
   type Gathered,
+  PeopleApi,
   UploadHub,
   provideWebCore,
 } from '@swarm-keeper/web-core';
@@ -18,7 +19,7 @@ import { EMPTY, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FavoriteMarks, NO_FILTER, TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
-import { FEATURE, UI, fileLoader, literalText, tile } from './testing';
+import { FEATURE, UI, aPerson, fileLoader, literalText, tile } from './testing';
 import { LONG_PRESS_MS, TimelinePage } from './timeline.page';
 import { AddToAlbum } from './add-to-album';
 
@@ -179,6 +180,8 @@ async function render(
     url?: string;
     /** Nobody else is in the family. */
     personal?: () => boolean;
+    /** The family's people. */
+    people?: () => Promise<{ people: Person[] }>;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
@@ -187,6 +190,7 @@ async function render(
   const marks = vi.fn<(ids: readonly string[], favorite: boolean) => Promise<string[]>>(
     async (ids) => [...ids],
   );
+  const people = vi.fn(o.people ?? (async () => ({ people: [] })));
   const actions = vi.fn(() => (o.choose === undefined ? EMPTY : of(o.choose)));
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
   TestBed.configureTestingModule({
@@ -209,6 +213,7 @@ async function render(
       },
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: FavoriteMarks, useValue: { set: marks } },
+      { provide: PeopleApi, useValue: { list: people } },
       { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: MatDialog, useValue: { open: dialog } },
       { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
@@ -229,6 +234,7 @@ async function render(
     store,
     snack,
     marks,
+    people,
     actions,
     dialog,
     fixture,
@@ -1589,6 +1595,116 @@ describe('TimelinePage', () => {
       link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       await page.fixture.whenStable();
       expect(page.router.url).toBe('/photos/a?show=private');
+    });
+
+    describe('by people', () => {
+      const VALYA = '01980000-0000-7000-8000-000000000001';
+      const PETR = '01980000-0000-7000-8000-000000000002';
+      const GONE = '01980000-0000-7000-8000-000000000003';
+      const family = async () => ({
+        people: [
+          aPerson(VALYA, { name: 'Grandma Valya', photoCount: 7 }),
+          aPerson(PETR, { name: 'Пётр', photoCount: 2 }),
+        ],
+      });
+      const chips = () =>
+        [...document.querySelectorAll('[data-test="filter-chip-person"]')].map((chip) =>
+          chip.getAttribute('aria-label'),
+        );
+      const box = (id: string) => `filter-person-row-${id}`;
+      /** Ticks or unticks somebody in the open panel. */
+      async function tick(page: Awaited<ReturnType<typeof render>>, id: string) {
+        document
+          .querySelector<HTMLElement>(`[data-test="${box(id)}"] input[type="checkbox"]`)!
+          .click();
+        for (let i = 0; i < 3; i++) {
+          await new Promise((resolve) => setTimeout(resolve));
+          await page.fixture.whenStable();
+        }
+      }
+
+      it('those picked go into the address beside the other conditions, and come off one by one', async () => {
+        const page = await open({ url: '/?kind=photo', people: family });
+        // Nobody is asked for before they are needed.
+        expect(page.people).not.toHaveBeenCalled();
+        await press(page, 'filter');
+        expect(page.people).toHaveBeenCalledTimes(1);
+        await tick(page, VALYA);
+        expect(page.router.url).toBe(`/?kind=photo&person=${VALYA}`);
+        await tick(page, PETR);
+        expect(page.router.url).toBe(`/?kind=photo&person=${VALYA},${PETR}`);
+        expect(page.store.apply).toHaveBeenLastCalledWith({
+          ...{ ...NO_FILTER, kind: 'photo', person: [VALYA, PETR] },
+        });
+        expect(chips()).toEqual(['Remove: Grandma Valya', 'Remove: Пётр']);
+        expect(at(page.el, 'filter-count')!.textContent!.trim()).toBe('3');
+        await press(page, 'filter-chip-person');
+        expect(page.router.url).toBe(`/?kind=photo&person=${PETR}`);
+        await tick(page, PETR);
+        expect(page.router.url).toBe('/?kind=photo');
+        await tick(page, PETR);
+        await press(page, 'filter-clear');
+        expect(page.router.url).toBe('/');
+      });
+
+      it('two ticked at once are both asked for', async () => {
+        const page = await open({ people: family });
+        await press(page, 'filter');
+        void tick(page, VALYA);
+        await tick(page, PETR);
+        expect(page.router.url).toBe(`/?person=${VALYA},${PETR}`);
+        // What the address says is where the next change starts.
+        await page.router.navigateByUrl(`/?person=${PETR}`);
+        await page.fixture.whenStable();
+        await press(page, 'filter-kind-photo');
+        expect(page.router.url).toBe(`/?person=${PETR}&kind=photo`);
+      });
+
+      it('names those of the address once they are known; one the family has not is unknown', async () => {
+        let answer!: () => void;
+        const people = () =>
+          new Promise<{ people: Person[] }>((resolve) => (answer = () => resolve(family())));
+        const page = await open({ url: `/?person=${VALYA}&person=junk,${GONE}`, people });
+        expect(page.store.apply.mock.calls).toEqual([[{ ...NO_FILTER, person: [VALYA, GONE] }]]);
+        expect(chips()).toEqual(['Remove: Person', 'Remove: Person']);
+        answer();
+        await vi.waitFor(() =>
+          expect(chips()).toEqual(['Remove: Grandma Valya', 'Remove: Unknown person']),
+        );
+        expect(page.people).toHaveBeenCalledTimes(1);
+      });
+
+      it('people that do not load leave the photos, and the condition can go', async () => {
+        const page = await open({
+          url: `/?person=${VALYA}`,
+          people: () => Promise.reject(new Error('offline')),
+        });
+        expect(page.el.querySelectorAll('[data-test="photo-tile"]').length).toBeGreaterThan(0);
+        expect(chips()).toEqual(['Remove: Person']);
+        await press(page, 'filter');
+        expect(document.querySelector('[data-test="filter-people-failed"]')).not.toBeNull();
+        page.people.mockImplementation(family);
+        await press(page, 'filter-people-retry');
+        expect(chips()).toEqual(['Remove: Grandma Valya']);
+        expect(document.querySelector('[data-test="filter-people-failed"]')).toBeNull();
+        await press(page, 'filter-chip-person');
+        expect(page.router.url).toBe('/');
+      });
+
+      it('the names stay when a later reading fails', async () => {
+        const page = await open({ url: `/?person=${VALYA}`, people: family });
+        page.people.mockRejectedValue(new Error('offline'));
+        await press(page, 'filter');
+        expect(chips()).toEqual(['Remove: Grandma Valya']);
+        expect(document.querySelector(`[data-test="${box(PETR)}"]`)).not.toBeNull();
+      });
+
+      it('a photo opens with them in the address', async () => {
+        const page = await open({ url: `/?person=${VALYA},${PETR}`, people: family });
+        expect(page.el.querySelector('[data-id="a"]')!.getAttribute('href')).toBe(
+          `/photos/a?person=${VALYA},${PETR}`,
+        );
+      });
     });
 
     it('nothing matches: says so and offers to clear, not to upload', async () => {

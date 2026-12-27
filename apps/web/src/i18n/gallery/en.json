@@ -55,6 +55,15 @@
       "photo": "Photos",
       "video": "Videos"
     },
+    "person": {
+      "title": "People",
+      "search": "Find a person",
+      "unknown": "Unknown person",
+      "together": "Pick several for photos of them all together",
+      "most": "{count, plural, one {No more than # person} other {No more than # people}}",
+      "nobody": "Nobody found",
+      "failed": "Couldn't load the people."
+    },
     "chip": {
       "favorite": {
         "yes": "Favorites"
@@ -71,7 +80,8 @@
       "kind": {
         "photo": "Photos",
         "video": "Videos"
-      }
+      },
+      "person": "Person"
     },
     "remove": "Remove: {name}",
     "clear": "Clear",

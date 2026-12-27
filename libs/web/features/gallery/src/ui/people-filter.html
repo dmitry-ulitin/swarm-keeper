@@ -1,0 +1,61 @@
+@if (people().failed) {
+  <p class="failed" role="alert" data-test="filter-people-failed">
+    {{ 'gallery.filter.person.failed' | transloco }}
+    <button matButton="text" type="button" data-test="filter-people-retry" (click)="retried.emit()">
+      {{ 'gallery.retry' | transloco }}
+    </button>
+  </p>
+}
+@if (people().list) {
+  <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
+    <mat-icon matPrefix svgIcon="search" />
+    <input
+      #field
+      matInput
+      type="search"
+      maxlength="100"
+      data-test="filter-person-search"
+      [attr.aria-label]="'gallery.filter.person.search' | transloco"
+      [placeholder]="'gallery.filter.person.search' | transloco"
+      (input)="text.set(field.value)"
+    />
+  </mat-form-field>
+}
+<p class="note" role="status" data-test="filter-people-note">
+  @if (full()) {
+    {{ 'gallery.filter.person.most' | transloco: { count: people().max } }}
+  } @else if (rows().length > 1) {
+    {{ 'gallery.filter.person.together' | transloco }}
+  }
+</p>
+<div class="rows" [style.--opened]="opened()">
+  <div role="status">
+    @if (people().list && text().trim() && found().length === 0) {
+      <p class="note" data-test="filter-people-nobody">
+        {{ 'gallery.filter.person.nobody' | transloco }}
+      </p>
+    }
+  </div>
+  @for (row of rows(); track row.id) {
+    @let name =
+      row.name ??
+      ((people().list ? 'gallery.filter.person.unknown' : 'gallery.filter.chip.person')
+        | transloco);
+    <mat-checkbox
+      class="row"
+      [attr.data-test]="'filter-person-row-' + row.id"
+      [checked]="row.on"
+      [disabled]="full() && !row.on"
+      (change)="toggled.emit(row.id)"
+    >
+      <span class="person">
+        @if (row.name) {
+          <sk-person-avatar [personId]="row.id" [name]="row.name" [faceId]="row.faceId" />
+        } @else {
+          <mat-icon svgIcon="person" aria-hidden="true" />
+        }
+        <span class="name">{{ name }}</span>
+      </span>
+    </mat-checkbox>
+  }
+</div>

@@ -28,6 +28,7 @@ import {
   FilterPanel,
   type FilterSection,
 } from './filter-panel';
+import type { PeopleChoice } from './people-filter';
 
 /** Also in the template, where the check of the keys finds it with its scope. */
 const NAME = 'gallery.filter.button';
@@ -57,7 +58,12 @@ const POSITIONS: ConnectedPosition[] = [
 export class FilterButton {
   readonly sections = input.required<readonly FilterSection[]>();
   readonly active = input.required<readonly Condition[]>();
+  readonly people = input.required<PeopleChoice>();
+  /** The choices are being shown: whom they offer may be out of date. */
+  readonly opened = output<void>();
   readonly changed = output<ConditionChange>();
+  readonly personToggled = output<string>();
+  readonly peopleRetried = output<void>();
   readonly cleared = output<void>();
 
   protected readonly positions = POSITIONS;
@@ -93,6 +99,7 @@ export class FilterButton {
 
   protected show(): void {
     this.open.set(true);
+    this.opened.emit();
     if (this.wide()) return;
     const sheet = this.sheets.open(this.panel(), {
       ariaLabel: this.transloco.translate(NAME),

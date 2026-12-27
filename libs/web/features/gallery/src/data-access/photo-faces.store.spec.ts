@@ -2,8 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import type { MarkedFace, Person, PhotoFace, PhotoFaces } from '@swarm-keeper/api-client';
 import { FacesApi, PeopleApi } from '@swarm-keeper/web-core';
 import { describe, expect, it, vi } from 'vitest';
+import { FaceChanges } from './face-changes';
 import { DRAFT, PhotoFacesStore } from './photo-faces.store';
-import { ViewerStore } from './viewer.store';
 
 const VALYA = { id: 'valya', name: 'Grandma Valya' };
 const KOLYA = { id: 'kolya', name: 'Uncle Kolya' };
@@ -57,19 +57,20 @@ function setup(of: Record<string, PhotoFaces> = {}) {
     useOnCard: vi.fn(async () => ({})),
   };
   const people = { list: vi.fn(async () => ({ people: [someone(VALYA), someone(KOLYA)] })) };
-  const viewer = { facesChanged: vi.fn() };
   TestBed.configureTestingModule({
     providers: [
       PhotoFacesStore,
       { provide: FacesApi, useValue: faces },
       { provide: PeopleApi, useValue: people },
-      { provide: ViewerStore, useValue: viewer },
     ],
   });
   const store = TestBed.inject(PhotoFacesStore);
+  /** What whoever shows photos hears. */
+  const told = vi.fn<(assetId: string, people: readonly string[] | null) => void>();
+  TestBed.runInInjectionContext(() => TestBed.inject(FaceChanges).listen(told));
   const ids = () => store.faces().map((one) => one.id);
   const one = (id: string) => store.faces().find((f) => f.id === id);
-  return { store, faces, people, viewer, photos, ids, one };
+  return { store, faces, people, told, photos, ids, one };
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -112,7 +113,7 @@ describe('PhotoFacesStore', () => {
   });
 
   it('a naming, a refusal and a deletion change the face when the server has taken them', async () => {
-    const { store, faces, viewer, ids, one } = setup();
+    const { store, faces, told, ids, one } = setup();
     await store.show('a');
     const slow = later<{ actionId: string; count: number; person: typeof VALYA }>();
     faces.name.mockReturnValueOnce(slow.promise);
@@ -141,7 +142,49 @@ describe('PhotoFacesStore', () => {
     expect(faces.remove).toHaveBeenCalledWith({ faceIds: ['named'] });
     expect(ids()).toEqual(['maybe', 'nobody']);
     expect(store.selected()).toBeNull();
-    expect(viewer.facesChanged).toHaveBeenCalledTimes(3);
+    // The names left on the photo after each.
+    expect(told.mock.calls).toEqual([
+      ['a', ['valya']],
+      ['a', ['valya']],
+      ['a', ['valya']],
+    ]);
+  });
+
+  it('an answer that ends when its faces are not known says so', async () => {
+    const { store, faces, photos, told } = setup();
+    await store.show('a');
+    const slow = later<{ actionId: string; count: number; person: null }>();
+    faces.remove.mockReturnValueOnce(slow.promise);
+    const removing = store.remove('named');
+    await store.show('b');
+    slow.resolve({ actionId: 'd1', count: 1, person: null });
+    const said = (await removing)!;
+    expect(told.mock.calls).toEqual([['a', null]]);
+    await store.undo(said);
+    expect(told).toHaveBeenLastCalledWith('a', null);
+
+    await store.show('a');
+    const again = (await store.remove('named'))!;
+    expect(told).toHaveBeenLastCalledWith('a', []);
+    faces.ofPhoto.mockRejectedValueOnce({ status: 500 });
+    await store.undo(again);
+    expect(told).toHaveBeenLastCalledWith('a', null);
+
+    // Drawn before the faces came.
+    const reading = later<PhotoFaces>();
+    faces.ofPhoto.mockReturnValueOnce(reading.promise);
+    void store.show('b');
+    await store.mark({ x: 0.5, y: 0.1, w: 0.1, h: 0.1 }, { name: 'X' });
+    expect(told).toHaveBeenLastCalledWith('b', null);
+    reading.resolve(photos['b']!);
+  });
+
+  it('a failed answer is told nobody', async () => {
+    const { store, faces, told } = setup();
+    await store.show('a');
+    faces.remove.mockRejectedValueOnce({ status: 500 });
+    await expect(store.remove('named')).rejects.toBeDefined();
+    expect(told).not.toHaveBeenCalled();
   });
 
   it('an answer does not land on the next photo, and is there when one comes back early', async () => {
@@ -238,16 +281,16 @@ describe('PhotoFacesStore', () => {
   });
 
   it('Undo reads the photo again, if it is still shown', async () => {
-    const { store, faces, viewer, ids } = setup();
+    const { store, faces, told, ids } = setup();
     await store.show('a');
     const said = (await store.remove('maybe'))!;
     expect(ids()).toEqual(['named', 'nobody']);
-    viewer.facesChanged.mockClear();
+    told.mockClear();
     await store.undo(said);
     expect(faces.undo).toHaveBeenCalledExactlyOnceWith('d1');
     expect(ids()).toEqual(['named', 'maybe', 'nobody']);
     expect(store.selected()).toBe('maybe');
-    expect(viewer.facesChanged).toHaveBeenCalledTimes(1);
+    expect(told.mock.calls).toEqual([['a', ['valya']]]);
 
     const again = (await store.remove('maybe'))!;
     await store.show('b');

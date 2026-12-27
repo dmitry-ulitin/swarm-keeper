@@ -17,6 +17,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { loose, lower, matchPeople } from './match-people';
 import { PersonAvatar } from './person-avatar';
 
 /** Somebody to pick from; the API's `Person` fits it. */
@@ -31,10 +32,6 @@ export type PickedPerson = { personId: string } | { name: string };
 
 /** More than one looks through: typing on finds the rest. */
 const MAX_SHOWN = 50;
-
-const lower = (name: string) => name.trim().normalize('NFC').toLowerCase();
-/** Many type е for ё. */
-const loose = (name: string) => lower(name).replaceAll('ё', 'е');
 
 /**
  * Picks one person by name: the list offers those the family has, and a name nobody has as
@@ -70,13 +67,9 @@ export class PersonPick {
   private readonly trigger = viewChild.required(MatAutocompleteTrigger);
 
   protected readonly typed = linkedSignal(() => this.text());
-  /** Whose name has the text; those whose name begins with it first. */
-  protected readonly matches = computed(() => {
-    const text = loose(this.typed());
-    const found = this.people().filter((p) => loose(p.name).includes(text));
-    const begins = (p: PickPerson) => loose(p.name).startsWith(text);
-    return [...found.filter(begins), ...found.filter((p) => !begins(p))].slice(0, MAX_SHOWN);
-  });
+  protected readonly matches = computed(() =>
+    matchPeople(this.people(), this.typed()).slice(0, MAX_SHOWN),
+  );
   /** The typed name, when nobody has it. */
   protected readonly newName = computed(() => {
     const name = this.typed().trim();

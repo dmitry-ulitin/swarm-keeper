@@ -1,8 +1,9 @@
 import { DestroyRef, InjectionToken, computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import type { AssetDetails } from '@swarm-keeper/api-client';
+import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
-import type { FilterQuery } from './timeline-filter';
+import { type FilterQuery, allNamed } from './timeline-filter';
 import { ViewerApi, type ViewerNeighbors } from './viewer-api';
 
 /** A video still being transcoded is asked about this often while it is shown. */
@@ -31,6 +32,8 @@ interface ViewerState {
   albumId: string | null;
   /** The timeline's filter: its neighbours are the nearest that match. An album knows none. */
   query: FilterQuery;
+  /** The people the filter asks for are not all named on the shown photo any more. */
+  unnamed: boolean;
   panelOpen: boolean;
 }
 
@@ -53,9 +56,10 @@ export const ViewerStore = signalStore(
     status: 'loading',
     albumId: null,
     query: {},
+    unnamed: false,
     panelOpen: storedPanel(),
   })),
-  withComputed(({ id, details, neighbors, albumId, query }) => ({
+  withComputed(({ id, details, neighbors, albumId, query, unnamed }) => ({
     previousId: computed(() => neighbors()?.previous ?? null),
     nextId: computed(() => neighbors()?.next ?? null),
     /**
@@ -65,6 +69,7 @@ export const ViewerStore = signalStore(
     landing: computed(() => {
       const shown = details();
       const left =
+        unnamed() ||
         (query().visibility === 'private' && shown?.visibility === 'family') ||
         (query().favorite && shown?.favorite === false);
       return (left ? (neighbors()?.next ?? neighbors()?.previous) : null) ?? id();
@@ -184,11 +189,25 @@ export const ViewerStore = signalStore(
       if (step !== 'shown' && store.query().favorite) void refreshNeighbors();
     });
 
+    // What was fetched ahead may not match any more, nor the shown photo itself.
+    inject(FaceChanges).listen((assetId, people) => {
+      neighborCache.clear();
+      const { person } = store.query();
+      if (!person) return;
+      if (assetId === store.id()) {
+        patchState(store, { unnamed: people !== null && !allNamed(person, people) });
+      }
+      void refreshNeighbors();
+    });
+
     async function show(id: string): Promise<void> {
       const mine = ++generation;
       const turn = ++neighborsTurn;
       stopPoll();
-      patchState(store, { id, details: null, neighbors: null, status: 'loading' });
+      patchState(store, {
+        ...{ id, details: null, neighbors: null, status: 'loading' },
+        unnamed: false,
+      });
       const neighbors = fetchNeighbors(id);
       neighbors.catch(() => undefined);
       try {
@@ -325,11 +344,6 @@ export const ViewerStore = signalStore(
         patchState(store, { neighbors: { ...found, isCover: true } });
     }
 
-    /** Who is on a photo changed: what was fetched ahead may not match any more. */
-    function facesChanged(): void {
-      neighborCache.clear();
-    }
-
     return {
       setFilter,
       show,
@@ -343,7 +357,6 @@ export const ViewerStore = signalStore(
       setAlbum,
       removeFromAlbum,
       makeCover,
-      facesChanged,
     };
   }),
 );

@@ -15,7 +15,10 @@
 .popover {
   // Its choices wrap in a narrow window instead of widening it.
   max-inline-size: min(100%, 24rem);
-  margin-block-start: var(--space-1);
+  // As tall as the window has room for under the button; the people may need more.
+  box-sizing: border-box;
+  overflow-y: auto;
+  margin-block: var(--space-1);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--surface-000);

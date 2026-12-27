@@ -54,7 +54,7 @@
       <sk-filter-chips
         [active]="filter.conditions()"
         [disabled]="selecting()"
-        (removed)="filter.change({ key: $event, value: null })"
+        (removed)="filter.remove($event)"
         (cleared)="filter.clear()"
         (lastGone)="heading()?.focusFilter()"
       />

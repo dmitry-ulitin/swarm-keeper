@@ -1,7 +1,7 @@
 // Test helpers for the gallery feature (not exported from the library).
 import { readFileSync } from 'node:fs';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
-import type { Album, TimelineItem } from '../data-access';
+import type { Album, Person, TimelineItem } from '../data-access';
 import { of } from 'rxjs';
 
 // ng test runs from apps/web.
@@ -69,5 +69,13 @@ export const anAlbum = (id: string, change: Partial<Album> = {}): Album => ({
   canDelete: true,
   canAdd: true,
   canChangeVisibility: true,
+  ...change,
+});
+
+export const aPerson = (id: string, change: Partial<Person> = {}): Person => ({
+  id,
+  name: id,
+  ...{ surname: null, firstName: null, middleName: null, birthDate: null, deathDate: null },
+  ...{ documentCount: 0, photoCount: 0, faceId: null, userId: null },
   ...change,
 });
