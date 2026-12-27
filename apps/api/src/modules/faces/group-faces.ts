@@ -179,7 +179,7 @@ export class GroupFaces {
     // fail, they are still there.
     const { asked, needed } = await steps(async (step) => {
       const { trx } = step;
-      const asked = await this.jobs.waiting(trx, GROUP_FACES, { familyId });
+      const asked = await this.jobs.waiting<GroupFacesJob>(trx, GROUP_FACES, { familyId });
       const needed = await needsGrouping(trx);
       if (needed) await dropFormerModels(step);
       else await this.jobs.drop(trx, GROUP_FACES, asked);

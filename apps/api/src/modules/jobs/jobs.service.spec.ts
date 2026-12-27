@@ -108,15 +108,15 @@ describe('JobsService', () => {
       await api.send(trx, name, { of: 'b', n: 3 }, { priority: 1 });
     });
     const waiting = (data: object, minPriority?: number) =>
-      familyDb.run(ctx, (trx) => api.waiting(trx, name, data, minPriority));
+      familyDb.run(ctx, (trx) => api.waiting<object>(trx, name, data, minPriority));
     const ids = await waiting({ of: 'a' });
     expect(ids).toHaveLength(2);
-    expect(await waiting({ of: 'a', n: 2 })).toHaveLength(1);
+    expect((await waiting({ n: 2 })).map((job) => job.data)).toEqual([{ of: 'a', n: 2 }]);
     expect(await waiting({ of: 'c' })).toEqual([]);
     expect(await waiting({}, 1)).toEqual(await waiting({ of: 'b' }));
 
     // Whatever became of one in the meantime is not undone.
-    await sql`update pgboss.job set state = 'active' where id = ${ids[0]}`.execute(db);
+    await sql`update pgboss.job set state = 'active' where id = ${ids[0].id}`.execute(db);
     await familyDb.run(ctx, (trx) => api.drop(trx, name, ids));
     expect(await waiting({ of: 'a' })).toEqual([]);
     expect(await queued(name)).toBe(2);

@@ -124,7 +124,7 @@ export class FacesSafetyNet {
             .skipLocked()
             .execute()
         ).map((b) => b.id);
-        await requestFaces(trx, this.jobs, familyId, ids, now);
+        await requestFaces(trx, this.jobs, familyId, ids, { now, backlog: true });
         return ids;
       });
       asked += batch.length;

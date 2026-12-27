@@ -49,6 +49,12 @@ export const FACES_SAFETY_NET = 'face.safety-net';
 /** A photo takes a second or two, and the models some seconds to load. */
 export const FACES_RETRY = { ...EXTRACT_RETRY, expireInSeconds: 10 * 60 };
 
+/**
+ * Of photos somebody just uploaded or brought back: they are looked at one at a time, and a first
+ * pass over an archive, which takes hours, lets these go before the rest.
+ */
+export const FACES_SOON = { ...FACES_RETRY, priority: 1 };
+
 /** The faces of a ready blob that a photo uses (A15); handled by the faces module. */
 export interface FindFacesJob {
   familyId: string;

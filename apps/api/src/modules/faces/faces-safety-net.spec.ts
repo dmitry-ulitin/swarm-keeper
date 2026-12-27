@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
-import { FACE_MODEL, FIND_FACES, GROUP_FACES } from '../assets/index.js';
+import { FACES_SOON, FACE_MODEL, FIND_FACES, GROUP_FACES } from '../assets/index.js';
 // Test helpers of other modules: tests only.
 /* eslint-disable @sheriff-arch/sheriff/encapsulation */
 import type { Person } from '../assets/people.testing.js';
@@ -111,6 +111,19 @@ describe('FacesSafetyNet', { timeout: 60_000 }, () => {
       from pgboss.job where name = ${FIND_FACES}
         and data->>'familyId' = ${a.ctx.familyId}`.execute(db);
     expect(rows[0].n).toBe(ids.length);
+  });
+
+  it('asks behind what people upload and restore, for those never asked and for lost ones', async () => {
+    const a = await newFamily().person();
+    const [never, lost] = [await seed(a), await seed(a)];
+    await set(a, lost.blobId, { facesStatus: 'pending', facesRequestedAt: now });
+    await run();
+    const { rows } = await sql<{ blobId: string; priority: number }>`select
+        data->>'blobId' as "blobId", priority from pgboss.job
+      where name = ${FIND_FACES} and data->>'familyId' = ${a.ctx.familyId}`.execute(db);
+    expect(new Set(rows.map((r) => r.blobId))).toEqual(new Set([never.blobId, lost.blobId]));
+    // Theirs are FACES_SOON.
+    for (const { priority } of rows) expect(priority).toBeLessThan(FACES_SOON.priority);
   });
 
   it('queues a pending one again when its job is lost, once', async () => {

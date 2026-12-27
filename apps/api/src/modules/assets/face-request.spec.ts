@@ -11,6 +11,7 @@ import { JobsService } from '../jobs/index.js';
 import { FACE_MODEL, releaseFaces, requestFaces, spreadFaces } from './face-request.js';
 import { FIND_FACES, GROUP_FACES } from './jobs.js';
 import type { Person } from './people.testing.js';
+import { ProcessBlob } from './process-blob.js';
 import { startArchiveApp } from './testing.js';
 
 describe('requestFaces', () => {
@@ -27,7 +28,7 @@ describe('requestFaces', () => {
   const run = <T>(who: Person, fn: (trx: Transaction<DB>) => Promise<T>) =>
     app.get(FamilyDb).run(who.ctx, fn);
   const request = (who: Person, blobIds: string[], now?: Date) =>
-    run(who, (trx) => requestFaces(trx, app.get(JobsService), who.ctx.familyId, blobIds, now));
+    run(who, (trx) => requestFaces(trx, app.get(JobsService), who.ctx.familyId, blobIds, { now }));
   const set = (who: Person, blobId: string, values: Record<string, unknown>) =>
     run(who, (trx) => trx.updateTable('blob').set(values).where('id', '=', blobId).execute());
   const blobOf = (who: Person, blobId: string) =>
@@ -254,6 +255,49 @@ describe('requestFaces', () => {
     await atOnce(a, doc.blobId, () => [upload(a, 'no-exif.jpg'), upload(b, 'no-exif.jpg')]);
     expect((await blobOf(a, doc.blobId)).facesStatus).toBe('pending');
     expect(await count(FIND_FACES, a)).toBe(1);
+  });
+
+  describe('photos of a first pass over the archive, and what people do meanwhile', () => {
+    /** The family's jobs in the order a worker takes them. */
+    const order = async (who: Person) =>
+      (
+        await sql<{ blobId: string }>`select data->>'blobId' as "blobId" from pgboss.job
+          where name = ${FIND_FACES} and data->>'familyId' = ${who.ctx.familyId}
+          order by priority desc, created_on`.execute(db)
+      ).rows.map((r) => r.blobId);
+    /** What the safety net does. */
+    const backlog = async (who: Person, blobIds: string[]) => {
+      for (const id of blobIds) {
+        await run(who, (trx) =>
+          requestFaces(trx, app.get(JobsService), who.ctx.familyId, [id], { backlog: true }),
+        );
+      }
+    };
+
+    it('an upload is looked at before them', async () => {
+      const a = await newFamily().person();
+      const old = [await seed(a), await seed(a), await seed(a)].map((p) => p.blobId);
+      await backlog(a, old);
+      const { blobId } = await upload(a, 'no-exif.jpg');
+      await app.get(ProcessBlob).run({ familyId: a.ctx.familyId, blobId });
+      expect(await order(a)).toEqual([blobId, ...old]);
+    });
+
+    it('one of them that is restored is looked at before the rest, asked for once more', async () => {
+      const a = await newFamily().person();
+      const old = [await seed(a), await seed(a), await seed(a)];
+      const ids = old.map((p) => p.blobId);
+      await backlog(a, ids);
+      for (let again = 0; again < 2; again++) {
+        await a.post('/assets/delete', { ids: [old[1].id] }).expect(200);
+        await a.post('/assets/restore', { ids: [old[1].id] }).expect(200);
+      }
+      // The one it had stays last, and will find nothing left to do.
+      expect(await order(a)).toEqual([ids[1], ...ids]);
+      // The safety net finds each of them has its job.
+      await backlog(a, ids);
+      expect(await order(a)).toHaveLength(4);
+    });
   });
 
   it('releases faces: open ones wait, and what named and grouped ones told is stale', async () => {

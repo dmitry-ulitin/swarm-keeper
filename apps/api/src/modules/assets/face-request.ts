@@ -3,7 +3,7 @@ import type { DB } from '../../database/index.js';
 import type { JobsService } from '../jobs/index.js';
 import { type Box, SAME_FACE, overlap } from './face-place.js';
 import { anyOf } from './ids.js';
-import { FACES_RETRY, FIND_FACES, GROUP_FACES } from './jobs.js';
+import { FACES_RETRY, FACES_SOON, FIND_FACES, type FindFacesJob, GROUP_FACES } from './jobs.js';
 import { MAX_IDS } from './trash/ids-input.js';
 
 /**
@@ -51,15 +51,18 @@ export const GATHER_FOR = 5;
 /**
  * Asks for the faces of photos on these blobs (A15), in `trx`. A ready blob never looked at, or
  * looked at by another model, becomes `pending` and gets a `face.find` job; one looked at gives
- * its faces to photos that have none, without a job. Anything else is left alone: processing
- * asks when it settles, and a pending blob's job gives faces to every photo there is.
+ * its faces to photos that have none, without a job. Processing asks when it settles, and a
+ * pending blob's job gives faces to every photo there is, so those are left alone; only one that
+ * waits in the backlog, when it is not the `backlog` that asks again, gets a second job that goes
+ * before it. The queue has no singleton key: `faces_status` keeps a blob from being asked about
+ * twice, and the later of two jobs finds nothing pending.
  */
 export async function requestFaces(
   trx: Transaction<DB>,
   jobs: JobsService,
   familyId: string,
   blobIds: string[],
-  now: Date = new Date(),
+  { now = new Date(), backlog = false }: { now?: Date; backlog?: boolean } = {},
 ): Promise<void> {
   if (blobIds.length === 0) return;
   // Processing and `face.find` settle a blob under FOR UPDATE: they either see the caller's photo
@@ -85,8 +88,11 @@ export async function requestFaces(
       .execute();
   }
   const asked = new Set(toLookAt);
-  for (const blobId of asked) {
-    await jobs.send(trx, FIND_FACES, { familyId, blobId }, FACES_RETRY);
+  const behind = backlog
+    ? []
+    : blobs.filter((b) => b.facesStatus === 'pending' && !asked.has(b.id)).map((b) => b.id);
+  for (const blobId of [...asked, ...(await behindOthers(trx, jobs, familyId, behind))]) {
+    await jobs.send(trx, FIND_FACES, { familyId, blobId }, backlog ? FACES_RETRY : FACES_SOON);
   }
   let changed = 0;
   for (const { id, facesStatus } of blobs) {
@@ -94,6 +100,19 @@ export async function requestFaces(
     changed += (await spreadFaces(trx, familyId, id)).length;
   }
   if (changed > 0) await requestGrouping(trx, jobs, familyId, GATHER_FOR);
+}
+
+/** Those of these pending blobs without a job that goes before the backlog. */
+async function behindOthers(
+  trx: Transaction<DB>,
+  jobs: JobsService,
+  familyId: string,
+  blobIds: readonly string[],
+): Promise<string[]> {
+  if (blobIds.length === 0) return [];
+  const soon = await jobs.waiting<FindFacesJob>(trx, FIND_FACES, { familyId }, FACES_SOON.priority);
+  const ids = new Set(soon.map((job) => job.data.blobId));
+  return blobIds.filter((id) => !ids.has(id));
 }
 
 /**

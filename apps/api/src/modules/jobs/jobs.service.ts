@@ -87,22 +87,23 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
    * `minPriority`, only from there up. A job is seen once its transaction is through, and
    * everything else that transaction wrote with it.
    */
-  async waiting(
+  async waiting<T extends object>(
     trx: Transaction<DB>,
     name: string,
-    data: object,
+    data: Partial<T>,
     minPriority?: number,
-  ): Promise<string[]> {
-    const { rows } = await sql<{ id: string }>`select id from pgboss.job
+  ): Promise<{ id: string; data: T }[]> {
+    const { rows } = await sql<{ id: string; data: T }>`select id, data from pgboss.job
       where name = ${name} and state < 'active' and not blocked
         and data @> ${JSON.stringify(data)}::jsonb
         ${minPriority === undefined ? sql`` : sql`and priority >= ${minPriority}`}`.execute(trx);
-    return rows.map((r) => r.id);
+    return rows;
   }
 
   /** Takes jobs that wait out of a queue: what they ask for is done. One begun meanwhile goes on. */
-  async drop(trx: Transaction<DB>, name: string, ids: readonly string[]): Promise<void> {
-    if (ids.length === 0) return;
+  async drop(trx: Transaction<DB>, name: string, jobs: readonly { id: string }[]): Promise<void> {
+    if (jobs.length === 0) return;
+    const ids = jobs.map((job) => job.id);
     await sql`delete from pgboss.job where name = ${name} and id = any(${ids}::uuid[])
       and state < 'active'`.execute(trx);
   }

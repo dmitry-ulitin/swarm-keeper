@@ -39,6 +39,7 @@ export {
   type CropFaceJob,
   FACES_RETRY,
   FACES_SAFETY_NET,
+  FACES_SOON,
   FIND_FACES,
   type FindFacesJob,
   GROUP_FACES,
