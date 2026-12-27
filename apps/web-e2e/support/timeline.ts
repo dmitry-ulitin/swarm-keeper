@@ -13,7 +13,8 @@ export const [FIRST, LAST, EACH] = [1978, 2026, 12];
 export async function openLongTimeline(page: Page, lang: string): Promise<string> {
   const email = uniqueEmail('scale');
   await createMember(email, PASSWORD, lang);
-  // Rows only: no bytes and no previews, the tiles stay plain.
+  // Rows only: no bytes and no previews, the tiles stay plain. Their faces count as looked for:
+  // back from the trash, hundreds would fail one by one and hold up the faces of other scenarios.
   await sql(
     `with who as (
        select m.organization_id as family, u.id as owner
@@ -22,8 +23,10 @@ export async function openLongTimeline(page: Page, lang: string): Promise<string
        select y, n, encode(sha256(convert_to($1 || y || '-' || n, 'UTF8')), 'hex') as sha
        from generate_series($2::int, $3::int) y, generate_series(1, $4::int) n
      ), b as (
-       insert into blob (family_id, sha256, size, mime, width, height, storage_key, processing_status)
-       select family, sha, 1, 'image/jpeg', 4032, 3024, 'e2e/none', 'ready' from who, shot
+       insert into blob (family_id, sha256, size, mime, width, height, storage_key,
+         processing_status, faces_status, faces_model)
+       select family, sha, 1, 'image/jpeg', 4032, 3024, 'e2e/none', 'ready', 'ready', 'buffalo_l'
+       from who, shot
        returning id, sha256
      )
      insert into asset
