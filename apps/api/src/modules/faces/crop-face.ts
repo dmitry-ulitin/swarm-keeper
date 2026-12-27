@@ -40,19 +40,22 @@ export async function facePicture(image: RgbImage, box: Box): Promise<Uint8Array
 }
 
 /** Where a blob's preview is: upright and in one format, whatever the original was. */
-export async function previewKey(trx: Transaction<DB>, blobId: string): Promise<string> {
-  const { storageKey } = await trx
+export async function previewKey(
+  trx: Transaction<DB>,
+  blobId: string,
+): Promise<string | undefined> {
+  const preview = await trx
     .selectFrom('blobDerivative')
     .select('storageKey')
     .where('blobId', '=', blobId)
     .where('kind', '=', 'preview_1440')
-    .executeTakeFirstOrThrow();
-  return storageKey;
+    .executeTakeFirst();
+  return preview?.storageKey;
 }
 
-/** The pixels of a stored picture. */
-export async function readPixels(storage: BlobStorage, key: string): Promise<RgbImage> {
-  const { data, info } = await sharp(await buffer(await storage.read(key)))
+/** The pixels of a picture. */
+export async function pixelsOf(picture: Uint8Array): Promise<RgbImage> {
+  const { data, info } = await sharp(picture)
     .removeAlpha()
     .toColourspace('srgb')
     .raw()
@@ -87,8 +90,10 @@ export class CropFace {
       return row && { ...row, preview: await previewKey(trx, row.blobId) };
     });
     if (!face) return;
+    if (!face.preview) throw new Error(`Face ${faceId}: its photo has no preview`);
     const key = faceKey(familyId, faceId);
-    const picture = await facePicture(await readPixels(this.storage, face.preview), face);
+    const preview = await buffer(await this.storage.read(face.preview));
+    const picture = await facePicture(await pixelsOf(preview), face);
     await this.storage.put(key, picture, DERIVATIVE_MIME);
     await this.familyDb.run(ctx, async (trx) => {
       const now = new Date();

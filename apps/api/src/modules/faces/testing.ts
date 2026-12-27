@@ -28,6 +28,12 @@ export class FakeEngine implements FaceEngine {
   faces: FoundFace[] = [];
   /** Happens while a photo is looked at. */
   meanwhile?: () => Promise<void>;
+  /** Why the models do not load. */
+  broken?: Error;
+
+  async load(): Promise<void> {
+    if (this.broken) throw this.broken;
+  }
 
   async find(): Promise<FoundFace[]> {
     await this.meanwhile?.();

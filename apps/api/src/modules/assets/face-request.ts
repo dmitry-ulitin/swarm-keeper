@@ -12,11 +12,15 @@ import { MAX_IDS } from './trash/ids-input.js';
  */
 export const FACE_MODEL = 'buffalo_l';
 
+/** A photo that could not be looked at is tried again this long after the last try. */
+const FAILED_AGAIN = 30 * 24 * 60 * 60 * 1000;
+
 /**
- * Ready blobs a live photo uses that nobody asked to look at yet, or that another model looked
- * at (or failed to). Pending ones have their job already.
+ * Ready blobs a live photo uses that nobody asked to look at yet, that another model looked at (or
+ * failed to), or that failed 30 days ago (`faces_requested_at` is the last try then). Pending ones
+ * have their job already.
  */
-export function blobsToLookAt(trx: Transaction<DB>) {
+export function blobsToLookAt(trx: Transaction<DB>, now: Date) {
   return trx
     .selectFrom('blob')
     .select('blob.id')
@@ -27,6 +31,10 @@ export function blobsToLookAt(trx: Transaction<DB>) {
         eb.and([
           eb('blob.facesStatus', '!=', 'pending'),
           eb('blob.facesModel', 'is distinct from', FACE_MODEL),
+        ]),
+        eb.and([
+          eb('blob.facesStatus', '=', 'failed'),
+          eb('blob.facesRequestedAt', '<', new Date(now.getTime() - FAILED_AGAIN)),
         ]),
       ]),
     )
@@ -77,7 +85,7 @@ export async function requestFaces(
     .execute();
   // Its own query: joined into the update, before statistics are gathered, PostgreSQL would
   // compare every blob with every photo, over and over.
-  const toLookAt = (await blobsToLookAt(trx).where('blob.id', 'in', blobIds).execute()).map(
+  const toLookAt = (await blobsToLookAt(trx, now).where('blob.id', 'in', blobIds).execute()).map(
     (b) => b.id,
   );
   if (toLookAt.length > 0) {

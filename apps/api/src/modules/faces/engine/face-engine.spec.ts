@@ -1,9 +1,19 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Logger } from '@nestjs/common';
 import { InferenceSession } from 'onnxruntime-node';
 import sharp, { type Sharp } from 'sharp';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { OnnxFaceEngine, similarity, type FoundFace, type RgbImage } from './face-engine.js';
-import { RECOGNIZER_FILE, hasModels } from './models.js';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  FaceEngineUnavailable,
+  OnnxFaceEngine,
+  similarity,
+  type FoundFace,
+  type RgbImage,
+} from './face-engine.js';
+import { DETECTOR_FILE, RECOGNIZER_FILE, hasModels } from './models.js';
 
 /** Loading the models from a cold disk takes a while, on a busy CI machine above all. */
 const LOADS_MODELS = 120_000;
@@ -46,9 +56,41 @@ async function faceOfSize(face: FoundFace, side: number): Promise<RgbImage> {
 
 // First in the file: the sessions are made once per process, so only the first use can fail.
 describe('the sessions', () => {
+  // A failure is remembered for a minute; each test comes after that of the one before.
+  let later = Date.now();
+  beforeEach(() => {
+    later += 2 * 60_000;
+    vi.useFakeTimers({ toFake: ['Date'], now: later });
+  });
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+  });
+
+  it('files that are no models: said once, not for each photo, and tried again a minute later', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'models-'));
+    try {
+      for (const file of [DETECTOR_FILE, RECOGNIZER_FILE]) {
+        await writeFile(path.join(dir, file), 'half a download');
+      }
+      vi.stubEnv('FACE_MODELS_DIR', dir);
+      expect(hasModels()).toBe(true);
+      const said = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const create = vi.spyOn(InferenceSession, 'create');
+      for (let photo = 0; photo < 3; photo++) {
+        await expect(engine.load()).rejects.toBeInstanceOf(FaceEngineUnavailable);
+      }
+      expect(create).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(later + 61_000);
+      later += 61_000;
+      await expect(engine.load()).rejects.toBeInstanceOf(FaceEngineUnavailable);
+      expect(create).toHaveBeenCalledTimes(2);
+      expect(said.mock.calls).toEqual([[expect.stringContaining('pnpm models:fetch')]]);
+      expect(said.mock.calls[0][0]).not.toContain('\n');
+    } finally {
+      await rm(dir, { recursive: true });
+    }
   });
 
   it('fail without the models', async () => {

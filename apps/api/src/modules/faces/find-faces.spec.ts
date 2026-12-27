@@ -1,11 +1,19 @@
 import { readFile } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, Logger } from '@nestjs/common';
 import { sql } from 'kysely';
 import sharp from 'sharp';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
-import { FACE_MODEL, FIND_FACES, GROUP_FACES, requestFaces, spreadFaces } from '../assets/index.js';
+import {
+  FACES_RETRY,
+  FACE_MODEL,
+  FIND_FACES,
+  GROUP_FACES,
+  requestFaces,
+  spreadFaces,
+} from '../assets/index.js';
 // Test helpers of other modules: tests only.
 /* eslint-disable @sheriff-arch/sheriff/encapsulation */
 import type { Person } from '../assets/people.testing.js';
@@ -16,7 +24,7 @@ import type { Auth } from '../identity/create-auth.js';
 /* eslint-enable @sheriff-arch/sheriff/encapsulation */
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
-import type { FoundFace } from './engine/face-engine.js';
+import { FaceEngineUnavailable, type FoundFace } from './engine/face-engine.js';
 import { type Box, overlap } from './engine/geometry.js';
 import { FindFaces } from './find-faces.js';
 import { FakeEngine, faceKit } from './testing.js';
@@ -91,6 +99,24 @@ const assetOf = (who: Person, id: string) =>
         .where('id', '=', id)
         .executeTakeFirstOrThrow(),
     );
+const previewOf = async (who: Person, blobId: string) =>
+  (
+    await app
+      .get(FamilyDb)
+      .run(who.ctx, (trx) =>
+        trx
+          .selectFrom('blobDerivative')
+          .select('storageKey')
+          .where('blobId', '=', blobId)
+          .where('kind', '=', 'preview_1440')
+          .executeTakeFirstOrThrow(),
+      )
+  ).storageKey;
+const purge = (who: Person, id: string) =>
+  inFamily<void>(who, async (trx) => {
+    await trx.updateTable('asset').set({ deletedAt: new Date() }).where('id', '=', id).execute();
+    await purgeAssets(trx, who.ctx.familyId, null, [id], app.get(JobsService));
+  });
 const change = (who: Person, id: string, values: Record<string, unknown>) =>
   inFamily(who, (trx) => trx.updateTable('face').set(values).where('id', '=', id).execute());
 const newPerson = async (who: Person, name: string) =>
@@ -502,17 +528,7 @@ describe('finding faces', () => {
   it('fails on the last attempt when the preview cannot be read; the photo stays ready', async () => {
     const a = await newFamily().person();
     const p = await photo(a);
-    const { storageKey } = await app
-      .get(FamilyDb)
-      .run(a.ctx, (trx) =>
-        trx
-          .selectFrom('blobDerivative')
-          .select('storageKey')
-          .where('blobId', '=', p.blobId)
-          .where('kind', '=', 'preview_1440')
-          .executeTakeFirstOrThrow(),
-      );
-    await storage.put(storageKey, Buffer.from('not a picture'), 'image/webp');
+    await storage.put(await previewOf(a, p.blobId), Buffer.from('not a picture'), 'image/webp');
     await expect(find(a, p.blobId, { retryCount: 2, retryLimit: 3 })).rejects.toThrow();
     expect((await blobOf(a, p.blobId)).facesStatus).toBe('pending');
     await find(a, p.blobId, LAST);
@@ -527,37 +543,136 @@ describe('finding faces', () => {
     expect(await asked(p.blobId)).toHaveLength(1);
   });
 
-  it('parks the pictures of a run that gives up', async () => {
-    const a = await newFamily().person();
-    const p = await photo(a);
-    const put = storage.put.bind(storage);
-    const written: string[] = [];
-    storage.put = async (key, bytes, mime) => {
-      if (written.length === 1) throw new Error('storage is full');
-      written.push(key);
-      await put(key, bytes, mime);
-    };
-    try {
-      await find(a, p.blobId, LAST);
-    } finally {
-      storage.put = put;
+  it('fails on the last attempt when there is no preview: none will ever come', async () => {
+    const [a, b] = [await newFamily().person(), await newFamily().person()];
+    const [gone, never] = [await photo(a), await photo(b)];
+    await storage.delete(await previewOf(a, gone.blobId));
+    await inFamily(b, (trx) =>
+      trx.deleteFrom('blobDerivative').where('blobId', '=', never.blobId).execute(),
+    );
+    for (const [who, { blobId }] of [[a, gone] as const, [b, never] as const]) {
+      const before = Date.now();
+      await find(who, blobId, LAST);
+      const blob = await blobOf(who, blobId);
+      expect(blob).toMatchObject({ facesStatus: 'failed', facesError: 'FACES_FAILED' });
+      // The last try: the safety net looks again 30 days from here.
+      expect(blob.facesRequestedAt!.getTime()).toBeGreaterThanOrEqual(before);
     }
-    expect((await blobOf(a, p.blobId)).facesStatus).toBe('failed');
-    expect(await orphans(a)).toEqual(expect.arrayContaining(written));
+  });
+
+  describe('what is not the photo’s fault leaves it waiting, after the last attempt too', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+      engine.broken = undefined;
+    });
+
+    /** Goes wrong, is still asked for, and is found once all is well again. */
+    async function waits(why: string, wrong: () => void) {
+      const a = await newFamily().person();
+      const p = await photo(a);
+      const before = await blobOf(a, p.blobId);
+      wrong();
+      await expect(find(a, p.blobId, LAST)).rejects.toThrow(why);
+      expect(await blobOf(a, p.blobId)).toEqual(before);
+      expect(before.facesStatus).toBe('pending');
+      vi.restoreAllMocks();
+      engine.broken = undefined;
+      // Pictures stored already are written over: none of them is deleted later.
+      expect(await orphans(a)).toEqual([]);
+      await find(a, p.blobId, LAST);
+      expect(await facesOf(a, p.id)).toHaveLength(2);
+      expect(await pictures((await found(a, p.blobId)).map((f) => f.pictureKey))).not.toContain(
+        null,
+      );
+    }
+
+    it('a storage that does not answer', () =>
+      waits('ECONNREFUSED', () => {
+        vi.spyOn(storage, 'read').mockRejectedValue(new Error('connect ECONNREFUSED'));
+      }));
+
+    it('a bucket that is not there', () =>
+      waits('no bucket', () => {
+        vi.spyOn(storage, 'read').mockRejectedValue(
+          Object.assign(new Error('no bucket'), {
+            name: 'NoSuchBucket',
+            $metadata: { httpStatusCode: 404 },
+          }),
+        );
+      }));
+
+    it('a storage that breaks off in the middle of the preview', () =>
+      waits('socket hang up', () => {
+        vi.spyOn(storage, 'read').mockResolvedValue(
+          Readable.from(
+            (async function* () {
+              yield Buffer.from('RIFF');
+              throw new Error('socket hang up');
+            })(),
+          ),
+        );
+      }));
+
+    it('a storage that never answers: the attempt ends by itself', async () => {
+      const a = await newFamily().person();
+      const p = await photo(a);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const asked = new Promise<void>((resolve) => {
+        vi.spyOn(storage, 'read').mockImplementation(() => {
+          resolve();
+          return new Promise(() => undefined);
+        });
+      });
+      const run = expect(find(a, p.blobId, LAST)).rejects.toThrow('did not answer');
+      await asked;
+      // Long before the job itself expires, which would count against the photo.
+      await vi.advanceTimersByTimeAsync((FACES_RETRY.expireInSeconds * 1000) / 5);
+      await run;
+      expect((await blobOf(a, p.blobId)).facesStatus).toBe('pending');
+    });
+
+    it('a storage that is full, with a picture stored already', () =>
+      waits('storage is full', () => {
+        const put = storage.put.bind(storage);
+        vi.spyOn(storage, 'put')
+          .mockImplementationOnce(put)
+          .mockRejectedValue(new Error('storage is full'));
+      }));
+
+    it('models that do not load, without a word per photo', async () => {
+      const said = (['warn', 'error'] as const).map((level) =>
+        vi.spyOn(Logger.prototype, level).mockImplementation(() => undefined),
+      );
+      await waits('protobuf', () => {
+        engine.broken = new FaceEngineUnavailable('protobuf parsing failed');
+        said.forEach((spy) => spy.mockClear());
+      });
+      for (const spy of said) expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('a full storage, and the photo purged meanwhile: what was stored is parked', async () => {
+      const a = await newFamily().person();
+      const p = await photo(a);
+      const put = storage.put.bind(storage);
+      const written: string[] = [];
+      vi.spyOn(storage, 'put').mockImplementation(async (key, bytes, mime) => {
+        if (written.length === 1) {
+          await purge(a, p.id);
+          throw new Error('storage is full');
+        }
+        written.push(key);
+        await put(key, bytes, mime);
+      });
+      await expect(find(a, p.blobId, LAST)).rejects.toThrow('storage is full');
+      expect(await orphans(a)).toEqual(expect.arrayContaining(written));
+    });
   });
 
   it('purged while it was looked at: no rows, and the pictures are parked', async () => {
     const a = await newFamily().person();
     const p = await photo(a);
-    engine.meanwhile = () =>
-      inFamily(a, async (trx) => {
-        await trx
-          .updateTable('asset')
-          .set({ deletedAt: new Date() })
-          .where('id', '=', p.id)
-          .execute();
-        await purgeAssets(trx, a.ctx.familyId, null, [p.id], app.get(JobsService));
-      });
+    engine.meanwhile = () => purge(a, p.id);
     const parkedBefore = await orphans(a);
     await find(a, p.blobId);
     expect(parkedBefore).toEqual([]);

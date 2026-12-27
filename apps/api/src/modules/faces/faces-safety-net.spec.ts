@@ -146,7 +146,12 @@ describe('FacesSafetyNet', { timeout: 60_000 }, () => {
   });
 
   /** Asked for `age` ago; with a job in `job`'s state, or with none. */
-  async function pending(who: Person, age: number, job?: 'created' | 'failed') {
+  async function pending(
+    who: Person,
+    age: number,
+    job?: 'created' | 'failed',
+    output: object = { value: { message: 'job timed out' } },
+  ) {
     const { blobId } = await seed(who);
     await set(who, blobId, {
       facesStatus: 'pending',
@@ -160,8 +165,9 @@ describe('FacesSafetyNet', { timeout: 60_000 }, () => {
         );
     }
     if (job === 'failed') {
-      // As pg-boss leaves a job whose worker was killed on every attempt.
-      await sql`update pgboss.job set state = 'failed', completed_on = now()
+      // By default as pg-boss leaves a job whose worker was killed on every attempt.
+      await sql`update pgboss.job set state = 'failed', completed_on = now(),
+          output = ${JSON.stringify(output)}::jsonb
         where name = ${FIND_FACES} and data->>'blobId' = ${blobId}`.execute(db);
     }
     return blobId;
@@ -185,6 +191,39 @@ describe('FacesSafetyNet', { timeout: 60_000 }, () => {
     // Failed by the current model: the next night does not ask again.
     await run();
     expect((await statusOf(a, old)).facesStatus).toBe('failed');
+  });
+
+  it('gives up on one that took too long each time, and never on one whose attempts broke off', async () => {
+    const a = await newFamily().person();
+    const slow = await pending(a, 9 * DAY, 'failed', {
+      message: 'handler execution exceeded 600s',
+    });
+    // The storage was away, say: the photo is not at fault, however long it was.
+    const away = await pending(a, 9 * DAY, 'failed', { message: 'connect ECONNREFUSED' });
+    await run();
+    expect((await statusOf(a, slow)).facesStatus).toBe('failed');
+    expect((await statusOf(a, away)).facesStatus).toBe('pending');
+    expect(await jobsFor(away)).toBe(2);
+  });
+
+  it('looks again at a failed photo 30 days after the last try', async () => {
+    const a = await newFamily().person();
+    const failed = async (age: number) => {
+      const { blobId } = await seed(a);
+      await set(a, blobId, {
+        ...{ facesStatus: 'failed', facesError: 'FACES_FAILED', facesModel: FACE_MODEL },
+        facesRequestedAt: new Date(now.getTime() - age),
+      });
+      return blobId;
+    };
+    const [old, young] = [await failed(30 * DAY + 60_000), await failed(30 * DAY - 60_000)];
+    const givenUp = await pending(a, 40 * DAY, 'failed');
+    await run();
+    expect((await statusOf(a, old)).facesStatus).toBe('pending');
+    expect(await jobsFor(old)).toBe(1);
+    expect((await statusOf(a, young)).facesStatus).toBe('failed');
+    // Counted from when it was given up on, not from when it was asked for.
+    expect((await statusOf(a, givenUp)).facesStatus).toBe('failed');
   });
 
   it('never gives up on a photo nobody could look at: its job was dropped unstarted', async () => {

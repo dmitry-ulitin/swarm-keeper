@@ -184,3 +184,8 @@ export function isMissing(error: unknown): boolean {
     (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode === 404
   );
 }
+
+/** No such object, by an answer of the storage; without its bucket it can say nothing of any. */
+export function isGone(error: unknown): boolean {
+  return isMissing(error) && (error as Error).name !== 'NoSuchBucket';
+}

@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { InferenceSession, Tensor } from 'onnxruntime-node';
+import { Logger } from '@nestjs/common';
+import type { InferenceSession, Tensor } from 'onnxruntime-node';
 import sharp from 'sharp';
 import { FACE_MODEL } from '../../assets/index.js';
 import { alignment, thin, type Box, type Point } from './geometry.js';
@@ -22,8 +23,14 @@ export interface FoundFace {
 export const FACE_ENGINE = Symbol('FACE_ENGINE');
 export interface FaceEngine {
   readonly model: string;
+  /** Rejects with `FaceEngineUnavailable` while nothing can be looked at, whatever the photo. */
+  load(): Promise<void>;
+  /** An engine that is loaded and rejects has something against the picture. */
   find(image: RgbImage): Promise<FoundFace[]>;
 }
+
+/** The models, or what runs them, do not load. The engine itself said so in the log. */
+export class FaceEngineUnavailable extends Error {}
 
 const DETECTOR_SIDE = 640;
 const STRIDES = [8, 16, 32];
@@ -41,26 +48,55 @@ interface Candidate {
 interface Sessions {
   detector: InferenceSession;
   recognizer: InferenceSession;
+  tensor: typeof Tensor;
 }
+
+/** After a failure nothing is read again for this long: each photo waiting would ask for it. */
+const TRY_AGAIN_AFTER = 60_000;
+
+const logger = new Logger('FaceEngine');
 
 // Both models take about 600 MB, so a process has them once.
 let loading: Promise<Sessions> | undefined;
+let failure: { error: FaceEngineUnavailable; at: number } | undefined;
 
-function sessions(): Promise<Sessions> {
-  loading ??= load().catch((error: unknown) => {
-    loading = undefined;
-    throw error;
-  });
+async function sessions(): Promise<Sessions> {
+  if (failure && Date.now() - failure.at < TRY_AGAIN_AFTER) throw failure.error;
+  loading ??= load().then(
+    (loaded) => {
+      failure = undefined;
+      return loaded;
+    },
+    (cause: unknown) => {
+      loading = undefined;
+      const error = new FaceEngineUnavailable(reason(cause), { cause });
+      // Once, until it loads: photos wait, and each would say the same.
+      if (!failure) {
+        logger.error(
+          `The face models do not load, so photos wait: ${error.message}. ` +
+            'pnpm models:fetch checks the files and downloads damaged ones again',
+        );
+      }
+      failure = { error, at: Date.now() };
+      throw error;
+    },
+  );
   return loading;
 }
 
+const reason = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).split('\n', 1)[0];
+
 async function load(): Promise<Sessions> {
+  // Not at the top: where its binary does not load (it needs glibc), the API and everything else
+  // the worker does would not start either.
+  const { InferenceSession, Tensor } = await import('onnxruntime-node');
   const options = { intraOpNumThreads: Number(process.env['FACE_THREADS']) || 2 };
   const dir = modelsDir();
   const detector = await InferenceSession.create(path.join(dir, DETECTOR_FILE), options);
   try {
     const recognizer = await InferenceSession.create(path.join(dir, RECOGNIZER_FILE), options);
-    return { detector, recognizer };
+    return { detector, recognizer, tensor: Tensor };
   } catch (error) {
     await detector.release();
     throw error;
@@ -70,13 +106,17 @@ async function load(): Promise<Sessions> {
 export class OnnxFaceEngine implements FaceEngine {
   readonly model = FACE_MODEL;
 
+  async load(): Promise<void> {
+    await sessions();
+  }
+
   async find(image: RgbImage): Promise<FoundFace[]> {
-    const { detector, recognizer } = await sessions();
+    const loaded = await sessions();
     const faces: FoundFace[] = [];
-    for (const { box, score, points } of thin(await detect(detector, image))) {
+    for (const { box, score, points } of thin(await detect(loaded, image))) {
       const inside = clamp(box, image);
       if (Math.min(inside.w * image.width, inside.h * image.height) < MIN_FACE_PX) continue;
-      faces.push({ box: inside, score, vector: await describe(recognizer, image, points) });
+      faces.push({ box: inside, score, vector: await describe(loaded, image, points) });
     }
     return faces;
   }
@@ -90,7 +130,10 @@ export function similarity(a: Float32Array, b: Float32Array): number {
 }
 
 /** Faces in pixels of the picture. */
-async function detect(detector: InferenceSession, image: RgbImage): Promise<Candidate[]> {
+async function detect(
+  { detector, tensor: Tensor }: Sessions,
+  image: RgbImage,
+): Promise<Candidate[]> {
   // The picture is fitted into the top left corner; the rest of the square stays black.
   const scale = Math.min(DETECTOR_SIDE / image.width, DETECTOR_SIDE / image.height);
   const width = Math.max(1, Math.round(image.width * scale));
@@ -164,7 +207,7 @@ function clamp(box: Box, { width, height }: RgbImage): Box {
 
 /** The vector of the face whose five points are given. */
 async function describe(
-  recognizer: InferenceSession,
+  { recognizer, tensor: Tensor }: Sessions,
   image: RgbImage,
   points: Point[],
 ): Promise<Float32Array> {
