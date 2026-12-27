@@ -205,8 +205,9 @@ img {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
+  // Wide enough for two targets: the middle takes the face out, the corner opens its photo.
   :host(.open) .faces {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-12) + var(--space-4)), 1fr));
   }
 
   .pick {
