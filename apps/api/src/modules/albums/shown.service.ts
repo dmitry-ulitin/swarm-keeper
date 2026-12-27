@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import type { Transaction } from 'kysely';
-import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
+import { type DB, type FamilyContext, FamilyDb, unlessDeadlocked } from '../../database/index.js';
 import {
   MAX_IDS,
   hideOwnTrashedIn,
@@ -46,7 +46,7 @@ export class ShownService {
    * Only while they are alone: it must never take photos away from relatives.
    */
   hide(ctx: FamilyContext): Promise<Shown> {
-    return this.familyDb.run(ctx, async (trx) => {
+    const work = async (trx: Transaction<DB>) => {
       // A joining insert holds a share of this row: one of the two waits for the other.
       await trx
         .selectFrom('organization')
@@ -77,7 +77,8 @@ export class ShownService {
         await audit(trx, ctx, id, 'album.visibility', { from: 'family', to: 'private' });
       }
       return shown(trx, ctx);
-    });
+    };
+    return unlessDeadlocked(() => this.familyDb.run(ctx, work));
   }
 }
 

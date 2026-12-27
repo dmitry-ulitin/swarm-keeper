@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { faceKit } from '../faces/testing.js';
@@ -251,5 +251,52 @@ describe('when who sees a photo changes, its faces are compared again', () => {
     await leaveAlone(owner);
     await owner.post('/family/shown/hide').expect(200);
     expect(await waits(owner, [live.face, trashed.face])).toEqual({ waiting: 2, asked: true });
+  });
+});
+
+/** Each locks many photos and faces that answers about faces lock as well. */
+describe('ended by a deadlock with somebody else, it is done again, and once', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The next transaction of a family does all it has to, and is rolled back. */
+  function deadlockNext() {
+    const families = app.get(FamilyDb);
+    const run = families.run.bind(families);
+    return vi.spyOn(families, 'run').mockImplementationOnce((ctx, work) =>
+      run(ctx, async (trx) => {
+        await work(trx);
+        throw Object.assign(new Error('deadlock detected'), { code: '40P01' });
+      }),
+    );
+  }
+
+  it.each([
+    { path: '/family/shown/hide', action: 'asset.visibility', becomes: ['private', false] },
+    { path: '/assets/visibility', action: 'asset.visibility', becomes: ['private', false] },
+    { path: '/assets/delete', action: 'asset.delete', becomes: ['family', true] },
+    { path: '/assets/restore', action: 'asset.restore', becomes: ['family', false] },
+  ])('$path', async ({ path, action, becomes }) => {
+    const owner = await newFamily().person('owner');
+    await leaveAlone(owner);
+    const { id } = await seed(owner, { deleted: path === '/assets/restore' });
+    await seedFace(owner, id);
+    const spy = deadlockNext();
+    await owner.post(path, { ids: [id], visibility: 'private' }).expect(200);
+    expect(spy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    spy.mockRestore();
+    expect(await audits(owner, action)).toHaveLength(1);
+    const row = await app
+      .get(FamilyDb)
+      .run(owner.ctx, (trx) =>
+        trx
+          .selectFrom('asset')
+          .select(['visibility', 'deletedAt'])
+          .where('id', '=', id)
+          .executeTakeFirstOrThrow(),
+      );
+    expect([row.visibility, row.deletedAt !== null]).toEqual(becomes);
+    const { rows } = await sql`select 1 from pgboss.job where name = 'face.group'
+        and data->>'familyId' = ${owner.ctx.familyId}`.execute(db);
+    expect(rows.length).toBeLessThanOrEqual(1);
   });
 });

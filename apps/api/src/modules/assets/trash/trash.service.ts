@@ -5,7 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
-import { type DB, type FamilyContext, FamilyDb } from '../../../database/index.js';
+import {
+  type DB,
+  type FamilyContext,
+  FamilyDb,
+  unlessDeadlocked,
+} from '../../../database/index.js';
 import { recordAuditEvent } from '../../audit/index.js';
 import { TRASH_DAYS } from '../../identity/index.js';
 import { JobsService } from '../../jobs/index.js';
@@ -199,7 +204,7 @@ export class TrashService {
 
   /** All or nothing: an id the caller cannot see or may not delete fails the whole request. */
   async delete(ctx: FamilyContext, ids: string[]): Promise<DeleteResult> {
-    return this.familyDb.run(ctx, async (trx) => {
+    const work = async (trx: Transaction<DB>) => {
       const rights = await deleteRights(trx, ctx);
       const rows = await visibleAssets(trx, ctx)
         .where('asset.familyId', '=', ctx.familyId)
@@ -229,7 +234,8 @@ export class TrashService {
         });
       }
       return { deleted: ids };
-    });
+    };
+    return unlessDeadlocked(() => this.familyDb.run(ctx, work));
   }
 
   /**
@@ -237,7 +243,7 @@ export class TrashService {
    * (uploaded again after deleting) is dropped for good instead, so an owner never holds two.
    */
   async restore(ctx: FamilyContext, ids: string[]): Promise<RestoreResult> {
-    return this.familyDb.run(ctx, async (trx) => {
+    const work = async (trx: Transaction<DB>) => {
       const { others } = await deleteRights(trx, ctx);
       const rows = await inTrash(trx, ctx, others)
         .where('asset.id', 'in', ids)
@@ -284,6 +290,7 @@ export class TrashService {
       }
       await facesAreBack(trx, this.jobs, ctx.familyId, restored);
       return { restored, alreadyLive };
-    });
+    };
+    return unlessDeadlocked(() => this.familyDb.run(ctx, work));
   }
 }

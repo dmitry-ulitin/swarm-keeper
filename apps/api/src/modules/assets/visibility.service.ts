@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Transaction } from 'kysely';
-import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
+import { type DB, type FamilyContext, FamilyDb, unlessDeadlocked } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { JobsService } from '../jobs/index.js';
 import { releaseFaces } from './face-request.js';
@@ -40,8 +40,8 @@ export class VisibilityService {
    * family's, a deleted or unknown one) is NOT_FOUND; a visible one they do not own is FORBIDDEN.
    */
   async set(ctx: FamilyContext, ids: string[], visibility: Visibility): Promise<VisibilityResult> {
-    const changed = await this.familyDb.run(ctx, (trx) =>
-      setVisibilityIn(trx, ctx, ids, visibility, this.jobs),
+    const changed = await unlessDeadlocked(() =>
+      this.familyDb.run(ctx, (trx) => setVisibilityIn(trx, ctx, ids, visibility, this.jobs)),
     );
     return { changed };
   }
