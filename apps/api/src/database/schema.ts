@@ -347,6 +347,7 @@ export interface Person {
   createdBy: string | null;
   deathDate: string | null;
   faceId: string | null;
+  facesCompare: string | null;
   facesStale: Generated<boolean>;
   familyId: string;
   firstName: string | null;

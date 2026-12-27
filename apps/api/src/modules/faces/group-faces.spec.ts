@@ -781,6 +781,24 @@ describe('never waits for a row somebody holds', () => {
     expect((await groupsOf(a)).map((g) => [g.id, g.size, g.stale])).toEqual([[group.id, 2, false]]);
   });
 
+  it('a person being marked stale: a face like them waits for their new averages', async () => {
+    const a = await newFamily().person();
+    const anna = await card(a, 'Anna');
+    await face(a, { vector: vector(1), person: anna });
+    await run(a);
+    const [later] = await faces(a, 1, 1);
+    await whileLocked(
+      a,
+      (trx) => trx.updateTable('person').set({ facesStale: true }).where('id', '=', anna).execute(),
+      async () => {
+        await run(a);
+        expect((await faceOf(a, later)).placedAt).toBeNull();
+      },
+    );
+    await run(a);
+    expect((await faceOf(a, later)).suggestedId).toBe(anna);
+  });
+
   it('a card being edited: the run asks for another, since the editor will not', async () => {
     const a = await newFamily().person();
     const anna = await card(a, 'Anna');
@@ -831,7 +849,8 @@ describe('never waits for a row somebody holds', () => {
       // The others do not wait for it.
       expect((await faceOf(b, other)).groupId).not.toBeNull();
     });
-    expect((await personOf(a, anna)).facesStale).toBe(true);
+    // Still to be compared with everybody placed.
+    expect((await personOf(a, anna)).facesCompare).not.toBeNull();
     // Later, not over and over while the face is held.
     const [again, ...more] = (await delays(a)).slice(before);
     expect(more).toEqual([]);
@@ -842,7 +861,7 @@ describe('never waits for a row somebody holds', () => {
       suggestedId: null,
       groupId: expect.any(String),
     });
-    expect((await personOf(a, anna)).facesStale).toBe(false);
+    expect((await personOf(a, anna)).facesCompare).toBeNull();
     expect(await delays(a)).toHaveLength(before + 1);
   });
 
@@ -857,7 +876,7 @@ describe('never waits for a row somebody holds', () => {
       expect((await faceOf(a, free)).suggestedId).toBe(anna);
       expect((await faceOf(a, held)).groupId).not.toBeNull();
     });
-    expect((await personOf(a, anna)).facesStale).toBe(true);
+    expect((await personOf(a, anna)).facesCompare).not.toBeNull();
     await run(a);
     expect(await faceOf(a, held)).toMatchObject({ suggestedId: anna, groupId: null });
     expect(await groupsOf(a)).toEqual([]);
