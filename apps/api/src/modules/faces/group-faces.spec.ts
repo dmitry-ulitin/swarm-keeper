@@ -1,9 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type DB, type Database, FamilyDb } from '../../database/index.js';
-import { GROUP_FACES } from '../assets/index.js';
+import { GROUP_FACES, requestGrouping } from '../assets/index.js';
 // Test helpers of other modules: tests only.
 /* eslint-disable @sheriff-arch/sheriff/encapsulation */
 import type { Person } from '../assets/people.testing.js';
@@ -252,7 +252,8 @@ describe('nameless faces', () => {
     expect(await sent(a)).toBe(1);
     await run(a);
     expect((await groupsOf(a)).map((g) => g.size)).toEqual([501]);
-    expect(await sent(a)).toBe(1);
+    // The one asked for, done.
+    expect(await sent(a)).toBe(0);
   });
 
   it('one without a vector is never placed, and does not count as waiting', async () => {
@@ -277,6 +278,59 @@ describe('nameless faces', () => {
     await run(a);
     expect(await facesOf(a, [named.id, deleted.id])).toEqual(before);
     expect(await groupsOf(a)).toEqual([]);
+  });
+});
+
+describe('runs asked for one after another', () => {
+  const ask = (who: Person, startAfter = 0) =>
+    inFamily(who, (trx) =>
+      requestGrouping(trx, app.get(JobsService), who.ctx.familyId, startAfter),
+    );
+
+  it('come together: one does what all those queued before it ask for', async () => {
+    const family = newFamily();
+    const [a, other] = [await family.person(), await newFamily().person()];
+    await ask(other);
+    const ids = await faces(a, 3, 1);
+    for (const put of [0, 5, 5]) await ask(a, put);
+    await run(a);
+    for (const f of await facesOf(a, ids)) expect(f.placedAt).not.toBeNull();
+    expect(await sent(a)).toBe(0);
+    expect(await sent(other)).toBe(1);
+    // Nothing to do is done as well.
+    await ask(a);
+    await run(a);
+    expect(await sent(a)).toBe(0);
+  });
+
+  it('but not one that comes during a run, whose faces it may have missed', async () => {
+    const a = await newFamily().person();
+    await faces(a, 1, 1);
+    await ask(a);
+    const late: Promise<unknown>[] = [];
+    const asked = vi
+      .spyOn(app.get(JobsService), 'waiting')
+      .mockImplementationOnce(async (...of) => {
+        asked.mockRestore();
+        const before = await app.get(JobsService).waiting(...of);
+        late.push(ask(a, 5));
+        await Promise.all(late);
+        return before;
+      });
+    await run(a);
+    expect(late).toHaveLength(1);
+    expect(await sent(a)).toBe(1);
+  });
+
+  it('and one that fails leaves them in the queue', async () => {
+    const a = await newFamily().person();
+    await faces(a, 1, 1);
+    await ask(a, 5);
+    const jobs = app.get(JobsService);
+    const drop = vi.spyOn(jobs, 'drop').mockRejectedValueOnce(new Error('killed'));
+    await expect(run(a)).rejects.toThrow('killed');
+    drop.mockRestore();
+    expect(await sent(a)).toBe(1);
   });
 });
 
@@ -819,7 +873,7 @@ describe('never waits for a row somebody holds', () => {
     await inFamily(a, (trx) => trx.updateTable('person').set({ facesStale: true }).execute());
     await whileLocked(a, edit, () => run(a));
     expect((await personOf(a, anna)).facesStale).toBe(true);
-    expect(await sent(a)).toBe(2);
+    expect(await sent(a)).toBe(1);
     await run(a);
     expect((await personOf(a, anna)).facesStale).toBe(false);
   });
@@ -842,7 +896,6 @@ describe('never waits for a row somebody holds', () => {
     await run(a);
     expect((await faceOf(b, shared.id)).suggestedId).toBe(anna);
     await show(a, [named.assetId], 'private');
-    const before = (await delays(a)).length;
     const [other] = await faces(b, 1, 2);
     await whileLocked(a, lockFace(shared.id), async () => {
       await run(a);
@@ -852,7 +905,7 @@ describe('never waits for a row somebody holds', () => {
     // Still to be compared with everybody placed.
     expect((await personOf(a, anna)).facesCompare).not.toBeNull();
     // Later, not over and over while the face is held.
-    const [again, ...more] = (await delays(a)).slice(before);
+    const [again, ...more] = await delays(a);
     expect(more).toEqual([]);
     expect(again).toBeGreaterThanOrEqual(5);
     // The holder changed nothing and asked for nothing.
@@ -862,7 +915,7 @@ describe('never waits for a row somebody holds', () => {
       groupId: expect.any(String),
     });
     expect((await personOf(a, anna)).facesCompare).toBeNull();
-    expect(await delays(a)).toHaveLength(before + 1);
+    expect(await delays(a)).toEqual([]);
   });
 
   it('a face in a group that is a named person’s: it moves to them once it is let go', async () => {

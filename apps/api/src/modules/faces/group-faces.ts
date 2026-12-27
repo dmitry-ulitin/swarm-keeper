@@ -2,7 +2,13 @@ import { setImmediate } from 'node:timers/promises';
 import { Injectable } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
 import { type DB, FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
-import { FACE_MODEL, type GroupFacesJob, anyOf, requestGrouping } from '../assets/index.js';
+import {
+  FACE_MODEL,
+  GROUP_FACES,
+  type GroupFacesJob,
+  anyOf,
+  requestGrouping,
+} from '../assets/index.js';
 import { JobsService } from '../jobs/index.js';
 import { type Average, Averages, GROUP_AT, SUGGEST_AT, average, clusters } from './grouping.js';
 import { vectorBytes, vectorOf } from './vectors.js';
@@ -169,10 +175,15 @@ export class GroupFaces {
         return work({ trx, familyId, now: new Date(last) });
       });
 
-    const needed = await steps(async (step) => {
-      if (!(await needsGrouping(step.trx))) return false;
-      await dropFormerModels(step);
-      return true;
+    // What they ask for is seen from here on, so this run does it. They go once it has: should it
+    // fail, they are still there.
+    const { asked, needed } = await steps(async (step) => {
+      const { trx } = step;
+      const asked = await this.jobs.waiting(trx, GROUP_FACES, { familyId });
+      const needed = await needsGrouping(trx);
+      if (needed) await dropFormerModels(step);
+      else await this.jobs.drop(trx, GROUP_FACES, asked);
+      return { asked, needed };
     });
     if (!needed) return;
     await averagePeople(steps);
@@ -187,6 +198,7 @@ export class GroupFaces {
         // Not at once when something is held: with many people it would be the same ones each time.
         await requestGrouping(trx, this.jobs, familyId, missed.length > 0 ? HELD_FOR : 0);
       }
+      await this.jobs.drop(trx, GROUP_FACES, asked);
     });
   }
 }

@@ -24,6 +24,7 @@ export {
 } from './timeline.service.js';
 export {
   FACE_MODEL,
+  GATHER_FOR,
   blobsToLookAt,
   markStale,
   releasePerson,

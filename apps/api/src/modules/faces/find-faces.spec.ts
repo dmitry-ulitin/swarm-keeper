@@ -209,6 +209,28 @@ describe('finding faces', () => {
     expect(await grouping(a)).toEqual([{ familyId: a.ctx.familyId }]);
   });
 
+  it('its faces are grouped a little later, with those of the next photos; an answer at once', async () => {
+    const a = await newFamily().person();
+    const p = await photo(a);
+    await find(a, p.blobId);
+    const delays = async () =>
+      (
+        await sql<{
+          delay: number;
+        }>`select extract(epoch from start_after - created_on)::int as delay
+          from pgboss.job where name = ${GROUP_FACES} and data->>'familyId' = ${a.ctx.familyId}
+          order by start_after - created_on`.execute(db)
+      ).rows.map((r) => r.delay);
+    const [later, ...more] = await delays();
+    expect(more).toEqual([]);
+    expect(later).toBeGreaterThanOrEqual(3);
+    // A single upload's suggestion comes within 10 s, the rest of the way included.
+    expect(later).toBeLessThanOrEqual(6);
+    const [one] = await facesOf(a, p.id);
+    await a.post('/faces/name', { faceIds: [one.id], name: 'Anna' }).expect(200);
+    expect((await delays())[0]).toBe(0);
+  });
+
   it('a photo without faces is ready, with nothing to group', async () => {
     const a = await newFamily().person();
     const p = await photo(a);

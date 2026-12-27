@@ -4,6 +4,7 @@ import { type DB, type FamilyContext, FamilyDb, SYSTEM_ACTOR } from '../../datab
 import {
   DERIVATIVE_MIME,
   type FindFacesJob,
+  GATHER_FOR,
   markStale,
   orphanKeys,
   requestGrouping,
@@ -131,7 +132,7 @@ export class FindFaces {
         .execute();
       const changed = await spreadFaces(trx, familyId, blobId);
       if (changed.length + former.length > 0) {
-        await requestGrouping(trx, this.jobs, familyId);
+        await requestGrouping(trx, this.jobs, familyId, GATHER_FOR);
       }
     });
   }

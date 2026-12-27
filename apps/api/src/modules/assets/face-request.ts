@@ -42,6 +42,13 @@ export function blobsToLookAt(trx: Transaction<DB>) {
 }
 
 /**
+ * Seconds grouping waits after faces were found: the photos looked at meanwhile, one after another
+ * in a first pass over an archive, are grouped by the same run. Whoever just uploaded one photo
+ * sees its suggestion within 10 s all the same.
+ */
+export const GATHER_FOR = 5;
+
+/**
  * Asks for the faces of photos on these blobs (A15), in `trx`. A ready blob never looked at, or
  * looked at by another model, becomes `pending` and gets a `face.find` job; one looked at gives
  * its faces to photos that have none, without a job. Anything else is left alone: processing
@@ -86,12 +93,13 @@ export async function requestFaces(
     if (facesStatus !== 'ready' || asked.has(id)) continue;
     changed += (await spreadFaces(trx, familyId, id)).length;
   }
-  if (changed > 0) await requestGrouping(trx, jobs, familyId);
+  if (changed > 0) await requestGrouping(trx, jobs, familyId, GATHER_FOR);
 }
 
 /**
- * Asks for the family's faces to be grouped, in `trx`, `startAfter` seconds from now; a run that
- * finds nothing to do is cheap.
+ * Asks for the family's faces to be grouped, in `trx`, `startAfter` seconds from now. A run does
+ * what everybody asked for before it began, and one that finds nothing to do is cheap. No job is
+ * left out because another waits: that one might begin before this transaction is through.
  */
 export async function requestGrouping(
   trx: Transaction<DB>,
