@@ -170,6 +170,7 @@ async function open(o: Options = {}, url = '/photos/a') {
     })),
     deleteAssets: vi.fn(async (ids: string[]) => ({ deleted: ids })),
     setFavorite: vi.fn(async (ids: string[]) => ({ changed: ids })),
+    setVisibility: vi.fn(async (ids: string[]) => ({ changed: ids })),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -190,7 +191,8 @@ async function open(o: Options = {}, url = '/photos/a') {
       {
         provide: TimelineStore,
         useValue: {
-          ...{ removeLocally: vi.fn(), refreshSummary: vi.fn(async () => undefined) },
+          ...{ patchVisibility: vi.fn(), patchFavorite: vi.fn(), removeLocally: vi.fn() },
+          ...{ refreshSummary: vi.fn(async () => undefined) },
           ...{ load: vi.fn(async () => undefined), reveal: vi.fn(async () => undefined) },
           query: signal<FilterQuery>({}),
         },
@@ -298,7 +300,7 @@ async function open(o: Options = {}, url = '/photos/a') {
     message()!.querySelector('button')!.click();
     await settle();
   };
-  const comes = async (size: { width: number; height: number }) => {
+  const comes = async (size: { width: number; height: number } | null) => {
     picture = size;
     await settle();
   };
@@ -791,6 +793,96 @@ describe('who is on the photo', () => {
       await v.press(v.q('mark-person'));
       expect(v.q('face-draw')).not.toBeNull();
     });
+  });
+
+  describe('a change to the photo shown leaves everything in its place', () => {
+    type Viewer = Awaited<ReturnType<typeof open>>;
+    /** Its date is said in the language of the page. */
+    const DATED = { a: { takenAt: { local: '2005-08-03T12:00:00.000', offset: null } } };
+    const CHANGES: [string, (v: Viewer) => Promise<void>][] = [
+      ['a star by F', (v) => v.key('f', { code: 'KeyF' })],
+      ['a star by its button', (v) => v.press(v.q('viewer-favorite'))],
+      ['Hide', (v) => v.press(v.q('viewer-hide'))],
+      [
+        'Share',
+        async (v) => {
+          await v.press(v.q('viewer-hide'));
+          await v.press(v.q('viewer-share'));
+        },
+      ],
+      [
+        'another language',
+        async (v) => {
+          TestBed.inject(AppearanceService).setLang('ru');
+          await v.settle();
+        },
+      ],
+    ];
+    /** Those that can be made while a name is asked for or a frame is drawn. */
+    const BUTTONS = CHANGES.slice(1);
+
+    it.each(CHANGES)('the frames, after %s', async (_, change) => {
+      const v = await open({ details: DATED });
+      await v.select('Grandma Valya');
+      await change(v);
+      expect(v.all('face-frame')).toHaveLength(3);
+      expect(v.selected()).toBe('Grandma Valya');
+      expect(v.q('mark-person')!.getAttribute('aria-disabled')).not.toBe('true');
+      await v.press(v.q('mark-person'));
+      expect(v.q('face-draw')).not.toBeNull();
+    });
+
+    it.each(BUTTONS)('a name begun, after %s', async (_, change) => {
+      const v = await open({ details: DATED });
+      await v.select('Who is this?');
+      await v.type('Aun');
+      await change(v);
+      expect(v.field()!.value).toBe('Aun');
+      v.field()!.focus();
+      await v.key('Enter');
+      expect(v.server.name).toHaveBeenCalledWith({ faceIds: ['nobody'] }, { name: 'Aun' });
+    });
+
+    it.each(BUTTONS)('a drag under way, after %s', async (_, change) => {
+      const v = await open({ details: DATED });
+      await v.press(v.q('mark-person'));
+      await v.pointer(v.q('face-draw')!, 'pointerdown', 330, 40);
+      await v.pointer(v.q('face-draw')!, 'pointermove', 360, 100);
+      await change(v);
+      expect(v.q('face-rubber')).not.toBeNull();
+      await v.pointer(v.q('face-draw')!, 'pointerup', 390, 120);
+      expect(v.names()).toHaveLength(4);
+    });
+
+    it.each(CHANGES)(
+      'a preview that failed is not asked for again, after %s',
+      async (_, change) => {
+        const v = await open({ details: DATED, picture: null });
+        v.q('viewer-photo')!.dispatchEvent(new Event('error'));
+        await v.settle();
+        expect(v.q('viewer-photo')).toBeNull();
+        await change(v);
+        expect(v.q('viewer-photo')).toBeNull();
+        // The next photo is another matter.
+        await v.key('ArrowRight');
+        expect(v.q('viewer-photo')).not.toBeNull();
+      },
+    );
+  });
+
+  it('the next photo has no frames before its own picture has come, of the same size or not', async () => {
+    const v = await open();
+    await v.comes(null);
+    await v.key('ArrowRight');
+    expect(v.names()).toEqual(['Who is this?']);
+    expect(v.all('face-frame')).toEqual([]);
+    expect(v.q('mark-person')!.getAttribute('aria-disabled')).toBe('true');
+    await v.comes({ width: 300, height: 200 });
+    expect(v.all('face-frame')).toHaveLength(1);
+    // Nor when paging back to one that was seen.
+    await v.comes(null);
+    await v.key('ArrowLeft');
+    expect(v.all('face-frame')).toEqual([]);
   });
 
   it('says that faces are still looked for, and nothing when that failed', async () => {

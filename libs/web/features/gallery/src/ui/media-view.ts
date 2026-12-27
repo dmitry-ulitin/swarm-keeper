@@ -26,9 +26,11 @@ export interface MediaItem {
 export class MediaView {
   readonly item = input.required<MediaItem>();
 
-  protected readonly broken = linkedSignal({
+  // Both are of one preview, and stay while the item changes in other ways: a star or a new label
+  // runs the computation too, and the image does not load again.
+  protected readonly broken = linkedSignal<string, boolean>({
     source: () => this.item().id,
-    computation: () => false,
+    computation: (id, before) => before?.source === id && before.value,
   });
   /**
    * The size of the preview shown, once it is known. Its proportions may be others than the
@@ -36,7 +38,7 @@ export class MediaView {
    */
   readonly shown = linkedSignal<string, Size | null>({
     source: () => this.item().id,
-    computation: () => null,
+    computation: (id, before) => (before?.source === id ? before.value : null),
   });
   protected readonly preview = computed(() => `/api/v1/assets/${this.item().id}/preview`);
   protected readonly video = computed(() => `/api/v1/assets/${this.item().id}/video`);
