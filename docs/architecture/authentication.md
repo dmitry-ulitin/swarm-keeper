@@ -118,7 +118,7 @@ Encryption is server-side (SSE), not end to end, so the operator has technical a
 
 ## Roles and permissions
 
-The plugin has owner, admin and member roles. We add a viewer role and our own resources (`asset`, `album`, `archive`) via `createAccessControl`, so all checks go through one mechanism.
+The plugin has owner, admin and member roles. We add a viewer role and our own resources (`asset`, `album`, `face`, `archive`) via `createAccessControl`, so all checks go through one mechanism.
 
 | Action | owner | admin | member | viewer |
 | --- | --- | --- | --- | --- |
@@ -132,6 +132,8 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 | Download everything of their own (A10b) | yes | yes | yes | yes |
 | Delete the family, transfer ownership | yes | no | no | no |
 | Mark own favorites | yes | yes | yes | yes |
+| Say who is on a family photo (`face:name`, A15) | yes | yes | yes | yes |
+| Delete faces on family photos (`face:delete`, A15) | yes | yes | yes | only frames they drew |
 
 **Someone who left (A10b).** A person who left a family or was removed is not a member and has no role there. The `/departed/:familyId` routes let them download the private files they had, until those are erased: they need a session, and the access rule is owning private files marked `trashed_with_member` in that family. The link in the email carries no secret: opened without a session it leads to sign-in and back.
 
@@ -150,6 +152,14 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 - Adding a person and editing a card takes `asset:create`; everyone, a viewer too, edits their own card. Deleting a card takes `asset:manage`, and saying whose card it is `member:update` (admins and owners); a current member's card cannot be deleted. Every member sees every card whole.
 - A tag is listed to a member only while a document they see carries it, so a private document's tags never show to anyone else.
 - Renaming a tag (the Tags page) also needs `asset:create`. It changes the tag on the documents the caller sees, which for a member and up are exactly the ones they may describe; other members' private documents keep their tag, and a tag only those carry is `TAG_NOT_FOUND`.
+
+**Faces on photos** (A15) have a resource of their own, `face`:
+
+- Everyone who sees a photo sees the names on it. On a family photo everyone, viewers included, may name, confirm, refuse and correct, and mark a person by hand: older relatives know old photos best. A name nobody has makes a card with that name alone, for a viewer too; adding people anywhere else still takes `asset:create`.
+- Deleting a face takes it off the photo for everybody, so it needs `face:delete` (member and above). A viewer may delete the frames they drew.
+- On a private photo all of this is its owner's alone, whatever the role.
+- The face on a card is chosen by whoever may edit that card.
+- What one sees of faces depends only on photos one sees (see [backend.md](backend.md), section 6).
 
 Private files (`visibility = private`) are visible only to their author, regardless of role. Our service layer and RLS enforce this, not Better Auth. The viewer role suits distant relatives and children. When a member is removed from the family or leaves it, their shared files stay with the family and their private files are deleted after 30 days unless they come back (see [backend.md](backend.md), section 6). Role changes, removal, leaving and renaming the family go through our own routes (`/api/v1/family/...`); Better Auth's `update-member-role`, `remove-member`, `leave` and `update` are refused with `403 FORBIDDEN` in `organizationHooks`, so no path skips the private files or the audit log. Anyone may leave; the last owner cannot.
 
@@ -302,16 +312,17 @@ const statement = {
   ...defaultStatements,
   asset: ["read", "create", "update", "delete", "manage"],
   album: ["read", "create", "update", "delete", "manage"],
+  face: ["name", "delete"],
   archive: ["export", "purge-trash"],
 } as const;
 
 export const ac = createAccessControl(statement);
 
 export const roles = {
-  owner: ac.newRole({ ...ownerAc.statements, asset: [...statement.asset], album: [...statement.album], archive: ["export", "purge-trash"] }),
-  admin: ac.newRole({ ...adminAc.statements, asset: [...statement.asset], album: [...statement.album], archive: ["export", "purge-trash"] }),
-  member: ac.newRole({ ...memberAc.statements, asset: ["read", "create", "update", "delete"], album: ["read", "create", "update", "delete"] }),
-  viewer: ac.newRole({ asset: ["read"], album: ["read"] }),
+  owner: ac.newRole({ ...ownerAc.statements, asset: [...statement.asset], album: [...statement.album], face: [...statement.face], archive: ["export", "purge-trash"] }),
+  admin: ac.newRole({ ...adminAc.statements, asset: [...statement.asset], album: [...statement.album], face: [...statement.face], archive: ["export", "purge-trash"] }),
+  member: ac.newRole({ ...memberAc.statements, asset: ["read", "create", "update", "delete"], album: ["read", "create", "update", "delete"], face: ["name", "delete"] }),
+  viewer: ac.newRole({ asset: ["read"], album: ["read"], face: ["name"] }),
 };
 ```
 
