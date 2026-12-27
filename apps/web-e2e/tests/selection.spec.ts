@@ -13,6 +13,25 @@ async function pick(tile: ReturnType<Page['locator']>): Promise<void> {
   await tile.locator(hook('tile-check')).click();
 }
 
+/** An album of the member's own with everything of the long timeline; returns its address. */
+async function everyJuly(email: string): Promise<string> {
+  const { rows } = await sql(
+    `with who as (select id from "user" where email = $1),
+     made as (
+       insert into album (family_id, author_id, title, visibility)
+       select m.organization_id, m.user_id, 'Every July', 'private'
+       from member m join who on who.id = m.user_id returning id, family_id
+     ),
+     filled as (
+       insert into album_asset (family_id, album_id, asset_id)
+       select made.family_id, made.id, a.id from made, asset a join who on who.id = a.owner_id
+     )
+     select id from made`,
+    [email],
+  );
+  return `/albums/${(rows[0] as { id: string }).id}`;
+}
+
 const selecting = { modifiers: ['Shift' as const] };
 
 test('selects from one year to another, though the years between are not loaded', async ({
@@ -102,19 +121,42 @@ test('goes through photos, selects and deletes without a mouse', async ({ page, 
   await expect(focused).toHaveAttribute('data-id', opened!);
 });
 
-test('Select all in an album adds what is not loaded', async ({ page, lang }) => {
-  const email = await openLongTimeline(page, lang);
-  await sql(
-    `with who as (select id from "user" where email = $1),
-     made as (
-       insert into album (family_id, author_id, title, visibility)
-       select m.organization_id, m.user_id, 'Every July', 'private'
-       from member m join who on who.id = m.user_id returning id, family_id
-     )
-     insert into album_asset (family_id, album_id, asset_id)
-     select made.family_id, made.id, a.id from made, asset a join who on who.id = a.owner_id`,
-    [email],
-  );
+test('a selection leaves the photos in place, and Select all in an album adds what is not loaded', async ({
+  page,
+  lang,
+}) => {
+  const album = await everyJuly(await openLongTimeline(page, lang));
+  const bar = page.locator(hook('selection-bar'));
+  const tile = page.locator(hook('photo-link')).first();
+  const top = async (of = tile) => (await of.boundingBox())!.y;
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const url of ['/', album]) {
+      await page.goto(url);
+      await expect(tile).toBeVisible();
+      await expect(page.locator(hook('tile-size'))).toBeVisible();
+      const before = await top();
+      await pick(tile);
+      await expect(bar).toBeVisible();
+      expect(await top(), `${url} at ${width}, selecting`).toBe(before);
+      // The heading keeps its place, but is out of sight and out of reach.
+      await expect(page.locator(hook('tile-size'))).toBeHidden();
+      await page.locator(hook('selection-clear')).click();
+      await expect(bar).toHaveCount(0);
+      expect(await top(), `${url} at ${width}, cleared`).toBe(before);
+    }
+  }
+
+  // On a phone the album's heading has scrolled away; the bar is in sight all the same, and what
+  // is beside it can still be pressed.
+  await page.evaluate('scrollTo(0, 600)');
+  const row = page.locator(hook('photo-link')).nth(12);
+  const before = await top(row);
+  await pick(row);
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  expect(await top(row)).toBe(before);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/albums');
   await page.locator(hook('album-card')).filter({ hasText: 'Every July' }).click();
   await expect(page.locator(hook('photo-link')).first()).toBeVisible();

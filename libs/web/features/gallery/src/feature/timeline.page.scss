@@ -3,7 +3,7 @@
   min-block-size: 50dvh;
 }
 
-// The heading, or the selection bar in its place, and the filter's conditions.
+// The heading, or the selection bar over it, and the filter's conditions.
 .head {
   display: flex;
   flex-direction: column;
@@ -17,10 +17,24 @@
   background: var(--surface-100);
 }
 
-// What holds it sticks already.
+// The selection bar lies over the heading, which keeps its place: the photos under it do not move.
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.top > * {
+  grid-area: 1 / 1;
+}
+
+.covered {
+  visibility: hidden;
+}
+
+// What holds it sticks already. Its padding goes into the room around the heading.
 .bar {
   position: static;
-  margin: 0;
+  margin-block: calc(-1 * var(--space-1));
 }
 
 // The whole archive: months, rows and placeholders take their places from the layout.

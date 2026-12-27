@@ -3,10 +3,10 @@
   min-block-size: 50dvh;
 }
 
+// The selection bar lies over the heading, which keeps its place: the photos under it do not move.
 .head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   // Sticks under the shell's header, as on the timeline.
   position: sticky;
   inset-block-start: var(--shell-bar-h, 0);
@@ -16,7 +16,27 @@
   background: var(--surface-100);
 }
 
+.head > * {
+  grid-area: 1 / 1;
+}
+
 .heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.covered {
+  visibility: hidden;
+}
+
+// What holds it sticks already.
+.bar {
+  position: static;
+  margin: 0;
+}
+
+.name {
   flex: 1;
   min-inline-size: 0;
   padding-block-start: var(--space-1);
@@ -104,7 +124,22 @@
 @media (max-width: 37.5em) {
   .head {
     position: static;
+  }
+
+  .heading {
     flex-wrap: wrap;
+  }
+
+  // The bar stays in sight, and only as tall as it is itself: beside it the photos show through.
+  .head.selecting {
+    position: sticky;
+    background: none;
+    pointer-events: none;
+  }
+
+  .bar {
+    align-self: start;
+    pointer-events: auto;
   }
 
   .tile-size {
