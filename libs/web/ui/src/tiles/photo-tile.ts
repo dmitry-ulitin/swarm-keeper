@@ -37,8 +37,10 @@ export function formatDuration(ms: number): string {
  * A timeline tile (docs/design/components/PhotoTile): the thumbnail from its stable URL, a
  * processing state, a video's duration, and a type icon when there is no preview. A selectable
  * tile shows a check ring: on hover, or always while the page is selecting. A favorite carries a
- * star, a private one a lock; where they can be pressed, an outlined one shows on hover, and a
- * press on either changes the mark.
+ * star; a private one a lock, which shows like the ring and leaves the photo alone otherwise. Where
+ * they can be pressed, an outlined one shows on hover, and a press on either changes the mark.
+ * While selecting the same marks only tell the state: a closed or an open lock, a filled or an
+ * empty star.
  */
 @Component({
   selector: 'sk-photo-tile',
@@ -69,11 +71,14 @@ export class PhotoTile {
   /** Private items carry a lock: off where nobody else is in the family, and it tells nothing. */
   readonly locks = input(true);
   protected readonly locked = computed(() => this.locks() && this.item().visibility === 'private');
-  /** The star can be pressed, unless the page is selecting. A favorite shows it anyway. */
+  /** The star can be pressed; while the page is selecting it only shows, filled or empty. */
   readonly starrable = input(false);
   /** The star was pressed. */
   readonly starred = output<void>();
-  /** The lock can be pressed, unless the page is selecting: the caller may change who sees it. */
+  /**
+   * The lock can be pressed: the caller may change who sees it. While the page is selecting it only
+   * shows, closed or open.
+   */
   readonly lockable = input(false);
   /** The lock was pressed. */
   readonly lockPressed = output<void>();
@@ -90,10 +95,11 @@ export class PhotoTile {
   /** While the page is selecting a press on the tile selects it: the marks are only marks then. */
   private readonly pressable = computed(() => !(this.selectable() && this.selecting()));
   protected readonly canStar = computed(() => this.starrable() && this.pressable());
-  protected readonly canLock = computed(
-    () =>
-      this.locks() && this.lockable() && this.item().visibility !== undefined && this.pressable(),
+  /** The caller may change who sees it: its lock shows open too. */
+  protected readonly hasLock = computed(
+    () => this.locks() && this.lockable() && this.item().visibility !== undefined,
   );
+  protected readonly canLock = computed(() => this.hasLock() && this.pressable());
 
   protected onStar(event: Event): void {
     if (this.pressed(event)) this.starred.emit();

@@ -19,7 +19,7 @@
   } @else {
     <mat-icon [svgIcon]="icon()" aria-hidden="true" />
   }
-  @if (locked() || canLock() || item().kind === 'document' || item().favorite || canStar()) {
+  @if (locked() || hasLock() || item().kind === 'document' || item().favorite || starrable()) {
     <span class="marks">
       @if (item().kind === 'document') {
         <span
@@ -35,7 +35,7 @@
         @let lockTitle = (locked() ? 'tiles.show' : 'tiles.hide') | transloco;
         <button
           type="button"
-          class="mark press"
+          class="mark press lock"
           data-test="tile-lock"
           tabindex="-1"
           [class.off]="!locked()"
@@ -47,12 +47,16 @@
         </button>
       } @else if (locked()) {
         <span
-          class="mark"
+          class="mark lock"
           data-test="tile-private"
           role="img"
           [attr.aria-label]="'tiles.private' | transloco"
         >
           <mat-icon svgIcon="lock-fill" aria-hidden="true" />
+        </span>
+      } @else if (hasLock()) {
+        <span class="mark lock" data-test="tile-shown" aria-hidden="true">
+          <mat-icon svgIcon="lock_open" />
         </span>
       }
       @if (canStar()) {
@@ -79,6 +83,10 @@
           [attr.aria-label]="'tiles.favorite' | transloco"
         >
           <mat-icon svgIcon="star-fill" aria-hidden="true" />
+        </span>
+      } @else if (starrable()) {
+        <span class="mark" data-test="tile-no-favorite" aria-hidden="true">
+          <mat-icon svgIcon="star" />
         </span>
       }
     </span>

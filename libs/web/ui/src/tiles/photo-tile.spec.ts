@@ -221,13 +221,21 @@ describe('PhotoTile', () => {
     expect(el.querySelector('[data-test="tile-favorite"]')).toBeNull();
   });
 
-  it('while selecting the star is only a mark', async () => {
+  it('while selecting the star is only a mark, an empty one on what is no favorite', async () => {
     const select = { selectable: true, selecting: true, starrable: true };
     const { el } = await render(tile('p', at, { favorite: true }), 'en', select);
     expect(el.querySelector('[data-test="tile-star"]')).toBeNull();
     expect(el.querySelector('[data-test="tile-favorite"]')).not.toBeNull();
+    expect(el.querySelector('[data-test="tile-no-favorite"]')).toBeNull();
     const { el: plain } = await render(tile('p', at), 'en', select);
-    expect(plain.querySelector('.marks')).toBeNull();
+    const empty = plain.querySelector('[data-test="tile-no-favorite"]');
+    expect(iconOf(empty)).toBe('star');
+    expect(empty?.tagName).toBe('SPAN');
+    expect(empty?.getAttribute('aria-hidden')).toBe('true');
+    expect(plain.querySelector('[data-test="tile-star"]')).toBeNull();
+    // Where there are no stars at all (the trash), selecting brings none.
+    const { el: trash } = await render(tile('p', at), 'en', { ...select, starrable: false });
+    expect(trash.querySelector('.marks')).toBeNull();
   });
 
   it.each([
@@ -266,6 +274,22 @@ describe('PhotoTile', () => {
     expect(el.querySelector('[data-test="tile-private"]')).not.toBeNull();
     const { el: personal } = await render(item, 'en', { locks: false, lockable: true });
     expect(personal.querySelector('.marks')).toBeNull();
+  });
+
+  it('while selecting a shown photo carries an open lock, where its lock could be pressed', async () => {
+    const select = { selectable: true, selecting: true, lockable: true };
+    const shown = tile('p', at, { visibility: 'family' });
+    const { el } = await render(shown, 'en', select);
+    const open = el.querySelector('[data-test="tile-shown"]');
+    expect(iconOf(open)).toBe('lock_open');
+    expect(open?.tagName).toBe('SPAN');
+    expect(open?.getAttribute('aria-hidden')).toBe('true');
+    expect(el.querySelector('[data-test="tile-lock"]')).toBeNull();
+    expect(el.querySelector('[data-test="tile-private"]')).toBeNull();
+    for (const without of [{ lockable: false }, { locks: false }]) {
+      const { el: none } = await render(shown, 'en', { ...select, ...without });
+      expect(none.querySelector('.marks')).toBeNull();
+    }
   });
 
   it('neither a favorite nor starrable: no star', async () => {
