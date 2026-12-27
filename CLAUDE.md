@@ -10,7 +10,7 @@ Guidance for Claude Code in this repository.
 - Angular 22 web app;
 - a separate native mobile app (its stack is not chosen yet, and it lives outside this repo).
 
-**Status:** design is done, there is no code yet. The documents in `docs/` are the specification. Read the relevant one before starting a task.
+**Status:** in development. The documents in `docs/` are the specification. Read the relevant one before starting a task.
 
 | Topic | Document |
 | --- | --- |

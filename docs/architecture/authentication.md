@@ -133,7 +133,7 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 | Delete the family, transfer ownership | yes | no | no | no |
 | Mark own favorites | yes | yes | yes | yes |
 | Say who is on a family photo (`face:name`, A15) | yes | yes | yes | yes |
-| Delete faces on family photos (`face:delete`, A15) | yes | yes | yes | only frames they drew |
+| Delete faces on family photos (`face:delete`, A15) | yes | yes | yes | only frames they drew, and faces on their own photos |
 
 **Someone who left (A10b).** A person who left a family or was removed is not a member and has no role there. The `/departed/:familyId` routes let them download the private files they had, until those are erased: they need a session, and the access rule is owning private files marked `trashed_with_member` in that family. The link in the email carries no secret: opened without a session it leads to sign-in and back.
 
@@ -156,7 +156,7 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 **Faces on photos** (A15) have a resource of their own, `face`:
 
 - Everyone who sees a photo sees the names on it. On a family photo everyone, viewers included, may name, confirm, refuse and correct, and mark a person by hand: older relatives know old photos best. A name nobody has makes a card with that name alone, for a viewer too; adding people anywhere else still takes `asset:create`.
-- Deleting a face takes it off the photo for everybody, so it needs `face:delete` (member and above). A viewer may delete the frames they drew.
+- Deleting a face takes it off the photo for everybody, so it needs `face:delete` (member and above). A viewer may delete the frames they drew, and faces on their own photos.
 - On a private photo all of this is its owner's alone, whatever the role.
 - The face on a card is chosen by whoever may edit that card.
 - What one sees of faces depends only on photos one sees (see [backend.md](backend.md), section 6).

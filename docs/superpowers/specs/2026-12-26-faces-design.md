@@ -114,7 +114,7 @@ Their card's deletion unnames their faces, which return to "Who is this?". The c
 | See names on a photo | Everyone who sees the photo |
 | Name, confirm, refuse, correct, mark by hand on a family photo | Every member, **viewers included** (the owner's decision: older relatives know old photos best) |
 | Make a card by naming a face with a new name | The same; only the name is set *(call)* |
-| Delete faces on a family photo | Member and above *(call: it removes them for everybody)*; a viewer only the frames they drew |
+| Delete faces on a family photo | Member and above *(call: it removes them for everybody)*; a viewer only frames they drew, and faces on their own photos |
 | Anything on a private photo | Its owner only, whatever the role |
 | Choose a card's face | Whoever may edit that card *(call)* |
 
