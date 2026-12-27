@@ -2,6 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DATABASE, type Database, FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
 import {
+  CROP_FACE,
+  type CropFaceJob,
   FACES_RETRY,
   FACE_MODEL,
   FIND_FACES,
@@ -32,10 +34,10 @@ const BATCH = 500;
  * The faces safety net, nightly and at worker start (A15): photos nobody asked about, and those
  * another model looked at or that failed 30 days ago, are asked for; pending ones with no job are
  * queued again, or, when asked for over 3 days ago and their job never came to an end, fail with
- * `FACES_FAILED` instead.
- * While this worker has no models none fails, and those queued again count as asked for now. Where
- * faces wait for grouping, or averages for being made again, it asks for that. Also forgets the
- * answers nobody can undo any more. Runs family by family, as no one in particular.
+ * `FACES_FAILED` instead. While this worker has no models none fails, and those queued again count
+ * as asked for now. Where drawn faces have no picture, faces wait for grouping, or averages for
+ * being made again, it asks for that. Also forgets the answers nobody can undo any more. Runs
+ * family by family, as no one in particular.
  */
 @Injectable()
 export class FacesSafetyNet {
@@ -54,6 +56,7 @@ export class FacesSafetyNet {
       if (queued > 0) {
         this.logger.log(`Family ${familyId}: faces queued for ${queued} photos`);
       }
+      await this.askForPictures(familyId);
       await this.familyDb.run({ familyId, userId: SYSTEM_ACTOR }, async (trx) => {
         if (await needsGrouping(trx)) await requestGrouping(trx, this.jobs, familyId);
       });
@@ -123,6 +126,31 @@ export class FacesSafetyNet {
         await this.jobs.send(trx, FIND_FACES, { familyId, blobId }, FACES_RETRY);
       }
       return lost.length;
+    });
+  }
+
+  /** Faces drawn by hand whose picture was never made: its job failed, or was dropped unstarted. */
+  private askForPictures(familyId: string): Promise<void> {
+    return this.familyDb.run({ familyId, userId: SYSTEM_ACTOR }, async (trx) => {
+      const faces = await trx
+        .selectFrom('face')
+        .innerJoin('asset', 'asset.id', 'face.assetId')
+        .innerJoin('blobDerivative as preview', (join) =>
+          join.onRef('preview.blobId', '=', 'asset.blobId').on('preview.kind', '=', 'preview_1440'),
+        )
+        .select('face.id')
+        .where('face.source', '=', 'drawn')
+        .where('face.state', '!=', 'deleted')
+        .where('face.pictureKey', 'is', null)
+        .where('asset.deletedAt', 'is', null)
+        .execute();
+      if (faces.length === 0) return;
+      const waiting = await this.jobs.waiting<CropFaceJob>(trx, CROP_FACE, { familyId });
+      const asked = new Set(waiting.map((job) => job.data.faceId));
+      for (const { id: faceId } of faces) {
+        if (asked.has(faceId)) continue;
+        await this.jobs.send(trx, CROP_FACE, { familyId, faceId }, FACES_RETRY);
+      }
     });
   }
 

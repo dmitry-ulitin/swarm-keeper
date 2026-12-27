@@ -51,7 +51,9 @@ describe('FaceJobs', () => {
   it('without the models says so once, leaves the photos in the queue and still groups', async () => {
     vi.stubEnv('FACE_MODELS_DIR', '/nowhere');
     const { worked, warnings } = await start();
+    // The picture of a drawn face needs none.
     expect(worked).toEqual([
+      [CROP_FACE, 1],
       [GROUP_FACES, 1],
       [FACES_SAFETY_NET, undefined],
     ]);

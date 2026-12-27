@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
-import { FACES_SOON, FACE_MODEL, FIND_FACES, GROUP_FACES } from '../assets/index.js';
+import { CROP_FACE, FACES_SOON, FACE_MODEL, FIND_FACES, GROUP_FACES } from '../assets/index.js';
 // Test helpers of other modules: tests only.
 /* eslint-disable @sheriff-arch/sheriff/encapsulation */
 import type { Person } from '../assets/people.testing.js';
@@ -258,6 +258,49 @@ describe('FacesSafetyNet', { timeout: 60_000 }, () => {
       expect((await statusOf(a, blobId)).facesStatus).toBe('pending');
       expect(await jobsFor(blobId)).toBe(1);
     }
+  });
+
+  it('asks for the pictures of drawn faces that have none, once', async () => {
+    const a = await newFamily().person();
+    const drawn = (assetId: string, o = {}) => seedFace(a, assetId, { drawn: true, ...o });
+    const photo = await seed(a);
+    const without = await seed(a);
+    for (const { blobId } of [photo, without]) {
+      await set(a, blobId, { facesStatus: 'ready', facesModel: FACE_MODEL });
+    }
+    const preview = (blobId: string) =>
+      app.get(FamilyDb).run(a.ctx, (trx) =>
+        trx
+          .insertInto('blobDerivative')
+          .values({
+            ...{ familyId: a.ctx.familyId, blobId, kind: 'preview_1440' },
+            ...{ storageKey: 'p', mime: 'image/webp', width: 1, height: 1, size: 1 },
+          })
+          .execute(),
+      );
+    await preview(photo.blobId);
+    const trashed = await seed(a, { deleted: true });
+    await preview(trashed.blobId);
+    const lost = [
+      await drawn(photo.id),
+      await drawn(photo.id, { state: 'named', person: await kit.seedPerson(a, 'Anna') }),
+    ];
+    await drawn(photo.id, { pictureKey: 'there' });
+    await drawn(photo.id, { state: 'deleted' });
+    await drawn(without.id);
+    await drawn(trashed.id);
+    await seedFace(a, photo.id);
+    vi.stubEnv('FACE_MODELS_DIR', '/nowhere');
+    await run();
+    await run();
+    const crops = async () => (await kit.jobsOf(a, CROP_FACE)).map((job) => job['faceId']).sort();
+    expect(await crops()).toEqual([...lost].sort());
+
+    // One that failed is asked for again.
+    await sql`update pgboss.job set state = 'failed' where name = ${CROP_FACE}
+      and data->>'faceId' = ${lost[0]}`.execute(db);
+    await run();
+    expect(await crops()).toEqual([...lost, lost[0]].sort());
   });
 
   it('asks for grouping where faces wait or averages are stale, and nowhere else', async () => {

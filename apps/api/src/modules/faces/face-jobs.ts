@@ -40,14 +40,14 @@ export class FaceJobs implements OnApplicationBootstrap {
         (job, attempt) => this.findFaces.run(job, attempt),
         { concurrency: 1 },
       );
-      await this.jobs.work<CropFaceJob>(CROP_FACE, (job) => this.cropFace.run(job), {
-        concurrency: 1,
-      });
     } else {
       this.logger.warn('Face models are missing (pnpm models:fetch): photos wait');
     }
-    // Needs no models, only what they found. Runs of one family wait for each other anyway, each
-    // holding a connection: one at a time.
+    // These need no models, only what they found or somebody drew.
+    await this.jobs.work<CropFaceJob>(CROP_FACE, (job) => this.cropFace.run(job), {
+      concurrency: 1,
+    });
+    // Runs of one family wait for each other anyway, each holding a connection: one at a time.
     await this.jobs.work<GroupFacesJob>(GROUP_FACES, (job) => this.groupFaces.run(job), {
       concurrency: 1,
     });
