@@ -8,6 +8,9 @@
 }
 
 .bar {
+  // As tall as the page makes it.
+  box-sizing: border-box;
+  min-block-size: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

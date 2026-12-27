@@ -21,7 +21,7 @@ const OVERLAY = '.cdk-overlay-container';
 export function keepBarFocus(page: {
   /** Whatever the bar's looks follow. */
   state: () => unknown;
-  /** The page's heading, where the bar takes its place. */
+  /** The page's heading, which the bar covers. */
   heading?: Part;
   bar: Part;
   /** Hands the focus to a photo (`TileKeys`). */
@@ -42,7 +42,10 @@ export function keepBarFocus(page: {
       afterNextRender(
         () => {
           const now = document.activeElement;
-          if (now && now !== document.body && !now.closest(OVERLAY)) return;
+          // The browser takes the focus from a heading hidden under the bar only in the next frame.
+          const lost =
+            !now || now === document.body || getComputedStyle(now).visibility === 'hidden';
+          if (!lost && !now.closest(OVERLAY)) return;
           const button = page.bar()?.nativeElement.querySelector<HTMLElement>('button');
           (button ?? page.canvas()?.nativeElement)?.focus({ preventScroll: true });
         },

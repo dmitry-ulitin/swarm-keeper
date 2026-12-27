@@ -20,38 +20,8 @@
   }
 
   @if (store.album(); as album) {
-    @if (selecting()) {
-      <sk-selection-bar
-        [count]="store.selectedCount()"
-        [gathering]="store.gathering()"
-        (stop)="store.stopGathering()"
-        [canSelectAll]="!store.allSelected()"
-        (selectAll)="selectAll()"
-        [canDownload]="true"
-        (download)="downloadSelection()"
-        [canRemove]="store.canRemoveSelection()"
-        [canDelete]="store.canDeleteSelection()"
-        [canShare]="
-          !personal() &&
-          store.selectionVisibility().canChange &&
-          store.selectionVisibility().anyPrivate
-        "
-        [canHide]="
-          !personal() &&
-          store.selectionVisibility().canChange &&
-          store.selectionVisibility().anyFamily
-        "
-        [canFavorite]="true"
-        [allFavorite]="store.allFavoriteSelection()"
-        (favorite)="starSelection($event)"
-        (clear)="store.clearSelection()"
-        (remove)="removeSelection()"
-        (delete)="deleteSelection()"
-        (share)="changeVisibility('family')"
-        (hide)="changeVisibility('private')"
-      />
-    } @else {
-      <header #heading class="head">
+    <div #heading class="head" [class.selecting]="selecting()">
+      <header class="heading" [class.covered]="selecting()">
         <a
           matIconButton
           routerLink="/albums"
@@ -61,7 +31,7 @@
         >
           <mat-icon svgIcon="arrow_back" />
         </a>
-        <div class="heading">
+        <div class="name">
           <h1 class="title" data-test="album-title">{{ album.title }}</h1>
           <p class="meta">
             @if (!personal() && album.visibility === 'private') {
@@ -142,7 +112,39 @@
           </mat-menu>
         }
       </header>
-    }
+      @if (selecting()) {
+        <sk-selection-bar
+          class="bar"
+          [count]="store.selectedCount()"
+          [gathering]="store.gathering()"
+          (stop)="store.stopGathering()"
+          [canSelectAll]="!store.allSelected()"
+          (selectAll)="selectAll()"
+          [canDownload]="true"
+          (download)="downloadSelection()"
+          [canRemove]="store.canRemoveSelection()"
+          [canDelete]="store.canDeleteSelection()"
+          [canShare]="
+            !personal() &&
+            store.selectionVisibility().canChange &&
+            store.selectionVisibility().anyPrivate
+          "
+          [canHide]="
+            !personal() &&
+            store.selectionVisibility().canChange &&
+            store.selectionVisibility().anyFamily
+          "
+          [canFavorite]="true"
+          [allFavorite]="store.allFavoriteSelection()"
+          (favorite)="starSelection($event)"
+          (clear)="store.clearSelection()"
+          (remove)="removeSelection()"
+          (delete)="deleteSelection()"
+          (share)="changeVisibility('family')"
+          (hide)="changeVisibility('private')"
+        />
+      }
+    </div>
 
     @if (store.status() === 'ready' && store.items().length === 0 && !store.nextCursor()) {
       <div class="message" data-test="album-empty">

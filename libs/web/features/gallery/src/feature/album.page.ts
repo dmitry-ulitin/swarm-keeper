@@ -180,10 +180,7 @@ export class AlbumPage {
     star: (id) => {
       if (!this.selecting()) this.star(id);
     },
-    edge: () => {
-      const head = this.bar() ?? this.heading();
-      return head?.nativeElement.getBoundingClientRect().bottom ?? 0;
-    },
+    edge: () => this.heading()?.nativeElement.getBoundingClientRect().bottom ?? 0,
     more: () => void this.store.loadMore(),
   });
 

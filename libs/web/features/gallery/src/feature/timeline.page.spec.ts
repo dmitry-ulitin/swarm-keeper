@@ -291,6 +291,9 @@ async function long(
   return { ...page, reveal, focused, rowTop };
 }
 
+/** There, keeping its place, but out of sight and out of reach. */
+const hidden = (part: Element | null) => getComputedStyle(part!).visibility === 'hidden';
+
 describe('TimelinePage', () => {
   afterEach(() => localStorage.clear());
 
@@ -334,7 +337,7 @@ describe('TimelinePage', () => {
     expect(el.querySelector('[data-test="tile-size"]')).not.toBeNull();
     store.toggle('a');
     await fixture.whenStable();
-    expect(el.querySelector('[data-test="tile-size"]')).toBeNull();
+    expect(hidden(el.querySelector('[data-test="tile-size"]'))).toBe(true);
     TestBed.resetTestingModule();
     const empty = await render({ items: [], months: [] });
     expect(empty.el.querySelector('[data-test="tile-size"]')).toBeNull();
@@ -887,9 +890,10 @@ describe('TimelinePage', () => {
 
     it('gives its place to the selection bar', async () => {
       const { el, store, fixture } = await render();
+      expect(hidden(months(el))).toBe(false);
       store.toggle('a');
       await fixture.whenStable();
-      expect(months(el)).toBeNull();
+      expect(hidden(months(el))).toBe(true);
     });
   });
 
@@ -1766,7 +1770,7 @@ describe('TimelinePage', () => {
       const { el, store, fixture } = await render({ url: '/?show=mine' });
       store.toggle('a');
       await fixture.whenStable();
-      expect(at(el, 'filter')).toBeNull();
+      expect(hidden(at(el, 'filter'))).toBe(true);
       expect((at(el, 'filter-chip-show') as HTMLButtonElement).disabled).toBe(true);
     });
 
@@ -1998,14 +2002,14 @@ describe('TimelinePage', () => {
       expect(store.selectedCount()).toBe(0);
     });
 
-    it('the bar replaces the header while selecting and hides Delete when not allowed', async () => {
+    it('the bar covers the header while selecting and hides Delete when not allowed', async () => {
       const items = [ITEMS[0]!, { ...ITEMS[1]!, canDelete: false }, ITEMS[2]!];
       const { el, store, fixture } = await render({ items });
       expect(el.querySelector('[data-test="selection-bar"]')).toBeNull();
-      expect(el.querySelector('h1')).not.toBeNull();
+      expect(hidden(el.querySelector('h1'))).toBe(false);
       store.toggle('a');
       await fixture.whenStable();
-      expect(el.querySelector('h1')).toBeNull();
+      expect(hidden(el.querySelector('h1'))).toBe(true);
       const bar = el.querySelector('[data-test="selection-bar"]')!;
       expect(bar.querySelector('[data-test="selection-count"]')?.textContent?.trim()).toBe(
         'Selected: 1',

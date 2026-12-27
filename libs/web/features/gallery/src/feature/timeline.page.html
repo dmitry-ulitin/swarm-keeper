@@ -7,39 +7,9 @@
 >
   @if (family()) {
     <div #head class="head">
-      @if (selecting()) {
-        <sk-selection-bar
-          class="bar"
-          [count]="store.selectedCount()"
-          [gathering]="store.gathering()"
-          (stop)="store.stopGathering()"
-          [canDownload]="true"
-          (download)="downloadSelection()"
-          [canAddToAlbum]="canAddToAlbum()"
-          [canDelete]="store.canDeleteSelection()"
-          [canShare]="
-            !personal() &&
-            store.selectionVisibility().canChange &&
-            store.selectionVisibility().anyPrivate
-          "
-          [canHide]="
-            !personal() &&
-            store.selectionVisibility().canChange &&
-            store.selectionVisibility().anyFamily
-          "
-          [canMakeDocument]="store.canMakeDocumentSelection()"
-          (makeDocument)="makeDocumentSelection()"
-          [canFavorite]="true"
-          [allFavorite]="store.allFavoriteSelection()"
-          (favorite)="starSelection($event)"
-          (clear)="store.clearSelection()"
-          (addToAlbum)="addSelection()"
-          (delete)="deleteSelection()"
-          (share)="changeVisibility('family')"
-          (hide)="changeVisibility('private')"
-        />
-      } @else {
+      <div class="top">
         <sk-photos-heading
+          [class.covered]="selecting()"
           [filter]="filter"
           [filterable]="filterable()"
           [switchable]="switchable()"
@@ -50,7 +20,39 @@
             <sk-tile-size-switch />
           }
         </sk-photos-heading>
-      }
+        @if (selecting()) {
+          <sk-selection-bar
+            class="bar"
+            [count]="store.selectedCount()"
+            [gathering]="store.gathering()"
+            (stop)="store.stopGathering()"
+            [canDownload]="true"
+            (download)="downloadSelection()"
+            [canAddToAlbum]="canAddToAlbum()"
+            [canDelete]="store.canDeleteSelection()"
+            [canShare]="
+              !personal() &&
+              store.selectionVisibility().canChange &&
+              store.selectionVisibility().anyPrivate
+            "
+            [canHide]="
+              !personal() &&
+              store.selectionVisibility().canChange &&
+              store.selectionVisibility().anyFamily
+            "
+            [canMakeDocument]="store.canMakeDocumentSelection()"
+            (makeDocument)="makeDocumentSelection()"
+            [canFavorite]="true"
+            [allFavorite]="store.allFavoriteSelection()"
+            (favorite)="starSelection($event)"
+            (clear)="store.clearSelection()"
+            (addToAlbum)="addSelection()"
+            (delete)="deleteSelection()"
+            (share)="changeVisibility('family')"
+            (hide)="changeVisibility('private')"
+          />
+        }
+      </div>
       <sk-filter-chips
         [active]="filter.conditions()"
         [disabled]="selecting()"
