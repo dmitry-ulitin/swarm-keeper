@@ -28,9 +28,12 @@ export class MediaView {
 
   // Both are of one preview, and stay while the item changes in other ways: a star or a new label
   // runs the computation too, and the image does not load again.
-  protected readonly broken = linkedSignal<string, boolean>({
-    source: () => this.item().id,
-    computation: (id, before) => before?.source === id && before.value,
+  // That of a video still being processed may come later: a broken one is asked for again when the
+  // video was read anew, and only then is `video` another object.
+  protected readonly broken = linkedSignal<Pick<MediaItem, 'id' | 'video'>, boolean>({
+    source: () => this.item(),
+    computation: ({ id, video }, before) =>
+      before?.source.id === id && before.source.video === video && before.value,
   });
   /**
    * The size of the preview shown, once it is known. Its proportions may be others than the

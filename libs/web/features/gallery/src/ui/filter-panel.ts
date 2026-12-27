@@ -1,7 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  afterRenderEffect,
+  computed,
+  input,
+  linkedSignal,
+  output,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { MatButton, MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { type PeopleChoice, PeopleFilter } from './people-filter';
+import { type PeopleChoice, PeopleFilter, focusLost } from './people-filter';
 
 /** One group of choices, of which at most one is on. */
 export interface FilterSection {
@@ -58,13 +68,27 @@ export class FilterPanel {
   protected readonly persons = computed(() =>
     this.active().flatMap(({ key, value }) => (key === 'person' ? value : [])),
   );
+  /** Somebody is on photos; a list read again does not take away those offered. */
+  private readonly offered = linkedSignal<PeopleChoice['list'], boolean>({
+    source: () => this.people().list,
+    computation: (list, before) =>
+      before?.value || list?.some((person) => person.photoCount > 0) === true,
+  });
   /** Somebody is on photos, or was picked, or nobody knows. */
   protected readonly peopled = computed(
-    () =>
-      this.persons().length > 0 ||
-      this.people().failed ||
-      this.people().list?.some((person) => person.photoCount > 0) === true,
+    () => this.persons().length > 0 || this.people().failed || this.offered(),
   );
+  private readonly finish = viewChild.required<MatButton>('finish');
+
+  constructor() {
+    // The people are gone, and the keyboard's place with them.
+    let peopled = false;
+    afterRenderEffect(() => {
+      const before = peopled;
+      peopled = this.peopled();
+      if (before && !peopled && focusLost()) untracked(this.finish).focus();
+    });
+  }
 
   /** Clear stays in its place when there is nothing to clear, or the focus on it would be lost. */
   protected clear(): void {

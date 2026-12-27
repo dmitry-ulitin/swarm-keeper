@@ -1660,6 +1660,25 @@ describe('TimelinePage', () => {
         expect(page.router.url).toBe(`/?person=${PETR}&kind=photo`);
       });
 
+      it('with nine, of two ticked at once only the first is taken, and the other unticks', async () => {
+        const ids = Array.from({ length: 12 }, (_, n) => VALYA.slice(0, -2) + (n + 10));
+        const people = async () => ({
+          people: ids.map((id, n) => aPerson(id, { name: `Person ${n}`, photoCount: n + 1 })),
+        });
+        const page = await open({ url: `/?person=${ids.slice(0, 9).join(',')}`, people });
+        await press(page, 'filter');
+        const input = (id: string) =>
+          document.querySelector<HTMLInputElement>(`[data-test="${box(id)}"] input`)!;
+        void tick(page, ids[9]!);
+        await tick(page, ids[10]!);
+        expect(page.router.url).toBe(`/?person=${ids.slice(0, 10).join(',')}`);
+        expect(input(ids[9]!).checked).toBe(true);
+        expect(input(ids[10]!).checked).toBe(false);
+        // Nothing of it is left for the next change.
+        await tick(page, ids[0]!);
+        expect(page.router.url).toBe(`/?person=${ids.slice(1, 10).join(',')}`);
+      });
+
       it('names those of the address once they are known; one the family has not is unknown', async () => {
         let answer!: () => void;
         const people = () =>

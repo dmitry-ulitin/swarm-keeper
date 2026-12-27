@@ -204,10 +204,8 @@ export const ViewerStore = signalStore(
       const mine = ++generation;
       const turn = ++neighborsTurn;
       stopPoll();
-      patchState(store, {
-        ...{ id, details: null, neighbors: null, status: 'loading' },
-        unnamed: false,
-      });
+      const status = 'loading';
+      patchState(store, { id, details: null, neighbors: null, status, unnamed: false });
       const neighbors = fetchNeighbors(id);
       neighbors.catch(() => undefined);
       try {

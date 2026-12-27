@@ -21,6 +21,7 @@ import {
   PhotoFacesStore,
   TimelineApi,
   TimelineStore,
+  VIEWER_POLL_MS,
   ViewerApi,
   ViewerStore,
 } from '../data-access';
@@ -371,6 +372,30 @@ describe('ViewerPage', () => {
     const failed = await open('/photos/v', { api, lang: 'ru' });
     expect(failed.q('viewer-video-failed')?.textContent).toContain('Скачайте');
   });
+
+  it.each(['processing', 'failed'] as const)(
+    'a poster not there yet is asked for again with a video read anew (%s), not after a star',
+    async (status) => {
+      const api = new FakeApi();
+      const video = (now: 'processing' | 'failed') => async () =>
+        details('v', { kind: 'video', durationMs: 1000, video: { status: now } });
+      api.detailsOf['v'] = video('processing');
+      const timers = vi.spyOn(globalThis, 'setTimeout');
+      const v = await open('/photos/v', { api });
+      v.q('viewer-poster')!.dispatchEvent(new Event('error'));
+      await v.settle();
+      expect(v.q('viewer-poster')).toBeNull();
+      await v.key('f', { code: 'KeyF' });
+      expect(api.setFavorite).toHaveBeenCalled();
+      expect(v.q('viewer-poster')).toBeNull();
+      api.detailsOf['v'] = video(status);
+      const poll = timers.mock.calls.find(([, delay]) => delay === VIEWER_POLL_MS)![0];
+      (poll as () => void)();
+      await v.settle();
+      expect(v.q('viewer-poster')).not.toBeNull();
+      timers.mockRestore();
+    },
+  );
 
   it('closing tells the timeline what was shown last', async () => {
     const v = await open('/photos/b');

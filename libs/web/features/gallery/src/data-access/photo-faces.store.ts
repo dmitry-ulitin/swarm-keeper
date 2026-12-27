@@ -167,7 +167,11 @@ export const PhotoFacesStore = signalStore(
           const known = mine === shows && !reading && store.status() !== 'error';
           changes.tell(assetId, known ? named() : null);
           // Read before the answer was taken, the photo does not have it.
-          if (store.assetId() === assetId && (mine !== shows || reading)) void read(true);
+          if (store.assetId() === assetId && (mine !== shows || reading)) {
+            void read(true).then((shown) => {
+              if (shown) changes.tell(assetId, named());
+            });
+          }
           peopleChanged();
           return { actionId, assetId, faceId, person };
         } catch (error) {

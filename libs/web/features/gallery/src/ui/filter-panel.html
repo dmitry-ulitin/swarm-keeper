@@ -43,7 +43,13 @@
     >
       {{ 'gallery.filter.clear' | transloco }}
     </button>
-    <button matButton="filled" type="button" data-test="filter-done" (click)="done.emit()">
+    <button
+      #finish="matButton"
+      matButton="filled"
+      type="button"
+      data-test="filter-done"
+      (click)="done.emit()"
+    >
       {{ 'gallery.filter.done' | transloco }}
     </button>
   </div>

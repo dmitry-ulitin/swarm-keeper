@@ -99,7 +99,10 @@ export class PhotosFilter {
   togglePerson(id: string): void {
     const { person } = this.asked();
     const others = person.filter((one) => one !== id);
-    this.go({ ...this.asked(), person: others.length < person.length ? others : [...person, id] });
+    const adding = others.length === person.length;
+    // The panel offers nobody more then, but two presses may be faster than it.
+    if (adding && person.length >= MAX_PEOPLE) return;
+    this.go({ ...this.asked(), person: adding ? [...person, id] : others });
   }
 
   remove({ key, value }: Condition): void {

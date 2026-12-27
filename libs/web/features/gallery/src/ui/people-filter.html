@@ -28,9 +28,9 @@
     {{ 'gallery.filter.person.together' | transloco }}
   }
 </p>
-<div class="rows" [style.--opened]="opened()">
+<div class="rows" [style.--opened]="height()">
   <div role="status">
-    @if (people().list && text().trim() && found().length === 0) {
+    @if (people().list && found()?.length === 0) {
       <p class="note" data-test="filter-people-nobody">
         {{ 'gallery.filter.person.nobody' | transloco }}
       </p>
@@ -44,6 +44,7 @@
     <mat-checkbox
       class="row"
       [attr.data-test]="'filter-person-row-' + row.id"
+      [value]="row.id"
       [checked]="row.on"
       [disabled]="full() && !row.on"
       (change)="toggled.emit(row.id)"

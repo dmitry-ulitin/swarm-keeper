@@ -164,12 +164,61 @@ describe('the filter by people', () => {
     });
     const chosen = ['Person 0', 'Никто', 'Unknown person'];
     expect(v.names()).toHaveLength(11);
-    expect(v.names().slice(8)).toEqual(chosen);
+    expect(v.names().slice(0, 4)).toEqual([...chosen, 'Бабушка Валя']);
     expect(v.ticked()).toEqual(chosen);
     await v.search('аня');
     expect(v.names()).toEqual(['Аня', ...chosen]);
     await v.press(v.box('Unknown person'));
     expect(v.host.chosen()).toEqual(['p0', 'nobody']);
+  });
+
+  it('opens with the chosen first, and ticking moves nobody until it opens again', async () => {
+    const v = await render({ list: crowd(12), chosen: ['p1', 'p9'] });
+    const others = [11, 10, 8, 7, 6, 5, 4, 3].map((n) => `Person ${n}`);
+    const opened = ['Person 1', 'Person 9', ...others];
+    expect(v.names()).toEqual(opened);
+    await v.press(v.box('Person 1'));
+    await v.press(v.box('Person 4'));
+    expect(v.names()).toEqual(opened);
+    // Nor does a search in between.
+    await v.search('person 2');
+    await v.press(v.box('Person 2'));
+    await v.search('');
+    expect(v.names()).toEqual([...opened, 'Person 2']);
+    expect(v.ticked()).toEqual(['Person 9', 'Person 4', 'Person 2']);
+  });
+
+  it('a fresh list moves and takes away nobody; newcomers come last', async () => {
+    const v = await render({ chosen: ['anya'] });
+    const opened = ['Аня', 'Бабушка Валя', 'Иван Петров', 'Пётр'];
+    expect(v.names()).toEqual(opened);
+    const box = v.box('Пётр');
+    // Valya has no photos any more, Ivan is gone, Pyotr has the most.
+    v.host.list.set([
+      who('new', 'Новый', 50),
+      who('petr', 'Пётр', 60),
+      who('anya', 'Аня', 3),
+      who('valya', 'Бабушка Валя', 0),
+    ]);
+    await v.settle();
+    expect(v.names()).toEqual([...opened, 'Новый']);
+    expect(v.box('Пётр')).toBe(box);
+  });
+
+  it('nor does it under a search', async () => {
+    const v = await render();
+    await v.search('петр');
+    expect(v.names()).toEqual(['Пётр', 'Иван Петров']);
+    v.host.list.set([who('petrova', 'Петрова', 9), ...FAMILY]);
+    await v.settle();
+    expect(v.names()).toEqual(['Пётр', 'Иван Петров', 'Петрова']);
+  });
+
+  it('the group stays when a fresh list has nobody with photos', async () => {
+    const v = await render();
+    v.host.list.set([FAMILY[3]!]);
+    await v.settle();
+    expect(v.names()).toHaveLength(4);
   });
 
   it('one just unticked stays in its place, with the focus, until the next search', async () => {
@@ -226,6 +275,44 @@ describe('the filter by people', () => {
     expect(v.host.retries).toBe(1);
     await v.press(v.box('Person'));
     expect(v.host.chosen()).toEqual([]);
+  });
+
+  describe('the focus, when what had it is gone', () => {
+    it('Try again that worked hands it to the search', async () => {
+      const v = await render({ list: null, failed: true, chosen: ['valya'] });
+      await v.press(v.q('filter-people-retry'));
+      v.host.list.set(FAMILY);
+      v.host.failed.set(false);
+      await v.settle();
+      expect(document.activeElement).toBe(v.q('filter-person-search'));
+    });
+
+    it('Try again that found nobody with photos hands it to Done', async () => {
+      const v = await render({ list: null, failed: true });
+      await v.press(v.q('filter-people-retry'));
+      v.host.list.set([FAMILY[3]!]);
+      v.host.failed.set(false);
+      await v.settle();
+      expect(v.q('filter-people')).toBeNull();
+      expect(document.activeElement).toBe(v.q('filter-done'));
+    });
+
+    it('the last one unticked, with nobody else to pick, hands it to Done', async () => {
+      const v = await render({ list: [FAMILY[3]!], chosen: ['nobody'] });
+      await v.press(v.box('Никто'));
+      expect(v.q('filter-people')).toBeNull();
+      expect(document.activeElement).toBe(v.q('filter-done'));
+    });
+
+    it('it stays where it has gone meanwhile', async () => {
+      const v = await render({ list: null, failed: true, chosen: ['valya'] });
+      await v.press(v.q('filter-people-retry'));
+      v.q('filter-done')!.focus();
+      v.host.list.set(FAMILY);
+      v.host.failed.set(false);
+      await v.settle();
+      expect(document.activeElement).toBe(v.q('filter-done'));
+    });
   });
 
   it('has no literal text', () => {

@@ -175,8 +175,49 @@ describe('PhotoFacesStore', () => {
     faces.ofPhoto.mockReturnValueOnce(reading.promise);
     void store.show('b');
     await store.mark({ x: 0.5, y: 0.1, w: 0.1, h: 0.1 }, { name: 'X' });
-    expect(told).toHaveBeenLastCalledWith('b', null);
+    // Then what the reading after it has.
+    await settle();
+    expect(told.mock.calls.slice(-2)).toEqual([
+      ['b', null],
+      ['b', []],
+    ]);
     reading.resolve(photos['b']!);
+  });
+
+  it('an answer that ends while the faces are read is told again once they are in', async () => {
+    const { store, faces, photos, told } = setup();
+    await store.show('a');
+    /** Takes the name off during a reading, which has it still; returns the reading after it. */
+    async function remove() {
+      const before = later<PhotoFaces>();
+      const after = later<PhotoFaces>();
+      faces.ofPhoto.mockReturnValueOnce(before.promise).mockReturnValueOnce(after.promise);
+      void store.retry();
+      await store.remove('named');
+      before.resolve(photos['a']!);
+      return after;
+    }
+    const after = await remove();
+    expect(told.mock.calls).toEqual([['a', null]]);
+    after.resolve({ status: 'ready', faces: [MAYBE] });
+    await settle();
+    expect(told.mock.calls).toEqual([
+      ['a', null],
+      ['a', []],
+    ]);
+
+    // Not when it could not be read, nor when another photo is shown by then.
+    told.mockClear();
+    (await remove()).reject({ status: 500 });
+    await settle();
+    const late = await remove();
+    await store.show('b');
+    late.resolve({ status: 'ready', faces: [MAYBE] });
+    await settle();
+    expect(told.mock.calls).toEqual([
+      ['a', null],
+      ['a', null],
+    ]);
   });
 
   it('a failed answer is told nobody', async () => {
