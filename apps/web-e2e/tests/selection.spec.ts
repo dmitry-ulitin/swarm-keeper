@@ -121,19 +121,10 @@ test('goes through photos, selects and deletes without a mouse', async ({ page, 
   await expect(focused).toHaveAttribute('data-id', opened!);
 });
 
-test('Select all in an album adds what is not loaded', async ({ page, lang }) => {
-  await everyJuly(await openLongTimeline(page, lang));
-  await page.goto('/albums');
-  await page.locator(hook('album-card')).filter({ hasText: 'Every July' }).click();
-  await expect(page.locator(hook('photo-link')).first()).toBeVisible();
-  expect(await page.locator(hook('photo-link')).count()).toBeLessThan(ALL);
-  await page.locator(hook('album-menu')).click();
-  await page.locator(hook('album-select-all')).click();
-  await expect(count(page)).toContainText(String(ALL));
-  await expect(page.locator(hook('photo-link'))).toHaveCount(ALL);
-});
-
-test('the photos stay in place when a selection begins and ends', async ({ page, lang }) => {
+test('a selection leaves the photos in place, and Select all in an album adds what is not loaded', async ({
+  page,
+  lang,
+}) => {
   const album = await everyJuly(await openLongTimeline(page, lang));
   const bar = page.locator(hook('selection-bar'));
   const tile = page.locator(hook('photo-link')).first();
@@ -164,6 +155,16 @@ test('the photos stay in place when a selection begins and ends', async ({ page,
   await pick(row);
   await expect(bar).toBeInViewport({ ratio: 1 });
   expect(await top(row)).toBe(before);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/albums');
+  await page.locator(hook('album-card')).filter({ hasText: 'Every July' }).click();
+  await expect(page.locator(hook('photo-link')).first()).toBeVisible();
+  expect(await page.locator(hook('photo-link')).count()).toBeLessThan(ALL);
+  await page.locator(hook('album-menu')).click();
+  await page.locator(hook('album-select-all')).click();
+  await expect(count(page)).toContainText(String(ALL));
+  await expect(page.locator(hook('photo-link'))).toHaveCount(ALL);
 });
 
 test('a day in the trash is restored whole', async ({ page, lang }) => {
