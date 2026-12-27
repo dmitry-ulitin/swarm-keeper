@@ -10,6 +10,7 @@ const TOGETHER = [
   'family',
   'tile-private',
   'tile-lock',
+  'tile-shown',
   'album-private',
   'document-private',
   'album-visibility',

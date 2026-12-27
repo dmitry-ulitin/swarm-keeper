@@ -43,8 +43,8 @@ img {
   line-height: var(--fa-lh-caption);
 }
 
-// Opposite the check ring: the document mark, the lock (only the owner sees a private tile), and
-// the star, always in the corner.
+// Opposite the check ring: the document mark, the lock (only the owner sees a private tile, and the
+// lock only on hover or while selecting), and the star, always in the corner.
 // The bottom belongs to the duration and to page overlays such as the trash's days left.
 .marks {
   position: absolute;
@@ -85,36 +85,43 @@ img {
   color: var(--accent);
 }
 
-// A mark that is off (no favorite, not private) is out of sight, and takes no place beside the
-// other, until the pointer is on the tile. A finger never presses a mark: the tap goes through it
-// to the link.
+// The lock and a mark that is off (no favorite, not private) are out of sight, and take no place
+// beside the others, until the pointer is on the tile. A finger never presses a mark: the tap goes
+// through it to the link.
 .press {
   border: 0;
   pointer-events: none;
   cursor: pointer;
-
-  &.off {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-end: 0;
-    opacity: 0;
-  }
 }
 
-// The keyboard has a key for the star, and none for the lock.
+.lock,
+.press.off {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  opacity: 0;
+}
+
+// Selecting is when it matters who sees a photo. The keyboard's place is like the pointer's, but
+// has a key for the star and none for the lock, so it shows no lock that is open.
+:host(.selecting) .lock,
+:host-context(a:focus-visible) .lock:not(.off),
 :host-context(a:focus-visible) .star.off {
   position: static;
   opacity: 1;
 }
 
 @media (hover: hover) {
-  .press:not(.off) {
+  .star:not(.off) {
     pointer-events: auto;
   }
 
-  :host(:hover) .press {
+  :host(:hover) .mark {
     position: static;
     opacity: 1;
+  }
+
+  :host(:hover) .press {
     pointer-events: auto;
   }
 }
