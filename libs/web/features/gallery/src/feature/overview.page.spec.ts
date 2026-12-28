@@ -254,6 +254,29 @@ describe('OverviewPage', () => {
     expect(document.activeElement).toBe(get('filter')!);
   });
 
+  it('a search finds here too, and goes along to the photos', async () => {
+    const { store, get, cards, router, settle } = await render('/years?at=1978');
+    const field = get('photo-search') as HTMLInputElement;
+    field.value = 'дача';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await settle();
+    expect(router.parseUrl(router.url).queryParams).toEqual({ q: 'дача' });
+    expect(store.apply).toHaveBeenLastCalledWith({ ...NO_FILTER, q: 'дача' });
+    const link = new URL(cards('year')[0]!.getAttribute('href')!, 'http://x');
+    expect(link.searchParams.get('q')).toBe('дача');
+  });
+
+  it('nothing found: says so and stays, whatever the level', async () => {
+    const { store, get, router, settle } = await render('/years?q=дача', { months: [] });
+    expect(get('timeline-none')!.textContent).toContain('Nothing found for “дача”');
+    store.apply.mockImplementation(() => undefined);
+    get('none-clear')!.click();
+    await settle();
+    expect(router.url).toBe('/years');
+    expect(document.activeElement).toBe(get('photo-search'));
+  });
+
   it('an empty archive goes to the timeline, whose message it is', async () => {
     const { router } = await render('/years', { months: [] });
     expect(router.url).toBe('/');

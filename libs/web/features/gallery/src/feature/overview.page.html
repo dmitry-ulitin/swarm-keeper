@@ -41,7 +41,11 @@
 
     <div role="status">
       @if (unmatched()) {
-        <sk-nothing-matches (cleared)="clearNone()" />
+        <sk-nothing-matches
+          [q]="filter.value().q"
+          [filtered]="!!filter.conditions().length"
+          (cleared)="clearNone()"
+        />
       }
     </div>
 

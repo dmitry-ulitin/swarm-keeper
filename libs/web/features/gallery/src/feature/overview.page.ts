@@ -18,7 +18,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
 import { map } from 'rxjs';
-import { OverviewStore, activeConditions, nearestPeriod, sameFilter } from '../data-access';
+import { OverviewStore, narrows, nearestPeriod, sameFilter } from '../data-access';
 import { FilterChips, NothingMatches, PeriodCard, monthOnly } from '../ui';
 import { PhotosDrop } from './photos-drop';
 import { PhotosFilter } from './photos-filter';
@@ -81,7 +81,7 @@ export class OverviewPage {
   /** By the filter the counts belong to: those of the next one may still be on their way. */
   private readonly filtered = computed(() => {
     const shown = this.store.shown();
-    return shown !== null && activeConditions(shown).length > 0;
+    return shown !== null && narrows(shown);
   });
   protected readonly unmatched = computed(() => this.nothing() && this.filtered());
 
@@ -125,10 +125,12 @@ export class OverviewPage {
     return monthOnly(month, this.lang());
   }
 
-  /** The button that cleared the filter is gone, and the keyboard's place with it. */
+  /** The button that cleared the filter or the search is gone, and the keyboard's place with it. */
   protected clearNone(): void {
-    this.filter.clear();
-    this.heading()?.focusFilter();
+    const searched = this.filter.value().q !== '';
+    this.filter.clearAll();
+    if (searched) this.heading()?.focusSearch();
+    else this.heading()?.focusFilter();
   }
 
   /** The button goes with its note: the keyboard goes on from the filter. */

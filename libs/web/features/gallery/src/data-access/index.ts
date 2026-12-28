@@ -16,14 +16,17 @@ export {
   type FilterQuery,
   MAX_FILTER_TAGS,
   MAX_PEOPLE,
+  MAX_SEARCH,
   NO_FILTER,
   type TimelineFilter,
   activeConditions,
   allTagged,
   filterParams,
   filterQuery,
+  narrows,
   parseFilter,
   sameFilter,
+  searchText,
 } from './timeline-filter';
 export { type MonthView, monthOf, ratioOf } from './timeline-months';
 export { MAX_LOADS, POLL_MAX, POLL_MS, REFRESH_MS, TimelineStore } from './timeline.store';

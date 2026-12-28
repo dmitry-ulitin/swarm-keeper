@@ -1,15 +1,25 @@
-import { ChangeDetectionStrategy, Component, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 
-/** In place of the photos when none match the filter. */
+/** In place of the photos when none match the filter, or the search. */
 @Component({
   selector: 'sk-nothing-matches',
   imports: [MatButtonModule, TranslocoPipe],
   template: `
-    <h2>{{ 'gallery.filter.none.title' | transloco }}</h2>
+    @if (q()) {
+      <h2>{{ 'gallery.search.none.title' | transloco: { q: q() } }}</h2>
+    } @else {
+      <h2>{{ 'gallery.filter.none.title' | transloco }}</h2>
+    }
     <button matButton="outlined" type="button" data-test="none-clear" (click)="cleared.emit()">
-      {{ 'gallery.filter.none.clear' | transloco }}
+      @if (!q()) {
+        {{ 'gallery.filter.none.clear' | transloco }}
+      } @else if (filtered()) {
+        {{ 'gallery.search.none.clearAll' | transloco }}
+      } @else {
+        {{ 'gallery.search.none.clear' | transloco }}
+      }
     </button>
   `,
   styles: `
@@ -23,6 +33,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
       margin: 0 0 var(--space-2);
       color: var(--ink);
       font-size: var(--fa-fs-title);
+      overflow-wrap: anywhere;
     }
     // Never too small for a finger.
     @media (pointer: coarse) {
@@ -35,5 +46,9 @@ import { TranslocoPipe } from '@jsverse/transloco';
   host: { 'data-test': 'timeline-none' },
 })
 export class NothingMatches {
+  /** What was searched for; '': nothing. */
+  readonly q = input('');
+  /** A condition of the filter is on. */
+  readonly filtered = input(false);
   readonly cleared = output<void>();
 }
