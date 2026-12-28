@@ -130,13 +130,15 @@ export class PhotosFilter {
     });
   }
 
-  /** The name of a place, or what is said instead of one; nothing while it is not known. */
+  /**
+   * The name of a place, or what is said instead of one; nothing while it is not known.
+   * t(gallery.map.several, gallery.map.unnamed)
+   */
   private calledPlace(cells: string): Pick<Condition, 'label' | 'called'> {
     const known = this.knownPlace();
     if (known?.cells !== cells) return {};
     const { title, towns } = placeTitle(known.place, this.lang());
     if (title !== null) return { label: title };
-    // t(gallery.map.several, gallery.map.unnamed)
     return { called: towns.length > 0 ? 'gallery.map.several' : 'gallery.map.unnamed' };
   }
 
