@@ -39,6 +39,9 @@ export interface MapPlace {
 const TOWNS = 3;
 /** Bounds are found from the first and last photo of each of so many columns of the world. */
 const COLUMNS_LEVEL = 10;
+const COLUMN = sql`(x24 >> ${sql.lit(MAX_LEVEL - COLUMNS_LEVEL)})`;
+const EXTENT = sql`count(*)::int as count, min(x24) as west, max(x24) as east,
+  min(y24) as north, max(y24) as south`;
 
 /**
  * Photos and videos on the map, of those the caller sees and `filter` keeps: every number here is
@@ -52,10 +55,11 @@ export class MapService {
     const asked = parseFilter(query);
     return this.familyDb.run(ctx, async (trx) => {
       const photos = await this.photos(trx, ctx, asked);
-      const { rows } = await sql<{ placed: number; unplaced: number }>`
-        select count(x24)::int as placed, (count(*) - count(x24))::int as unplaced
-        from (${photos}) as photo`.execute(trx);
-      return { ...rows[0]!, bounds: await boundsOf(trx, photos) };
+      const { rows } = await sql<Column>`select ${COLUMN} as "column", ${EXTENT}
+        from (${photos}) as photo group by 1`.execute(trx);
+      const placed = rows.filter(({ column }) => column !== null);
+      const unplaced = rows.find(({ column }) => column === null)?.count ?? 0;
+      return { placed: total(placed), unplaced, bounds: boundsOf(placed) };
     });
   }
 
@@ -85,19 +89,24 @@ export class MapService {
     if (asked.place === null || asked.place === 'none') throw invalid('place');
     return this.familyDb.run(ctx, async (trx) => {
       const photos = await this.photos(trx, ctx, asked);
-      const { rows } = await sql<NamedGroup>`
+      // Finding the photos is what takes time, so their names and their extent come from one pass.
+      const { rows } = await sql<NamedGroup & Column & { byName: boolean }>`
         select photo.*, town.name_en as "townEn", town.name_ru as "townRu",
           region.name_en as "regionEn", region.name_ru as "regionRu",
           country.name_en as "countryEn", country.name_ru as "countryRu"
         from (
           select town_id as "townId", region_id as "regionId", country_id as "countryId",
-            count(*)::int as count
-          from (${photos}) as photo group by 1, 2, 3
+            ${COLUMN} as "column", grouping(${COLUMN}) = 1 as "byName", ${EXTENT}
+          from (${photos}) as photo
+          group by grouping sets ((town_id, region_id, country_id), (${COLUMN}))
         ) as photo
           left join place as town on town.id = photo."townId"
           left join place as region on region.id = photo."regionId"
           left join place as country on country.id = photo."countryId"`.execute(trx);
-      return { ...namesOf(rows), bounds: await boundsOf(trx, photos) };
+      return {
+        ...namesOf(rows.filter(({ byName }) => byName)),
+        bounds: boundsOf(rows.filter(({ byName }) => !byName)),
+      };
     });
   }
 
@@ -117,21 +126,29 @@ export class MapService {
   }
 }
 
-type Photos = Awaited<ReturnType<MapService['photos']>>;
+/** Photos of one column of the world; null: those without a place. */
+interface Column {
+  column: number | null;
+  count: number;
+  west: number;
+  east: number;
+  north: number;
+  south: number;
+}
 
-async function boundsOf(trx: Transaction<DB>, photos: Photos): Promise<Bounds | null> {
-  const shift = sql.lit(MAX_LEVEL - COLUMNS_LEVEL);
-  const { rows } = await sql<{ west: number; east: number; north: number; south: number }>`
-    select min(x24) as west, max(x24) as east, min(y24) as north, max(y24) as south
-    from (${photos}) as photo where x24 is not null
-    group by x24 >> ${shift} order by 1`.execute(trx);
-  if (rows.length === 0) return null;
-  const { west, east } = tightest(rows.flatMap((column) => [column.west, column.east]));
+const total = (groups: readonly { count: number }[]) =>
+  groups.reduce((sum, { count }) => sum + count, 0);
+
+/** The smallest part of the world with all these columns, each with a place. */
+function boundsOf(columns: readonly Column[]): Bounds | null {
+  if (columns.length === 0) return null;
+  const inOrder = [...columns].sort((a, b) => a.west - b.west);
+  const { west, east } = tightest(inOrder.flatMap((column) => [column.west, column.east]));
   return {
     west: longitudeOf(west),
-    south: latitudeOf(Math.max(...rows.map((column) => column.south))),
+    south: latitudeOf(Math.max(...columns.map((column) => column.south))),
     east: longitudeOf(east),
-    north: latitudeOf(Math.min(...rows.map((column) => column.north))),
+    north: latitudeOf(Math.min(...columns.map((column) => column.north))),
   };
 }
 
@@ -162,7 +179,7 @@ function namesOf(groups: readonly NamedGroup[]): Omit<MapPlace, 'bounds'> {
     })
     .sort((a, b) => b.count - a.count || (a.name.en < b.name.en ? -1 : 1));
   return {
-    count: groups.reduce((sum, { count }) => sum + count, 0),
+    count: total(groups),
     town: town && placeName(town.townEn, town.townRu),
     region: region && placeName(region.regionEn, region.regionRu),
     country: country && placeName(country.countryEn, country.countryRu),
