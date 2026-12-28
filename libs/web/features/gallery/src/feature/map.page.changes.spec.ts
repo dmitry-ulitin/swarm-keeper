@@ -244,4 +244,19 @@ describe('MapPage, when photos change', () => {
     expect(map.went).toHaveLength(1);
     expect(router.parseUrl(router.url).queryParams['place']).toBe(HERE);
   });
+
+  it('"Show on map" goes to the place, though the map had not rested before the photo opened', async () => {
+    const { router, map, settle } = await open(`/map?view=3/50/30&place=${HERE}`, (s) =>
+      s.add('a'),
+    );
+    // The panel has made the map smaller, and the photo is opened at once.
+    map.move({ zoom: 3, latitude: 51, longitude: 30 });
+    await router.navigateByUrl(`/map/photos/a?view=3/50/30&place=${HERE}`);
+    await settle();
+    map.went.length = 0;
+    await router.navigateByUrl('/map?near=24.65536.65536&view=14/46/9');
+    await settle();
+    expect(map.went).toEqual([{ zoom: 14, latitude: 46, longitude: 9 }]);
+    expect(router.parseUrl(router.url).queryParams['view']).toBe('14/46/9');
+  });
 });

@@ -78,9 +78,23 @@ export class MapAddress {
     if (this.router.parseUrl(this.router.url).queryParams['view'] !== view) this.set({ view });
   }
 
+  private isNear(url: string): boolean {
+    return 'near' in this.router.parseUrl(url).queryParams;
+  }
+
+  private forget(): void {
+    clearTimeout(this.rest);
+    this.rest = undefined;
+    this.view = null;
+  }
+
   /** Somebody goes elsewhere before the map has rested: Back is to find it where it was. */
   private leaving({ url, navigationTrigger }: NavigationStart): void {
-    if (pathOf(url) === MAP_PATH) return;
+    if (pathOf(url) === MAP_PATH) {
+      // On the way to a photo's place: where the map was must not take the place of where it goes.
+      if (this.isNear(url) && !this.isNear(this.router.url)) this.forget();
+      return;
+    }
     clearTimeout(this.rest);
     this.rest = undefined;
     // On Back and Forward the entry has changed already.
