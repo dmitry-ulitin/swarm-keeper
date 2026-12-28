@@ -27,6 +27,7 @@ const PHOTO: AssetDetails = {
   width: 4032,
   height: 3024,
   durationMs: null,
+  place: null,
   camera: { make: 'Apple', model: 'iPhone 15', lens: 'iPhone 15 back camera 6.86mm f/1.6' },
   video: null,
 };

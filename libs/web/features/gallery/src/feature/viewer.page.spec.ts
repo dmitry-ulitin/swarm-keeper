@@ -65,6 +65,7 @@ const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails =
   width: 300,
   height: 200,
   durationMs: null,
+  place: null,
   camera: null,
   video: null,
   ...change,
