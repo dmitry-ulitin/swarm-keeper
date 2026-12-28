@@ -31,7 +31,8 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A11b | Timeline: selection and keyboard | A11a | Shift+click ranges, a whole month at once and arrow keys between tiles; the same in albums and the trash |
 | A11c | Timeline: filters | A11a | Mine, private, recently uploaded, photos or videos; the scale, the month counts and the viewer's paging follow the filter |
 | A11d | Favorites | A11c | A personal star on tiles and in the viewer, and a view of one's favorites |
-| A11e | Photo search | A11c | To be settled in its design: photos have no people or tags to search by yet |
+| A11g | Photos: descriptions and tags | A11c, A8a | A photo is described and tagged in the viewer, many are tagged at once, and the photos page is filtered by tag |
+| A11e | Photo search | A11g | To be settled in its design: descriptions, tags and people are there to search by |
 | A11f | Timeline: overview by year and month | A11a | One tile per year or month, as in iOS Photos; opening it goes to that part of the timeline |
 | A12 | A personal archive | A11d | While a family has one member, nothing in the interface speaks of private and family: it looks like one person's archive |
 | A13 | People: cards with contacts | A12 | One list of people with names, dates, contacts and a note; every member has a card; People is a section of its own |
@@ -169,7 +170,7 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 ### A11. The photos page
 
-- Order agreed with the owner on 2026-12-24. Six steps, each with its own design, plan and branch. A11a goes first because it changes how the timeline loads and renders photos, which the others build on. A11b and A11c can swap; favorites reuse the filters; search goes after them. A11f was added by the owner the same day, for later; its place in the order is open.
+- Order agreed with the owner on 2026-12-24. Six steps, and a seventh (A11g) since 2026-12-28, each with its own design, plan and branch. A11a goes first because it changes how the timeline loads and renders photos, which the others build on. A11b and A11c can swap; favorites reuse the filters; search goes after them. A11f was added by the owner the same day, for later; its place in the order is open.
 - Picks up what earlier steps deferred: virtual scrolling and the year scrubber (A3), Shift+click ranges (A6a, A7), filters (A6b), and possibly tags and people on photos (A8a).
 
 #### A11a. The whole archive
@@ -191,6 +192,12 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 - **Settled** (design `docs/superpowers/specs/2026-12-25-favorites-design.md`, plan `docs/superpowers/plans/2026-12-25-favorites.md`): a personal star, pressed on the tile under a mouse, in the viewer, with F, or for a selection; on a touch screen the tile only shows it. Favorites are looked at through a condition of the filter, not on a page of their own. Marks taken off are kept as rows for the native app's sync (A9).
 - **Deferred:** favorites of documents and albums; a filter in albums; favorites in the archive export.
+
+#### A11g. Descriptions and tags
+
+- Added by the owner on 2026-12-28, to go before the search (A11e), which needs words to look through.
+- **Settled** (design `docs/superpowers/specs/2026-12-28-photo-tags-design.md`, plan `docs/superpowers/plans/2026-12-28-photo-tags.md`): a photo or video has one description the family shares, written in the viewer; tags are put on there or on a whole selection, with an exact Undo; the photos page is filtered by one or several tags; photos and documents share one set of tags, tidied up on `/tags`. Rights are those of documents.
+- **Deferred:** descriptions and keywords already inside files, and a second upload of photos described again in Lightroom (see A15); a mode for going through photos one after another with the field open; tags as a filter in albums and the trash.
 
 #### A11f. Overview by year and month
 
@@ -217,6 +224,7 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - **Settled** (design `docs/superpowers/specs/2026-12-26-faces-design.md`, plan `docs/superpowers/plans/2026-12-26-faces.md`): the worker finds faces on every photo and puts similar ones together; nobody gets a name without a person's confirmation. New faces, opened from People, is where groups are confirmed, named or deleted. The viewer shows who is on a photo and takes corrections and faces marked by hand; cards have a face and their photos; the photos page is filtered by one or several people. Viewers name too. What anyone sees depends only on the photos they see. The model (InsightFace `buffalo_l`) is licensed for non-commercial research only.
 - **Left for later:** how careful the grouping is gets tuned on real photos once the archive runs; replacing the model if the project stops being personal.
 - **Left for later (the owner, 2026-12-26):** taking the faces and names already marked in Lightroom from a photo's metadata (XMP face regions, in the file or in an `.xmp` beside a RAW). A piece of work of its own, possibly after this step.
+  - The same work takes the descriptions and keywords in files (A11g, the owner, 2026-12-28), and settles what a second upload of a photo described again does. Agreed: what was written in the archive comes first. A description from the file fills only an empty one, and keywords join the tags already there, except the names of people. The stored originals can be read again, so nothing has to be uploaded anew.
 
 ## Carried items
 

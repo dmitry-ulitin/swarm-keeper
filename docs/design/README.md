@@ -55,7 +55,8 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Make cover | Сделать обложкой | Pick the photo shown on an album's card. |
 | Add to album · Remove from album | В альбом / Добавить в альбом · Убрать из альбома | Photos join or leave an album; leaving an album never deletes them. |
 | Document | Документ | A scan or file with a title, a date, tags and people. |
-| Tag | Тег | A free-text label on a document (later on photos too), shown as typed. |
+| Description | Описание | What is on a photo or video, in the family's own words. |
+| Tag | Тег | A free-text label on a photo, a video or a document, shown as typed. |
 | Make a document · Move to photos | Сделать документом · Перенести в фото | A photo moves from the timeline to Documents, or back. |
 | Trash | Корзина | Deleted items; kept for 30 days, then deleted forever. |
 | Favorites | Избранное | A member's personal picks: each member has their own. |
