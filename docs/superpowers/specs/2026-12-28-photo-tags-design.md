@@ -1,6 +1,6 @@
 # Photos: descriptions and tags (A11g)
 
-**Status:** written down 2026-12-28, waiting for the owner's approval.
+**Status:** approved 2026-12-28.
 
 The owner picked the approach and agreed to the behaviour played back in the conversation. Items marked *(call)* are Claude's own decisions made while writing this down.
 
