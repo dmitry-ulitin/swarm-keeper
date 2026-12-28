@@ -13,7 +13,7 @@ export interface FileResponse {
   sendFile(
     file: string,
     options: { root: string; cacheControl: boolean },
-    done: (error?: Error & { status?: number }) => void,
+    done: (error?: Error & { status?: number; code?: string }) => void,
   ): void;
 }
 
@@ -37,8 +37,9 @@ export async function sendMap(res: FileResponse): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     // By `root`, as a path through `.map` would be taken for a hidden file.
     res.sendFile(MAP_FILE, { root, cacheControl: false }, (error) => {
-      // Once the answer is on its way, an error means that the reader went away.
-      if (!error || res.headersSent) resolve();
+      // The reader went away, as a map being moved does with the parts it needs no more. Once the
+      // answer is on its way, no error means anything else.
+      if (!error || res.headersSent || error.code === 'ECONNABORTED') resolve();
       else if (error.status === 416) reject(noSuchRange());
       else reject(error);
     });
