@@ -1,8 +1,7 @@
 import { type RawBuilder, type Transaction, sql } from 'kysely';
 import type { DB } from '../../database/index.js';
+import { searchWords } from '../assets/index.js';
 
-/** Words of a query, at most. */
-export const MAX_WORDS = 8;
 /** Markers around matched words in a `ts_headline` fragment; stripped before it is answered. */
 const START = '\u0002';
 const STOP = '\u0003';
@@ -16,21 +15,6 @@ export interface DocumentMatch {
   morePages: number;
   text: string;
   highlights: [number, number][];
-}
-
-/**
- * The words of a search: runs of letters and digits (anything else separates them, so no query
- * syntax gets through), lower-cased, `ё` as `е`, two characters or more, the first 8.
- */
-export function searchWords(q: string): string[] {
-  return (
-    q
-      .toLowerCase()
-      .replaceAll('ё', 'е')
-      .match(/[\p{L}\p{N}]+/gu) ?? []
-  )
-    .filter((w) => w.length >= 2)
-    .slice(0, MAX_WORDS);
 }
 
 /**

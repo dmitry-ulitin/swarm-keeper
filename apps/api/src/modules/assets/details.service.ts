@@ -11,6 +11,7 @@ import {
   isFavorite,
   matchingAssets,
   parseFilter,
+  resolveFilter,
 } from './timeline-filter.js';
 import { LOCAL_TEXT } from './timeline.service.js';
 import { deleteRights, mayDelete } from './trash/rights.js';
@@ -153,7 +154,7 @@ export class DetailsService {
     id: string,
     query: FilterQuery = {},
   ): Promise<AssetNeighbors> {
-    const filter = parseFilter(query);
+    const asked = parseFilter(query);
     if (!isUuid(id)) throw notFound();
     return this.familyDb.run(ctx, async (trx) => {
       const listed = (by: TimelineFilter) =>
@@ -164,6 +165,7 @@ export class DetailsService {
         .select(sql<string>`to_char(asset.sort_at, ${LOCAL_TEXT})`.as('sortAt'))
         .executeTakeFirst();
       if (!anchor) throw notFound();
+      const filter = await resolveFilter(trx, ctx, asked);
       // The timeline's keyset order, (sort_at, id) descending, walked one row either way.
       const key = sql`(${anchor.sortAt}::timestamp, ${id}::uuid)`;
       const previous = await listed(filter)

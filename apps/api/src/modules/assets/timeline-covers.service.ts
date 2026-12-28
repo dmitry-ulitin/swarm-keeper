@@ -1,7 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { type FamilyContext, FamilyDb } from '../../database/index.js';
-import { type FilterQuery, isFavorite, matchingAssets, parseFilter } from './timeline-filter.js';
+import {
+  type FilterQuery,
+  isFavorite,
+  matchingAssets,
+  parseFilter,
+  resolveFilter,
+} from './timeline-filter.js';
 
 /** The asset whose preview stands for each year and month; periods without one are left out. */
 export interface TimelineCovers {
@@ -24,7 +30,7 @@ export class TimelineCoversService {
     const rows = await this.familyDb.run(ctx, async (trx) => {
       // Compiling the plan would take longer than running it: 0.4 s of 0.6 s for 50,000 photos.
       await sql`select set_config('jit', 'off', true)`.execute(trx);
-      const seen = matchingAssets(trx, ctx, filter)
+      const seen = matchingAssets(trx, ctx, await resolveFilter(trx, ctx, filter))
         .leftJoin('photoMeta', 'photoMeta.blobId', 'asset.blobId')
         .select([
           'asset.id',

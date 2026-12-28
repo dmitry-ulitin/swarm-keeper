@@ -75,6 +75,7 @@ export interface Asset {
   kind: string;
   originalName: string;
   ownerId: string | null;
+  searchWords: Generated<string | null>;
   sortAt: Generated<string | null>;
   status: Generated<string>;
   takenAtLocal: string | null;
