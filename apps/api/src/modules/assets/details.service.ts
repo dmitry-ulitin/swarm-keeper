@@ -3,6 +3,8 @@ import { sql } from 'kysely';
 import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { describeRights, mayDescribe } from './describe-rights.js';
 import { isUuid } from './ids.js';
+import { MAX_LEVEL, cellsText } from './place-cells.js';
+import { type PlaceName, placeName } from './place-names.js';
 import { tagNames } from './tag-names.js';
 import {
   type FilterQuery,
@@ -35,6 +37,16 @@ export interface AssetDetails {
   durationMs: number | null;
   /** Null when the file names no camera, model or lens. */
   camera: { make: string | null; model: string | null; lens: string | null } | null;
+  /** Where it was taken; the names are null when none is known. Null: the file does not say. */
+  place: {
+    latitude: number;
+    longitude: number;
+    /** Its cell on the map, as the timeline's `place` takes it. */
+    cell: string;
+    town: PlaceName | null;
+    region: PlaceName | null;
+    country: PlaceName | null;
+  } | null;
   /** The 720p rendition the viewer plays; null for photos. */
   video: { status: 'processing' | 'ready' | 'failed' } | null;
   /** Whether the caller may move it to the trash. */
@@ -74,6 +86,9 @@ export class DetailsService {
       row: await visibleAssets(trx, ctx)
         .innerJoin('blob', 'blob.id', 'asset.blobId')
         .leftJoin('photoMeta', 'photoMeta.blobId', 'asset.blobId')
+        .leftJoin('place as town', 'town.id', 'photoMeta.townId')
+        .leftJoin('place as region', 'region.id', 'photoMeta.regionId')
+        .leftJoin('place as country', 'country.id', 'photoMeta.countryId')
         .leftJoin('user', 'user.id', 'asset.ownerId')
         .leftJoin('blobDerivative', (join) =>
           join
@@ -103,6 +118,16 @@ export class DetailsService {
           'photoMeta.cameraMake',
           'photoMeta.cameraModel',
           'photoMeta.lens',
+          'photoMeta.latitude',
+          'photoMeta.longitude',
+          'photoMeta.x24',
+          'photoMeta.y24',
+          'town.nameEn as townEn',
+          'town.nameRu as townRu',
+          'region.nameEn as regionEn',
+          'region.nameRu as regionRu',
+          'country.nameEn as countryEn',
+          'country.nameRu as countryRu',
           'blobDerivative.id as rendition',
           sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
           isFavorite(ctx).as('favorite'),
@@ -129,6 +154,17 @@ export class DetailsService {
       height: row.height,
       durationMs: row.durationMs,
       camera,
+      place:
+        row.x24 === null || row.y24 === null
+          ? null
+          : {
+              latitude: row.latitude!,
+              longitude: row.longitude!,
+              cell: cellsText({ level: MAX_LEVEL, cells: [{ x: row.x24, y: row.y24 }] }),
+              town: placeName(row.townEn, row.townRu),
+              region: placeName(row.regionEn, row.regionRu),
+              country: placeName(row.countryEn, row.countryRu),
+            },
       video:
         row.kind === 'video'
           ? {

@@ -1436,6 +1436,19 @@ export interface components {
       kind: 'photo' | 'video';
       mime: string;
       originalName: string;
+      /** @description Where it was taken; null when the file does not say. Names are null when none is known */
+      place: {
+        /**
+         * @description Its cell on the map, as the timeline's `place` takes it
+         * @example 24.8821760.5710848
+         */
+        cell: string;
+        country: components['schemas']['PlaceName'] | null;
+        latitude: number;
+        longitude: number;
+        region: components['schemas']['PlaceName'] | null;
+        town: components['schemas']['PlaceName'] | null;
+      } | null;
       /** @description Bytes of the original */
       size: number;
       /** @description By name, any case */
@@ -2033,6 +2046,11 @@ export interface components {
        * @enum {string}
        */
       status: 'waiting' | 'ready' | 'failed';
+    };
+    /** @description The name of a town, a region or a country; the local one where a language has none */
+    PlaceName: {
+      en: string;
+      ru: string;
     };
     Preferences: {
       /** @enum {string} */
@@ -3230,7 +3248,9 @@ export interface operations {
         person?: string[];
         /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
         tag?: string[];
-        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count */
+        /** @description Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place */
+        place?: string;
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count */
         q?: string;
       };
       header?: never;
@@ -5381,7 +5401,9 @@ export interface operations {
         person?: string[];
         /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
         tag?: string[];
-        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count */
+        /** @description Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place */
+        place?: string;
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count */
         q?: string;
         /** @description Only this month (`YYYY-MM` of `sortAt`) */
         month?: string;
@@ -5430,7 +5452,9 @@ export interface operations {
         person?: string[];
         /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
         tag?: string[];
-        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count */
+        /** @description Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place */
+        place?: string;
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count */
         q?: string;
       };
       header?: never;
@@ -5475,7 +5499,9 @@ export interface operations {
         person?: string[];
         /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
         tag?: string[];
-        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count */
+        /** @description Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place */
+        place?: string;
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count */
         q?: string;
       };
       header?: never;

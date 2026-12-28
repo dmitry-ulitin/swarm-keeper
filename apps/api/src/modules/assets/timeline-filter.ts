@@ -4,6 +4,7 @@ import { type Transaction, sql } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
 import { isUuid } from './ids.js';
 import { parseText } from './parse-text.js';
+import { type Cells, MAX_CELLS, MAX_LEVEL, inCells, parseCells } from './place-cells.js';
 import { type WordHits, hasAllWords, searchPhotos } from './photo-search.js';
 import { searchWords } from './search-words.js';
 import { type Visibility, visibleAssets } from './visibility.js';
@@ -22,6 +23,8 @@ export interface TimelineFilter {
   person: string[];
   /** Only photos and videos with all of these tags, by name in any case; empty: any. */
   tag: string[];
+  /** Only what was taken in these cells of the map, or has no place at all. */
+  place: Cells | 'none' | null;
   /** Only what has all of these words, each anywhere; empty: any. */
   search: readonly WordHits[];
 }
@@ -37,6 +40,7 @@ export const NO_FILTER: TimelineFilter = {
   favorite: false,
   person: [],
   tag: [],
+  place: null,
   search: [],
 };
 
@@ -93,6 +97,16 @@ function parsePerson(value: unknown): string {
   return value.toLowerCase();
 }
 
+function parsePlace(query: FilterQuery): Cells | 'none' | null {
+  let place: Cells | 'none' | null = null;
+  parseMany(query, 'place', 1, (value) => {
+    place = value === 'none' ? value : typeof value === 'string' ? parseCells(value) : null;
+    if (place === null) throw invalid('place');
+    return '';
+  });
+  return place;
+}
+
 /** The words of `q`, each once; a text without any asks for nothing. */
 function parseSearch(query: FilterQuery): string[] {
   const [q] = parseMany(query, 'q', 1, (value) => {
@@ -112,6 +126,7 @@ export function parseFilter(query: FilterQuery): AskedFilter {
     favorite: oneOf('favorite', query.favorite, ['true']) !== null,
     person: parseMany(query, 'person', MAX_PEOPLE, parsePerson),
     tag: parseMany(query, 'tag', MAX_TAGS, (value) => parseText(value, MAX_TAG, 'tag')),
+    place: parsePlace(query),
     words: parseSearch(query),
   };
 }
@@ -146,12 +161,18 @@ const hasTag = (ctx: FamilyContext, name: string) => sql<boolean>`exists (
     select tag.id from tag
     where tag.family_id = ${ctx.familyId} and lower(tag.name) = lower(${name})))`;
 
+/** Whether the row's file says where it was taken: in one of the cells, or, for null, anywhere. */
+const takenIn = (cells: Cells | null) => sql<boolean>`exists (
+  select from photo_meta
+  where photo_meta.blob_id = asset.blob_id
+    and ${cells ? inCells(cells) : sql`photo_meta.x24 is not null`})`;
+
 /**
  * The timeline's photos and videos the caller may see that match `filter`, which only narrows
  * them. Use inside `FamilyDb.run`.
  */
 export function matchingAssets(trx: Transaction<DB>, ctx: FamilyContext, filter: TimelineFilter) {
-  const { owner, visibility, uploadedAfter, kind, favorite, person, tag, search } = filter;
+  const { owner, visibility, uploadedAfter, kind, favorite, person, tag, place, search } = filter;
   let seen = visibleAssets(trx, ctx)
     .where('asset.kind', 'in', ['photo', 'video'])
     .$if(owner === 'me', (query) => query.where('asset.ownerId', '=', ctx.userId))
@@ -164,6 +185,8 @@ export function matchingAssets(trx: Transaction<DB>, ctx: FamilyContext, filter:
     .$if(person.length > 0, (query) => query.where('asset.kind', '=', 'photo'));
   for (const id of person) seen = seen.where(shows(ctx, id));
   for (const name of tag) seen = seen.where(hasTag(ctx, name));
+  if (place === 'none') seen = seen.where(sql<boolean>`not ${takenIn(null)}`);
+  else if (place) seen = seen.where(takenIn(place));
   if (search.length > 0) seen = seen.where(hasAllWords(ctx, search));
   return seen;
 }
@@ -224,12 +247,21 @@ export const ApiTimelineFilter = () =>
       },
     }),
     ApiQuery({
+      name: 'place',
+      required: false,
+      description:
+        "Only what was taken at this place of the map, as `/map/circles` and an asset's details " +
+        `name it: a level of the grid (0 to ${MAX_LEVEL}) and up to ${MAX_CELLS} of its cells. ` +
+        '`none`: only what has no place',
+      schema: { type: 'string', example: '12.2048.1361_2049.1361' },
+    }),
+    ApiQuery({
       name: 'q',
       required: false,
       description:
         'Only photos and videos with all of these words, each in the description, a tag, the ' +
-        "name of a person on it or the title of an album it is in: the family's albums and the " +
-        "caller's own. The first 8 words of two characters or more count",
+        "name of a person on it, the title of an album it is in (the family's albums and the " +
+        "caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count",
       schema: { type: 'string', maxLength: MAX_SEARCH },
     }),
   );
