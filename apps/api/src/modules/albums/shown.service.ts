@@ -6,10 +6,11 @@ import {
   hideOwnTrashedIn,
   ownTrashedFamily,
   setVisibilityIn,
+  visibleAlbums,
   visibleAssets,
 } from '../assets/index.js';
 import { JobsService } from '../jobs/index.js';
-import { audit, othersPhotos, visibleAlbums } from './albums.service.js';
+import { audit, othersPhotos } from './albums.service.js';
 
 /** What everyone in the family sees; `canHide`: some of it is the caller's to make private. */
 export interface Shown {

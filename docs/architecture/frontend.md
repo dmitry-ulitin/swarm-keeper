@@ -21,7 +21,7 @@ Features load lazily; only the API is shared with the native app.
 ```mermaid
 flowchart TD
     SHELL["App shell<br/>layout, navigation, family switcher, guards, upload progress"]
-    subgraph FEAT["Features, lazy routes (+ search, people, trash, settings)"]
+    subgraph FEAT["Features, lazy routes (+ people, trash, settings)"]
       G[Gallery]
       D[Documents]
       U[Upload]
@@ -63,7 +63,7 @@ libs/
     documents/
     upload/
     family/            members, invitations, roles
-    people/  search/  trash/  settings/
+    people/  trash/  settings/
 ```
 
 Boundary rules:
@@ -108,7 +108,6 @@ The web app uses Better Auth's httpOnly cookie on the same domain as the API, an
 | `/people/new`, `/people/:id/edit`                               | A card's form                                                                                                                                        | member and above; one's own card: everyone          |
 | `/people/faces`                                                 | New faces: groups of faces to confirm, name or delete; `?person=` leaves the suggestion of one person                                                | Family members (deleting: member and above)         |
 | `/tags`                                                         | The tags on photos and documents the caller sees, with both counts: rename, or merge into another tag after a confirmation                           | Family members (changing: member and above)         |
-| `/search`                                                       | Search by metadata and OCR                                                                                                                           | Family members                                      |
 | `/upload`                                                       | Upload queue                                                                                                                                         | member and above                                    |
 | `/trash`                                                        | Trash                                                                                                                                                | member and above; emptying — admin                  |
 | `/settings`                                                     | Tabs: Profile, Appearance, Security, Family (opens Profile)                                                                                          | Signed-in user                                      |
@@ -154,6 +153,11 @@ The gallery's main risk is performance with tens of thousands of photos, so only
   - **Tags (A11g).** Several tags mean the photos that have them all; unlike People they hold for videos too. In the address `tag` is repeated for each (`?tag=Dacha&tag=Volga`, ten at most), never joined, since a tag may hold a comma. The panel lists them as it lists people (`PickRows` serves both): the chosen, eight more, the rest by search. A photo that loses such a tag leaves the timeline at once with Undo offered, and stays on the screen in the viewer. "All tags" leads to `/tags`, whose Back then leads to the photos.
   - `FaceChanges` (the gallery's `data-access`) tells the stores of the timeline and the viewer who is named on a photo after each answer about a face and its Undo. Under People, a photo that lost one of them leaves the timeline, and one that may have come back has it read again. In the viewer it stays on the screen, as under Private.
   - The heading (or the selection bar over it) and the conditions stick as one block; when its height changes, `TimelineView` scrolls the page along, so the tiles do not move. At the very top there is nothing to scroll, so on the timeline and in an album the heading keeps its place, hidden (`visibility`), under the selection bar.
+- **Search (A11e).** A field in the heading of All photos, Years and Months (`PhotoSearch`, wherever the filter is). It is part of the filter's value (`q` in `TimelineFilter`), so the counts, the scale, the viewer's arrows, selecting and downloading follow it; but it is no condition: it has no chip, and Clear beside the chips leaves it. `narrows()` says whether anything, the search or a condition, leaves photos out.
+  - The search runs 300 ms after the last letter, or at once on Enter; opening a photo or another page first drops a search still waiting. The address holds the text (`?q=`, up to 100 characters) and is replaced, so Back leaves the page. Esc and the cross clear it. Another text brings the page to its top, unlike a condition, which keeps the place in time.
+  - Under 37.5em a magnifier button opens the field in a row of its own, which stays until the button puts it away; with a text in it, it always stays.
+  - "Nothing found for …" shows only once the answer to that text is in. Its button clears the search and the conditions together.
+  - What a search looks through may change under it: `WordChanges` tells the stores of the timeline and the viewer about a saved description and photos added to an album, `TagEdits` and `FaceChanges` about tags and names. With a `q` they read again; in the viewer the photo stays on the screen.
 - **Favorites (A11d).** Every member stars photos and videos for themselves, viewers too; there is no page of favorites, only the condition Favorites only of the filter (`?favorite=yes`: the favorites of whoever opens the link).
   - Under a mouse an outlined star shows on the tile the pointer is on, and pressing it marks the photo or takes the mark off without opening it. On a touch screen, and while selecting, the star is only a mark; while selecting, tiles that are no favorites carry an empty one. F does the same on the focused tile and in the viewer, whose bar always has the star. The More menu of a selection has Add to favorites, or Remove from favorites when everything selected is one. The trash and documents have no stars.
   - `FavoriteMarks` (the gallery's `data-access`) carries every mark: the stores of the timeline, an album and the viewer listen to it, so the star changes everywhere at once, before the server answers, and goes back with a message when it refuses. Requests go one after another, so a star pressed several times ends as it was pressed last.

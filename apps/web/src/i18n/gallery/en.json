@@ -119,6 +119,16 @@
       "clear": "Clear filter"
     }
   },
+  "search": {
+    "label": "Search photos",
+    "hint": "Description, tag, person, album",
+    "clear": "Clear search",
+    "none": {
+      "title": "Nothing found for “{q}”",
+      "clear": "Clear search",
+      "clearAll": "Clear search and filter"
+    }
+  },
   "dropped": "{count, plural, one {Uploading # file} other {Uploading # files}}",
   "archives": "{count, plural, one {{name} is an archive: unpack it and drop the folder} other {# archives skipped: unpack them and drop the folders}}",
   "show": "Show",

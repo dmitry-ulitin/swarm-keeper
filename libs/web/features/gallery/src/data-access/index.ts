@@ -8,6 +8,7 @@ export { type Period, type Year, nearestPeriod, yearsOf } from './periods';
 export { MAX_IDS, chunks } from './requests';
 export { DRAFT, PhotoFacesStore, type Said } from './photo-faces.store';
 export { type TagChange, TagEdits, type TagOutcome, type TagsChanged } from './tag-edits';
+export { WordChanges } from './word-changes';
 export { TimelineApi } from './timeline-api';
 export {
   type ChoiceKey,
@@ -16,14 +17,17 @@ export {
   type FilterQuery,
   MAX_FILTER_TAGS,
   MAX_PEOPLE,
+  MAX_SEARCH,
   NO_FILTER,
   type TimelineFilter,
   activeConditions,
   allTagged,
   filterParams,
   filterQuery,
+  narrows,
   parseFilter,
   sameFilter,
+  searchText,
 } from './timeline-filter';
 export { type MonthView, monthOf, ratioOf } from './timeline-months';
 export { MAX_LOADS, POLL_MAX, POLL_MS, REFRESH_MS, TimelineStore } from './timeline.store';

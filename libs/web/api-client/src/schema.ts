@@ -3230,6 +3230,8 @@ export interface operations {
         person?: string[];
         /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
         tag?: string[];
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count */
+        q?: string;
       };
       header?: never;
       path: {
@@ -5379,6 +5381,8 @@ export interface operations {
         person?: string[];
         /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
         tag?: string[];
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count */
+        q?: string;
         /** @description Only this month (`YYYY-MM` of `sortAt`) */
         month?: string;
         limit?: number;
@@ -5426,6 +5430,8 @@ export interface operations {
         person?: string[];
         /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
         tag?: string[];
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count */
+        q?: string;
       };
       header?: never;
       path?: never;
@@ -5469,6 +5475,8 @@ export interface operations {
         person?: string[];
         /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
         tag?: string[];
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count */
+        q?: string;
       };
       header?: never;
       path?: never;

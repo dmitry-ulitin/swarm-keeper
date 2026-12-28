@@ -1,6 +1,7 @@
 /**
- * The conditions of the photos page's filter: the one place that knows them. The address, the
- * requests, the panel and the row of conditions follow from it; a new condition starts here.
+ * What the photos page leaves of the archive: the conditions of its filter, and its search. The
+ * one place that knows them: the address, the requests, the panel and the row of conditions follow
+ * from it; a new condition starts here.
  */
 export interface TimelineFilter {
   /** Only the caller's own favorites. */
@@ -14,6 +15,8 @@ export interface TimelineFilter {
   person: readonly string[];
   /** Photos and videos with all of these tags (names, in the order they were picked); none: any. */
   tag: readonly string[];
+  /** What was typed in the search; '': nothing. Not a condition of the panel's. */
+  q: string;
 }
 
 /** The most people, and the most tags, the server takes at once. */
@@ -21,8 +24,10 @@ export const MAX_PEOPLE = 10;
 export const MAX_FILTER_TAGS = 10;
 /** The longest tag there can be. */
 const MAX_TAG = 100;
+/** The longest search the server takes. */
+export const MAX_SEARCH = 100;
 
-export type FilterKey = keyof TimelineFilter;
+export type FilterKey = Exclude<keyof TimelineFilter, 'q'>;
 /** The conditions with a few fixed values, at most one of which is on. */
 export type ChoiceKey = Exclude<FilterKey, 'person' | 'tag'>;
 
@@ -33,6 +38,7 @@ export const NO_FILTER: TimelineFilter = {
   kind: null,
   person: [],
   tag: [],
+  q: '',
 };
 
 /**
@@ -75,6 +81,11 @@ function parseTags(values: readonly string[]): string[] {
   return [...tags.values()].slice(0, MAX_FILTER_TAGS);
 }
 
+/** What of a typed text is searched for. */
+export function searchText(text: string): string {
+  return text.replaceAll('\0', '').trim().slice(0, MAX_SEARCH).trim();
+}
+
 /**
  * The filter an address asks for; what it does not know is ignored, and so is what a personal
  * archive has no use for.
@@ -92,6 +103,7 @@ export function parseFilter(
     ...choices,
     person: parsePeople(params.getAll('person')),
     tag: parseTags(params.getAll('tag')),
+    q: searchText(params.get('q') ?? ''),
   };
 }
 
@@ -102,7 +114,8 @@ export function sameFilter(a: TimelineFilter, b: TimelineFilter): boolean {
     a.person.length === b.person.length &&
     allNamed(a.person, b.person) &&
     a.tag.length === b.tag.length &&
-    allTagged(a.tag, b.tag)
+    allTagged(a.tag, b.tag) &&
+    a.q === b.q
   );
 }
 
@@ -118,11 +131,14 @@ export function allTagged(asked: readonly string[], has: readonly string[]): boo
 }
 
 /** For the router's `queryParams`: null takes a parameter away, a list repeats it. */
-export function filterParams(filter: TimelineFilter): Record<FilterKey, string | string[] | null> {
+export function filterParams(
+  filter: TimelineFilter,
+): Record<keyof TimelineFilter, string | string[] | null> {
   return {
     ...filter,
     person: filter.person.join(',') || null,
     tag: filter.tag.length > 0 ? [...filter.tag] : null,
+    q: filter.q || null,
   };
 }
 
@@ -139,6 +155,11 @@ export function activeConditions(filter: TimelineFilter): { key: FilterKey; valu
   ];
 }
 
+/** Whether it may leave something out: a condition is on, or something is searched for. */
+export function narrows(filter: TimelineFilter): boolean {
+  return filter.q !== '' || activeConditions(filter).length > 0;
+}
+
 /** What the timeline's requests carry (`/timeline`, its summary, the viewer's neighbours). */
 export interface FilterQuery {
   favorite?: true;
@@ -149,10 +170,11 @@ export interface FilterQuery {
   /** Sent as a repeated parameter, as the tags are. */
   person?: readonly string[];
   tag?: readonly string[];
+  q?: string;
 }
 
 export function filterQuery(
-  { favorite, show, uploaded, kind, person, tag }: TimelineFilter,
+  { favorite, show, uploaded, kind, person, tag, q }: TimelineFilter,
   now: Date,
 ): FilterQuery {
   return {
@@ -165,5 +187,6 @@ export function filterQuery(
     ...(kind && { kind }),
     ...(person.length > 0 && { person }),
     ...(tag.length > 0 && { tag }),
+    ...(q && { q }),
   };
 }

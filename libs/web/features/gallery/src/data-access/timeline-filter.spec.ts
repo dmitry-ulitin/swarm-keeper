@@ -12,6 +12,7 @@ import {
   allTagged,
   filterParams,
   filterQuery,
+  narrows,
   parseFilter,
   sameFilter,
 } from './timeline-filter';
@@ -27,8 +28,9 @@ describe('timeline filter', () => {
       `favorite=yes&show=private&uploaded=week&kind=video&person=${id(1)},${id(2)}`,
     );
     const all = { favorite: 'yes', show: 'private', uploaded: 'week', kind: 'video' };
-    expect(filter).toEqual({ ...all, person: [id(1), id(2)], tag: [] });
-    expect(filterParams(filter)).toEqual({ ...all, person: `${id(1)},${id(2)}`, tag: null });
+    expect(filter).toEqual({ ...all, person: [id(1), id(2)], tag: [], q: '' });
+    const none = { tag: null, q: null };
+    expect(filterParams(filter)).toEqual({ ...all, ...none, person: `${id(1)},${id(2)}` });
     expect(filterParams(NO_FILTER)).toEqual({
       favorite: null,
       show: null,
@@ -36,6 +38,7 @@ describe('timeline filter', () => {
       kind: null,
       person: null,
       tag: null,
+      q: null,
     });
   });
 
@@ -79,6 +82,27 @@ describe('timeline filter', () => {
     expect(allTagged(['ДАЧА'], ['Лето', 'дача'])).toBe(true);
     expect(allTagged(['Дача', 'Зима'], ['Дача'])).toBe(false);
     expect(allTagged([], [])).toBe(true);
+  });
+
+  it('a search goes along with the conditions and is none of them', () => {
+    const filter = from('q=%20 Дача, лето %20&kind=photo');
+    expect(filter).toEqual({ ...NO_FILTER, kind: 'photo', q: 'Дача, лето' });
+    expect(filterParams(filter)).toMatchObject({ kind: 'photo', q: 'Дача, лето' });
+    expect(filterQuery(filter, new Date())).toEqual({ kind: 'photo', q: 'Дача, лето' });
+    expect(filterQuery(NO_FILTER, new Date())).not.toHaveProperty('q');
+    expect(activeConditions(filter)).toEqual([{ key: 'kind', value: 'photo' }]);
+    expect(sameFilter(filter, from('q=Дача, лето&kind=photo'))).toBe(true);
+    expect(sameFilter(filter, from('q=Дача&kind=photo'))).toBe(false);
+    expect(narrows(NO_FILTER)).toBe(false);
+    expect(narrows(from('q=дача'))).toBe(true);
+    expect(narrows(from('kind=photo'))).toBe(true);
+  });
+
+  it('takes of a search what the server does', () => {
+    expect(from('q=%00да%00ча').q).toBe('дача');
+    expect(from(`q=${'x'.repeat(101)}`).q).toBe('x'.repeat(100));
+    expect(from(`q=${'x'.repeat(99)}%20yy`).q).toBe('x'.repeat(99));
+    expect(from('q=%20').q).toBe('');
   });
 
   it('ignores what it does not know', () => {
@@ -162,5 +186,13 @@ describe('timeline filter', () => {
     http.expectOne(`/api/v1/assets/b/neighbors?${both}`);
     http.expectOne('/api/v1/assets/a/neighbors?visibility=private');
     http.expectOne('/api/v1/albums/album/assets/a/neighbors');
+    void timeline.summary({ q: 'дача & лето' });
+    void timeline.covers({ q: 'дача' });
+    void viewer.neighbors('c', null, { q: 'дача' });
+    http.expectOne(
+      ({ params, url }) => url.endsWith('/summary') && params.get('q') === 'дача & лето',
+    );
+    http.expectOne(({ params, url }) => url.endsWith('/covers') && params.get('q') === 'дача');
+    http.expectOne(({ params, url }) => url.endsWith('/c/neighbors') && params.get('q') === 'дача');
   });
 });

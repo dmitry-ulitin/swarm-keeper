@@ -10,6 +10,7 @@ import { TimelineApi } from './timeline-api';
 import type { FilterQuery } from './timeline-filter';
 import { ViewerApi } from './viewer-api';
 import { PANEL_KEY, PRELOAD, VIEWER_POLL_MS, ViewerStore } from './viewer.store';
+import { WordChanges } from './word-changes';
 
 const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails => ({
   id,
@@ -65,6 +66,8 @@ class FakeApi {
   stars = new Set<string>();
   /** Who is named on each photo. */
   named: Record<string, string[]> = {};
+  /** What the search finds, when there is one. */
+  found = new Set<string>();
   setFavorite = vi.fn(async (ids: string[], favorite: boolean) => {
     for (const id of ids) {
       if (favorite) this.stars.add(id);
@@ -73,9 +76,10 @@ class FakeApi {
     return { changed: ids };
   });
   neighbors = vi.fn(async (id: string, albumId?: string | null, query: FilterQuery = {}) => {
-    if (query.visibility === 'private' || query.favorite || query.person || query.tag) {
+    if (query.visibility === 'private' || query.favorite || query.person || query.tag || query.q) {
       const at = this.order.indexOf(id);
       const matches = (other: string) => {
+        if (query.q) return this.found.has(other);
         if (query.tag) return query.tag.every((tag) => this.tagged.tags[other]?.includes(tag));
         if (query.person) return query.person.every((who) => this.named[other]?.includes(who));
         return query.favorite ? this.stars.has(other) : !this.family.has(other);
@@ -651,6 +655,57 @@ describe('ViewerStore', () => {
       store.show('c');
       await settle();
       expect(api.neighbors).toHaveBeenCalledWith('c', null, {});
+    });
+  });
+
+  describe('a search', () => {
+    async function opened(query: FilterQuery) {
+      api.found = new Set(['a', 'b', 'c']);
+      const store = setup();
+      store.setFilter(query);
+      store.show('b');
+      await settle();
+      api.neighbors.mockClear();
+      return store;
+    }
+    const tells: [string, () => unknown][] = [
+      ['a tag', () => TestBed.inject(TagEdits).change(['b'], { add: ['Река'], remove: [] })],
+      ['a face', () => TestBed.inject(FaceChanges).tell('b', ['valya'])],
+      ['an album', () => TestBed.inject(WordChanges).tell()],
+    ];
+
+    it.each(tells)(
+      '%s changed: the photo stays, the arrows go by what fits now',
+      async (_, tell) => {
+        const store = await opened({ q: 'дача' });
+        api.found = new Set(['a']);
+        void tell();
+        await settle();
+        expect(store.id()).toBe('b');
+        expect(store.status()).toBe('ready');
+        expect([store.previousId(), store.nextId()]).toEqual(['a', null]);
+      },
+    );
+
+    it.each(tells)('without one, %s changed reads no neighbours', async (_, tell) => {
+      await opened({});
+      void tell();
+      await settle();
+      expect(api.neighbors).not.toHaveBeenCalled();
+    });
+
+    it('a saved description is told of; a refused one is not', async () => {
+      const store = await opened({ q: 'дача' });
+      const told = vi.fn();
+      TestBed.runInInjectionContext(() => TestBed.inject(WordChanges).listen(told));
+      api.found = new Set(['a']);
+      await store.describe('b', 'Лодка');
+      await settle();
+      expect(told).toHaveBeenCalledOnce();
+      expect(store.nextId()).toBeNull();
+      api.describe.mockRejectedValueOnce({ status: 0 });
+      await expect(store.describe('b', 'Река')).rejects.toEqual({ status: 0 });
+      expect(told).toHaveBeenCalledOnce();
     });
   });
 

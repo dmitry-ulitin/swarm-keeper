@@ -1,0 +1,29 @@
+<mat-form-field class="field" subscriptSizing="dynamic">
+  <mat-icon matPrefix svgIcon="search" />
+  <input
+    #field
+    matInput
+    type="search"
+    enterkeyhint="search"
+    maxlength="100"
+    data-test="photo-search"
+    [attr.aria-label]="'gallery.search.label' | transloco"
+    [placeholder]="'gallery.search.hint' | transloco"
+    [value]="text()"
+    (input)="typed.emit(field.value)"
+    (keydown.enter)="entered.emit()"
+    (keydown.escape)="escape($event)"
+  />
+  @if (text()) {
+    <button
+      matIconButton
+      matSuffix
+      type="button"
+      data-test="photo-search-clear"
+      [attr.aria-label]="'gallery.search.clear' | transloco"
+      (click)="clear()"
+    >
+      <mat-icon svgIcon="close" />
+    </button>
+  }
+</mat-form-field>

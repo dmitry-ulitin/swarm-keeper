@@ -4,6 +4,8 @@ import { type Transaction, sql } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
 import { isUuid } from './ids.js';
 import { parseText } from './parse-text.js';
+import { type WordHits, hasAllWords, searchPhotos } from './photo-search.js';
+import { searchWords } from './search-words.js';
 import { type Visibility, visibleAssets } from './visibility.js';
 
 /** Which of the photos and videos the caller sees are asked for; null: any. */
@@ -20,7 +22,12 @@ export interface TimelineFilter {
   person: string[];
   /** Only photos and videos with all of these tags, by name in any case; empty: any. */
   tag: string[];
+  /** Only what has all of these words, each anywhere; empty: any. */
+  search: readonly WordHits[];
 }
+
+/** A filter as asked for: `resolveFilter` finds what its words mean. */
+export type AskedFilter = Omit<TimelineFilter, 'search'> & { words: string[] };
 
 export const NO_FILTER: TimelineFilter = {
   owner: null,
@@ -30,10 +37,11 @@ export const NO_FILTER: TimelineFilter = {
   favorite: false,
   person: [],
   tag: [],
+  search: [],
 };
 
 /** The filter's query parameters as they came. */
-export type FilterQuery = Partial<Record<keyof TimelineFilter, unknown>>;
+export type FilterQuery = Partial<Record<Exclude<keyof TimelineFilter, 'search'> | 'q', unknown>>;
 
 const INSTANT = /^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 
@@ -61,6 +69,7 @@ function parseInstant(field: string, value: unknown): string | null {
 const MAX_PEOPLE = 10;
 const MAX_TAGS = 10;
 const MAX_TAG = 100;
+const MAX_SEARCH = 100;
 
 /** A parameter given once or repeated, up to `max` times, each value read by `parse`. */
 function parseMany(
@@ -84,8 +93,17 @@ function parsePerson(value: unknown): string {
   return value.toLowerCase();
 }
 
+/** The words of `q`, each once; a text without any asks for nothing. */
+function parseSearch(query: FilterQuery): string[] {
+  const [q] = parseMany(query, 'q', 1, (value) => {
+    if (typeof value === 'string' && value.trim() === '') return '';
+    return parseText(value, MAX_SEARCH, 'q');
+  });
+  return [...new Set(searchWords((q ?? '').normalize('NFC')))];
+}
+
 /** Throws `400 INVALID_REQUEST { field }` for a value no parameter takes. */
-export function parseFilter(query: FilterQuery): TimelineFilter {
+export function parseFilter(query: FilterQuery): AskedFilter {
   return {
     owner: oneOf('owner', query.owner, ['me']),
     visibility: oneOf('visibility', query.visibility, ['private', 'family']),
@@ -94,7 +112,17 @@ export function parseFilter(query: FilterQuery): TimelineFilter {
     favorite: oneOf('favorite', query.favorite, ['true']) !== null,
     person: parseMany(query, 'person', MAX_PEOPLE, parsePerson),
     tag: parseMany(query, 'tag', MAX_TAGS, (value) => parseText(value, MAX_TAG, 'tag')),
+    words: parseSearch(query),
   };
+}
+
+/** Finds what the words of the filter mean to the caller. Use inside `FamilyDb.run`. */
+export async function resolveFilter(
+  trx: Transaction<DB>,
+  ctx: FamilyContext,
+  { words, ...filter }: AskedFilter,
+): Promise<TimelineFilter> {
+  return { ...filter, search: await searchPhotos(trx, ctx, words) };
 }
 
 /** Whether the row's asset is a favorite of the caller's; nobody else's stars are ever read. */
@@ -123,7 +151,7 @@ const hasTag = (ctx: FamilyContext, name: string) => sql<boolean>`exists (
  * them. Use inside `FamilyDb.run`.
  */
 export function matchingAssets(trx: Transaction<DB>, ctx: FamilyContext, filter: TimelineFilter) {
-  const { owner, visibility, uploadedAfter, kind, favorite, person, tag } = filter;
+  const { owner, visibility, uploadedAfter, kind, favorite, person, tag, search } = filter;
   let seen = visibleAssets(trx, ctx)
     .where('asset.kind', 'in', ['photo', 'video'])
     .$if(owner === 'me', (query) => query.where('asset.ownerId', '=', ctx.userId))
@@ -136,6 +164,7 @@ export function matchingAssets(trx: Transaction<DB>, ctx: FamilyContext, filter:
     .$if(person.length > 0, (query) => query.where('asset.kind', '=', 'photo'));
   for (const id of person) seen = seen.where(shows(ctx, id));
   for (const name of tag) seen = seen.where(hasTag(ctx, name));
+  if (search.length > 0) seen = seen.where(hasAllWords(ctx, search));
   return seen;
 }
 
@@ -193,5 +222,14 @@ export const ApiTimelineFilter = () =>
         items: { type: 'string', minLength: 1, maxLength: MAX_TAG },
         maxItems: MAX_TAGS,
       },
+    }),
+    ApiQuery({
+      name: 'q',
+      required: false,
+      description:
+        'Only photos and videos with all of these words, each in the description, a tag, the ' +
+        "name of a person on it or the title of an album it is in: the family's albums and the " +
+        "caller's own. The first 8 words of two characters or more count",
+      schema: { type: 'string', maxLength: MAX_SEARCH },
     }),
   );

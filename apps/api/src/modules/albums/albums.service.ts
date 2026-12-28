@@ -7,7 +7,13 @@ import {
 } from '@nestjs/common';
 import { type Expression, type Transaction, expressionBuilder, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
-import { type Visibility, isUuid, setVisibilityIn, visibleAssets } from '../assets/index.js';
+import {
+  type Visibility,
+  isUuid,
+  setVisibilityIn,
+  visibleAlbums,
+  visibleAssets,
+} from '../assets/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { JobsService } from '../jobs/index.js';
 import type { AlbumInput, AlbumPatch } from './album-input.js';
@@ -51,20 +57,6 @@ const forbidden = () => new ForbiddenException({ code: 'FORBIDDEN', params: {} }
 const seen = (me: string) =>
   sql`a.deleted_at is null and a.kind in ('photo', 'video')
     and (a.owner_id = ${me}::uuid or a.visibility = 'family')`;
-
-/**
- * The albums the caller may see: the family's, and their own private ones; never a hidden one.
- * Use inside `FamilyDb.run`.
- */
-export function visibleAlbums(trx: Transaction<DB>, ctx: FamilyContext) {
-  return trx
-    .selectFrom('album')
-    .where('album.familyId', '=', ctx.familyId)
-    .where('album.hiddenWithMemberAt', 'is', null)
-    .where((eb) =>
-      eb.or([eb('album.visibility', '=', 'family'), eb('album.authorId', '=', ctx.userId)]),
-    );
-}
 
 /** Albums of the family, created, changed and deleted, each as the caller may see it. */
 @Injectable()

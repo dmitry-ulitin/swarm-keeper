@@ -805,6 +805,18 @@ describe('TimelinePage', () => {
       expect(scrollY).toBeLessThan(parseFloat(last.style.insetBlockStart) - 1);
     });
 
+    it('another search starts from its newest photo, and so does the archive after it', async () => {
+      const { router, fixture } = await long();
+      for (const url of ['/?q=дача', '/']) {
+        scrollY = 900;
+        window.dispatchEvent(new Event('scroll'));
+        await fixture.whenStable();
+        await router.navigateByUrl(url);
+        await fixture.whenStable();
+        expect(scrollY).toBe(0);
+      }
+    });
+
     it('scrolled to the very bottom, it names the oldest month', async () => {
       const { named, fixture } = await long();
       scrollY = limit;
@@ -1818,6 +1830,130 @@ describe('TimelinePage', () => {
       await press(page, 'none-clear');
       expect(page.router.url).toBe('/');
       expect(document.activeElement).toBe(at(page.el, 'filter'));
+    });
+
+    describe('and the search', () => {
+      const field = (page: Awaited<ReturnType<typeof render>>) =>
+        at(page.el, 'photo-search') as HTMLInputElement | null;
+      async function type(page: Awaited<ReturnType<typeof render>>, text: string) {
+        const input = field(page)!;
+        input.focus();
+        input.value = text;
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        for (let i = 0; i < 3; i++) {
+          await new Promise((resolve) => setTimeout(resolve));
+          await page.fixture.whenStable();
+        }
+      }
+
+      it('finds in place, for a viewer too, and the tiles carry it on', async () => {
+        const page = await open({ permissions: ['asset:read'], url: '/?kind=photo' });
+        await type(page, 'дача');
+        expect(page.store.apply).toHaveBeenLastCalledWith({
+          ...NO_FILTER,
+          ...{ kind: 'photo', q: 'дача' },
+        });
+        const link = page.el.querySelector('[data-id="a"]')!.getAttribute('href')!;
+        expect(new URL(link, 'http://x').searchParams.get('q')).toBe('дача');
+        // It is no condition of the filter's.
+        expect(at(page.el, 'filter-count')!.textContent!.trim()).toBe('1');
+        expect(document.activeElement).toBe(field(page));
+      });
+
+      it('stays the same field, in focus, while photos come and go', async () => {
+        const page = await open({});
+        const input = field(page);
+        await type(page, 'ничего');
+        page.store.items.set([]);
+        page.store.states.set([]);
+        await page.fixture.whenStable();
+        expect(at(page.el, 'timeline-none')).not.toBeNull();
+        page.store.loaded.set(false);
+        await page.fixture.whenStable();
+        page.store.loaded.set(true);
+        page.store.items.set(ITEMS);
+        await page.fixture.whenStable();
+        expect(field(page)).toBe(input);
+        expect(document.activeElement).toBe(input);
+      });
+
+      it('nothing found: names what was asked as typed, and clears it', async () => {
+        const text = `<b>{{x}} {a} 'б`;
+        const url = `/?q=${encodeURIComponent(text)}`;
+        const page = await open({ url, items: [], months: [] });
+        expect(at(page.el, 'timeline-empty')).toBeNull();
+        expect(at(page.el, 'timeline-none')!.querySelector('h2')!.textContent!.trim()).toBe(
+          `Nothing found for “${text}”`,
+        );
+        expect(at(page.el, 'none-clear')!.textContent!.trim()).toBe('Clear search');
+        // As the store does when it has nothing to show meanwhile.
+        page.store.apply.mockImplementation(() => page.store.loaded.set(false));
+        await press(page, 'none-clear');
+        expect(page.router.url).toBe('/');
+        expect(document.activeElement).toBe(field(page));
+      });
+
+      it('nothing found with a filter on too: clears both', async () => {
+        const url = '/?kind=video&q=дача';
+        const page = await open({ url, items: [], months: [], lang: 'ru' });
+        const none = at(page.el, 'timeline-none')!;
+        expect(none.textContent).toContain('По запросу «дача» ничего не найдено');
+        expect(at(page.el, 'none-clear')!.textContent!.trim()).toBe('Сбросить поиск и фильтр');
+        await press(page, 'none-clear');
+        expect(page.router.url).toBe('/');
+      });
+
+      it('keys pressed in it are not the page’s', async () => {
+        const page = await open({ url: '/?q=дача' });
+        page.store.toggle('a');
+        for (const key of ['Delete', 'Backspace', 'Escape', 'ArrowLeft', 'Home']) {
+          const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+          field(page)!.dispatchEvent(event);
+        }
+        await page.fixture.whenStable();
+        expect(page.store.deleteSelected).not.toHaveBeenCalled();
+        expect(page.dialog).not.toHaveBeenCalled();
+        expect(page.store.clearSelection).not.toHaveBeenCalled();
+      });
+
+      it('a phone opens it with a button, which leaves a text alone', async () => {
+        const page = await open({});
+        const button = at(page.el, 'photo-search-open') as HTMLButtonElement;
+        const row = field(page)!.closest('sk-photo-search')!;
+        expect(button.getAttribute('aria-expanded')).toBe('false');
+        expect(row.classList).toContain('folded');
+        button.click();
+        // At once: a phone shows its keyboard only for a press.
+        expect(row.classList).not.toContain('folded');
+        expect(document.activeElement).toBe(field(page));
+        expect(button.getAttribute('aria-expanded')).toBe('true');
+        button.click();
+        await page.fixture.whenStable();
+        expect(row.classList).toContain('folded');
+        await type(page, 'дача');
+        expect(row.classList).not.toContain('folded');
+        button.click();
+        expect(row.classList).not.toContain('folded');
+        expect(document.activeElement).toBe(field(page));
+      });
+
+      it('on a phone a text from the address, once taken away, leaves the row open', async () => {
+        const page = await open({ url: '/?q=дача' });
+        const row = field(page)!.closest('sk-photo-search')!;
+        await press(page, 'photo-search-clear');
+        expect(page.router.url).toBe('/');
+        expect(row.classList).not.toContain('folded');
+        expect(document.activeElement).toBe(field(page));
+        await press(page, 'photo-search-open');
+        expect(row.classList).toContain('folded');
+      });
+    });
+
+    it('an empty archive has no search either', async () => {
+      const { el } = await render({ items: [], months: [] });
+      expect(at(el, 'photo-search')).toBeNull();
+      expect(at(el, 'photo-search-open')).toBeNull();
     });
 
     it('an empty archive has no Filter button', async () => {

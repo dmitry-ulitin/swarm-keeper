@@ -1,4 +1,5 @@
 import {
+  DestroyRef,
   type Signal,
   computed,
   effect,
@@ -7,8 +8,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, NavigationStart, Router } from '@angular/router';
 import { AuthService, PeopleApi, TagsApi } from '@swarm-keeper/web-core';
 import { sameTag } from '@swarm-keeper/web-ui';
 import {
@@ -23,14 +24,18 @@ import {
   filterParams,
   parseFilter,
   sameFilter,
+  searchText,
 } from '../data-access';
 import type { Condition, ConditionChange, Level, PeopleChoice, TagsChoice } from '../ui';
 
 /** Where each level of the photos page lives. */
 export const LEVEL_PATH: Record<Level, string> = { years: '/years', months: '/months', all: '/' };
 
+/** Typing settles this long before photos are searched for. */
+export const SEARCH_MS = 300;
+
 /**
- * The filter of the photos page, on whichever level it is. The address holds it: it survives a
+ * The filter and the search of the photos page, on whichever level it is. The address holds it: it survives a
  * reload, and the viewer goes by the same. Create it in the page's injection context.
  */
 export class PhotosFilter {
@@ -46,6 +51,15 @@ export class PhotosFilter {
   );
   /** What was asked for last: the address follows a moment later, and two presses may be faster. */
   private readonly asked = linkedSignal(() => this.value());
+  /** Something typed is not searched for yet. */
+  private waiting: ReturnType<typeof setTimeout> | undefined;
+  /** What is in the search field: follows the address, but never overwrites what is being typed. */
+  private readonly typed = linkedSignal<string, string>({
+    source: () => this.value().q,
+    computation: (q, before) =>
+      before && (this.waiting !== undefined || searchText(before.value) === q) ? before.value : q,
+  });
+  readonly text = this.typed.asReadonly();
   /** The family's people as last read; null: not read yet. They are asked for when needed. */
   private readonly known = signal<readonly Person[] | null>(null);
   private readonly failed = signal(false);
@@ -83,6 +97,13 @@ export class PhotosFilter {
   });
 
   constructor(readonly level: Signal<Level>) {
+    // Somebody goes elsewhere, maybe to a photo found before: a late search would bring them back.
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (!(event instanceof NavigationStart) || this.waiting === undefined) return;
+      this.stopWaiting();
+      this.typed.set(this.value().q);
+    });
+    inject(DestroyRef).onDestroy(() => this.stopWaiting());
     // Somebody in the address needs a name.
     effect(() => {
       if (this.value().person.length === 0) return;
@@ -147,11 +168,48 @@ export class PhotosFilter {
     else this.change({ key, value: null });
   }
 
+  /** Takes all the conditions off; the search stays. */
   clear(): void {
+    this.go({ ...NO_FILTER, q: this.asked().q });
+  }
+
+  /** Something was typed in the search field: searched for once typing rests. */
+  type(text: string): void {
+    this.typed.set(text);
+    this.stopWaiting();
+    this.waiting = setTimeout(() => this.searchNow(), SEARCH_MS);
+  }
+
+  /** Searches for what is in the field, unless that is what is shown. */
+  searchNow(): void {
+    this.stopWaiting();
+    const q = searchText(this.typed());
+    if (q !== this.asked().q) this.go({ ...this.asked(), q });
+  }
+
+  /** Takes the search off; the conditions stay. */
+  clearSearch(): void {
+    this.typed.set('');
+    this.searchNow();
+  }
+
+  clearAll(): void {
+    this.stopWaiting();
+    this.typed.set('');
     this.go(NO_FILTER);
   }
 
-  private go(filter: TimelineFilter): void {
+  private stopWaiting(): void {
+    clearTimeout(this.waiting);
+    this.waiting = undefined;
+  }
+
+  private go(asked: TimelineFilter): void {
+    let filter = asked;
+    if (this.waiting !== undefined) {
+      this.stopWaiting();
+      filter = { ...asked, q: searchText(this.typed()) };
+    }
     this.asked.set(filter);
     void this.router.navigate([LEVEL_PATH[this.level()]], {
       // The page keeps its place by itself: the one in the address was for opening it.

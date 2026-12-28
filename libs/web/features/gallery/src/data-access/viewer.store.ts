@@ -6,6 +6,7 @@ import { FavoriteMarks } from './favorite-marks';
 import { TagEdits } from './tag-edits';
 import { type FilterQuery, allNamed, allTagged } from './timeline-filter';
 import { ViewerApi, type ViewerNeighbors } from './viewer-api';
+import { WordChanges } from './word-changes';
 
 /** A video still being transcoded is asked about this often while it is shown. */
 export const VIEWER_POLL_MS = 5000;
@@ -208,6 +209,15 @@ export const ViewerStore = signalStore(
       if (step !== 'shown' && store.query().favorite) void refreshNeighbors();
     });
 
+    const words = inject(WordChanges);
+    /** Whether photos fit a search may change with any word on them. */
+    function searchAgain(): boolean {
+      if (!store.query().q) return false;
+      void refreshNeighbors();
+      return true;
+    }
+    words.listen(searchAgain);
+
     inject(TagEdits).listen(({ added, removed, gone }) => {
       const on = (links: typeof added, id: string) =>
         links.filter(({ ids }) => ids.includes(id)).map(({ name }) => name);
@@ -215,6 +225,7 @@ export const ViewerStore = signalStore(
         patchDetails(id, ({ tags }) => ({ tags: retagged(tags, on(removed, id), on(added, id)) }));
       }
       for (const id of gone) lose(id);
+      if (searchAgain()) return;
       const asked = store.query().tag ?? [];
       if (
         [...added, ...removed].some(({ name }) => asked.some((tag) => allTagged([tag], [name])))
@@ -226,9 +237,9 @@ export const ViewerStore = signalStore(
     // What was fetched ahead may not match any more, nor the shown photo itself.
     inject(FaceChanges).listen((assetId, people) => {
       neighborCache.clear();
-      const { person } = store.query();
-      if (!person) return;
-      if (assetId === store.id()) {
+      const { person, q } = store.query();
+      if (!person && !q) return;
+      if (person && assetId === store.id()) {
         patchState(store, { unnamed: people !== null && !allNamed(person, people) });
       }
       void refreshNeighbors();
@@ -336,6 +347,7 @@ export const ViewerStore = signalStore(
     async function describe(id: string, text: string | null): Promise<void> {
       const { description } = await api.describe(id, text);
       patchDetails(id, () => ({ description }));
+      words.tell();
     }
 
     /** Pages through what matches the timeline's filter; call before `show`. */

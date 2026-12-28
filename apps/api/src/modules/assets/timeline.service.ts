@@ -11,6 +11,7 @@ import {
   isFavorite,
   matchingAssets,
   parseFilter,
+  resolveFilter,
 } from './timeline-filter.js';
 import { type Visibility, mayChangeVisibility } from './visibility.js';
 
@@ -127,7 +128,14 @@ export class TimelineService {
     const month = parseMonth(query.month);
     const filter = parseFilter(query);
     const { rows, rights } = await this.familyDb.run(ctx, async (trx) => ({
-      rows: await this.pageQuery(trx, ctx, cursor, limit + 1, month, filter).execute(),
+      rows: await this.pageQuery(
+        trx,
+        ctx,
+        cursor,
+        limit + 1,
+        month,
+        await resolveFilter(trx, ctx, filter),
+      ).execute(),
       rights: await deleteRights(trx, ctx),
     }));
     const items = rows
@@ -141,8 +149,8 @@ export class TimelineService {
 
   async summary(ctx: FamilyContext, query: FilterQuery = {}): Promise<TimelineSummary> {
     const filter = parseFilter(query);
-    const rows = await this.familyDb.run(ctx, (trx) =>
-      matchingAssets(trx, ctx, filter)
+    const rows = await this.familyDb.run(ctx, async (trx) =>
+      matchingAssets(trx, ctx, await resolveFilter(trx, ctx, filter))
         .innerJoin('blob', 'blob.id', 'asset.blobId')
         .select([
           sql<string>`to_char(asset.sort_at, 'YYYY-MM')`.as('month'),

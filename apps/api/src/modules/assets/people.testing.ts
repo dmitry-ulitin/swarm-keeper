@@ -209,5 +209,5 @@ export function peopleKit(env: () => { app: INestApplication; db: Database; auth
       }
     });
 
-  return { newFamily, seed, seedPerson, seedFace, seedTags };
+  return { newFamily, seed, seedPerson, seedFace, seedTags, inFamily };
 }

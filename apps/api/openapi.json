@@ -4522,6 +4522,16 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7368,6 +7378,16 @@
             "style": "form"
           },
           {
+            "description": "Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
             "description": "Only this month (`YYYY-MM` of `sortAt`)",
             "in": "query",
             "name": "month",
@@ -7522,6 +7542,16 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7649,6 +7679,16 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
           }
         ],
         "responses": {

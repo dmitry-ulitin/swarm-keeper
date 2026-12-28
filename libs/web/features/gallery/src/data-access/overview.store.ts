@@ -122,6 +122,8 @@ export const OverviewStore = signalStore(
         filter = next;
         query = filterQuery(next, new Date());
         replacing = true;
+        // With no tiles on the screen nothing says what is there until the counts are in.
+        if (store.months().length === 0) patchState(store, { loaded: false });
         void read();
       },
 

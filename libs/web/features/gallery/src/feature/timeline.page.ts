@@ -22,7 +22,7 @@ import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { AppearanceService, AuthService, DownloadHub, type Gathered } from '@swarm-keeper/web-core';
-import { TimelineStore, nearestPeriod } from '../data-access';
+import { TimelineStore, narrows, nearestPeriod } from '../data-access';
 import {
   ActionSnackBar,
   PhotoTile,
@@ -329,20 +329,18 @@ export class TimelinePage {
     () => `${this.rowHeight() * 1.5 + this.gap}px ${this.rowHeight() + this.gap}px`,
   );
 
+  /** The filter or the search may leave something out. */
+  private readonly narrowed = computed(() => narrows(this.filter.value()));
   /** There is nothing to show: no photos yet, or none that match the filter. */
   private readonly nothing = computed(
     () => this.store.loaded() && !this.store.error() && this.store.months().length === 0,
   );
-  protected readonly empty = computed(
-    () => this.nothing() && this.filter.conditions().length === 0,
-  );
-  protected readonly unmatched = computed(
-    () => this.nothing() && this.filter.conditions().length > 0,
-  );
+  protected readonly empty = computed(() => this.nothing() && !this.narrowed());
+  protected readonly unmatched = computed(() => this.nothing() && this.narrowed());
   /** Not for an empty archive. Once there it stays while photos are read: its panel may be open. */
   protected readonly filterable = linkedSignal<{ some: boolean; empty: boolean }, boolean>({
     source: () => ({
-      some: this.store.months().length > 0 || this.filter.conditions().length > 0,
+      some: this.store.months().length > 0 || this.narrowed(),
       empty: this.empty(),
     }),
     computation: ({ some, empty }, previous) => some || (!empty && previous?.value === true),
@@ -359,7 +357,7 @@ export class TimelinePage {
     source: () => ({
       months: this.store.months().length,
       loaded: this.store.loaded(),
-      filtered: this.filter.conditions().length > 0,
+      filtered: this.narrowed(),
       empty: this.empty(),
     }),
     computation: ({ months, loaded, filtered, empty }, previous) => {
@@ -378,9 +376,12 @@ export class TimelinePage {
     effect(() => {
       const filter = this.filter.value();
       if (filter === applied) return;
+      const another = filter.q !== applied.q;
       applied = filter;
       untracked(() => {
         this.asked.set(null);
+        // What was looked for is not where the last search left the page.
+        if (another) this.view.scrollTo(0);
         if (this.family()) this.store.apply(filter);
       });
     });
@@ -466,10 +467,12 @@ export class TimelinePage {
     });
   }
 
-  /** The button that cleared the filter is gone, and the keyboard's place with it. */
+  /** The button that cleared the filter or the search is gone, and the keyboard's place with it. */
   protected clearNone(): void {
-    this.filter.clear();
-    this.heading()?.focusFilter();
+    const searched = this.filter.value().q !== '';
+    this.filter.clearAll();
+    if (searched) this.heading()?.focusSearch();
+    else this.heading()?.focusFilter();
   }
 
   /** Brings the photo the viewer showed last to the screen, loading its month first if need be. */
