@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { MAX_TITLE, isUuid } from '../assets/index.js';
+import { MAX_TITLE, isUuid, parseText } from '../assets/index.js';
 
 export const MAX_TAG = 100;
 export const MAX_LINKS = 20;
@@ -27,14 +27,6 @@ export interface DocumentQuery {
   tag: string | null;
   person: string | null;
   q: string | null;
-}
-
-/** A trimmed text of 1 to `max` characters, else INVALID_REQUEST for `field`. */
-export function parseText(value: unknown, max: number, field: string): string {
-  if (typeof value !== 'string') throw invalid(field);
-  const text = value.trim();
-  if (text.length === 0 || text.length > max) throw invalid(field);
-  return text;
 }
 
 /** `YYYY-MM-DD`, a real calendar day from 1000-01-01 to tomorrow (UTC), or null. */

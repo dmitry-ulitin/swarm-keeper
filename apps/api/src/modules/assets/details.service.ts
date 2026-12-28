@@ -1,7 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
 import { type FamilyContext, FamilyDb } from '../../database/index.js';
+import { describeRights, mayDescribe } from './describe-rights.js';
 import { isUuid } from './ids.js';
+import { tagNames } from './tag-names.js';
 import {
   type FilterQuery,
   NO_FILTER,
@@ -42,6 +44,12 @@ export interface AssetDetails {
   canChangeVisibility: boolean;
   /** The caller's own favorite. */
   favorite: boolean;
+  /** What people wrote about it; null: nothing yet. */
+  description: string | null;
+  /** By name, any case. */
+  tags: string[];
+  /** Whether the caller may change the description and tags. */
+  canDescribe: boolean;
 }
 
 /** The assets just before (newer) and after (older) one, in timeline order. */
@@ -59,8 +67,9 @@ export class DetailsService {
 
   async details(ctx: FamilyContext, id: string): Promise<AssetDetails> {
     if (!isUuid(id)) throw notFound();
-    const { row, rights } = await this.familyDb.run(ctx, async (trx) => ({
+    const { row, rights, describing } = await this.familyDb.run(ctx, async (trx) => ({
       rights: await deleteRights(trx, ctx),
+      describing: await describeRights(trx, ctx),
       row: await visibleAssets(trx, ctx)
         .innerJoin('blob', 'blob.id', 'asset.blobId')
         .leftJoin('photoMeta', 'photoMeta.blobId', 'asset.blobId')
@@ -82,6 +91,7 @@ export class DetailsService {
           'asset.takenAtOffset',
           'asset.fileModifiedAt',
           'asset.createdAt',
+          'asset.description',
           'user.name as uploader',
           'blob.mime',
           'blob.size',
@@ -95,6 +105,7 @@ export class DetailsService {
           'blobDerivative.id as rendition',
           sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
           isFavorite(ctx).as('favorite'),
+          tagNames.as('tags'),
         ])
         .executeTakeFirst(),
     }));
@@ -131,6 +142,9 @@ export class DetailsService {
       visibility: row.visibility as Visibility,
       canChangeVisibility: mayChangeVisibility(ctx, row),
       favorite: row.favorite,
+      description: row.description,
+      tags: row.tags,
+      canDescribe: mayDescribe(ctx, describing, row),
     };
   }
 

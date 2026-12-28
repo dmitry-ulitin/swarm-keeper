@@ -1,8 +1,9 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
 import type { FamilyContext } from '../../database/index.js';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Family, RequirePermission } from '../identity/index.js';
 import { ApiErrors, ref } from './openapi.js';
+import { DescriptionService, parseDescription } from './description.service.js';
 import { DetailsService } from './details.service.js';
 import { ApiTimelineFilter, type FilterQuery } from './timeline-filter.js';
 import { TimelineService } from './timeline.service.js';
@@ -15,6 +16,7 @@ export class AssetsController {
   constructor(
     private readonly timeline: TimelineService,
     private readonly viewer: DetailsService,
+    private readonly descriptions: DescriptionService,
   ) {}
 
   @Get(':id')
@@ -23,6 +25,18 @@ export class AssetsController {
   @ApiErrors(404)
   get(@Family() ctx: FamilyContext, @Param('id') id: string) {
     return this.timeline.get(ctx, id);
+  }
+
+  @Patch(':id')
+  @ApiOperation({
+    operationId: 'describeAsset',
+    summary: 'Describe a photo or video, or take its description away',
+  })
+  @ApiBody({ schema: ref('AssetPatch') })
+  @ApiOkResponse({ schema: ref('AssetDetails') })
+  @ApiErrors(400, 403, 404)
+  describe(@Family() ctx: FamilyContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.descriptions.set(ctx, id, parseDescription(body));
   }
 
   @Get(':id/details')

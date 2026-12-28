@@ -7,7 +7,15 @@ import {
 import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
-import { deleteRights, isUuid, mayDelete, visibleAssets } from '../assets/index.js';
+import {
+  deleteRights,
+  describeRights,
+  isUuid,
+  mayDelete,
+  mayDescribe,
+  tagNames,
+  visibleAssets,
+} from '../assets/index.js';
 import {
   type DocumentPatch,
   type DocumentQuery,
@@ -22,7 +30,6 @@ import {
   metadataHasAll,
   textSearch,
 } from './text-search.js';
-import { documentRights, mayEditDocument } from './rights.js';
 import { moveTag, setPeople, setTags } from './links.js';
 
 export interface DocumentSummary {
@@ -80,8 +87,7 @@ function documents(trx: Transaction<DB>, ctx: FamilyContext) {
       'blob.pageCount',
       sql<string | null>`to_char(document_meta.document_date, 'YYYY-MM-DD')`.as('date'),
       sql<string>`to_char(asset.created_at at time zone 'UTC', ${CURSOR_TEXT})`.as('cursorAt'),
-      sql<string[]>`coalesce((select array_agg(at.name order by lower(at.name), at.tag_id)
-        from asset_tag at where at.asset_id = asset.id), '{}')`.as('tags'),
+      tagNames.as('tags'),
       sql<{ id: string; name: string }[]>`coalesce((select json_agg(json_build_object(
         'id', p.id, 'name', p.name) order by lower(p.name), p.id)
         from asset_person ap join person p on p.id = ap.person_id
@@ -227,7 +233,7 @@ export class DocumentsService {
     input: { from: string; to: string },
   ): Promise<{ name: string; count: number }> {
     return this.familyDb.run(ctx, async (trx) => {
-      if (!(await documentRights(trx, ctx)).create) {
+      if (!(await describeRights(trx, ctx)).create) {
         throw new ForbiddenException({ code: 'FORBIDDEN', params: {} });
       }
       const tagNotFound = () => new NotFoundException({ code: 'TAG_NOT_FOUND', params: {} });
@@ -280,7 +286,7 @@ export class DocumentsService {
   async update(ctx: FamilyContext, id: string, patch: DocumentPatch): Promise<DocumentDetail> {
     return this.familyDb.run(ctx, async (trx) => {
       const asset = await this.find(trx, ctx, id);
-      if (!mayEditDocument(ctx, await documentRights(trx, ctx), asset)) {
+      if (!mayDescribe(ctx, await describeRights(trx, ctx), asset)) {
         throw new ForbiddenException({ code: 'FORBIDDEN', params: { id } });
       }
       const now = new Date();
@@ -348,14 +354,14 @@ export class DocumentsService {
     if (!isUuid(id)) throw notFound();
     const row = await documents(trx, ctx).where('asset.id', '=', id).executeTakeFirst();
     if (!row) throw notFound();
-    const rights = await documentRights(trx, ctx);
+    const rights = await describeRights(trx, ctx);
     const mine = row.ownerId === ctx.userId;
     return {
       ...toSummary(row, ctx),
       text: await this.text(trx, id),
       originalName: row.originalName,
       size: Number(row.size),
-      canEdit: mayEditDocument(ctx, rights, row),
+      canEdit: mayDescribe(ctx, rights, row),
       canChangeVisibility: mine,
       canDelete: mayDelete(await deleteRights(trx, ctx), ctx, row),
       canMoveToPhotos: mine && rights.updateOwn && row.mime !== 'application/pdf',

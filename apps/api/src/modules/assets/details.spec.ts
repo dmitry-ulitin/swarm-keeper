@@ -48,6 +48,9 @@ describe('asset details and neighbors', () => {
       durationMs: null,
       camera: { make: 'Apple', model: 'iPhone 15', lens: 'back camera' },
       video: null,
+      description: null,
+      tags: [],
+      canDescribe: true,
     });
     expect(Number.isNaN(Date.parse(body.uploadedAt))).toBe(false);
   });

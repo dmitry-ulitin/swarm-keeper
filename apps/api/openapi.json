@@ -320,6 +320,15 @@
             "description": "Whether the caller may move it to the trash",
             "type": "boolean"
           },
+          "canDescribe": {
+            "description": "Whether the caller may change the description and tags",
+            "type": "boolean"
+          },
+          "description": {
+            "description": "What people wrote about it; plain text with line breaks",
+            "nullable": true,
+            "type": "string"
+          },
           "durationMs": {
             "nullable": true,
             "type": "integer"
@@ -357,6 +366,13 @@
           "size": {
             "description": "Bytes of the original",
             "type": "integer"
+          },
+          "tags": {
+            "description": "By name, any case",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "takenAt": {
             "description": "Capture time as shot (wall clock), and its offset in minutes when known",
@@ -443,7 +459,10 @@
           "canDelete",
           "visibility",
           "canChangeVisibility",
-          "favorite"
+          "favorite",
+          "description",
+          "tags",
+          "canDescribe"
         ],
         "type": "object"
       },
@@ -465,6 +484,20 @@
         "required": [
           "previous",
           "next"
+        ],
+        "type": "object"
+      },
+      "AssetPatch": {
+        "properties": {
+          "description": {
+            "description": "Trimmed; an empty text or null takes it away",
+            "maxLength": 2000,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "description"
         ],
         "type": "object"
       },
@@ -3866,6 +3899,75 @@
           }
         },
         "summary": "One asset as the timeline shows it",
+        "tags": [
+          "assets"
+        ]
+      },
+      "patch": {
+        "operationId": "describeAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetails"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Describe a photo or video, or take its description away",
         "tags": [
           "assets"
         ]

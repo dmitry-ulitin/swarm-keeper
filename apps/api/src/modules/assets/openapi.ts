@@ -271,6 +271,18 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       },
     },
   },
+  AssetPatch: {
+    type: 'object',
+    required: ['description'],
+    properties: {
+      description: {
+        type: 'string',
+        nullable: true,
+        maxLength: 2000,
+        description: 'Trimmed; an empty text or null takes it away',
+      },
+    },
+  },
   AssetDetails: {
     type: 'object',
     required: [
@@ -292,6 +304,9 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       'visibility',
       'canChangeVisibility',
       'favorite',
+      'description',
+      'tags',
+      'canDescribe',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -339,6 +354,16 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         description: 'Whether the caller may change who sees it',
       },
       favorite: { type: 'boolean', description: 'The caller’s own favorite' },
+      description: {
+        type: 'string',
+        nullable: true,
+        description: 'What people wrote about it; plain text with line breaks',
+      },
+      tags: { type: 'array', items: { type: 'string' }, description: 'By name, any case' },
+      canDescribe: {
+        type: 'boolean',
+        description: 'Whether the caller may change the description and tags',
+      },
       video: {
         type: 'object',
         nullable: true,

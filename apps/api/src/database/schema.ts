@@ -68,6 +68,7 @@ export interface Asset {
   createdAt: Generated<Timestamp>;
   deletedAt: Timestamp | null;
   deletedBy: string | null;
+  description: string | null;
   familyId: string;
   fileModifiedAt: Timestamp | null;
   id: Generated<string>;

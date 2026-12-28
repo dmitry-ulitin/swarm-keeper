@@ -192,7 +192,8 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /** Describe a photo or video, or take its description away */
+    patch: operations['describeAsset'];
     trace?: never;
   };
   '/api/v1/assets/{id}/details': {
@@ -1348,6 +1349,10 @@ export interface components {
       canChangeVisibility: boolean;
       /** @description Whether the caller may move it to the trash */
       canDelete: boolean;
+      /** @description Whether the caller may change the description and tags */
+      canDescribe: boolean;
+      /** @description What people wrote about it; plain text with line breaks */
+      description: string | null;
       durationMs: number | null;
       /** @description The caller’s own favorite */
       favorite: boolean;
@@ -1362,6 +1367,8 @@ export interface components {
       originalName: string;
       /** @description Bytes of the original */
       size: number;
+      /** @description By name, any case */
+      tags: string[];
       /** @description Capture time as shot (wall clock), and its offset in minutes when known */
       takenAt: {
         /** @example 2024-03-01T10:00:00.000 */
@@ -1397,6 +1404,10 @@ export interface components {
        * @description Newer
        */
       previous: string | null;
+    };
+    AssetPatch: {
+      /** @description Trimmed; an empty text or null takes it away */
+      description: string | null;
     };
     DeleteResult: {
       deleted: string[];
@@ -2820,6 +2831,58 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TimelineItem'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  describeAsset: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AssetPatch'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AssetDetails'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
         };
       };
       /** @description An error code with params */
