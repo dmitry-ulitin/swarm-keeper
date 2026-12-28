@@ -1,6 +1,6 @@
 # Photo search (A11e)
 
-**Status:** waiting for the owner's approval.
+**Status:** approved by the owner on 2026-12-28. Plan: `docs/superpowers/plans/2026-12-28-photo-search.md`.
 
 The owner picked the approach and what is searched. Items marked *(call)* are Claude's own decisions made while writing this down.
 
