@@ -8,7 +8,6 @@ const PASSWORD = 'photo tags password 2026';
 
 const tiles = (page: Page) => page.locator(hook('photo-link'));
 const tile = (page: Page, id: string) => page.locator(`${hook('photo-link')}[data-id="${id}"]`);
-const undo = (page: Page) => page.locator('mat-snack-bar-container button').click();
 
 /** The ids of the newest month, newest first. */
 async function newest(page: Page, lang: string): Promise<string[]> {
@@ -184,7 +183,8 @@ test('tags a selection, filters by it, takes the tag off, Undo', async ({ page, 
   await row.locator(hook('tags-remove')).click();
   await page.locator(hook('tags-save')).click();
   await expect(tiles(page)).toHaveCount(1);
-  await undo(page);
+  // By its count: the message about three may still be on its way out.
+  await page.locator('mat-snack-bar-container', { hasText: '2' }).locator('button').click();
   await expect(tiles(page)).toHaveCount(3);
   await page.reload();
   await expect(tiles(page)).toHaveCount(3);
