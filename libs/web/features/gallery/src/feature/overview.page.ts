@@ -91,9 +91,12 @@ export class OverviewPage {
     effect(() => {
       const filter = this.filter.value();
       if (filter === applied) return;
+      const another = filter.q !== applied.q;
       applied = filter;
       untracked(() => {
         this.asked.set(null);
+        // What was looked for is not where the last search left the page.
+        if (another) this.toTop();
         if (this.family()) this.store.apply(filter);
       });
     });
@@ -147,6 +150,11 @@ export class OverviewPage {
     this.moved = window.scrollY;
   }
 
+  private toTop(): void {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    this.moved = window.scrollY;
+  }
+
   private show(place: HeldPlace | null): void {
     const root = this.container().nativeElement;
     const find = (kind: 'key' | 'year', at: string) => {
@@ -158,7 +166,7 @@ export class OverviewPage {
       return { key, element: all.find((element) => element.dataset[kind] === key) };
     };
     if (!place) {
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      this.toTop();
       return;
     }
     const { key, element: card } = find('key', place.at);

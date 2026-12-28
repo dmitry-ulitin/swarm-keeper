@@ -115,6 +115,22 @@ describe('OverviewStore', () => {
     expect(cover(store)).toBe('any');
   });
 
+  it('with nothing shown, the next search is not said to find nothing before its answer', async () => {
+    api.summary.mockResolvedValueOnce({ months: [] });
+    const store = open();
+    store.apply({ ...NO_FILTER, q: 'nowhere' });
+    await settle();
+    expect([store.loaded(), store.years().length]).toEqual([true, 0]);
+    const counts = later<TimelineSummary>();
+    api.summary.mockReturnValueOnce(counts.answer);
+    store.apply({ ...NO_FILTER, q: 'dacha' });
+    await settle();
+    expect(store.loaded()).toBe(false);
+    counts.give(summaryOf());
+    await settle();
+    expect([store.loaded(), photos(store)]).toEqual([true, 5]);
+  });
+
   it('keeps what is shown until the new counts are in, and never mixes covers', async () => {
     const store = open();
     store.apply(NO_FILTER);

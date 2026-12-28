@@ -805,6 +805,18 @@ describe('TimelinePage', () => {
       expect(scrollY).toBeLessThan(parseFloat(last.style.insetBlockStart) - 1);
     });
 
+    it('another search starts from its newest photo, and so does the archive after it', async () => {
+      const { router, fixture } = await long();
+      for (const url of ['/?q=дача', '/']) {
+        scrollY = 900;
+        window.dispatchEvent(new Event('scroll'));
+        await fixture.whenStable();
+        await router.navigateByUrl(url);
+        await fixture.whenStable();
+        expect(scrollY).toBe(0);
+      }
+    });
+
     it('scrolled to the very bottom, it names the oldest month', async () => {
       const { named, fixture } = await long();
       scrollY = limit;

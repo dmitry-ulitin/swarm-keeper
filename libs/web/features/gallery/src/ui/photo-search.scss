@@ -1,9 +1,23 @@
 // Tokens only.
 :host {
+  // As tall as the buttons beside it.
+  --field-h: min(var(--fa-control-h), var(--hit-target-touch));
+  --mat-form-field-container-height: var(--field-h);
+  --mat-form-field-container-vertical-padding: calc((var(--field-h) - var(--fa-lh-body)) / 2);
+  // The cross goes into the field's height.
+  --mat-icon-button-state-layer-size: var(--field-h);
+
   display: block;
   min-inline-size: 0;
 }
 
 .field {
   inline-size: 100%;
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  :host {
+    --field-h: var(--hit-target-touch);
+  }
 }

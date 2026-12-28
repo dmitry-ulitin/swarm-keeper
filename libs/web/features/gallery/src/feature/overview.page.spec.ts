@@ -267,6 +267,18 @@ describe('OverviewPage', () => {
     expect(link.searchParams.get('q')).toBe('дача');
   });
 
+  it('another search starts from the newest tiles', async () => {
+    const { router, settle } = await render('/months?at=1978');
+    vi.mocked(window.scrollTo).mockClear();
+    await router.navigateByUrl('/months?q=дача');
+    await settle();
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+    vi.mocked(window.scrollTo).mockClear();
+    await router.navigateByUrl('/months?q=дача&kind=photo');
+    await settle();
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
   it('nothing found: says so and stays, whatever the level', async () => {
     const { store, get, router, settle } = await render('/years?q=дача', { months: [] });
     expect(get('timeline-none')!.textContent).toContain('Nothing found for “дача”');

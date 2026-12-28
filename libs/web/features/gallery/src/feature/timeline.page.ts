@@ -376,9 +376,12 @@ export class TimelinePage {
     effect(() => {
       const filter = this.filter.value();
       if (filter === applied) return;
+      const another = filter.q !== applied.q;
       applied = filter;
       untracked(() => {
         this.asked.set(null);
+        // What was looked for is not where the last search left the page.
+        if (another) this.view.scrollTo(0);
         if (this.family()) this.store.apply(filter);
       });
     });
