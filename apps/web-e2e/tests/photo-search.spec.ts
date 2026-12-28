@@ -5,10 +5,9 @@ import { openLongTimeline } from '../support/timeline.js';
 
 const tiles = (page: Page) => page.locator(hook('photo-link'));
 const field = (page: Page) => page.locator(hook('photo-search'));
+/** Read all at once: one by one, a tile that a search takes away meanwhile would be waited for. */
 const found = (page: Page) =>
-  expect.poll(async () =>
-    Promise.all((await tiles(page).all()).map((tile) => tile.getAttribute('data-id'))),
-  );
+  expect.poll(() => tiles(page).evaluateAll((all) => all.map((tile) => tile.dataset['id'])));
 
 /**
  * A long timeline where somebody is named on a photo of 1990 and one of 1985, and the first is in
