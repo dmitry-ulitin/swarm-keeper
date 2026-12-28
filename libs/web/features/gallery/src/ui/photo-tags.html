@@ -1,0 +1,48 @@
+@if (tags().length > 0 || canEdit()) {
+  <section data-test="photo-tags">
+    <h2 class="title">{{ 'gallery.viewer.tags.title' | transloco }}</h2>
+    @if (tags().length > 0) {
+      <ul>
+        @for (tag of tags(); track tag) {
+          <li [class.editable]="canEdit()">
+            <a routerLink="/" [queryParams]="{ tag }" data-test="photo-tag">{{ tag }}</a>
+            @if (canEdit()) {
+              <button
+                type="button"
+                data-test="photo-tag-remove"
+                [attr.data-tag]="tag"
+                [attr.aria-label]="'gallery.viewer.tags.remove' | transloco: { name: tag }"
+                (click)="remove(tag)"
+              >
+                <mat-icon svgIcon="close" />
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+    @if (canEdit()) {
+      @if (full()) {
+        <p class="full" tabindex="-1" data-test="photo-tags-full">{{ 'tags.full' | transloco }}</p>
+      } @else if (open()) {
+        <sk-tag-field
+          [suggestions]="suggestions()"
+          [chosen]="tags()"
+          (picked)="add($event)"
+          (keydown.escape)="hide()"
+        />
+      } @else {
+        <button
+          matButton="outlined"
+          type="button"
+          class="add"
+          data-test="photo-tag-add"
+          (click)="show()"
+        >
+          <mat-icon svgIcon="add" />
+          {{ 'tags.add' | transloco }}
+        </button>
+      }
+    }
+  </section>
+}

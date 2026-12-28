@@ -1,5 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Location } from '@angular/common';
+import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -10,13 +12,17 @@ import {
   AuthService,
   FacesApi,
   PeopleApi,
+  TagsApi,
+  UnsavedChanges,
+  keepUnsaved,
   provideWebCore,
 } from '@swarm-keeper/web-core';
 import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
-import { Subject } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AlbumStore,
+  PANEL_KEY,
   PRELOAD,
   PhotoFacesStore,
   TimelineApi,
@@ -25,6 +31,10 @@ import {
   ViewerApi,
   ViewerStore,
 } from '../data-access';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { FakeTagsApi } from '../data-access/testing';
+import { LeaveDescriptionDialog } from '../ui';
+import { GALLERY_ROUTES } from './gallery.routes';
 import { FEATURE, UI, anAlbum, fileLoader, literalText } from './testing';
 import { ViewerPage } from './viewer.page';
 import { AddToAlbum } from './add-to-album';
@@ -74,11 +84,14 @@ class FakeApi {
     y: { previous: 'x', next: 'z', canRemove: true, isCover: true },
     z: { previous: 'y', next: null, canRemove: false, isCover: false },
   };
+  readonly tagged = new FakeTagsApi();
+  describe = vi.fn(async (id: string, description: string | null) => details(id, { description }));
   /** What is private, in the timeline's order: what a filter by it pages through. */
   own = ['a', 'b', 'c'];
   neighbors = vi.fn(async (id: string, albumId: string | null = null, query: FilterQuery = {}) => {
-    if (query.visibility === 'private' || query.favorite) {
-      const matching = query.favorite ? this.stars : this.own;
+    if (query.visibility === 'private' || query.favorite || query.tag) {
+      const has = (one: string) => query.tag?.every((tag) => this.tagged.tags[one]?.includes(tag));
+      const matching = query.tag ? this.own.filter(has) : query.favorite ? this.stars : this.own;
       return {
         previous: matching.findLast((other) => other < id) ?? null,
         next: matching.find((other) => other > id) ?? null,
@@ -119,12 +132,15 @@ async function open(
     add?: { run: ReturnType<typeof vi.fn> };
     /** The timeline's filter. */
     query?: FilterQuery;
+    /** The answer to whether to leave what is typed. */
+    leave?: boolean;
   } = {},
 ) {
   TestBed.resetTestingModule();
   const api = o.api ?? new FakeApi();
   const undo = new Subject<void>();
   const snack = vi.fn(() => ({ onAction: () => undo, dismiss: vi.fn() }));
+  const asked = vi.fn(() => ({ afterClosed: () => of(o.leave ?? false) }));
   /** The action taken on a two-action snack: its index. */
   const choice = new Subject<number>();
   const actions = vi.fn(() => choice);
@@ -153,7 +169,12 @@ async function open(
       provideTranslocoScope('gallery'),
       provideRouter([
         { path: '', component: Timeline },
-        { path: 'photos/:id', component: ViewerPage, providers: [ViewerStore, PhotoFacesStore] },
+        {
+          path: 'photos/:id',
+          component: ViewerPage,
+          providers: [ViewerStore, PhotoFacesStore],
+          canDeactivate: [keepUnsaved],
+        },
         // As in the app: the outlet belongs to the page beneath, which another page does not have yet.
         { path: 'elsewhere', component: Timeline },
         {
@@ -164,6 +185,7 @@ async function open(
               path: 'photos/:id',
               component: ViewerPage,
               providers: [ViewerStore, PhotoFacesStore],
+              canDeactivate: [keepUnsaved],
             },
           ],
         },
@@ -177,6 +199,7 @@ async function open(
               path: 'photos/:id',
               component: ViewerPage,
               providers: [ViewerStore, PhotoFacesStore],
+              canDeactivate: [keepUnsaved],
             },
           ],
         },
@@ -191,6 +214,8 @@ async function open(
       },
       { provide: PeopleApi, useValue: { list: vi.fn(async () => ({ people: [] })) } },
       { provide: MatSnackBar, useValue: { open: snack } },
+      { provide: MatDialog, useValue: { open: asked } },
+      { provide: TagsApi, useValue: api.tagged },
       { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: TimelineStore, useValue: timeline },
       { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
@@ -231,6 +256,7 @@ async function open(
   };
   return {
     api,
+    asked,
     harness,
     router,
     settle,
@@ -957,6 +983,276 @@ describe('ViewerPage', () => {
       expect(v.q('viewer-missing')).toBeNull();
       await v.key('ArrowRight');
       expect(v.router.url).toBe('/photos/c?show=private');
+    });
+  });
+
+  describe('the description and the tags', () => {
+    type Opened = Awaited<ReturnType<typeof open>>;
+
+    /** The viewer with Information open. */
+    async function informed(url: string, o: Parameters<typeof open>[1] = {}) {
+      sessionStorage.setItem(PANEL_KEY, 'open');
+      const api = o.api ?? new FakeApi();
+      for (const id of ['a', 'b', 'c', 'x', 'y', 'z']) {
+        api.detailsOf[id] ??= async () => details(id, { tags: api.tagged.tags[id] ?? [] });
+      }
+      return open(url, { ...o, api });
+    }
+    const click = async (v: Opened, name: string) => {
+      (v.q(name) as HTMLElement).click();
+      await v.settle();
+    };
+    const type = async (v: Opened, text: string) => {
+      if (!v.q('description-field')) {
+        await click(v, v.q('description-add') ? 'description-add' : 'description-edit');
+      }
+      const field = v.q('description-field') as HTMLTextAreaElement;
+      field.value = text;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await v.settle();
+    };
+    const typed = (v: Opened) => (v.q('description-field') as HTMLTextAreaElement | null)?.value;
+
+    afterEach(() => sessionStorage.clear());
+
+    it('saves the description and shows it; a failure keeps the field and its text', async () => {
+      const v = await informed('/photos/b');
+      await type(v, ' Лодка ');
+      v.api.describe.mockRejectedValueOnce({ status: 0 });
+      await click(v, 'description-save');
+      expect(v.snack).toHaveBeenCalledWith("Couldn't save the description. Try again", undefined, {
+        duration: 8000,
+      });
+      expect(typed(v)).toBe(' Лодка ');
+      await click(v, 'description-save');
+      expect(v.api.describe).toHaveBeenLastCalledWith('b', 'Лодка');
+      expect(v.q('description-field')).toBeNull();
+      expect(v.q('description-text')!.textContent).toBe('Лодка');
+      // Saved: there is nothing to ask about.
+      await v.key('ArrowRight');
+      expect(v.router.url).toBe('/photos/c');
+      expect(v.asked).not.toHaveBeenCalled();
+    });
+
+    it('who may not describe it sees neither, when there is none', async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = async () => details('b', { canDescribe: false });
+      const v = await informed('/photos/b', { api });
+      expect(v.q('info-panel')).not.toBeNull();
+      expect([v.q('photo-description'), v.q('photo-tags')]).toEqual([null, null]);
+    });
+
+    it('a video has both too', async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = async () => details('b', { kind: 'video', tags: ['Дача'] });
+      const v = await informed('/photos/b', { api });
+      expect(v.q('description-add')).not.toBeNull();
+      expect(v.q('photo-tag')).not.toBeNull();
+    });
+
+    it('arrows, F and Delete in the fields do not reach the viewer; Escape leaves the field, not the viewer', async () => {
+      const v = await informed('/photos/b');
+      await click(v, 'description-add');
+      const press = async (on: string) => {
+        for (const k of ['ArrowRight', 'Delete', 'i']) await v.key(k, {}, v.q(on)!);
+        await v.key('f', { code: 'KeyF' }, v.q(on)!);
+      };
+      await press('description-field');
+      await v.key('Escape', {}, v.q('description-field')!);
+      expect(v.q('description-field')).toBeNull();
+      expect(v.asked).not.toHaveBeenCalled();
+      await click(v, 'photo-tag-add');
+      await press('tag-field');
+      await v.key('Escape', {}, v.q('tag-field')!);
+      expect(v.q('tag-field')).toBeNull();
+      expect(v.router.url).toBe('/photos/b');
+      expect(v.api.deleteAssets).not.toHaveBeenCalled();
+      expect(v.api.setFavorite).not.toHaveBeenCalled();
+    });
+
+    const WAYS: Record<string, (v: Opened) => unknown> = {
+      'next photo': (v) => v.key('ArrowRight'),
+      close: (v) => click(v, 'viewer-close'),
+      'browser Back': (v) => {
+        v.router.setUpLocationChangeListener();
+        TestBed.inject(Location).back();
+      },
+      Delete: (v) => v.key('Delete'),
+      'a tag': (v) => click(v, 'photo-tag'),
+    };
+    it.each(Object.keys(WAYS))(
+      'with changed text %s asks first; Stay keeps photo and text',
+      async (way) => {
+        const api = new FakeApi();
+        api.tagged.tags['b'] = ['Дача'];
+        const v = await informed('/photos/b', { api });
+        await type(v, 'Лодка');
+        await WAYS[way]!(v);
+        await v.settle();
+        expect(v.asked).toHaveBeenCalledExactlyOnceWith(LeaveDescriptionDialog);
+        expect(v.router.url).toBe('/photos/b');
+        expect(typed(v)).toBe('Лодка');
+        expect(v.api.deleteAssets).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(Object.keys(WAYS))('on Leave %s goes on, asked once', async (way) => {
+      const api = new FakeApi();
+      api.tagged.tags['b'] = ['Дача'];
+      const v = await informed('/photos/b', { api, leave: true });
+      await type(v, 'Лодка');
+      await WAYS[way]!(v);
+      await v.settle();
+      expect(v.asked).toHaveBeenCalledOnce();
+      expect(v.router.url).not.toBe('/photos/b');
+      expect(typed(v)).toBeUndefined();
+    });
+
+    it('Remove from album and Make a document ask first too', async () => {
+      const v = await informed('/albums/a/photos/x');
+      await type(v, 'Лодка');
+      await click(v, 'viewer-remove');
+      expect(v.asked).toHaveBeenCalledOnce();
+      expect(v.api.removeFromAlbum).not.toHaveBeenCalled();
+      const w = await informed('/photos/b');
+      await type(w, 'Лодка');
+      await click(w, 'viewer-make-document');
+      expect(w.asked).toHaveBeenCalledOnce();
+      expect(w.api.setKind).not.toHaveBeenCalled();
+    });
+
+    it('Escape on changed text asks the same; the family switch and the tab ask as well', async () => {
+      const v = await informed('/photos/b');
+      await type(v, 'Лодка');
+      await v.key('Escape', {}, v.q('description-field')!);
+      expect(v.asked).toHaveBeenCalledOnce();
+      expect(typed(v)).toBe('Лодка');
+      expect(await TestBed.inject(UnsavedChanges).mayLeave()).toBe(false);
+      const closing = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(closing);
+      expect(closing.defaultPrevented).toBe(true);
+      await click(v, 'description-cancel');
+      const quiet = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(quiet);
+      expect(quiet.defaultPrevented).toBe(false);
+    });
+
+    it('going on while the text is being saved waits for the answer and asks nothing', async () => {
+      const v = await informed('/photos/b');
+      await type(v, 'Лодка');
+      let save!: () => void;
+      v.api.describe.mockImplementationOnce(
+        (id, description) =>
+          new Promise((resolve) => (save = () => resolve(details(id, { description })))),
+      );
+      await click(v, 'description-save');
+      // The page is not stable until the answer: it is waited for.
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(v.router.url).toBe('/photos/b');
+      save();
+      await v.settle();
+      expect(v.router.url).toBe('/photos/c');
+      expect(v.asked).not.toHaveBeenCalled();
+    });
+
+    it('closing Information keeps the text for when it opens again', async () => {
+      const v = await informed('/photos/b');
+      await type(v, 'Лодка');
+      await click(v, 'viewer-info');
+      expect(v.q('info-panel')).toBeNull();
+      await click(v, 'viewer-info');
+      expect(typed(v)).toBe('Лодка');
+    });
+
+    it('unchanged text asks nothing', async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = async () => details('b', { description: 'Лодка' });
+      const v = await informed('/photos/b', { api });
+      await type(v, ' Лодка\n');
+      await v.key('ArrowRight');
+      expect(v.asked).not.toHaveBeenCalled();
+      expect(v.router.url).toBe('/photos/c');
+      expect(v.q('description-field')).toBeNull();
+    });
+
+    it('keys pressed in a dialog or a menu over the viewer are not the viewer’s', async () => {
+      const v = await informed('/photos/b');
+      const over = document.createElement('div');
+      over.setAttribute('role', 'dialog');
+      const button = over.appendChild(document.createElement('button'));
+      document.body.append(over);
+      for (const k of ['Escape', 'ArrowRight', 'Delete']) await v.key(k, {}, button);
+      over.remove();
+      expect(v.router.url).toBe('/photos/b');
+      expect(v.api.deleteAssets).not.toHaveBeenCalled();
+    });
+
+    it('the field suggests the tags in use, read when it opens, and adds', async () => {
+      const v = await informed('/photos/b');
+      v.api.tagged.names = ['Дача', 'Лето'];
+      await click(v, 'photo-tag-add');
+      const field = v.q('tag-field') as HTMLInputElement;
+      field.value = 'дач';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await v.settle();
+      const options = [...document.querySelectorAll<HTMLElement>('[data-test="tag-option"]')];
+      expect(options.map((option) => option.textContent.trim())).toEqual(['Дача']);
+      options[0]!.click();
+      await v.settle();
+      expect(v.api.tagged.sent).toEqual([{ ids: ['b'], add: ['Дача'], remove: [] }]);
+      expect(v.q('photo-tag')!.textContent.trim()).toBe('Дача');
+      expect(v.snack).not.toHaveBeenCalled();
+    });
+
+    it('under a tag, removing it keeps the photo on the screen and offers Undo; Next goes on', async () => {
+      const api = new FakeApi();
+      api.tagged.tags = { b: ['Дача', 'Лето'], c: ['Дача'] };
+      const v = await informed('/photos/b?tag=дача', { api, query: { tag: ['Дача'] } });
+      const cross = (name: string) =>
+        document.querySelector<HTMLElement>(`[aria-label="Remove the tag ${name}"]`)!;
+      cross('Лето').click();
+      await v.settle();
+      expect(v.snack).not.toHaveBeenCalled();
+      cross('Дача').click();
+      await v.settle();
+      expect(v.snack).toHaveBeenCalledExactlyOnceWith('Tags changed on 1 photo', 'Undo', {
+        duration: 8000,
+      });
+      expect(new URL(v.router.url, 'http://x').pathname).toBe('/photos/b');
+      expect(v.q('photo-tag')).toBeNull();
+      await v.key('ArrowRight');
+      expect(new URL(v.router.url, 'http://x').pathname).toBe('/photos/c');
+      v.undo.next();
+      await v.settle();
+      expect(api.tagged.tags['b']).toEqual(['Дача']);
+      expect(new URL(v.router.url, 'http://x').pathname).toBe('/photos/c');
+    });
+
+    it('another photo opened before the answer: the message and Undo are about the first one', async () => {
+      const api = new FakeApi();
+      api.tagged.tags = { b: ['Дача'], c: ['Дача'] };
+      const v = await informed('/photos/b?tag=дача', { api, query: { tag: ['Дача'] } });
+      let release!: () => void;
+      api.tagged.before = () => new Promise((resolve) => (release = resolve));
+      await click(v, 'photo-tag-remove');
+      await v.key('ArrowRight');
+      expect(v.snack).not.toHaveBeenCalled();
+      api.tagged.before = () => undefined;
+      release();
+      await v.settle();
+      expect(v.snack).toHaveBeenCalledOnce();
+      expect(v.q('photo-tag')!.textContent.trim()).toBe('Дача');
+      v.undo.next();
+      await v.settle();
+      expect(api.tagged.tags).toEqual({ b: ['Дача'], c: ['Дача'] });
+    });
+
+    it('both routes of the viewer ask before it is left', () => {
+      const viewers = GALLERY_ROUTES.flatMap((route) => route.children ?? []).filter(
+        ({ path }) => path === 'photos/:id',
+      );
+      expect(viewers.map((route) => route.canDeactivate)).toEqual([[keepUnsaved], [keepUnsaved]]);
     });
   });
 });

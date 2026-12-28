@@ -31,6 +31,12 @@
     "removed": "Removed from favorites: {count}",
     "failed": "Could not change favorites. Try again"
   },
+  "tagging": {
+    "saved": "{count, plural, one {Tags changed on # photo} other {Tags changed on # photos}}",
+    "full": "A photo can have at most 20 tags",
+    "failed": "Couldn't change the tags. Try again",
+    "undoFailed": "Couldn't bring the tags back"
+  },
   "filter": {
     "button": "Filter",
     "buttonActive": "{count, plural, one {Filter, # condition} other {Filter, # conditions}}",
@@ -164,6 +170,23 @@
       "gone": "This face has changed meanwhile",
       "failed": "Couldn't save this. Try again",
       "loadError": "Couldn't load the faces."
+    },
+    "description": {
+      "title": "Description",
+      "add": "Add a description",
+      "edit": "Edit the description",
+      "save": "Save",
+      "cancel": "Cancel",
+      "tooLong": "At most {max} characters",
+      "failed": "Couldn't save the description. Try again",
+      "leave": "Leave without saving?",
+      "leaveText": "The description you typed will be lost.",
+      "stay": "Stay",
+      "go": "Leave"
+    },
+    "tags": {
+      "title": "Tags",
+      "remove": "Remove the tag {name}"
     }
   },
   "selection": {

@@ -1,5 +1,5 @@
 // Test factories for albums and a stand-in for the server's tags: tests only.
-import type { Album, AlbumItem, TagChangeResult } from '@swarm-keeper/api-client';
+import type { Album, AlbumItem, TagChangeResult, TagList } from '@swarm-keeper/api-client';
 
 export const anAlbum = (id: string, change: Partial<Album> = {}): Album => ({
   id,
@@ -40,6 +40,13 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** A server that keeps the tags of photos and changes them as the real one: all of `ids` or none. */
 export class FakeTagsApi {
   tags: Record<string, string[]> = {};
+  /** The tags in use, as suggested. */
+  names: string[] = [];
+
+  async list(): Promise<TagList> {
+    return { tags: this.names.map((name) => ({ name, photos: 1, documents: 0 })) };
+  }
+
   /** Photos that are there no more. */
   readonly gone = new Set<string>();
   readonly sent: { ids: readonly string[]; add: readonly string[]; remove: readonly string[] }[] =

@@ -8,6 +8,7 @@ import {
   computed,
   effect,
   inject,
+  signal,
   untracked,
   viewChild,
 } from '@angular/core';
@@ -15,13 +16,20 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MAT_TOOLTIP_DEFAULT_OPTIONS, MatTooltipModule } from '@angular/material/tooltip';
+import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ActionSnackBar } from '@swarm-keeper/web-ui';
+import { ActionSnackBar, sameTag } from '@swarm-keeper/web-ui';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
-import { map } from 'rxjs';
+import {
+  AppearanceService,
+  AuthService,
+  type MayLeave,
+  TagsApi,
+  UnsavedChanges,
+} from '@swarm-keeper/web-core';
+import { firstValueFrom, map } from 'rxjs';
 import {
   AlbumStore,
   DRAFT,
@@ -33,15 +41,19 @@ import {
 import {
   FaceFrames,
   InfoPanel,
+  LeaveDescriptionDialog,
   type MediaItem,
   MediaView,
+  PhotoDescription,
   PhotoPeople,
+  PhotoTags,
   formatOffset,
   formatTaken,
 } from '../ui';
 import { AddToAlbum } from './add-to-album';
 import { FaceAnswers } from './face-answers';
 import { FavoriteStar } from './favorite-star';
+import { PhotoTagging } from './photo-tagging';
 
 /** Keys the viewer answers to, besides F on any keyboard layout, unless a field or a playing video has focus. */
 const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Escape', 'i', 'I', 'Delete']);
@@ -54,6 +66,7 @@ const NO_QUERY: FilterQuery = {};
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
  * t(gallery.trash.moved, gallery.trash.undo, gallery.trash.failed, gallery.trash.restoreFailed)
  * t(gallery.visibility.shared, gallery.visibility.hidden, gallery.visibility.failed)
+ * t(gallery.viewer.description.failed)
  * t(gallery.album.removed, gallery.album.failed, gallery.album.coverChanged)
  * t(gallery.documents.moved, gallery.documents.open, gallery.documents.failed, gallery.documents.undoFailed)
  */
@@ -75,7 +88,9 @@ const NO_QUERY: FilterQuery = {};
     MatIconModule,
     MatMenuModule,
     MediaView,
+    PhotoDescription,
     PhotoPeople,
+    PhotoTags,
     TranslocoPipe,
     MatTooltipModule,
   ],
@@ -90,9 +105,9 @@ const NO_QUERY: FilterQuery = {};
   ],
   styleUrl: './viewer.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown)': 'key($event)' },
+  host: { '(document:keydown)': 'key($event)', '(window:beforeunload)': 'warn($event)' },
 })
-export class ViewerPage {
+export class ViewerPage implements MayLeave {
   protected readonly store = inject(ViewerStore);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -165,6 +180,16 @@ export class ViewerPage {
       this.auth.permissions().includes('asset:create') || person.userId === this.auth.user()?.id
     );
   });
+  private readonly tagsApi = inject(TagsApi);
+  private readonly tagging = inject(PhotoTagging);
+  private readonly questions = inject(MatDialog);
+  /** The description being typed; null: it is not being edited. */
+  protected readonly description = signal<string | null>(null);
+  /** The description on its way to the server: whether it got there. */
+  protected readonly saving = signal<Promise<void> | null>(null);
+  /** The question whether to lose it, while it is open. */
+  private asking: Promise<boolean> | null = null;
+  protected readonly tagsInUse = signal<readonly string[]>([]);
   private readonly dialog = viewChild<ElementRef<HTMLElement>>('dialog');
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
   private swipeStart: { x: number; y: number } | null = null;
@@ -200,11 +225,13 @@ export class ViewerPage {
 
   constructor() {
     this.answers.list = this.people;
+    inject(UnsavedChanges).hold(this);
     this.store.setAlbum(this.albumId);
     effect(() => {
       const id = this.id();
       const query = (this.albumId ? null : this.timeline?.query()) ?? NO_QUERY;
       untracked(() => {
+        this.description.set(null);
         this.store.setFilter(query);
         void this.store.show(id);
       });
@@ -268,7 +295,73 @@ export class ViewerPage {
     return state?.['fromTimeline'] === true || state?.['fromAlbum'] === true;
   }
 
-  protected close(): void {
+  /** The text in the field is not what the photo has. */
+  private changed(): boolean {
+    const details = this.store.details();
+    const typed = this.description();
+    return details !== null && typed !== null && (typed.trim() || null) !== details.description;
+  }
+
+  /** Whether what is being typed is saved or may be lost: asks, and drops it on yes. */
+  async mayLeave(): Promise<boolean> {
+    await this.saving();
+    if (!this.changed()) return true;
+    this.asking ??= firstValueFrom(this.questions.open(LeaveDescriptionDialog).afterClosed()).then(
+      (leave) => leave === true,
+    );
+    const leave = await this.asking;
+    this.asking = null;
+    if (leave) this.description.set(null);
+    return leave;
+  }
+
+  protected warn(event: Event): void {
+    if (this.changed()) event.preventDefault();
+  }
+
+  /** Escape in the description's field. */
+  protected async leaveOff(): Promise<void> {
+    if (await this.mayLeave()) this.description.set(null);
+  }
+
+  protected describe(text: string | null): void {
+    const details = this.store.details();
+    if (!details || this.saving()) return;
+    if (text === details.description) this.description.set(null);
+    else this.saving.set(this.save(details.id, text).finally(() => this.saving.set(null)));
+  }
+
+  /** The text stays in the field until it is saved. */
+  private async save(id: string, text: string | null): Promise<void> {
+    try {
+      await this.store.describe(id, text);
+      this.description.set(null);
+    } catch {
+      this.say(this.text('gallery.viewer.description.failed'));
+    }
+  }
+
+  /** The tags to suggest, as they are now. */
+  protected async readTags(): Promise<void> {
+    const { tags } = await this.tagsApi.list().catch(() => ({ tags: [] }));
+    this.tagsInUse.set(tags.map(({ name }) => name));
+  }
+
+  protected tag(name: string): void {
+    const id = this.store.details()?.id;
+    if (id) void this.tagging.one(id, { add: [name], remove: [] }, false);
+  }
+
+  /** Under a filter by the tag, the photo is gone from the timeline beneath: an Undo is offered. */
+  protected untag(name: string): void {
+    const id = this.store.details()?.id;
+    const leaves = this.store.query().tag?.some((tag) => sameTag(tag, name)) === true;
+    if (id) void this.tagging.one(id, { add: [], remove: [name] }, leaves);
+  }
+
+  protected async close(): Promise<void> {
+    // Asked here and not on the way: going back in history cannot be taken back cleanly.
+    if (!(await this.mayLeave())) return;
     if (this.fromTile) this.location.back();
     else if (this.albumId) void this.router.navigateByUrl(`/albums/${this.albumId}`);
     // The timeline's filter is in the address, and stays there.
@@ -289,6 +382,9 @@ export class ViewerPage {
       return;
     }
     if (this.faces.engaged()) return;
+    // A dialog or a menu over the viewer has its own keys.
+    const over = target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"]');
+    if (over && over !== this.dialog()?.nativeElement) return;
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
     // A focused video seeks with the arrows.
     if (target?.closest('video') && event.key.startsWith('Arrow')) return;
@@ -299,7 +395,7 @@ export class ViewerPage {
       if (!event.repeat) this.star();
     } else if (event.key === 'ArrowLeft') this.previous();
     else if (event.key === 'ArrowRight') this.next();
-    else if (event.key === 'Escape') this.close();
+    else if (event.key === 'Escape') void this.close();
     else if (event.key === 'Delete') void this.remove();
     else this.store.togglePanel();
   }
@@ -351,6 +447,7 @@ export class ViewerPage {
 
   /** Moves the shown asset to the trash and shows the next one (or the previous, or none). */
   protected async remove(): Promise<void> {
+    if (!this.store.details()?.canDelete || !(await this.mayLeave())) return;
     const details = this.store.details();
     if (!details?.canDelete || this.removing || this.store.id() !== this.id()) return;
     const id = details.id;
@@ -378,12 +475,12 @@ export class ViewerPage {
       .onAction()
       .subscribe(() => void this.undo(id));
     if (next) this.go(next);
-    else this.close();
+    else void this.close();
   }
 
   /** Makes the shown photo a document and shows the next one (or the previous, or none). */
   protected async makeDocument(): Promise<void> {
-    if (!this.canMakeDocument() || this.removing) return;
+    if (!this.canMakeDocument() || !(await this.mayLeave()) || this.removing) return;
     const id = this.store.id();
     if (!id || id !== this.id()) return;
     const next = this.store.nextId() ?? this.store.previousId();
@@ -409,7 +506,7 @@ export class ViewerPage {
         else void this.router.navigateByUrl(`/documents/${id}`);
       });
     if (next) this.go(next);
-    else this.close();
+    else void this.close();
   }
 
   private async undoDocument(id: string): Promise<void> {
@@ -437,7 +534,7 @@ export class ViewerPage {
 
   /** Takes the shown photo out of the album and shows the next one (or the previous, or none). */
   protected async removeFromAlbum(): Promise<void> {
-    if (!this.store.albumActions()?.canRemove || this.removing) return;
+    if (!this.store.albumActions()?.canRemove || !(await this.mayLeave()) || this.removing) return;
     const id = this.store.id();
     if (!id || id !== this.id()) return;
     const next = this.store.nextId() ?? this.store.previousId();
@@ -453,7 +550,7 @@ export class ViewerPage {
     void this.album?.drop([id]);
     this.say(this.text('gallery.album.removed', { count: 1 }));
     if (next) this.go(next);
-    else this.close();
+    else void this.close();
   }
 
   protected async makeCover(): Promise<void> {
@@ -530,7 +627,12 @@ export class ViewerPage {
 
   private go(id: string): void {
     this.navigating = true;
-    void this.open(id).finally(() => (this.navigating = false));
+    void this.open(id)
+      .then((went) => {
+        // Stayed for the text being typed: a step asked for meanwhile is not taken later.
+        if (went === false) this.pending = null;
+      })
+      .finally(() => (this.navigating = false));
   }
 
   /** Shows `id` in place of this photo, under the same filter. */

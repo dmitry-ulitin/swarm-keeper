@@ -1,0 +1,76 @@
+@if (text() || canEdit()) {
+  <section data-test="photo-description">
+    <div class="head">
+      <h2 class="title">{{ 'gallery.viewer.description.title' | transloco }}</h2>
+      @if (canEdit() && text() && draft() === null) {
+        <button
+          matIconButton
+          type="button"
+          class="open"
+          data-test="description-edit"
+          [attr.aria-label]="'gallery.viewer.description.edit' | transloco"
+          (click)="draft.set(text())"
+        >
+          <mat-icon svgIcon="edit" />
+        </button>
+      }
+    </div>
+    @if (draft() !== null) {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <textarea
+          #field
+          matInput
+          cdkTextareaAutosize
+          cdkAutosizeMinRows="3"
+          cdkAutosizeMaxRows="12"
+          data-test="description-field"
+          [attr.aria-label]="'gallery.viewer.description.title' | transloco"
+          [attr.aria-invalid]="tooLong()"
+          [attr.aria-describedby]="tooLong() ? 'description-long' : null"
+          [readonly]="busy()"
+          [value]="draft()"
+          (input)="draft.set(field.value)"
+          (keydown.escape)="$event.stopPropagation(); escaped.emit()"
+        ></textarea>
+      </mat-form-field>
+      @if (tooLong()) {
+        <p id="description-long" class="long" role="alert" data-test="description-long">
+          {{ 'gallery.viewer.description.tooLong' | transloco: { max } }}
+        </p>
+      }
+      <div class="acts">
+        <button
+          matButton="filled"
+          type="button"
+          data-test="description-save"
+          [disabled]="busy() || tooLong()"
+          (click)="save()"
+        >
+          {{ 'gallery.viewer.description.save' | transloco }}
+        </button>
+        <button
+          matButton="text"
+          type="button"
+          data-test="description-cancel"
+          [disabled]="busy()"
+          (click)="draft.set(null)"
+        >
+          {{ 'gallery.viewer.description.cancel' | transloco }}
+        </button>
+      </div>
+    } @else if (text()) {
+      <p class="text" data-test="description-text">{{ text() }}</p>
+    } @else {
+      <button
+        matButton="outlined"
+        type="button"
+        class="open"
+        data-test="description-add"
+        (click)="draft.set('')"
+      >
+        <mat-icon svgIcon="add" />
+        {{ 'gallery.viewer.description.add' | transloco }}
+      </button>
+    }
+  </section>
+}

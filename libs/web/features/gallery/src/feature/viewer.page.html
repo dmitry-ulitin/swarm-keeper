@@ -287,6 +287,22 @@
           [personal]="personal()"
           [own]="details.canChangeVisibility"
         >
+          <sk-photo-description
+            [text]="details.description"
+            [canEdit]="details.canDescribe"
+            [busy]="saving() !== null"
+            [(draft)]="description"
+            (saved)="describe($event)"
+            (escaped)="leaveOff()"
+          />
+          <sk-photo-tags
+            [tags]="details.tags"
+            [canEdit]="details.canDescribe"
+            [suggestions]="tagsInUse()"
+            (opening)="readTags()"
+            (added)="tag($event)"
+            (removed)="untag($event)"
+          />
           @if (peopled()) {
             <sk-photo-people
               [faces]="faces.faces()"
