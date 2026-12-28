@@ -32,7 +32,7 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A11c | Timeline: filters | A11a | Mine, private, recently uploaded, photos or videos; the scale, the month counts and the viewer's paging follow the filter |
 | A11d | Favorites | A11c | A personal star on tiles and in the viewer, and a view of one's favorites |
 | A11g | Photos: descriptions and tags | A11c, A8a | A photo is described and tagged in the viewer, many are tagged at once, and the photos page is filtered by tag |
-| A11e | Photo search | A11g | To be settled in its design: descriptions, tags and people are there to search by |
+| A11e | Photo search | A11g | A field on the photos page: words of descriptions, tags, people's names and album titles leave the photos they fit |
 | A11f | Timeline: overview by year and month | A11a | One tile per year or month, as in iOS Photos; opening it goes to that part of the timeline |
 | A12 | A personal archive | A11d | While a family has one member, nothing in the interface speaks of private and family: it looks like one person's archive |
 | A13 | People: cards with contacts | A12 | One list of people with names, dates, contacts and a note; every member has a card; People is a section of its own |
@@ -198,6 +198,11 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - Added by the owner on 2026-12-28, to go before the search (A11e), which needs words to look through.
 - **Settled** (design `docs/superpowers/specs/2026-12-28-photo-tags-design.md`, plan `docs/superpowers/plans/2026-12-28-photo-tags.md`): a photo or video has one description the family shares, written in the viewer; tags are put on there or on a whole selection, with an exact Undo; the photos page is filtered by one or several tags; photos and documents share one set of tags, tidied up on `/tags`. Rights are those of documents.
 - **Deferred:** descriptions and keywords already inside files, and a second upload of photos described again in Lightroom (see A15); a mode for going through photos one after another with the field open; tags as a filter in albums and the trash.
+
+#### A11e. Photo search
+
+- **Settled** (design `docs/superpowers/specs/2026-12-28-photo-search-design.md`, plan `docs/superpowers/plans/2026-12-28-photo-search.md`): a field on the photos page that works like the filter and together with it, on All photos, Years and Months. Every word must be found, each anywhere: in the description, a tag, a person on the photo or an album (the owner's idea). Words are found in their other forms and by their beginning, names only as written. Somebody else's private album finds nothing.
+- **Deferred:** suggestions while typing; showing why a photo was found; forgiving typos; dates in words (the owner: not needed for now); places, when they are worked on (the owner); a search in an album or the trash. Documents keep their own search.
 
 #### A11f. Overview by year and month
 
