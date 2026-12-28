@@ -12,6 +12,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapApi, type MapPlace } from '../data-access';
 import type { Level } from '../ui';
+import { MAP_STEP } from './map-address';
 import { PhotosFilter, SEARCH_MS } from './photos-filter';
 
 @Component({ template: '' })
@@ -207,5 +208,59 @@ describe('PhotosFilter: a place', () => {
     await pass(0);
     expect(filter.conditions()).toEqual([{ key: 'place', value: 'none' }]);
     expect(places).not.toHaveBeenCalled();
+  });
+});
+
+describe('PhotosFilter: on the map', () => {
+  @Component({ template: '' })
+  class MapPage {
+    readonly filter = new PhotosFilter(signal<Level>('map'));
+  }
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    places.mockReset();
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  async function openMap(url: string) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideWebCore(),
+        provideRouter([{ path: 'map', component: MapPage }]),
+        { provide: AuthService, useValue: { personal: () => false, activeFamily: () => null } },
+        { provide: PeopleApi, useValue: {} },
+        { provide: TagsApi, useValue: {} },
+        { provide: MapApi, useValue: { place: places } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    const { filter } = await harness.navigateByUrl(url, MapPage);
+    const router = TestBed.inject(Router);
+    return { filter, router, params: () => router.parseUrl(router.url).queryParams };
+  }
+
+  it('the place is what is open and no condition: it is not listed, named or cleared', async () => {
+    const { filter, params } = await openMap(
+      '/map?place=3.1.2&kind=photo&q=sea&at=2020&view=3/1/1',
+    );
+    TestBed.tick();
+    expect(filter.conditions().map(({ key }) => key)).toEqual(['kind']);
+    expect(places).not.toHaveBeenCalled();
+    filter.clear();
+    await pass(1);
+    // The month to go back to and the position stay too.
+    expect(params()).toEqual({ place: '3.1.2', q: 'sea', at: '2020', view: '3/1/1' });
+    filter.clearAll();
+    await pass(1);
+    expect(params()).toEqual({ place: '3.1.2', at: '2020', view: '3/1/1' });
+  });
+
+  it('a step of the map itself does not stop what is being typed', async () => {
+    const { filter, router, params } = await openMap('/map');
+    filter.type('se');
+    await router.navigate([], { queryParams: { view: '3/1/1' }, info: MAP_STEP });
+    filter.type('sea');
+    await pass(SEARCH_MS);
+    expect(params()).toEqual({ q: 'sea', view: '3/1/1' });
   });
 });

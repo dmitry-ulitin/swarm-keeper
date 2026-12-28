@@ -6,6 +6,7 @@ export { FavoriteMarks } from './favorite-marks';
 export { OverviewStore } from './overview.store';
 export { type Period, type Year, nearestPeriod, yearsOf } from './periods';
 export { MapApi, type MapBounds, type MapCircle, type MapPlace, type MapSummary } from './map-api';
+export { MapStore } from './map.store';
 export { isCells, overlaps } from './place-cells';
 export { type PlaceTitle, placeLine, placeTitle } from './place-title';
 export { MAX_IDS, chunks } from './requests';

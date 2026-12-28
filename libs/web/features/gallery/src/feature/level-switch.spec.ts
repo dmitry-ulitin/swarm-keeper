@@ -50,8 +50,10 @@ describe('LevelSwitch', () => {
       Array.from(el.querySelectorAll('[aria-current="page"]')).map((a) =>
         a.getAttribute('data-test'),
       );
-    expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('Years, months or all photos');
-    expect(texts()).toEqual(['Years', 'Months', 'All photos']);
+    expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe(
+      'Years, months, all photos or the map',
+    );
+    expect(texts()).toEqual(['Years', 'Months', 'All photos', 'Map']);
     expect(marked()).toEqual(['level-all']);
     fixture.componentInstance.level.set('years');
     await fixture.whenStable();
@@ -65,6 +67,7 @@ describe('LevelSwitch', () => {
       'Годы',
       'Месяцы',
       'Все фото',
+      'Карта',
     ]);
   });
 
@@ -76,6 +79,17 @@ describe('LevelSwitch', () => {
     fixture.componentInstance.at.set(null);
     await fixture.whenStable();
     expect(href('months')).toBe('/months?favorite=yes');
+  });
+
+  it('takes the place to the map, and leaves the map without what belongs to it', async () => {
+    const { fixture, href } = await render({ url: '/?q=sea&place=3.1.2' });
+    expect(href('map')).toBe('/map?q=sea&place=3.1.2&at=2021-08');
+    expect(href('months')).toBe('/months?q=sea&place=3.1.2&at=2021-08');
+    await TestBed.inject(Router).navigateByUrl('/map?q=sea&place=3.1.2&near=24.1.1&view=3/1/1');
+    fixture.componentInstance.level.set('map');
+    await fixture.whenStable();
+    expect(href('all')).toBe('/?q=sea&at=2021-08');
+    expect(href('years')).toBe('/years?q=sea&at=2021');
   });
 
   it('a press is a new step in the history that says where it came from', async () => {

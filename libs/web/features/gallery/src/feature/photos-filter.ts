@@ -26,13 +26,20 @@ import {
   filterParams,
   parseFilter,
   placeTitle,
+  withoutPlace,
   sameFilter,
   searchText,
 } from '../data-access';
 import type { Condition, ConditionChange, Level, PeopleChoice, TagsChoice } from '../ui';
+import { MAP_STEP } from './map-address';
 
 /** Where each level of the photos page lives. */
-export const LEVEL_PATH: Record<Level, string> = { years: '/years', months: '/months', all: '/' };
+export const LEVEL_PATH: Record<Level, string> = {
+  years: '/years',
+  months: '/months',
+  all: '/',
+  map: '/map',
+};
 
 /** Typing settles this long before photos are searched for. */
 export const SEARCH_MS = 300;
@@ -81,10 +88,14 @@ export class PhotosFilter {
   }));
   /** The place of the filter as last read, and which it is. */
   private readonly knownPlace = signal<{ cells: string; place: MapPlace } | null>(null);
+  /** On the map the place is what is open there, and not a condition. */
+  private readonly listed = computed(() =>
+    this.level() === 'map' ? withoutPlace(this.value()) : this.value(),
+  );
   /** The conditions that are on, with the names of people, tags and the place. */
   readonly conditions = computed<Condition[]>(() => {
     const known = this.known();
-    return activeConditions(this.value()).map((condition) => {
+    return activeConditions(this.listed()).map((condition) => {
       if (condition.key === 'tag') {
         const tag = this.knownTags()?.find(({ name }) => sameTag(name, condition.value));
         return { ...condition, label: tag?.name ?? condition.value };
@@ -108,6 +119,7 @@ export class PhotosFilter {
     // Somebody goes elsewhere, maybe to a photo found before: a late search would bring them back.
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
       if (!(event instanceof NavigationStart) || this.waiting === undefined) return;
+      if (this.router.currentNavigation()?.extras.info === MAP_STEP) return;
       this.stopWaiting();
       this.typed.set(this.value().q);
     });
@@ -120,7 +132,7 @@ export class PhotosFilter {
       });
     });
     // So does a place.
-    const place = computed(() => this.value().place);
+    const place = computed(() => this.listed().place);
     effect(() => {
       const cells = place();
       if (cells === null || cells === 'none') return;
@@ -204,9 +216,9 @@ export class PhotosFilter {
     else this.change({ key, value: null });
   }
 
-  /** Takes all the conditions off; the search stays. */
+  /** Takes all the conditions off; the search stays, and so does what is open on the map. */
   clear(): void {
-    this.go({ ...NO_FILTER, q: this.asked().q });
+    this.go({ ...this.nothing(), q: this.asked().q });
   }
 
   /** Something was typed in the search field: searched for once typing rests. */
@@ -232,7 +244,11 @@ export class PhotosFilter {
   clearAll(): void {
     this.stopWaiting();
     this.typed.set('');
-    this.go(NO_FILTER);
+    this.go(this.nothing());
+  }
+
+  private nothing(): TimelineFilter {
+    return { ...NO_FILTER, place: this.level() === 'map' ? this.asked().place : null };
   }
 
   private stopWaiting(): void {
@@ -248,8 +264,9 @@ export class PhotosFilter {
     }
     this.asked.set(filter);
     void this.router.navigate([LEVEL_PATH[this.level()]], {
-      // The page keeps its place by itself: the one in the address was for opening it.
-      queryParams: { ...filterParams(filter), at: null },
+      // The page keeps its place by itself: the one in the address was for opening it. The map
+      // has none, and keeps it for the others.
+      queryParams: { ...filterParams(filter), ...(this.level() !== 'map' && { at: null }) },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });

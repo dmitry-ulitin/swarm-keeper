@@ -1,4 +1,14 @@
-export { type Level, LevelSwitch } from './level-switch';
+export { type Level, LevelSwitch, OFF_THE_MAP } from './level-switch';
+export { MapCanvas } from './map-canvas';
+export {
+  type Bounds,
+  MAP_ENGINE,
+  type MapCircle,
+  type MapEngine,
+  type MapEvents,
+  type MapFailure,
+  type MapView,
+} from './map-engine';
 export { MonthHeading } from './month-heading';
 export { monthOnly } from './month-name';
 export { NothingMatches } from './nothing-matches';

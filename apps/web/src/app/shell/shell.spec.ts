@@ -552,6 +552,9 @@ describe('Shell', () => {
       expect(navSection('/documents/x')).toBe('documents');
       expect(navSection('/years?at=2021')).toBe('photos');
       expect(navSection('/months')).toBe('photos');
+      expect(navSection('/map?view=3/46/9')).toBe('photos');
+      expect(navSection('/map/photos/x')).toBe('photos');
+      expect(navSection('/mapx')).toBeNull();
       expect(navSection('/documentsx')).toBeNull();
     });
 
@@ -561,6 +564,8 @@ describe('Shell', () => {
         '/?from=mail',
         '/years',
         '/months?at=2021',
+        '/map?view=3/46/9',
+        '/map/photos/x',
         '/photos/x',
         '/albums',
         '/albums/a',

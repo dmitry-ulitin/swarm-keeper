@@ -1,0 +1,133 @@
+// Tokens only. The map fills whatever it is given.
+:host {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: var(--map-water);
+}
+
+.host {
+  position: absolute;
+  inset: 0;
+  // A finger moves the map and never the page.
+  touch-action: none;
+}
+
+// The engine puts it over the map; the circles in it are placed by their middle.
+.circles {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+}
+
+.circle {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  inline-size: var(--map-circle);
+  block-size: var(--map-circle);
+  padding: 0;
+  border: var(--space-0) solid var(--surface-000);
+  border-radius: var(--radius-full);
+  background: var(--media-placeholder);
+  color: var(--ink-muted);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+}
+
+.circle.many {
+  inline-size: var(--map-circle-many);
+  block-size: var(--map-circle-many);
+}
+
+.circle img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.circle mat-icon {
+  display: block;
+  margin: auto;
+}
+
+.count {
+  position: absolute;
+  inset-block-end: calc(-1 * var(--space-1));
+  inset-inline-start: 50%;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--surface-000);
+  color: var(--ink);
+  font-size: var(--fa-fs-caption);
+  font-weight: var(--type-body-strong-weight);
+  line-height: var(--fa-lh-caption);
+  white-space: nowrap;
+  translate: -50%;
+}
+
+.circle:hover,
+.circle:focus-visible,
+.circle[aria-pressed='true'] {
+  z-index: 1;
+}
+
+.circle:hover {
+  border-color: var(--border-strong);
+}
+
+.circle[aria-pressed='true'] {
+  border-color: var(--brand);
+}
+
+.circle[aria-pressed='true'] .count {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.circle:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--space-0);
+}
+
+.zoom {
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline-start: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  border: thin solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface-000);
+  box-shadow: var(--shadow-sm);
+}
+
+.credits {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 var(--space-2);
+  margin: 0;
+  padding: var(--space-0) var(--space-2);
+  border-start-start-radius: var(--radius-sm);
+  background: var(--surface-000);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.credits a {
+  color: var(--ink-muted);
+}
+
+// Two fingers' breadth apart, or one is pressed for the other.
+@media (pointer: coarse) {
+  .zoom {
+    --mat-icon-button-state-layer-size: var(--hit-target-touch);
+  }
+}

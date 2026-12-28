@@ -32,6 +32,11 @@
                 "glob": "**/*.json",
                 "input": "src/i18n",
                 "output": "i18n"
+              },
+              {
+                "glob": "{maplibre-gl-worker.mjs,maplibre-gl.css}",
+                "input": "node_modules/maplibre-gl/dist",
+                "output": "maplibre"
               }
             ],
             "styles": [
