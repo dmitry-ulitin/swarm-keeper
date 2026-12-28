@@ -63,8 +63,11 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Invitation | Приглашение | An email with a link to join the family. |
 | Tile size: Small · Medium · Large | Размер плиток: мелкие · средние · крупные | How big photos are in the timeline, albums and the trash, on this device. |
 | Years · Months · All photos | Годы · Месяцы · Все фото | How closely the photos page looks at the archive: a tile per year, per month, or every photo. |
+| Map | Карта | Where the photos were taken, a circle for those near each other. |
+| Place | Место | Where a photo or video was taken: a town, its region and country; also an open circle of the map. |
+| No place | Без места | Photos and videos whose file has no coordinates. |
 | Timeline scale | Шкала ленты | The years and months along the edge of the timeline; press or drag to go there. |
-| Search | Поиск | Finds photos by words of a description, a tag, a person's name or an album's title. |
+| Search | Поиск | Finds photos by words of a description, a tag, a person's name, an album's title or the name of a place. |
 | Filter | Фильтр | Leaves only the photos that match on the photos page; what is on shows under the heading. |
 | Mine · Private | Мои · Личные | What the person uploaded; what only they see. |
 | Uploaded in the last 24 hours · 7 days · 30 days | Загружены за сутки · за неделю · за месяц | By upload time, whoever uploaded it; not by the date taken. |
@@ -84,6 +87,9 @@ The palette is warm and "papery": background `surface-100`, cards `surface-000`,
 - **The photo viewer** is always dark: `viewer-bg` and `on-viewer` in both themes.
 - **Borders:** dividers and cards — `border`; controls — `border-strong` (3:1 against the background in both themes).
 - Colors that must be told apart also differ in saturation or by a word: roles by decreasing fill weight, statuses by a label.
+- **The map** has colors of its own, `map-*`: quiet land, water and roads, so that the circles stand out in both themes.
+
+**Circles on the map** are round previews with their number on the lower edge: `map-circle` 44px, and `map-circle-many` 56px from a hundred photos up. The one that is open has a `brand` ring and number. © OpenStreetMap, Protomaps and GeoNames are always in sight in the corner of the map; their licences ask for it.
 
 ## Typography
 

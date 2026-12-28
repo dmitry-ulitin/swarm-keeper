@@ -1,6 +1,6 @@
 # A map of photos, and the names of places (A11h)
 
-**Status:** approved by the owner on 2026-12-28. Plan: `docs/superpowers/plans/2026-12-28-photo-map.md`.
+**Status:** built (approved by the owner on 2026-12-28). Plan: `docs/superpowers/plans/2026-12-28-photo-map.md`.
 
 The owner picked where the map comes from and how a place opens, and confirmed the behavior described to them. Items marked *(call)* are Claude's own decisions made while writing this down.
 
