@@ -135,6 +135,16 @@ export class MapCanvas {
     return count >= MANY;
   }
 
+  /** Puts the keyboard on a circle, or on the map when it is not there. */
+  focus(place: string | undefined): void {
+    const circle = this.buttons().find(
+      ({ nativeElement }) => nativeElement.dataset['place'] === place,
+    );
+    (circle?.nativeElement ?? this.host().nativeElement.querySelector('canvas'))?.focus({
+      preventScroll: true,
+    });
+  }
+
   protected zoom(by: number): void {
     const engine = this.engine();
     if (!engine) return;

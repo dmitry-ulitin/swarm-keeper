@@ -16,12 +16,25 @@
 }
 
 .area {
-  position: relative;
+  display: flex;
   flex: 1;
   min-block-size: 0;
   overflow: hidden;
   border: thin solid var(--border);
   border-radius: var(--radius-lg);
+}
+
+.world {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.panel {
+  flex: none;
+  inline-size: min(40%, calc(var(--fa-document-card) * 2));
+  border-inline-start: thin solid var(--border);
 }
 
 .map {
@@ -111,11 +124,20 @@
     margin-block-end: calc(-1 * var(--space-5));
   }
 
+  // The panel is a sheet from below, with the map still in sight above it.
   .area {
+    flex-direction: column;
     margin-inline: calc(-1 * var(--space-4));
     border-inline: none;
     border-block-end: none;
     border-radius: 0;
+  }
+
+  .panel {
+    inline-size: auto;
+    block-size: 50%;
+    border-inline-start: none;
+    border-block-start: thin solid var(--border);
   }
 
   // The credits need the whole width.

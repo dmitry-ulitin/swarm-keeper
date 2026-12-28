@@ -178,7 +178,19 @@ async function open(
         },
         // As in the app: the outlet belongs to the page beneath, which another page does not have yet.
         { path: 'elsewhere', component: Timeline },
-        { path: 'map', component: Timeline },
+        {
+          path: 'map',
+          component: AlbumHost,
+          children: [
+            { path: '', pathMatch: 'full', children: [] },
+            {
+              path: 'photos/:id',
+              component: ViewerPage,
+              providers: [ViewerStore, PhotoFacesStore],
+              canDeactivate: [keepUnsaved],
+            },
+          ],
+        },
         {
           path: 'beneath',
           component: AlbumHost,
@@ -727,6 +739,27 @@ describe('ViewerPage', () => {
       await v.settle();
       expect(v.api.restoreAssets).toHaveBeenCalledWith(['b']);
       expect(v.router.url).toBe('/photos/b');
+    });
+  });
+
+  describe('over the map', () => {
+    const URL = '/map/photos/b?place=8.1.1&view=3%2F1%2F1';
+
+    it('pages through the open place under the address of the map, and closes to it', async () => {
+      const v = await open(URL, { query: { place: '8.1.1' } });
+      expect(v.api.neighbors).toHaveBeenCalledWith('b', null, { place: '8.1.1' });
+      await v.key('ArrowRight');
+      expect(v.router.url).toBe('/map/photos/c?place=8.1.1&view=3%2F1%2F1');
+      await v.key('Escape');
+      expect(v.router.url).toBe('/map?place=8.1.1&view=3%2F1%2F1');
+      expect(v.timeline.reveal).toHaveBeenCalledExactlyOnceWith('c');
+    });
+
+    it('a photo moved to the trash leaves the panel, and the next one is shown', async () => {
+      const v = await open(URL);
+      await v.remove();
+      expect(v.timeline.removeLocally).toHaveBeenCalledWith(['b']);
+      expect(v.router.url).toBe('/map/photos/c?place=8.1.1&view=3%2F1%2F1');
     });
   });
 
@@ -1343,11 +1376,15 @@ describe('ViewerPage', () => {
       expect(api.tagged.tags).toEqual({ b: ['Дача'], c: ['Дача'] });
     });
 
-    it('both routes of the viewer ask before it is left', () => {
+    it('every route of the viewer asks before it is left', () => {
       const viewers = GALLERY_ROUTES.flatMap((route) => route.children ?? []).filter(
         ({ path }) => path === 'photos/:id',
       );
-      expect(viewers.map((route) => route.canDeactivate)).toEqual([[keepUnsaved], [keepUnsaved]]);
+      expect(viewers.map((route) => route.canDeactivate)).toEqual([
+        [keepUnsaved],
+        [keepUnsaved],
+        [keepUnsaved],
+      ]);
     });
   });
 });

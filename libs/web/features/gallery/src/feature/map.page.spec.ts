@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { Component, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -19,7 +19,9 @@ import {
   type MapCircle,
   type MapPlace,
   MapStore,
+  type MonthView,
   type TimelineFilter,
+  TimelineStore,
 } from '../data-access';
 import { MapPage } from './map.page';
 import { FEATURE, FakeMap, fileLoader, literalText } from './testing';
@@ -33,8 +35,8 @@ const circle = (place: string, change: Partial<MapCircle> = {}): MapCircle => ({
   ...{ place, latitude: 46, longitude: 9, count: 5, assetId: 'a' },
   ...change,
 });
-const placeOf = (bounds: MapBounds | null): MapPlace => ({
-  ...{ count: bounds ? 5 : 0, town: null, region: null, country: null },
+const placeOf = (bounds: MapBounds | null, count = 5): MapPlace => ({
+  ...{ count: bounds ? count : 0, town: null, region: null, country: null },
   ...{ towns: [], otherTowns: 0, bounds },
 });
 
@@ -55,23 +57,49 @@ function fakeStore() {
   };
 }
 
+/** The photos of the open place: as many as there are in `count`. */
+function fakeTimeline() {
+  const count = signal(5);
+  return {
+    count,
+    months: computed(
+      () =>
+        [
+          { month: '2024-08', photos: count(), videos: 0, ratio: 5, items: [], status: 'idle' },
+        ] as unknown as MonthView[],
+    ),
+    loaded: signal(true),
+    error: signal(false),
+    revealing: signal(null),
+    revealed: vi.fn(),
+    apply: vi.fn<(filter: TimelineFilter) => void>(),
+    want: vi.fn(),
+    retry: vi.fn(),
+    load: vi.fn(),
+  };
+}
+
 async function render(
   url: string,
   o: {
     lang?: 'en' | 'ru';
     family?: boolean;
     set?: (store: ReturnType<typeof fakeStore>) => void;
-    place?: (place: string) => Promise<MapPlace>;
+    place?: (place: string, query?: object) => Promise<MapPlace>;
   } = {},
 ) {
-  const [store, map] = [fakeStore(), new FakeMap()];
+  const [store, timeline, map] = [fakeStore(), fakeTimeline(), new FakeMap()];
   o.set?.(store);
   const api = { place: vi.fn(o.place ?? (async () => placeOf(LECCO))) };
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
       provideRouter([
-        { path: 'map', component: MapPage },
+        {
+          path: 'map',
+          component: MapPage,
+          children: [{ path: 'photos/:id', component: Elsewhere }],
+        },
         { path: '**', component: Elsewhere },
       ]),
       provideIcons(),
@@ -91,7 +119,12 @@ async function render(
     ],
   });
   TestBed.overrideComponent(MapPage, {
-    set: { providers: [{ provide: MapStore, useValue: store }] },
+    set: {
+      providers: [
+        { provide: MapStore, useValue: store },
+        { provide: TimelineStore, useValue: timeline },
+      ],
+    },
   });
   TestBed.inject(AppearanceService).setLang(o.lang ?? 'en');
   const harness = await RouterTestingHarness.create('/before');
@@ -107,7 +140,8 @@ async function render(
   const get = (hook: string) => el.querySelector<HTMLElement>(`[data-test="${hook}"]`);
   const router = TestBed.inject(Router);
   const params = () => router.parseUrl(router.url).queryParams;
-  return { store, map, api, el, get, router, params, settle };
+  const circleAt = (place: string) => el.querySelector<HTMLElement>(`[data-place="${place}"]`)!;
+  return { store, timeline, map, api, el, get, circleAt, router, params, settle };
 }
 
 describe('MapPage', () => {
@@ -302,6 +336,166 @@ describe('MapPage', () => {
     const { get, store } = await render('/map', { family: false });
     expect(get('no-family')).not.toBeNull();
     expect(store.apply).not.toHaveBeenCalled();
+  });
+
+  describe('the open place', () => {
+    const esc = (on: EventTarget = document.body) =>
+      on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    it('a press opens a circle, another press another one, in place', async () => {
+      const { store, circleAt, params, get, timeline, api, settle } = await render('/map?q=sea');
+      store.circles.set([circle('8.1.1'), circle('8.2.2')]);
+      await settle();
+      expect(get('map-panel')).toBeNull();
+      expect(timeline.apply).not.toHaveBeenCalled();
+      circleAt('8.1.1').click();
+      await settle();
+      expect(params()).toEqual({ q: 'sea', place: '8.1.1' });
+      expect(get('map-panel')).not.toBeNull();
+      expect(circleAt('8.1.1').getAttribute('aria-pressed')).toBe('true');
+      expect(timeline.apply).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: 'sea', place: '8.1.1' }),
+      );
+      circleAt('8.2.2').click();
+      await settle();
+      expect(params()['place']).toBe('8.2.2');
+      expect(api.place.mock.calls.map(([place]) => place)).toEqual(['8.1.1', '8.2.2']);
+      const location = TestBed.inject(Location);
+      location.back();
+      await vi.waitFor(() => expect(location.path()).toBe('/before'));
+    });
+
+    it('the name of an earlier place is dropped', async () => {
+      const answers: ((place: MapPlace) => void)[] = [];
+      const { store, circleAt, get, settle } = await render('/map', {
+        place: () => new Promise((resolve) => answers.push(resolve)),
+      });
+      store.circles.set([circle('8.1.1'), circle('8.2.2')]);
+      await settle();
+      circleAt('8.1.1').click();
+      await settle();
+      circleAt('8.2.2').click();
+      await settle();
+      const town = (en: string) => ({ ...placeOf(LECCO), town: { en, ru: en } });
+      answers[1]!(town('Second'));
+      await settle();
+      answers[0]!(town('First'));
+      await settle();
+      expect(get('panel-title')!.textContent?.trim()).toBe('Second');
+    });
+
+    it('closes by its button, which gives the focus back, by Escape and by the empty map', async () => {
+      const { circleAt, get, map, params, settle } = await render('/map');
+      const open = async () => {
+        circleAt('8.1.1').click();
+        await settle();
+        expect(params()).toEqual({ place: '8.1.1' });
+      };
+      await open();
+      get('panel-close')!.click();
+      await settle();
+      expect(params()).toEqual({});
+      expect(get('map-panel')).toBeNull();
+      expect(document.activeElement).toBe(circleAt('8.1.1'));
+      await open();
+      esc();
+      await settle();
+      expect(params()).toEqual({});
+      await open();
+      map.events.pressed();
+      await settle();
+      expect(params()).toEqual({});
+    });
+
+    it('Escape for a photo over the map, a field or a menu leaves the panel', async () => {
+      const { router, params, settle, el } = await render('/map?place=8.1.1');
+      const menu = document.createElement('div');
+      menu.setAttribute('role', 'menu');
+      document.body.append(menu);
+      esc(menu);
+      menu.remove();
+      esc(el.querySelector('input')!);
+      await router.navigateByUrl('/map/photos/a?place=8.1.1');
+      esc();
+      await settle();
+      expect(params()).toEqual({ place: '8.1.1' });
+    });
+
+    it('zooming leaves it alone and marks every circle with some of its photos', async () => {
+      const { store, circleAt, api, timeline, map, settle } = await render('/map?place=8.1.1');
+      const [asked, applied] = [api.place.mock.calls.length, timeline.apply.mock.calls.length];
+      store.circles.set([circle('9.2.2'), circle('9.3.3_4.4'), circle('9.4.4')]);
+      map.move({ zoom: 6, latitude: 46, longitude: 9 });
+      await settle();
+      const marked = ['9.2.2', '9.3.3_4.4', '9.4.4'].map((place) =>
+        circleAt(place).getAttribute('aria-pressed'),
+      );
+      expect(marked).toEqual(['true', 'true', 'false']);
+      expect(api.place).toHaveBeenCalledTimes(asked);
+      expect(timeline.apply).toHaveBeenCalledTimes(applied);
+    });
+
+    it('another condition narrows it, and closes it when nothing is left', async () => {
+      const { router, get, api, params, settle } = await render('/map?place=8.1.1', {
+        place: async (_, query) => placeOf('favorite' in query! ? null : LECCO),
+      });
+      await router.navigateByUrl('/map?place=8.1.1&kind=photo');
+      await settle();
+      expect(api.place).toHaveBeenLastCalledWith('8.1.1', { kind: 'photo' });
+      expect(get('map-panel')).not.toBeNull();
+      await router.navigateByUrl('/map?place=8.1.1&favorite=yes');
+      await settle();
+      expect(params()).toEqual({ favorite: 'yes' });
+      expect(get('map-panel')).toBeNull();
+    });
+
+    it('Zoom in brings the map to its photos', async () => {
+      const { get, map } = await render('/map?place=8.1.1&view=3/1/1');
+      get('panel-zoom')!.click();
+      expect(map.went).toEqual([LECCO]);
+    });
+
+    it('a pressed circle that the panel would push off the map is brought back', async () => {
+      const { circleAt, map, settle } = await render('/map');
+      circleAt('8.1.1').click();
+      await settle();
+      // The map has become narrower.
+      map.move(map.now, { west: 10, south: 40, east: 15, north: 50 });
+      expect(map.went).toEqual([{ ...map.now, latitude: 46, longitude: 9 }]);
+      map.move(map.now, { west: 10, south: 40, east: 15, north: 50 });
+      expect(map.went).toHaveLength(1);
+    });
+
+    it('photos that leave it or come into it are counted again, once', async () => {
+      const { store, timeline, api, settle } = await render('/map?place=8.1.1&view=3/1/1');
+      const asked = api.place.mock.calls.length;
+      expect(store.load).not.toHaveBeenCalled();
+      timeline.count.set(4);
+      await settle();
+      expect(store.load).toHaveBeenCalledOnce();
+      expect(api.place).toHaveBeenCalledTimes(asked + 1);
+      // The server says otherwise: it is not asked for ever.
+      await settle();
+      expect(store.load).toHaveBeenCalledOnce();
+      timeline.count.set(5);
+      await settle();
+      expect(api.place).toHaveBeenCalledTimes(asked + 1);
+    });
+
+    it('"Show on map" of a photo over the map goes to that place', async () => {
+      const { router, store, map, params, settle } = await render('/map?view=3/1/1');
+      await router.navigateByUrl('/map/photos/a?view=3/1/1');
+      await router.navigateByUrl('/map?near=24.65536.65536&view=14/46/9');
+      await settle();
+      expect(map.went).toEqual([{ zoom: 14, latitude: 46, longitude: 9 }]);
+      // The circles known are still those of where the map was.
+      expect(params()['near']).toBeDefined();
+      map.move({ zoom: 14, latitude: 46, longitude: 9 });
+      store.circles.set([circle('8.1.1')]);
+      await settle();
+      expect(params()['place']).toBe('8.1.1');
+      expect(params()['near']).toBeUndefined();
+    });
   });
 
   it('has no text of its own in the template', () =>

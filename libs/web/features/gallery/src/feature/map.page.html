@@ -31,67 +31,87 @@
     }
 
     <div class="area">
-      @if (failure(); as why) {
-        <div class="card" role="alert" data-test="map-failed">
-          @switch (why) {
-            @case ('file') {
-              <p>{{ 'gallery.map.noFile' | transloco }}</p>
+      <div class="world">
+        @if (failure(); as why) {
+          <div class="card" role="alert" data-test="map-failed">
+            @switch (why) {
+              @case ('file') {
+                <p>{{ 'gallery.map.noFile' | transloco }}</p>
+              }
+              @case ('browser') {
+                <p>{{ 'gallery.map.noBrowser' | transloco }}</p>
+              }
+              @default {
+                <p>{{ 'gallery.loadError' | transloco }}</p>
+                <button
+                  matButton="outlined"
+                  type="button"
+                  data-test="map-retry"
+                  (click)="failure.set(null)"
+                >
+                  {{ 'gallery.retry' | transloco }}
+                </button>
+              }
             }
-            @case ('browser') {
-              <p>{{ 'gallery.map.noBrowser' | transloco }}</p>
-            }
-            @default {
-              <p>{{ 'gallery.loadError' | transloco }}</p>
-              <button
-                matButton="outlined"
-                type="button"
-                data-test="map-retry"
-                (click)="failure.set(null)"
-              >
-                {{ 'gallery.retry' | transloco }}
-              </button>
-            }
+          </div>
+        } @else if (start(); as start) {
+          <sk-map-canvas
+            class="map"
+            [circles]="store.circles()"
+            [marked]="marked()"
+            [start]="start"
+            [lang]="lang()"
+            (moved)="moved($event)"
+            (picked)="open($event)"
+            (pressed)="close(false)"
+            (failed)="failure.set($event)"
+          />
+        }
+        <div role="status">
+          @if (unmatched()) {
+            <div class="card">
+              <sk-nothing-matches
+                [q]="filter.value().q"
+                [filtered]="!!filter.conditions().length"
+                (cleared)="clearNone()"
+              />
+            </div>
+          } @else if (unplaced()) {
+            <div class="card" data-test="map-empty">
+              <h2>{{ 'gallery.map.empty.title' | transloco }}</h2>
+              <p>{{ 'gallery.map.empty.text' | transloco }}</p>
+            </div>
           }
         </div>
-      } @else if (start(); as start) {
-        <sk-map-canvas
-          class="map"
-          [circles]="store.circles()"
-          [marked]="marked()"
-          [start]="start"
-          [lang]="lang()"
-          (moved)="moved($event)"
-          (failed)="failure.set($event)"
-        />
-      }
-      <div role="status">
-        @if (unmatched()) {
-          <div class="card">
-            <sk-nothing-matches
-              [q]="filter.value().q"
-              [filtered]="!!filter.conditions().length"
-              (cleared)="clearNone()"
-            />
-          </div>
-        } @else if (unplaced()) {
-          <div class="card" data-test="map-empty">
-            <h2>{{ 'gallery.map.empty.title' | transloco }}</h2>
-            <p>{{ 'gallery.map.empty.text' | transloco }}</p>
-          </div>
+        @if (store.unplaced() > 0) {
+          <a
+            class="no-place"
+            data-test="no-place"
+            routerLink="/"
+            [queryParams]="noPlace"
+            queryParamsHandling="merge"
+            >{{ 'gallery.map.noPlace' | transloco: { count: store.unplaced() } }}</a
+          >
         }
       </div>
-      @if (store.unplaced() > 0) {
-        <a
-          class="no-place"
-          data-test="no-place"
-          routerLink="/"
-          [queryParams]="noPlace"
-          queryParamsHandling="merge"
-          >{{ 'gallery.map.noPlace' | transloco: { count: store.unplaced() } }}</a
-        >
+      @if (place(); as cells) {
+        @if (!failure()) {
+          <sk-map-panel
+            class="panel"
+            [cells]="cells"
+            [place]="info()?.cells === cells ? info()!.place : null"
+            [failed]="infoFailed()"
+            [focused]="pressed"
+            (closed)="close(true)"
+            (zoomed)="canvas()?.go($event)"
+            (retried)="readInfo()"
+          />
+        }
       }
     </div>
   } @else {
     <p data-test="no-family">{{ 'gallery.noFamily' | transloco }}</p>
   }
 </section>
+
+<router-outlet />

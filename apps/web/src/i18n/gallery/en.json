@@ -38,7 +38,12 @@
       "text": "These photos have no coordinates. A phone usually records them when the camera may use the location."
     },
     "noFile": "The map is not installed on the server. Years, Months and All photos work as usual.",
-    "noBrowser": "This browser cannot show the map."
+    "noBrowser": "This browser cannot show the map.",
+    "zoomTo": "Zoom in",
+    "toTimeline": "Show in timeline",
+    "close": "Close",
+    "count": "{count, plural, one {# photo} other {# photos}}",
+    "towns": "{names} and {count, plural, one {# more place} other {# more places}}"
   },
   "scale": {
     "label": "Years and months"

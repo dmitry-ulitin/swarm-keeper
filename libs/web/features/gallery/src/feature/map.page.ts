@@ -11,13 +11,14 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
 import {
   MapApi,
-  type MapBounds,
+  type MapPlace,
   MapStore,
+  TimelineStore,
   filterQuery,
   isCells,
   narrows,
@@ -29,40 +30,53 @@ import {
   FilterChips,
   type Level,
   MapCanvas,
+  type MapCircle,
   type MapFailure,
   type MapView,
   NothingMatches,
   OFF_THE_MAP,
 } from '../ui';
 import { MapAddress, parseView } from './map-address';
+import { MapPanel } from './map-panel';
 import { PhotosDrop } from './photos-drop';
 import { PhotosFilter } from './photos-filter';
 import { PhotosHeading } from './photos-heading';
-import { wasSwitched } from './photos-place';
+import { pathOf, wasSwitched } from './photos-place';
+
+/** Whether a circle is on this part of the map. */
+function within({ latitude, longitude }: MapCircle, { west, south, east, north }: Bounds): boolean {
+  const around = longitude - 360 * Math.floor((longitude - west) / 360);
+  return latitude >= south && latitude <= north && around <= (east < west ? east + 360 : east);
+}
 
 /**
  * `/map`: where the photos and videos were taken, a circle for those near each other. The address
  * holds the position (`view`) and the open place (`place`); `near` asks for the circle around a
- * photo.
+ * photo. The photos of the open place are beside the map, in a `TimelineStore` of the page, over
+ * which the viewer (`/map/photos/:id`) works as it does over the timeline.
  */
 @Component({
   selector: 'sk-map-page',
   imports: [
     FilterChips,
     MapCanvas,
+    MapPanel,
     MatButtonModule,
     NothingMatches,
     PhotosHeading,
     RouterLink,
+    RouterOutlet,
     TranslocoPipe,
   ],
   templateUrl: './map.page.html',
   styleUrl: './map.page.scss',
-  providers: [MapStore],
+  providers: [MapStore, TimelineStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown.escape)': 'escape($event)' },
 })
 export class MapPage {
   protected readonly store = inject(MapStore);
+  private readonly photos = inject(TimelineStore);
   private readonly api = inject(MapApi);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -80,7 +94,7 @@ export class MapPage {
   protected readonly noPlace = { ...OFF_THE_MAP, at: null, place: 'none' };
 
   protected readonly heading = viewChild(PhotosHeading);
-  private readonly canvas = viewChild(MapCanvas);
+  protected readonly canvas = viewChild(MapCanvas);
   protected readonly failure = signal<MapFailure | null>(null);
 
   /** The cells of the open place. */
@@ -96,16 +110,25 @@ export class MapPage {
       .flatMap((circle) => (overlaps(circle.place, place) ? [circle.place] : []));
   });
 
-  /** Where the place the page came with is, while no position is known; undefined: not read yet. */
-  private readonly placed = signal<MapBounds | null | undefined>(undefined);
+  /** What the open place is called, how many are there and where, as last read. */
+  protected readonly info = signal<{ cells: string; place: MapPlace } | null>(null);
+  protected readonly infoFailed = signal(false);
+  private infoTurn = 0;
+  /** The place was opened by a press of a circle here, and not by the address. */
+  protected pressed = false;
+  /** The circle just pressed: the panel makes the map smaller, and must not push it out. */
+  private kept: MapCircle | null = null;
+  /** On the way to a photo's place: the circles known are still those of where the map was. */
+  private readonly travelling = signal(false);
+  private opened = false;
   /** Where the map opens; it is not asked for again. */
   protected readonly start = linkedSignal<MapView | Bounds | null, MapView | Bounds | null>({
     source: () => {
       const view = parseView(this.params().get('view'));
       if (view) return view;
-      const placed = this.place() === null ? null : this.placed();
-      if (placed === undefined || !this.store.loaded()) return null;
-      return placed ?? this.store.bounds();
+      const naming = this.place() !== null && !this.info() && !this.infoFailed();
+      if (naming || !this.store.loaded()) return null;
+      return this.info()?.place.bounds ?? this.store.bounds();
     },
     computation: (now, before) => before?.value ?? now,
   });
@@ -137,16 +160,47 @@ export class MapPage {
     });
     this.openNear();
     this.followSearch();
-    if (this.place() !== null && !parseView(this.params().get('view'))) void this.readPlace();
+    this.showPlace();
   }
 
   protected moved({ view, area }: { view: MapView; area: Bounds }): void {
+    this.travelling.set(false);
     this.store.look(area, view.zoom);
     // Where it opens is no move of the person's.
     if (this.opened) this.address.moved(view);
     this.opened = true;
+    const kept = this.kept;
+    this.kept = null;
+    if (kept && !within(kept, area)) {
+      this.canvas()?.go({ ...view, latitude: kept.latitude, longitude: kept.longitude });
+    }
   }
-  private opened = false;
+
+  protected open(circle: MapCircle): void {
+    // The panel is there already, or the map becomes smaller.
+    if (this.place() === null) {
+      this.pressed = true;
+      this.kept = circle;
+    }
+    this.address.set({ place: circle.place });
+  }
+
+  protected close(refocus: boolean): void {
+    if (this.place() === null) return;
+    if (refocus) this.canvas()?.focus(this.marked()[0]);
+    this.pressed = false;
+    this.kept = null;
+    this.address.set({ place: null });
+  }
+
+  /** Unless it is meant for a photo over the map, a field, a menu or a dialog. */
+  protected escape(event: Event): void {
+    if (event.defaultPrevented || pathOf(this.router.url) !== '/map') return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('input, textarea, [role="menu"], [role="dialog"], .cdk-overlay-container'))
+      return;
+    this.close(true);
+  }
 
   /** The button that cleared the filter or the search is gone, and the keyboard's place with it. */
   protected clearNone(): void {
@@ -156,17 +210,69 @@ export class MapPage {
     else this.heading()?.focusFilter();
   }
 
-  private async readPlace(): Promise<void> {
+  /** Reads what the open place is; one with nothing left in it closes. */
+  protected async readInfo(): Promise<void> {
+    const mine = ++this.infoTurn;
+    const cells = this.place();
+    this.infoFailed.set(false);
+    if (cells === null) return;
     const query = filterQuery(withoutPlace(this.filter.value()), new Date());
-    const place = await this.api.place(this.place()!, query).catch(() => null);
-    this.placed.set(place?.bounds ?? null);
+    const place = await this.api.place(cells, query).catch(() => null);
+    if (mine !== this.infoTurn) return;
+    if (!place) this.infoFailed.set(true);
+    else if (place.count === 0) this.close(false);
+    if (place) this.info.set({ cells, place });
+  }
+
+  /** The panel follows the place, the search and the filter, and what happens to its photos. */
+  private showPlace(): void {
+    effect(() => {
+      const filter = this.filter.value();
+      if (!this.family()) return;
+      untracked(() => {
+        void this.readInfo();
+        if (this.place() !== null) this.photos.apply(filter);
+      });
+    });
+    // A photo left the place or came into it: the circles and the count are no longer right.
+    let counted: number | null = null;
+    effect(() => {
+      const info = this.info();
+      if (info?.cells !== this.place() || !this.photos.loaded()) return;
+      const count = this.photos
+        .months()
+        .reduce((sum, { photos, videos }) => sum + photos + videos, 0);
+      const known = counted ?? info?.place.count;
+      if (count === info?.place.count || count === known) {
+        counted = count;
+        return;
+      }
+      counted = count;
+      untracked(() => {
+        this.store.load();
+        void this.readInfo();
+      });
+    });
   }
 
   /** Opens the circle that holds the cell in `near`, once the circles there are known. */
   private openNear(): void {
+    // From a photo over the map: the page is there already, and goes to the place.
+    let sought: string | null = null;
+    effect(() => {
+      const [near, view] = [this.params().get('near'), parseView(this.params().get('view'))];
+      const again = near === null || near === sought;
+      sought = near;
+      if (again || !view || !untracked(this.canvas) || !this.opened) return;
+      untracked(() => {
+        this.travelling.set(true);
+        this.canvas()?.go(view);
+      });
+    });
     effect(() => {
       const near = this.params().get('near');
-      if (near === null || (isCells(near) && !this.store.ready())) return;
+      if (near === null || this.travelling()) return;
+      if (isCells(near) && !this.store.ready()) return;
       const circle = this.store.circles().find(({ place }) => overlaps(place, near));
       untracked(() => this.address.set({ near: null, ...(circle && { place: circle.place }) }));
     });

@@ -80,7 +80,8 @@ const NO_QUERY: FilterQuery = {};
  * the URL, so Back leaves the viewer. Esc or close returns to the timeline.
  *
  * Under `/albums/:albumId/photos/:id` the same viewer pages through the album instead, over the
- * album page, and offers Remove from album and Make cover.
+ * album page, and offers Remove from album and Make cover. Under `/map/photos/:id` it lies over
+ * the map and pages through the open place.
  */
 @Component({
   selector: 'sk-viewer-page',
@@ -135,6 +136,8 @@ export class ViewerPage implements MayLeave {
   /** The album the viewer pages through (its route's parent), or null on the timeline. */
   private readonly albumId =
     inject(ActivatedRoute).parent?.snapshot.paramMap.get('albumId') ?? null;
+  /** The page beneath that is neither an album nor the timeline. */
+  private readonly overMap = inject(ActivatedRoute).parent?.routeConfig?.path === 'map';
   /** The album page beneath, when there is one. */
   private readonly album = this.albumId ? inject(AlbumStore, { optional: true }) : null;
   /** The caller's own photo, in the timeline (an album keeps its own actions). */
@@ -380,8 +383,12 @@ export class ViewerPage implements MayLeave {
     if (!(await this.mayLeave())) return;
     if (this.fromTile) this.location.back();
     else if (this.albumId) void this.router.navigateByUrl(`/albums/${this.albumId}`);
-    // The timeline's filter is in the address, and stays there.
-    else void this.router.navigate(['/'], { queryParamsHandling: 'preserve' });
+    // The filter of the timeline or the map is in the address, and stays there.
+    else {
+      void this.router.navigate([this.overMap ? '/map' : '/'], {
+        queryParamsHandling: 'preserve',
+      });
+    }
   }
 
   protected retry(): void {
@@ -585,9 +592,10 @@ export class ViewerPage implements MayLeave {
     this.snackBar.open(message, undefined, { duration: UNDO_MS });
   }
 
-  /** The viewer's route for `id`: under the album, or under the timeline. */
+  /** The viewer's route for `id`: under the album, the map, or the timeline. */
   private path(id: string): string[] {
-    return this.albumId ? ['/albums', this.albumId, 'photos', id] : ['/photos', id];
+    if (this.albumId) return ['/albums', this.albumId, 'photos', id];
+    return [this.overMap ? '/map/photos' : '/photos', id];
   }
 
   /** A scoped key for the snack-bar; the keys are listed at the top for transloco-keys-manager. */
