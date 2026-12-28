@@ -135,6 +135,15 @@ describe('TagField', () => {
     expect(host.picked).toEqual([]);
   });
 
+  it('pending is what take() would give', async () => {
+    const { host, type } = await render();
+    expect(host.field().pending()).toBe('');
+    await type(' Море ');
+    expect(host.field().pending()).toBe('Море');
+    host.field().take();
+    expect(host.field().pending()).toBe('');
+  });
+
   it('full: disabled, with its reason as the placeholder', async () => {
     const { host, input, settle } = await render();
     expect(input.placeholder).toBe('Добавить тег');

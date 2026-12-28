@@ -30,6 +30,7 @@ import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, aPerson, fileLoader, literalText, tile } from './testing';
 import { LONG_PRESS_MS, TimelinePage } from './timeline.page';
 import { AddToAlbum } from './add-to-album';
+import { PhotoTagging } from './photo-tagging';
 
 /** The months of `items`, all loaded, with other counts or states where `months` gives them. */
 function monthsOf(items: TimelineItem[], months: Partial<MonthView>[]): MonthView[] {
@@ -130,6 +131,9 @@ function fakeStore(items: TimelineItem[], given: Partial<MonthView>[]) {
       return chosen.length > 0 && chosen.every((item) => item.favorite);
     }),
     starSelected: vi.fn<(favorite: boolean) => Promise<string[]>>(async () => [...selected()]),
+    unselect: vi.fn((ids: readonly string[]) =>
+      selected.set(new Set([...selected()].filter((id) => !ids.includes(id)))),
+    ),
     query: signal<FilterQuery>({}),
     items: list,
     states,
@@ -180,6 +184,8 @@ async function render(
     /** What the move-to-trash confirmation answers. */
     confirm?: boolean;
     add?: { run: ReturnType<typeof vi.fn> };
+    /** The ids done with, once Tags has asked. */
+    tagging?: (ids: readonly string[]) => Promise<string[]>;
     /** Which action of a two-action snack is taken (its index), if any. */
     choose?: number;
     /** The summary is still on its way. */
@@ -228,6 +234,7 @@ async function render(
       { provide: TagsApi, useValue: { list: tags } },
       { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: MatDialog, useValue: { open: dialog } },
+      { provide: PhotoTagging, useValue: { selection: o.tagging ?? (async () => []) } },
       { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
     ],
   });
@@ -2050,6 +2057,37 @@ describe('TimelinePage', () => {
       (el.querySelector('[data-test="selection-add"]') as HTMLElement).click();
       await vi.waitFor(() => expect(store.patchVisibility).toHaveBeenCalledWith(['a'], 'family'));
       expect(store.clearSelection).not.toHaveBeenCalled();
+    });
+
+    it('Tags is in More for whoever may upload, not for a viewer; after Save the selection is cleared', async () => {
+      const tagging = vi.fn(async (ids: readonly string[]) => [...ids]);
+      const more = async (permissions: string[]) => {
+        const page = await render({ permissions, tagging });
+        for (const id of ['a', 'c']) page.store.toggle(id);
+        await page.fixture.whenStable();
+        (page.el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+        await page.fixture.whenStable();
+        return {
+          ...page,
+          tags: document.querySelector<HTMLElement>('[data-test="selection-tags"]'),
+        };
+      };
+      expect((await more(['asset:read'])).tags).toBeNull();
+      TestBed.resetTestingModule();
+      const { tags, store } = await more(['asset:read', 'asset:create']);
+      tags!.click();
+      await vi.waitFor(() => expect(store.selectedCount()).toBe(0));
+      expect(tagging).toHaveBeenCalledExactlyOnceWith(['a', 'c']);
+    });
+
+    it('what failed stays selected', async () => {
+      const { el, store, fixture } = await render({ tagging: async () => ['a'] });
+      for (const id of ['a', 'c']) store.toggle(id);
+      await fixture.whenStable();
+      (el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+      await fixture.whenStable();
+      document.querySelector<HTMLElement>('[data-test="selection-tags"]')!.click();
+      await vi.waitFor(() => expect([...store.selected()]).toEqual(['c']));
     });
 
     it('no Add to album without album:create', async () => {

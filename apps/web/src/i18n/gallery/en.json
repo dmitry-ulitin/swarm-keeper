@@ -37,6 +37,19 @@
     "failed": "Couldn't change the tags. Try again",
     "undoFailed": "Couldn't bring the tags back"
   },
+  "tagsDialog": {
+    "title": "{count, plural, one {Tags of # photo} other {Tags of # photos}}",
+    "all": "on all",
+    "some": "on {count} of {total}",
+    "willAdd": "will be on all",
+    "willRemove": "will be removed",
+    "add": "Put {name} on all",
+    "remove": "Take {name} off all",
+    "keep": "Leave {name} as it is",
+    "limit": "At most 20 tags at a time",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
   "filter": {
     "button": "Filter",
     "buttonActive": "{count, plural, one {Filter, # condition} other {Filter, # conditions}}",
@@ -195,6 +208,7 @@
     "delete": "Delete",
     "favorite": "Add to favorites",
     "unfavorite": "Remove from favorites",
+    "tags": "Tags",
     "share": "Show to family",
     "hide": "Make private",
     "addToAlbum": "Add to album",

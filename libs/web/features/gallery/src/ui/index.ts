@@ -42,3 +42,4 @@ export { FilterPanel } from './filter-panel';
 export type { Condition, ConditionChange, FilterSection } from './filter-panel';
 export type { FilterPerson, PeopleChoice } from './people-filter';
 export type { TagsChoice } from './tags-filter';
+export { TagsDialog, type TagsDialogData, type TagsDialogResult } from './tags.dialog';

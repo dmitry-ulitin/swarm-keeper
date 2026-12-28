@@ -51,6 +51,7 @@ import {
   type SharePrivateResult,
 } from '../ui';
 import { FavoriteStar } from './favorite-star';
+import { PhotoTagging } from './photo-tagging';
 import { TilePress } from './tile-press';
 
 /**
@@ -105,6 +106,7 @@ export class AlbumPage {
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
   private readonly favorites = inject(FavoriteStar);
+  private readonly tagging = inject(PhotoTagging);
 
   protected readonly lang = this.appearance.lang;
   /** Nobody else is in the family: nothing here speaks of private and family. */
@@ -115,6 +117,7 @@ export class AlbumPage {
   );
   /** Tiles can be selected by whoever sees them: viewers too, to download them. */
   protected readonly canSelect = computed(() => this.auth.permissions().includes('asset:read'));
+  protected readonly canTag = computed(() => this.auth.permissions().includes('asset:create'));
   protected readonly selecting = computed(
     () => this.store.selectedCount() > 0 || this.store.gathering(),
   );
@@ -240,6 +243,11 @@ export class AlbumPage {
 
   protected starSelection(favorite: boolean): void {
     void this.favorites.forSelection(() => this.store.starSelected(favorite), favorite, false);
+  }
+
+  /** Changes the tags of the selection; what could not be changed stays selected. */
+  protected async tagSelection(): Promise<void> {
+    this.store.unselect(await this.tagging.selection([...this.store.selected()]));
   }
 
   protected selectAll(): void {

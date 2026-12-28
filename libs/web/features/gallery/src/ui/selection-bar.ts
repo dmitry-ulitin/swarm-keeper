@@ -12,7 +12,7 @@ import { map } from 'rxjs';
 /**
  * Takes the page header's place while tiles are selected: how many, clear, Download and the page's
  * main action (Add to album or Remove from album) as labelled buttons, and the rest in a More menu
- * (favorites, who sees them, then Delete last, set apart: it is not an action to keep in plain sight), so the row
+ * (favorites, tags, who sees them, then Delete last, set apart: it is not an action to keep in plain sight), so the row
  * never overflows however many actions there are. On a phone the main action becomes an icon.
  */
 @Component({
@@ -52,6 +52,8 @@ export class SelectionBar {
   /** Offer Add to favorites, or Remove from favorites when all of them are. */
   readonly canFavorite = input(false);
   readonly allFavorite = input(false);
+  /** Offer Tags: the caller may change them. */
+  readonly canTag = input(false);
   readonly stop = output<void>();
   readonly selectAll = output<void>();
   readonly clear = output<void>();
@@ -64,6 +66,7 @@ export class SelectionBar {
   readonly download = output<void>();
   /** Whether the selected items are to be favorites. */
   readonly favorite = output<boolean>();
+  readonly tag = output<void>();
 
   /** Wider than a phone (37.5em, as in the viewer and the shell): actions show their labels. */
   protected readonly wide = toSignal(
@@ -82,6 +85,7 @@ export class SelectionBar {
     () =>
       this.canSelectAll() ||
       this.canFavorite() ||
+      this.canTag() ||
       this.canShare() ||
       this.canHide() ||
       this.canMakeDocument(),

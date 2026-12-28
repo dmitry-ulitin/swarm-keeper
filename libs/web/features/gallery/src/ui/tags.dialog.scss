@@ -1,0 +1,77 @@
+// Tokens only. As wide whatever the tags are, and never wider than the screen lets it.
+:host {
+  display: block;
+  inline-size: min(26em, 100vw - 2 * var(--space-4));
+}
+
+// A long list scrolls by itself: the field and what is said under it stay in sight.
+mat-dialog-content {
+  display: flex;
+  flex-direction: column;
+}
+
+ul {
+  flex: 0 1 auto;
+  min-block-size: calc(2 * var(--fa-row-h));
+  margin: 0 0 var(--space-3);
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--fa-row-h);
+  border-block-end: thin solid var(--border);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  padding-block: var(--space-1);
+}
+
+sk-tag-field,
+.limit {
+  flex: none;
+}
+
+.name {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.off {
+  text-decoration: line-through;
+}
+
+.state,
+.limit {
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+.touched .state {
+  color: var(--brand);
+}
+
+.limit {
+  margin: var(--space-1) 0 0;
+}
+
+li button {
+  flex: none;
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  :host {
+    --mat-icon-button-state-layer-size: var(--hit-target-touch);
+    --mat-button-filled-container-height: var(--hit-target-touch);
+    --mat-button-text-container-height: var(--hit-target-touch);
+  }
+}

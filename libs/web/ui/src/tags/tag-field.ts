@@ -47,9 +47,12 @@ export class TagField {
     suggestTags(this.suggestions(), this.chosen(), this.typed()),
   );
 
-  /** What is typed and not entered yet, trimmed, and clears it; '' when nothing. */
+  /** What is typed and not entered yet, trimmed; '' when nothing. */
+  readonly pending = computed(() => this.typed().trim());
+
+  /** The same, and clears it. */
   take(): string {
-    const text = this.typed().trim();
+    const text = this.pending();
     this.write('');
     return text;
   }

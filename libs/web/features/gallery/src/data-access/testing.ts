@@ -1,5 +1,11 @@
 // Test factories for albums and a stand-in for the server's tags: tests only.
-import type { Album, AlbumItem, TagChangeResult, TagList } from '@swarm-keeper/api-client';
+import type {
+  Album,
+  AlbumItem,
+  TagChangeResult,
+  TagCounts,
+  TagList,
+} from '@swarm-keeper/api-client';
 
 export const anAlbum = (id: string, change: Partial<Album> = {}): Album => ({
   id,
@@ -45,6 +51,19 @@ export class FakeTagsApi {
 
   async list(): Promise<TagList> {
     return { tags: this.names.map((name) => ({ name, photos: 1, documents: 0 })) };
+  }
+
+  /** What the counts were asked for. */
+  readonly counted: (readonly string[])[] = [];
+
+  async counts(ids: readonly string[]): Promise<TagCounts> {
+    this.counted.push(ids);
+    const on = new Map<string, { name: string; count: number }>();
+    for (const name of ids.flatMap((id) => this.tags[id] ?? [])) {
+      const known = on.get(name.toLowerCase());
+      on.set(name.toLowerCase(), { name: known?.name ?? name, count: (known?.count ?? 0) + 1 });
+    }
+    return { tags: [...on.values()].sort((a, b) => b.count - a.count) };
   }
 
   /** Photos that are there no more. */
