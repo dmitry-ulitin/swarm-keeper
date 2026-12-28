@@ -109,9 +109,26 @@ describe('PhotoTags', () => {
     field.dispatchEvent(new Event('input', { bubbles: true }));
     expect(said).toEqual(['open', '+Лес']);
     expect(document.activeElement).toBe(field);
+    // The first closes the suggestions.
+    await key('Escape');
     await key('Escape');
     expect(q('tag-field')).toBeNull();
     expect(document.activeElement).toBe(q('photo-tag-add'));
+  });
+
+  it('Escape closes the suggestions first and leaves what was typed; then the field', async () => {
+    const { q, press, key, settle } = await render([], { canEdit: true, suggestions: ['Дача'] });
+    await press(q('photo-tag-add')!);
+    const field = q('tag-field') as HTMLInputElement;
+    field.value = 'дач';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(document.querySelector('[data-test="tag-option"]')).not.toBeNull();
+    await key('Escape');
+    expect(document.querySelector('[data-test="tag-option"]')).toBeNull();
+    expect((q('tag-field') as HTMLInputElement | null)?.value).toBe('дач');
+    await key('Escape');
+    expect(q('tag-field')).toBeNull();
   });
 
   it('a removal answered late does not take the focus from where it went meanwhile', async () => {

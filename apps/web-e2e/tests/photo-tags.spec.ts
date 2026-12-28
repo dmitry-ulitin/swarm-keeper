@@ -111,6 +111,58 @@ test('asks before a changed description is lost, and Back still leads out', asyn
   await expect(tile(page, id)).toBeVisible();
 });
 
+test('a tag that could not be saved stays in the field; Delete on a tag keeps the photo', async ({
+  page,
+  lang,
+}, info) => {
+  const run = `${info.project.name}-${Date.now()}`;
+  await openLongTimeline(page, lang);
+  const [id] = (await newest(page, lang)) as [string];
+  await tagged(page, [id], `Dacha ${run}`);
+  await openInfo(page, id);
+  await page.locator(hook('photo-tag-add')).click();
+  const field = page.locator(hook('tag-field'));
+  await field.fill(`Volga ${run}`);
+  await page.route('**/api/v1/assets/tags', (route) => route.abort());
+  await field.press('Enter');
+  await expect(page.locator('mat-snack-bar-container')).toBeVisible();
+  await expect(field).toHaveValue(`Volga ${run}`);
+  await page.unroute('**/api/v1/assets/tags');
+  await field.press('Enter');
+  await expect(page.locator(hook('photo-tag'))).toHaveCount(2);
+  await expect(field).toHaveValue('');
+
+  await page.locator(hook('photo-tag-remove')).first().click();
+  await expect(page.locator(hook('photo-tag'))).toHaveCount(1);
+  await expect(page.locator(hook('photo-tag-remove'))).toBeFocused();
+  await page.keyboard.press('Delete');
+  await expect(page).toHaveURL(`/photos/${id}`);
+  await expect(page.locator(hook('photo-tag'))).toHaveCount(1);
+});
+
+test('Escape closes the suggestions first, then the field, then the viewer', async ({
+  page,
+  lang,
+}, info) => {
+  const tag = `Dacha ${info.project.name}-${Date.now()}`;
+  await openLongTimeline(page, lang);
+  const [id, other] = (await newest(page, lang)) as [string, string];
+  await tagged(page, [other], tag);
+  await openInfo(page, id);
+  await page.locator(hook('photo-tag-add')).click();
+  const field = page.locator(hook('tag-field'));
+  await field.pressSequentially(tag.slice(0, -1));
+  await expect(page.locator(hook('tag-option'))).toHaveText([tag]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator(hook('tag-option'))).toHaveCount(0);
+  await expect(field).toHaveValue(tag.slice(0, -1));
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
+  await expect(page).toHaveURL(`/photos/${id}`);
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL('/');
+});
+
 test('tags a selection, filters by it, takes the tag off, Undo', async ({ page, lang }, info) => {
   const tag = `Volga ${info.project.name}-${Date.now()}`;
   await openLongTimeline(page, lang);

@@ -1205,6 +1205,71 @@ describe('ViewerPage', () => {
       expect(v.snack).not.toHaveBeenCalled();
     });
 
+    it('Delete on a tag does not delete the photo', async () => {
+      const api = new FakeApi();
+      api.tagged.tags = { b: ['Дача', 'Лето'] };
+      const v = await informed('/photos/b', { api });
+      await click(v, 'photo-tag-remove');
+      // The cross of the next tag has the focus now.
+      for (const on of ['photo-tag-remove', 'photo-tag', 'photo-tag-add']) {
+        await v.key('Delete', {}, v.q(on)!);
+      }
+      expect(v.api.deleteAssets).not.toHaveBeenCalled();
+      expect(v.router.url).toBe('/photos/b');
+    });
+
+    describe('a tag that could not be added', () => {
+      const type = async (v: Opened, text: string) => {
+        const field = v.q('tag-field') as HTMLInputElement;
+        field.value = text;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await v.settle();
+        return field;
+      };
+      const offline = async () => {
+        const v = await informed('/photos/b');
+        await click(v, 'photo-tag-add');
+        v.api.tagged.before = () => {
+          throw { status: 0 };
+        };
+        return v;
+      };
+
+      it('is back in the field, and Enter tries again', async () => {
+        const v = await offline();
+        const field = await type(v, 'Дача у реки');
+        await v.key('Enter', {}, field);
+        expect(v.snack).toHaveBeenCalledOnce();
+        expect(field.value).toBe('Дача у реки');
+        v.api.tagged.before = () => undefined;
+        await v.key('Enter', {}, field);
+        expect(v.api.tagged.tags['b']).toEqual(['Дача у реки']);
+        expect(field.value).toBe('');
+      });
+
+      it('stands before what was typed meanwhile, and several are entered one by one', async () => {
+        const v = await offline();
+        const field = await type(v, 'Река, Лес, по');
+        expect(field.value.split(', ').toSorted()).toEqual(['Лес', 'Река', 'по'].toSorted());
+        expect(field.value).toMatch(/, по$/);
+        v.api.tagged.before = () => undefined;
+        await v.key('Enter', {}, field);
+        expect(v.api.tagged.tags['b']!.toSorted()).toEqual(['Лес', 'Река', 'по'].toSorted());
+      });
+
+      it('does not go to another photo', async () => {
+        const v = await offline();
+        let refuse!: (reason: unknown) => void;
+        v.api.tagged.before = () => new Promise((_, reject) => (refuse = reject));
+        await v.key('Enter', {}, await type(v, 'Дача'));
+        await click(v, 'viewer-next');
+        if (!v.q('tag-field')) await click(v, 'photo-tag-add');
+        refuse({ status: 0 });
+        await v.settle();
+        expect((v.q('tag-field') as HTMLInputElement).value).toBe('');
+      });
+    });
+
     it('under a tag, removing it keeps the photo on the screen and offers Undo; Next goes on', async () => {
       const api = new FakeApi();
       api.tagged.tags = { b: ['Дача', 'Лето'], c: ['Дача'] };

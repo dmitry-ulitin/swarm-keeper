@@ -66,6 +66,12 @@ export class PhotoTags {
     });
   }
 
+  /** The tag could not be added: it is in the field again, if the field is still open. */
+  giveBack(tag: string): void {
+    // One with a comma was picked from the list, not typed, and the field would split it.
+    if (!tag.includes(',')) this.field()?.giveBack(tag);
+  }
+
   protected show(): void {
     this.open.set(true);
     this.opening.emit();

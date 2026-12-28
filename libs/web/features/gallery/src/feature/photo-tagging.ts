@@ -37,10 +37,11 @@ export class PhotoTagging {
   /** The tags of a selection are being asked about: pressed again, nothing opens twice. */
   private asking = false;
 
-  /** Changes one photo's tags; says so when it fails, and offers Undo when `offerUndo`. */
-  async one(id: string, change: TagChange, offerUndo: boolean): Promise<void> {
+  /** Changes one photo's tags; false and a message when it fails; offers Undo when `offerUndo`. */
+  async one(id: string, change: TagChange, offerUndo: boolean): Promise<boolean> {
     const { changes, failure } = await this.edits.change([id], change);
     if (failure || offerUndo) this.tell(changes, failure);
+    return failure === null;
   }
 
   /** The dialog, the change, its message with Undo. The ids that are done with; [] when cancelled. */

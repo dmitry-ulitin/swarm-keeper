@@ -29,7 +29,7 @@
           [suggestions]="suggestions()"
           [chosen]="tags()"
           (picked)="add($event)"
-          (keydown.escape)="hide()"
+          (escaped)="hide()"
         />
       } @else {
         <button

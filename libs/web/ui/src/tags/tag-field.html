@@ -11,6 +11,7 @@
     [matAutocomplete]="list"
     (input)="onInput(field.value)"
     (keydown.enter)="onEnter($event)"
+    (keydown.escape)="onEscape()"
   />
   <mat-autocomplete #list="matAutocomplete" (optionSelected)="onSelected($event)">
     @for (option of options(); track option) {

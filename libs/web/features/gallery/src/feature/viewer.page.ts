@@ -157,6 +157,7 @@ export class ViewerPage implements MayLeave {
   protected readonly faces = inject(PhotoFacesStore);
   protected readonly answers = inject(FaceAnswers);
   private readonly people = viewChild(PhotoPeople);
+  private readonly tags = viewChild(PhotoTags);
   protected readonly draft = DRAFT;
   /** The photo whose people are shown: with Information open, and once it has its previews. */
   protected readonly peopled = computed(() => {
@@ -347,9 +348,11 @@ export class ViewerPage implements MayLeave {
     this.tagsInUse.set(tags.map(({ name }) => name));
   }
 
-  protected tag(name: string): void {
+  /** What was typed is not lost when it cannot be saved. */
+  protected async tag(name: string): Promise<void> {
     const id = this.store.details()?.id;
-    if (id) void this.tagging.one(id, { add: [name], remove: [] }, false);
+    if (!id || (await this.tagging.one(id, { add: [name], remove: [] }, false))) return;
+    if (this.store.details()?.id === id) this.tags()?.giveBack(name);
   }
 
   /** Under a filter by the tag, the photo is gone from the timeline beneath: an Undo is offered. */
@@ -388,8 +391,9 @@ export class ViewerPage implements MayLeave {
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
     // A focused video seeks with the arrows.
     if (target?.closest('video') && event.key.startsWith('Arrow')) return;
-    // Among the faces it could be meant for one of them.
-    if (event.key === 'Delete' && target?.closest('sk-face-frames, sk-photo-people')) return;
+    // Among the faces or the tags it could be meant for one of them.
+    const among = 'sk-face-frames, sk-photo-people, sk-photo-tags';
+    if (event.key === 'Delete' && target?.closest(among)) return;
     event.preventDefault();
     if (star) {
       if (!event.repeat) this.star();

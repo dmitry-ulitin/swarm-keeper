@@ -37,6 +37,8 @@ export class TagField {
   /** There is no room for another tag. */
   readonly full = input(false);
   readonly picked = output<string>();
+  /** Escape, unless it closed the list. */
+  readonly escaped = output<void>();
 
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
   private readonly trigger = viewChild.required(MatAutocompleteTrigger);
@@ -55,6 +57,11 @@ export class TagField {
     const text = this.pending();
     this.write('');
     return text;
+  }
+
+  /** Puts back a tag that was typed here and could not be saved, before what is typed since. */
+  giveBack(tag: string): void {
+    this.write([tag, this.typed()].filter((text) => text.trim() !== '').join(', '));
   }
 
   /** For the page to lead here: the list waits for a press, a letter or the arrow down. */
@@ -78,8 +85,14 @@ export class TagField {
     // On an option Enter is the list's.
     if (event.defaultPrevented || (event as KeyboardEvent).isComposing) return;
     event.preventDefault();
-    this.emit(this.take());
+    // Several, when they were given back.
+    for (const part of this.take().split(',')) this.emit(part);
     this.trigger().closePanel();
+  }
+
+  protected onEscape(): void {
+    // The list closes later: it listens on the body.
+    if (!this.trigger().panelOpen) this.escaped.emit();
   }
 
   protected onSelected(event: MatAutocompleteSelectedEvent): void {
