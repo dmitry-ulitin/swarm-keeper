@@ -1,8 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import type { AssetDetails, AssetNeighbors } from '@swarm-keeper/api-client';
+import { TagsApi } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
+import { TagEdits } from './tag-edits';
+import { FakeTagsApi } from './testing';
 import { TimelineApi } from './timeline-api';
 import type { FilterQuery } from './timeline-filter';
 import { ViewerApi } from './viewer-api';
@@ -42,7 +45,18 @@ class FakeApi {
   };
   overrides: Record<string, () => Promise<AssetDetails>> = {};
   details = vi.fn((id: string) => this.overrides[id]?.() ?? Promise.resolve(this.answer(id)));
-  answer = (id: string) => details(id, { favorite: this.stars.has(id) });
+  answer = (id: string) =>
+    details(id, {
+      favorite: this.stars.has(id),
+      tags: this.tagged.tags[id] ?? [],
+      description: this.words[id] ?? null,
+    });
+  readonly tagged = new FakeTagsApi();
+  words: Record<string, string | null> = {};
+  describe = vi.fn(async (id: string, description: string | null) => {
+    this.words[id] = description;
+    return this.answer(id);
+  });
   albumNeighbors: Record<string, AssetNeighbors & { canRemove: boolean; isCover: boolean }> = {};
   /** The timeline's order, and what of it the family sees: asked for private photos, it is skipped. */
   order = ['a', 'b', 'c'];
@@ -59,9 +73,10 @@ class FakeApi {
     return { changed: ids };
   });
   neighbors = vi.fn(async (id: string, albumId?: string | null, query: FilterQuery = {}) => {
-    if (query.visibility === 'private' || query.favorite || query.person) {
+    if (query.visibility === 'private' || query.favorite || query.person || query.tag) {
       const at = this.order.indexOf(id);
       const matches = (other: string) => {
+        if (query.tag) return query.tag.every((tag) => this.tagged.tags[other]?.includes(tag));
         if (query.person) return query.person.every((who) => this.named[other]?.includes(who));
         return query.favorite ? this.stars.has(other) : !this.family.has(other);
       };
@@ -98,6 +113,7 @@ describe('ViewerStore', () => {
         ViewerStore,
         { provide: ViewerApi, useValue: api },
         { provide: TimelineApi, useValue: api },
+        { provide: TagsApi, useValue: api.tagged },
         { provide: PRELOAD, useValue: (url: string) => preloaded.push(url) },
       ],
     });
@@ -635,6 +651,134 @@ describe('ViewerStore', () => {
       store.show('c');
       await settle();
       expect(api.neighbors).toHaveBeenCalledWith('c', null, {});
+    });
+  });
+
+  describe('the description and the tags', () => {
+    async function opened(id: string, query: FilterQuery = {}) {
+      const store = setup();
+      store.setFilter(query);
+      store.show(id);
+      await settle();
+      return store;
+    }
+    const change = async (ids: string[], add: string[], remove: string[] = []) => {
+      const done = TestBed.inject(TagEdits).change(ids, { add, remove });
+      await settle();
+      return done;
+    };
+    /** What is asked for next waits until it is released. */
+    function hold() {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      return { held, release: async () => (release(), settle()) };
+    }
+
+    it('the shown photo’s tags follow, sorted, in the spelling given', async () => {
+      api.tagged.tags = { b: ['Дача', 'Река'] };
+      const store = await opened('b');
+      await change(['a', 'b'], ['лето', 'Вечер'], ['РЕКА']);
+      expect(store.details()!.tags).toEqual(['Вечер', 'Дача', 'лето']);
+      await change(['a'], ['Море']);
+      expect(store.details()!.tags).toEqual(['Вечер', 'Дача', 'лето']);
+      expect(store.landing()).toBe('b');
+    });
+
+    it('a change answered after paging on lands on the photo it was made on, and shows on paging back', async () => {
+      const store = await opened('a');
+      const { held, release } = hold();
+      api.tagged.before = () => held;
+      void TestBed.inject(TagEdits).change(['a'], { add: ['Дача'], remove: [] });
+      store.show('b');
+      await settle();
+      await release();
+      expect(store.details()).toMatchObject({ id: 'b', tags: [] });
+      store.show('a');
+      await settle();
+      expect(store.details()).toMatchObject({ id: 'a', tags: ['Дача'] });
+    });
+
+    it('describe changes the words alone: a star on its way stays', async () => {
+      const store = await opened('b');
+      const { held, release } = hold();
+      api.setFavorite.mockImplementationOnce(async (ids) => {
+        await held;
+        api.stars.add(ids[0]!);
+        return { changed: ids };
+      });
+      void TestBed.inject(FavoriteMarks).set(['b'], true);
+      await store.describe('b', 'Лодка');
+      expect(api.describe).toHaveBeenCalledExactlyOnceWith('b', 'Лодка');
+      expect(store.details()).toMatchObject({ description: 'Лодка', favorite: true });
+      await release();
+      store.show('a');
+      await settle();
+      store.show('b');
+      await settle();
+      expect(store.details()).toMatchObject({ description: 'Лодка', favorite: true });
+    });
+
+    it('describe answered after paging on does not touch the photo now shown', async () => {
+      const store = await opened('a');
+      const { held, release } = hold();
+      api.describe.mockImplementationOnce(async (id, description) => {
+        await held;
+        api.words[id] = description;
+        return api.answer(id);
+      });
+      void store.describe('a', 'Лодка');
+      store.show('b');
+      await settle();
+      await release();
+      expect(store.details()).toMatchObject({ id: 'b', description: null });
+      store.show('a');
+      await settle();
+      expect(store.details()!.description).toBe('Лодка');
+    });
+
+    it('a refused description rejects and changes nothing', async () => {
+      const store = await opened('a');
+      api.describe.mockRejectedValueOnce({ status: 0 });
+      await expect(store.describe('a', 'Лодка')).rejects.toEqual({ status: 0 });
+      expect(store.details()!.description).toBeNull();
+    });
+
+    it('landing gives way to the next photo once a tag of the filter is gone', async () => {
+      api.tagged.tags = { a: ['Дача'], b: ['Дача'], c: ['Дача'] };
+      const store = await opened('b', { tag: ['Дача'] });
+      expect(store.landing()).toBe('b');
+      api.neighbors.mockClear();
+      const { changes } = await change(['b'], ['Лето'], ['дача']);
+      expect(store.landing()).toBe('c');
+      expect([store.previousId(), store.nextId()]).toEqual(['a', 'c']);
+      expect(api.neighbors).toHaveBeenCalled();
+      const undone = TestBed.inject(TagEdits).undo(changes);
+      await settle();
+      expect(await undone).toBe(true);
+      expect(store.landing()).toBe('b');
+      api.neighbors.mockClear();
+      await change(['b'], ['Море']);
+      expect(api.neighbors).not.toHaveBeenCalled();
+    });
+
+    it('a video still being transcoded keeps the description and tags on the screen when it is asked again', async () => {
+      const video = { status: 'processing' as const, url: null };
+      const old = details('v', { kind: 'video', video: video as AssetDetails['video'] });
+      api.overrides['v'] = () => Promise.resolve(old);
+      const store = await opened('v');
+      await change(['v'], ['Дача']);
+      await store.describe('v', 'Лодка');
+      // Asked for before either was saved.
+      await vi.advanceTimersByTimeAsync(VIEWER_POLL_MS);
+      expect(store.details()).toMatchObject({ tags: ['Дача'], description: 'Лодка' });
+    });
+
+    it('a photo on screen that turns out to be gone is missing', async () => {
+      const store = await opened('b');
+      api.tagged.gone.add('b');
+      await change(['b'], ['Дача']);
+      expect(store.status()).toBe('missing');
+      expect(store.details()).toBeNull();
     });
   });
 });

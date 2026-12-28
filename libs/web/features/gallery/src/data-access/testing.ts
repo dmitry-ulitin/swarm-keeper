@@ -1,5 +1,5 @@
-// Test factories for albums: tests only.
-import type { Album, AlbumItem } from '@swarm-keeper/api-client';
+// Test factories for albums and a stand-in for the server's tags: tests only.
+import type { Album, AlbumItem, TagChangeResult } from '@swarm-keeper/api-client';
 
 export const anAlbum = (id: string, change: Partial<Album> = {}): Album => ({
   id,
@@ -34,3 +34,42 @@ export const anAlbumItem = (id: string, change: Partial<AlbumItem> = {}): AlbumI
   canRemove: true,
   ...change,
 });
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** A server that keeps the tags of photos and changes them as the real one: all of `ids` or none. */
+export class FakeTagsApi {
+  tags: Record<string, string[]> = {};
+  /** Photos that are there no more. */
+  readonly gone = new Set<string>();
+  readonly sent: { ids: readonly string[]; add: readonly string[]; remove: readonly string[] }[] =
+    [];
+  /** Asked before each request is answered: may wait, or throw what the server refuses with. */
+  before: (nth: number) => Promise<void> | void = () => undefined;
+
+  async change(
+    ids: readonly string[],
+    { add, remove }: { add: readonly string[]; remove: readonly string[] },
+  ): Promise<TagChangeResult> {
+    this.sent.push({ ids, add, remove });
+    await this.before(this.sent.length);
+    const gone = ids.find((id) => this.gone.has(id));
+    if (gone) throw { status: 404, error: { code: 'NOT_FOUND', params: { id: gone } } };
+    const removed = new Map<string, string[]>();
+    const added = new Map<string, string[]>();
+    const note = (to: Map<string, string[]>, name: string, id: string) =>
+      to.set(name, [...(to.get(name) ?? []), id]);
+    for (const id of ids) {
+      const has = this.tags[id] ?? [];
+      const lost = has.filter((tag) => remove.some((name) => same(name, tag)));
+      const left = has.filter((tag) => !lost.includes(tag));
+      const got = add.filter((name) => !left.some((tag) => same(name, tag)));
+      for (const name of lost) note(removed, name, id);
+      for (const name of got) note(added, name, id);
+      this.tags[id] = [...left, ...got];
+    }
+    const list = (links: Map<string, string[]>) =>
+      [...links].map(([name, on]) => ({ name, ids: on }));
+    return { added: list(added), removed: list(removed) };
+  }
+}

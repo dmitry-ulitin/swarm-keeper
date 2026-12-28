@@ -7,6 +7,7 @@ export { OverviewStore } from './overview.store';
 export { type Period, type Year, nearestPeriod, yearsOf } from './periods';
 export { MAX_IDS } from './requests';
 export { DRAFT, PhotoFacesStore, type Said } from './photo-faces.store';
+export { type TagChange, TagEdits, type TagOutcome, type TagsChanged } from './tag-edits';
 export { TimelineApi } from './timeline-api';
 export {
   type ChoiceKey,

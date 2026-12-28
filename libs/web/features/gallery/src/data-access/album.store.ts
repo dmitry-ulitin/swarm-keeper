@@ -12,6 +12,7 @@ import {
 } from '@swarm-keeper/web-core';
 import { AlbumsApi } from './albums-api';
 import { FavoriteMarks } from './favorite-marks';
+import { TagEdits } from './tag-edits';
 import { TimelineApi } from './timeline-api';
 import { MAX_IDS, chunks } from './requests';
 
@@ -200,6 +201,11 @@ export const AlbumStore = signalStore(
       }
     });
 
+    inject(TagEdits).listen(({ gone }) => {
+      const here = store.items().filter((item) => gone.includes(item.id));
+      if (here.length > 0) void drop(here.map((item) => item.id));
+    });
+
     async function update(patch: Parameters<AlbumsApi['update']>[1]): Promise<void> {
       patchState(store, { album: await api.update(id(), patch) });
     }
@@ -257,6 +263,11 @@ export const AlbumStore = signalStore(
       /** Stops a Select all still loading; what was selected before it stays. */
       stopGathering(): void {
         endGathering('cancelled');
+      },
+
+      /** Lets go of these; the rest stays selected. */
+      unselect(ids: readonly string[]): void {
+        pick(dropPicks(picks(), new Set(ids)));
       },
 
       clearSelection(): void {
