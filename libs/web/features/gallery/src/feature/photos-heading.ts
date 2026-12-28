@@ -2,10 +2,9 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
-  computed,
   inject,
   input,
-  signal,
+  linkedSignal,
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -130,9 +129,11 @@ export class PhotosHeading {
   private readonly button = viewChild(FilterButton);
   private readonly search = viewChild(PhotoSearch);
   private readonly changes = inject(ChangeDetectorRef);
-  /** On a phone, asked for with the button. */
-  private readonly opened = signal(false);
-  protected readonly searching = computed(() => this.opened() || this.filter().text() !== '');
+  /** On a phone the search has its row: once asked for, or with a text, until it is put away. */
+  protected readonly searching = linkedSignal<boolean, boolean>({
+    source: () => this.filter().text() !== '',
+    computation: (text, before) => text || before?.value === true,
+  });
 
   focusFilter(): void {
     this.button()?.focus();
@@ -143,13 +144,13 @@ export class PhotosHeading {
   }
 
   protected toggleSearch(): void {
-    if (this.opened() && this.filter().text() === '') this.opened.set(false);
+    if (this.searching() && this.filter().text() === '') this.searching.set(false);
     else this.openSearch();
   }
 
   /** The row is there before the press is over: only then does a phone show its keyboard. */
   private openSearch(): void {
-    this.opened.set(true);
+    this.searching.set(true);
     this.changes.detectChanges();
     this.search()?.focus();
   }

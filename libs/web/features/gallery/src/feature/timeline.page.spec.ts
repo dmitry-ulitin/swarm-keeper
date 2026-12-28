@@ -1925,6 +1925,17 @@ describe('TimelinePage', () => {
         expect(row.classList).not.toContain('folded');
         expect(document.activeElement).toBe(field(page));
       });
+
+      it('on a phone a text from the address, once taken away, leaves the row open', async () => {
+        const page = await open({ url: '/?q=дача' });
+        const row = field(page)!.closest('sk-photo-search')!;
+        await press(page, 'photo-search-clear');
+        expect(page.router.url).toBe('/');
+        expect(row.classList).not.toContain('folded');
+        expect(document.activeElement).toBe(field(page));
+        await press(page, 'photo-search-open');
+        expect(row.classList).toContain('folded');
+      });
     });
 
     it('an empty archive has no search either', async () => {
