@@ -14,6 +14,8 @@ export interface DemoItem {
   /** None to three of `TAGS`. */
   tags: string[];
   description: string | null;
+  /** Where it was taken; null: the camera did not say. */
+  place: { latitude: number; longitude: number } | null;
 }
 
 /** 3:2, 4:3, 3:4, 16:9, 9:16, 1:1, 5:2. */
@@ -39,6 +41,9 @@ const MONTH_SHARE = 0.05;
 const FAVORITE_SHARE = 0.04;
 const TAGGED_SHARE = 0.35;
 const DESCRIBED_SHARE = 0.1;
+const PLACED_SHARE = 0.8;
+/** Of the photos with a place: around the first of `CITIES`. */
+const HOME_SHARE = 1 / 3;
 
 /** Most used first: a few on a lot of photos, many on a little. */
 export const TAGS: readonly string[] = [
@@ -80,6 +85,41 @@ const DESCRIPTIONS = [
   'Everyone together, for the first time in years.',
   'Nobody remembers who took this one.',
 ];
+
+/** Latitude and longitude. The towns of the plan lie around these. */
+const CITIES: readonly (readonly [number, number])[] = [
+  [55.75, 37.6], // home
+  [59.9, 30.3],
+  [56.8, 60.6],
+  [55.0, 82.9],
+  [43.6, 39.7],
+  [41.7, 44.8],
+  [41.0, 29.0],
+  [50.1, 14.4],
+  [52.5, 13.4],
+  [48.9, 2.4],
+  [45.5, 9.2],
+  [41.9, 12.5],
+  [40.4, -3.7],
+  [51.5, -0.1],
+  [64.1, -21.0],
+  [31.6, -8.0],
+  [30.0, 31.2],
+  [-1.3, 36.8],
+  [-33.5, 19.5],
+  [28.6, 77.2],
+  [18.8, 99.0],
+  [35.7, 139.5],
+  [34.3, 108.9],
+  [-33.5, 150.5],
+  [45.0, -93.0],
+  [40.7, -74.5],
+  [37.5, -121.5],
+  [19.4, -99.1],
+  [-22.5, -44.0],
+  [-13.5, -72.0],
+];
+const TOWNS_AROUND = 10;
 
 const FIRST_YEAR = 1978;
 const LAST_YEAR = 2026;
@@ -129,6 +169,15 @@ function tagsOf(next: () => number): string[] {
   return [...tags];
 }
 
+/** A place up to `degrees` away. */
+function near(
+  next: () => number,
+  [latitude, longitude]: readonly [number, number],
+  degrees: number,
+): [number, number] {
+  return [latitude + (2 * next() - 1) * degrees, longitude + (2 * next() - 1) * degrees];
+}
+
 /** The same list every time, oldest year first: 1978 to 2026, uneven, with empty years. */
 export function demoPlan(count: number): DemoItem[] {
   const next = random(1978);
@@ -136,6 +185,16 @@ export function demoPlan(count: number): DemoItem[] {
   const access = random(2026);
   const stars = random(4);
   const words = random(30);
+  const map = random(14);
+  const towns = CITIES.flatMap((city) =>
+    Array.from({ length: TOWNS_AROUND }, () => near(map, city, 2.5)),
+  );
+  /** A burst is taken in one place, or without one. */
+  const spot = (): [number, number] | null => {
+    if (map() >= PLACED_SHARE) return null;
+    if (map() < HOME_SHARE) return near(map, CITIES[0]!, 0.3);
+    return near(map, towns[Math.floor(map() * towns.length)]!, 0.05);
+  };
   const years = Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, i) => FIRST_YEAR + i);
   const all = years.reduce((sum, year) => sum + yearWeight(year), 0);
   const items: DemoItem[] = [];
@@ -146,6 +205,7 @@ export function demoPlan(count: number): DemoItem[] {
     const until = Math.round((passed / all) * count);
     const end = Date.UTC(year + 1, 0, 1);
     let at = 0;
+    let burst: [number, number] | null = null;
     while (items.length < until) {
       // Photos come in bursts: most follow the one before by minutes.
       if (at === 0 || next() < 0.08) {
@@ -153,11 +213,13 @@ export function demoPlan(count: number): DemoItem[] {
         const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
         at = Date.UTC(year, month, 1) + Math.floor(next() * days) * DAY_MS;
         at += (8 + next() * 12) * (DAY_MS / 24);
+        burst = spot();
       } else {
         at = Math.min(at + next() * 20 * 60 * 1000, end - 1000);
       }
       const video = next() < VIDEO_SHARE;
       const family = access() < FAMILY_SHARE;
+      const place = burst && near(map, burst, 0.01);
       items.push({
         takenAtLocal: new Date(at).toISOString().slice(0, 19),
         shape: video ? VIDEO_SHAPES[next() < 0.5 ? 0 : 1]! : pick(SHAPE_WEIGHTS, next()),
@@ -171,6 +233,7 @@ export function demoPlan(count: number): DemoItem[] {
           words() < DESCRIBED_SHARE
             ? DESCRIPTIONS[Math.floor(words() * DESCRIPTIONS.length)]!
             : null,
+        place: place && { latitude: place[0], longitude: place[1] },
       });
     }
   }

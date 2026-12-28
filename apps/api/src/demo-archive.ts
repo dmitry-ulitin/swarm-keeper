@@ -1,7 +1,7 @@
 // pnpm db:demo --email <member's email> [--count 50000] — a synthetic archive to look at a long
 // timeline and its filters with: photos of one member, 1978 to 2026, private and the family's, some
-// from another member, some the member's favorites, some with tags and a description, uploaded over
-// two years; it adds to what is there. Development only. The photos share a few plain previews
+// from another member, some the member's favorites, some with tags and a description, most with
+// a place (the worker names them), uploaded over two years; it adds to what is there. Development only. The photos share a few plain previews
 // under demo/<family id>/ in storage, so deleting some of them forever takes the previews of the
 // rest along; `pnpm infra:reset` cleans everything up.
 import { createHash, randomUUID } from 'node:crypto';
@@ -153,6 +153,10 @@ try {
           ),
         )
         .execute();
+      const placed = chunk.flatMap(({ item, sha256 }) =>
+        item.place ? [{ familyId, blobId: blobIds.get(sha256)!, ...item.place }] : [],
+      );
+      if (placed.length > 0) await trx.insertInto('photoMeta').values(placed).execute();
       const assets = await trx
         .insertInto('asset')
         .values(

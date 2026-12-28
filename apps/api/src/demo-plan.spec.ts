@@ -59,7 +59,7 @@ describe('demoPlan', () => {
     expect(new Set(favorites.map((item) => item.takenAtLocal.slice(0, 4))).size).toBeGreaterThan(
       20,
     );
-    expect(digestWithout('favorite', 'tags', 'description')).toBe('a7604bd408696bf8');
+    expect(digestWithout('favorite', 'tags', 'description', 'place')).toBe('a7604bd408696bf8');
   });
 
   it('tags 35% with one to three of 30 tags and describes 10%, and leaves the rest as it was', () => {
@@ -77,6 +77,33 @@ describe('demoPlan', () => {
     expect(Math.max(...counts.values())).toBeGreaterThan(5 * Math.min(...counts.values()));
     const described = plan.filter((item) => item.description);
     expect(described.length / plan.length).toBeCloseTo(0.1, 1);
-    expect(digestWithout('tags', 'description')).toBe('0f4f5ae0a6a9d353');
+    expect(digestWithout('tags', 'description', 'place')).toBe('0f4f5ae0a6a9d353');
+  });
+
+  it('gives 80% a place, a burst together, around 300 towns and most around one', () => {
+    const plan = demoPlan(50_000);
+    const placed = plan.flatMap((item) => (item.place ? [item.place] : []));
+    expect(placed.length / plan.length).toBeCloseTo(0.8, 1);
+    for (const { latitude, longitude } of placed) {
+      expect(Math.abs(latitude)).toBeLessThan(75);
+      expect(Math.abs(longitude)).toBeLessThan(180);
+    }
+    const home = placed.filter(
+      ({ latitude, longitude }) => Math.abs(latitude - 55.75) < 1 && Math.abs(longitude - 37.6) < 1,
+    );
+    expect(home.length / placed.length).toBeCloseTo(1 / 3, 1);
+    const degrees = placed.map(({ latitude, longitude }) => [latitude, longitude].map(Math.round));
+    const around = new Set(degrees.map(String)).size;
+    expect(around).toBeGreaterThan(200);
+    expect(around).toBeLessThan(900);
+    // Taken within minutes of each other, they are within a walk of each other.
+    const far = plan.filter(({ place, takenAtLocal }, i) => {
+      const before = plan[i - 1];
+      if (!before?.place || before.takenAtLocal.slice(0, 13) !== takenAtLocal.slice(0, 13))
+        return false;
+      return !place || Math.abs(place.latitude - before.place.latitude) > 0.05;
+    });
+    expect(far.length / plan.length).toBeLessThan(0.02);
+    expect(digestWithout('place')).toBe('623c1641e804ba21');
   });
 });
