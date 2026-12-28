@@ -29,6 +29,7 @@ import {
   type FilterSection,
 } from './filter-panel';
 import type { PeopleChoice } from './people-filter';
+import type { TagsChoice } from './tags-filter';
 
 /** Also in the template, where the check of the keys finds it with its scope. */
 const NAME = 'gallery.filter.button';
@@ -59,11 +60,14 @@ export class FilterButton {
   readonly sections = input.required<readonly FilterSection[]>();
   readonly active = input.required<readonly Condition[]>();
   readonly people = input.required<PeopleChoice>();
-  /** The choices are being shown: whom they offer may be out of date. */
+  readonly tags = input.required<TagsChoice>();
+  /** The choices are being shown: the people and tags they offer may be out of date. */
   readonly opened = output<void>();
   readonly changed = output<ConditionChange>();
   readonly personToggled = output<string>();
   readonly peopleRetried = output<void>();
+  readonly tagToggled = output<string>();
+  readonly tagsRetried = output<void>();
   readonly cleared = output<void>();
 
   protected readonly positions = POSITIONS;

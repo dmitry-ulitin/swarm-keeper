@@ -64,6 +64,15 @@
       "nobody": "Nobody found",
       "failed": "Couldn't load the people."
     },
+    "tag": {
+      "title": "Tags",
+      "search": "Find a tag",
+      "together": "Photos that have all of them",
+      "most": "At most {count} tags",
+      "nobody": "No such tag",
+      "failed": "Couldn't load the tags.",
+      "manage": "All tags"
+    },
     "chip": {
       "favorite": {
         "yes": "Favorites"

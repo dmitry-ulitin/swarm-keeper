@@ -4,13 +4,21 @@ import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import type { FilterQuery, MonthView, Person, TimelineFilter, TimelineItem } from '../data-access';
+import type {
+  FilterQuery,
+  MonthView,
+  Person,
+  TagList,
+  TimelineFilter,
+  TimelineItem,
+} from '../data-access';
 import {
   AppearanceService,
   AuthService,
   DownloadHub,
   type Gathered,
   PeopleApi,
+  TagsApi,
   UploadHub,
   provideWebCore,
 } from '@swarm-keeper/web-core';
@@ -182,6 +190,8 @@ async function render(
     personal?: () => boolean;
     /** The family's people. */
     people?: () => Promise<{ people: Person[] }>;
+    /** The tags in use. */
+    tags?: () => Promise<TagList>;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
@@ -190,6 +200,7 @@ async function render(
   const marks = vi.fn<(ids: readonly string[], favorite: boolean) => Promise<string[]>>(
     async (ids) => [...ids],
   );
+  const tags = vi.fn(o.tags ?? (async () => ({ tags: [] })));
   const people = vi.fn(o.people ?? (async () => ({ people: [] })));
   const actions = vi.fn(() => (o.choose === undefined ? EMPTY : of(o.choose)));
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
@@ -214,6 +225,7 @@ async function render(
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: FavoriteMarks, useValue: { set: marks } },
       { provide: PeopleApi, useValue: { list: people } },
+      { provide: TagsApi, useValue: { list: tags } },
       { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: MatDialog, useValue: { open: dialog } },
       { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
@@ -235,6 +247,7 @@ async function render(
     snack,
     marks,
     people,
+    tags,
     actions,
     dialog,
     fixture,
@@ -1727,6 +1740,62 @@ describe('TimelinePage', () => {
         expect(page.el.querySelector('[data-id="a"]')!.getAttribute('href')).toBe(
           `/photos/a?person=${VALYA},${PETR}`,
         );
+      });
+    });
+
+    describe('by tags', () => {
+      const chips = () =>
+        [...document.querySelectorAll('[data-test="filter-chip-tag"]')].map((chip) =>
+          chip.getAttribute('aria-label'),
+        );
+      const tags = async () => ({
+        tags: [
+          { name: 'Дача', photos: 7, documents: 0 },
+          { name: 'Лето, 1990', photos: 2, documents: 1 },
+        ],
+      });
+
+      it('?tag= asks all requests for it, shows a chip with its name, and the chip takes it off', async () => {
+        const page = await open({ url: `/?tag=${encodeURIComponent('дача')}` });
+        expect(page.store.apply.mock.calls).toEqual([[{ ...NO_FILTER, tag: ['дача'] }]]);
+        expect(chips()).toEqual(['Remove: дача']);
+        // The name is in the address: nothing to ask for.
+        expect(page.tags).not.toHaveBeenCalled();
+        await press(page, 'filter-chip-tag');
+        expect(page.router.url).toBe('/');
+      });
+
+      it('those picked go into the address, one parameter each', async () => {
+        const page = await open({ url: '/?kind=photo&tag=x', tags });
+        await press(page, 'filter');
+        expect(page.tags).toHaveBeenCalledTimes(1);
+        const boxes = document.querySelectorAll<HTMLElement>(
+          '[data-test="filter-tag-row"] input[type="checkbox"]',
+        );
+        boxes[1]!.click();
+        boxes[2]!.click();
+        await vi.waitFor(() =>
+          expect(page.store.apply).toHaveBeenLastCalledWith({
+            ...{ ...NO_FILTER, kind: 'photo', tag: ['x', 'Дача', 'Лето, 1990'] },
+          }),
+        );
+        expect(page.router.parseUrl(page.router.url).queryParamMap.getAll('tag')).toEqual([
+          ...['x', 'Дача', 'Лето, 1990'],
+        ]);
+        await vi.waitFor(() =>
+          expect(chips()).toEqual(['Remove: x', 'Remove: Дача', 'Remove: Лето, 1990']),
+        );
+      });
+
+      it('any name survives the address, a reload and the links of the photos', async () => {
+        const names = ['a,b', 'R&D', 'C++', '#1', '50%', '👶', 'x=y?/;'];
+        const query = names.map((name) => `tag=${encodeURIComponent(name)}`).join('&');
+        const page = await open({ url: `/?${query}` });
+        expect(page.store.apply).toHaveBeenLastCalledWith({ ...NO_FILTER, tag: names });
+        const link = page.el.querySelector('[data-id="a"]')!.getAttribute('href')!;
+        for (const url of [page.router.url, link]) {
+          expect(new URL(url, 'http://x').searchParams.getAll('tag')).toEqual(names);
+        }
       });
     });
 

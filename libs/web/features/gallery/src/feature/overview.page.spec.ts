@@ -185,6 +185,20 @@ describe('OverviewPage', () => {
     expect(store.apply).toHaveBeenLastCalledWith({ ...NO_FILTER, kind: 'photo' });
   });
 
+  it('tags: applied, kept in the links, and taken off', async () => {
+    const query = `tag=${encodeURIComponent('Дача, лето')}&tag=C%2B%2B`;
+    const { store, cards, el, router, settle } = await render(`/months?${query}`);
+    expect(store.apply).toHaveBeenCalledExactlyOnceWith({
+      ...NO_FILTER,
+      tag: ['Дача, лето', 'C++'],
+    });
+    const link = new URL(cards('month')[0]!.getAttribute('href')!, 'http://x');
+    expect(link.searchParams.getAll('tag')).toEqual(['Дача, лето', 'C++']);
+    el.querySelector<HTMLElement>('[data-test="filter-chip-tag"]')!.click();
+    await settle();
+    expect(router.parseUrl(router.url).queryParamMap.getAll('tag')).toEqual(['C++']);
+  });
+
   it('people: applied, kept in the links, and taken off one by one', async () => {
     const { store, cards, el, router, settle } = await render(`/months?person=${VALYA},${PETR}`);
     expect(store.apply).toHaveBeenCalledExactlyOnceWith({ ...NO_FILTER, person: [VALYA, PETR] });

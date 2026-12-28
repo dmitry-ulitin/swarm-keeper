@@ -25,9 +25,12 @@
     [sections]="sections()"
     [active]="active()"
     [people]="people()"
+    [tags]="tags()"
     (changed)="changed.emit($event)"
     (personToggled)="personToggled.emit($event)"
     (peopleRetried)="peopleRetried.emit()"
+    (tagToggled)="tagToggled.emit($event)"
+    (tagsRetried)="tagsRetried.emit()"
     (cleared)="cleared.emit()"
     (done)="close()"
   />

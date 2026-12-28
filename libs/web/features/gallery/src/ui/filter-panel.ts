@@ -11,7 +11,9 @@ import {
 } from '@angular/core';
 import { MatButton, MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { type PeopleChoice, PeopleFilter, focusLost } from './people-filter';
+import { type PeopleChoice, PeopleFilter } from './people-filter';
+import { focusLost } from './pick-rows';
+import { type TagsChoice, TagsFilter } from './tags-filter';
 
 /** One group of choices, of which at most one is on. */
 export interface FilterSection {
@@ -19,7 +21,7 @@ export interface FilterSection {
   values: readonly string[];
 }
 /**
- * `label`: the name of what has no text of its own (a person); `unknown`: there is no such person
+ * `label`: the name of what has no text of its own (a person, a tag); `unknown`: there is no such person
  * in the family. With neither, that is not known yet.
  */
 export type Condition = { key: string; value: string; label?: string; unknown?: true };
@@ -27,11 +29,12 @@ export type Condition = { key: string; value: string; label?: string; unknown?: 
 export type ConditionChange = { key: string; value: string | null };
 
 const NO_PEOPLE: PeopleChoice = { list: null, failed: false, max: 0 };
+const NO_TAGS: TagsChoice = { list: null, failed: false, max: 0 };
 
 /** The choices of the filter. Each is applied at once; Done only closes the panel. */
 @Component({
   selector: 'sk-filter-panel',
-  imports: [MatButtonModule, PeopleFilter, TranslocoPipe],
+  imports: [MatButtonModule, PeopleFilter, TagsFilter, TranslocoPipe],
   templateUrl: './filter-panel.html',
   styleUrl: './filter-panel.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,6 +46,10 @@ export class FilterPanel {
   /** The id of somebody picked, or let go. */
   readonly personToggled = output<string>();
   readonly peopleRetried = output<void>();
+  readonly tags = input(NO_TAGS);
+  /** The name of a tag picked, or let go. */
+  readonly tagToggled = output<string>();
+  readonly tagsRetried = output<void>();
   readonly changed = output<ConditionChange>();
   readonly cleared = output<void>();
   readonly done = output<void>();
@@ -78,16 +85,30 @@ export class FilterPanel {
   protected readonly peopled = computed(
     () => this.persons().length > 0 || this.people().failed || this.offered(),
   );
+  /** Those picked, by name. */
+  protected readonly picked = computed(() =>
+    this.active().flatMap(({ key, value }) => (key === 'tag' ? value : [])),
+  );
+  /** As with the people. */
+  private readonly tagsOffered = linkedSignal<TagsChoice['list'], boolean>({
+    source: () => this.tags().list,
+    computation: (list, before) => before?.value || list?.some((tag) => tag.photos > 0) === true,
+  });
+  protected readonly tagged = computed(
+    () => this.picked().length > 0 || this.tags().failed || this.tagsOffered(),
+  );
   private readonly finish = viewChild.required<MatButton>('finish');
 
   constructor() {
-    // The people are gone, and the keyboard's place with them.
-    let peopled = false;
-    afterRenderEffect(() => {
-      const before = peopled;
-      peopled = this.peopled();
-      if (before && !peopled && focusLost()) untracked(this.finish).focus();
-    });
+    // The people or the tags are gone, and the keyboard's place with them.
+    for (const there of [this.peopled, this.tagged]) {
+      let was = false;
+      afterRenderEffect(() => {
+        const before = was;
+        was = there();
+        if (before && !was && focusLost()) untracked(this.finish).focus();
+      });
+    }
   }
 
   /** Clear stays in its place when there is nothing to clear, or the focus on it would be lost. */

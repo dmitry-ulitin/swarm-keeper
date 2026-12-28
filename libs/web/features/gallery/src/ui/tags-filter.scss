@@ -1,0 +1,64 @@
+// Tokens only.
+:host {
+  // As tall as the buttons beside it.
+  --field-h: min(var(--fa-control-h), var(--hit-target-touch));
+  --mat-form-field-container-height: var(--field-h);
+  --mat-form-field-container-vertical-padding: calc((var(--field-h) - var(--fa-lh-body)) / 2);
+
+  // A row for a tag.
+  --row-h: var(--fa-row-h);
+
+  display: block;
+  // A long name wraps rather than widens the panel, which would jump while one searches.
+  contain: inline-size;
+}
+
+.search {
+  inline-size: 100%;
+}
+
+.note,
+.failed {
+  margin: var(--space-1) 0;
+  color: var(--ink-muted);
+  font-size: var(--fa-fs-caption);
+  line-height: var(--fa-lh-caption);
+}
+
+// Its line is kept, so that the rows do not move under the hand when a second one is picked.
+.note {
+  min-block-size: var(--fa-lh-caption);
+}
+
+.row {
+  display: block;
+}
+
+// Nor does it jump when the search leaves fewer: it keeps the height it opened with.
+.rows {
+  min-block-size: calc(var(--opened) * var(--row-h));
+}
+
+// As tall as a row, the text in its middle.
+.name {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  min-block-size: var(--row-h);
+  box-sizing: border-box;
+  // Between names of several lines.
+  padding-block: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.all {
+  margin-inline-start: calc(-1 * var(--space-3));
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  :host {
+    --field-h: var(--hit-target-touch);
+    --row-h: max(var(--fa-row-h), var(--hit-target-touch));
+  }
+}

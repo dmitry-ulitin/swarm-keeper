@@ -19,6 +19,7 @@ import { UI, fileLoader, literalText } from './testing';
       [sections]="sections"
       [active]="active()"
       [people]="people"
+      [tags]="tags"
       (opened)="openings = openings + 1"
       (changed)="change($event)"
       (cleared)="on.set({})"
@@ -35,6 +36,7 @@ import { UI, fileLoader, literalText } from './testing';
 class Host {
   readonly sections = FILTER_SECTIONS;
   readonly people = { list: [], failed: false, max: 10 };
+  readonly tags = { list: [], failed: false, max: 10 };
   openings = 0;
   readonly on = signal<Record<string, string>>({});
   readonly disabled = signal(false);

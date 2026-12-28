@@ -12,14 +12,19 @@ export interface TimelineFilter {
   kind: 'photo' | 'video' | null;
   /** Photos with all of these people on them (ids, in the order they were picked); none: any. */
   person: readonly string[];
+  /** Photos and videos with all of these tags (names, in the order they were picked); none: any. */
+  tag: readonly string[];
 }
 
-/** The most people the server takes at once. */
+/** The most people, and the most tags, the server takes at once. */
 export const MAX_PEOPLE = 10;
+export const MAX_FILTER_TAGS = 10;
+/** The longest tag there can be. */
+const MAX_TAG = 100;
 
 export type FilterKey = keyof TimelineFilter;
 /** The conditions with a few fixed values, at most one of which is on. */
-export type ChoiceKey = Exclude<FilterKey, 'person'>;
+export type ChoiceKey = Exclude<FilterKey, 'person' | 'tag'>;
 
 export const NO_FILTER: TimelineFilter = {
   favorite: null,
@@ -27,10 +32,11 @@ export const NO_FILTER: TimelineFilter = {
   uploaded: null,
   kind: null,
   person: [],
+  tag: [],
 };
 
 /**
- * The panel's sections of fixed choices, in order; the people come after them. `uploaders`: of
+ * The panel's sections of fixed choices, in order; the people and the tags come after them. `uploaders`: of
  * use only to who may upload. `family`: only with others in the family.
  */
 export const FILTER_SECTIONS: readonly {
@@ -56,6 +62,19 @@ function parsePeople(values: readonly string[]): string[] {
   return [...new Set(ids.filter((id) => UUID.test(id)))].slice(0, MAX_PEOPLE);
 }
 
+const lower = (tag: string) => tag.toLowerCase();
+
+/** `tag=<name>&tag=<name>`: a name may have a comma. What the server would refuse is left out. */
+function parseTags(values: readonly string[]): string[] {
+  const tags = new Map<string, string>();
+  for (const value of values) {
+    const tag = value.trim();
+    if (!tag || tag.length > MAX_TAG || tag.includes('\0') || tags.has(lower(tag))) continue;
+    tags.set(lower(tag), tag);
+  }
+  return [...tags.values()].slice(0, MAX_FILTER_TAGS);
+}
+
 /**
  * The filter an address asks for; what it does not know is ignored, and so is what a personal
  * archive has no use for.
@@ -69,7 +88,11 @@ export function parseFilter(
     return [key, value !== null && values.includes(value) ? value : null];
   });
   const choices = Object.fromEntries(known) as unknown as Pick<TimelineFilter, ChoiceKey>;
-  return { ...choices, person: parsePeople(params.getAll('person')) };
+  return {
+    ...choices,
+    person: parsePeople(params.getAll('person')),
+    tag: parseTags(params.getAll('tag')),
+  };
 }
 
 /** Whether both ask for the same, whatever conditions there are. */
@@ -77,7 +100,9 @@ export function sameFilter(a: TimelineFilter, b: TimelineFilter): boolean {
   return (
     FILTER_SECTIONS.every(({ key }) => a[key] === b[key]) &&
     a.person.length === b.person.length &&
-    allNamed(a.person, b.person)
+    allNamed(a.person, b.person) &&
+    a.tag.length === b.tag.length &&
+    allTagged(a.tag, b.tag)
   );
 }
 
@@ -86,9 +111,19 @@ export function allNamed(asked: readonly string[], named: readonly string[]): bo
   return asked.every((id) => named.includes(id));
 }
 
-/** For the router's `queryParams`: null takes a parameter away. */
-export function filterParams(filter: TimelineFilter): Record<FilterKey, string | null> {
-  return { ...filter, person: filter.person.join(',') || null };
+/** Whether all the tags `asked` for are among `has`, in any case. */
+export function allTagged(asked: readonly string[], has: readonly string[]): boolean {
+  const tags = new Set(has.map(lower));
+  return asked.every((tag) => tags.has(lower(tag)));
+}
+
+/** For the router's `queryParams`: null takes a parameter away, a list repeats it. */
+export function filterParams(filter: TimelineFilter): Record<FilterKey, string | string[] | null> {
+  return {
+    ...filter,
+    person: filter.person.join(',') || null,
+    tag: filter.tag.length > 0 ? [...filter.tag] : null,
+  };
 }
 
 /** The conditions that are on, in the panel's order. */
@@ -97,7 +132,11 @@ export function activeConditions(filter: TimelineFilter): { key: FilterKey; valu
     const value = filter[key];
     return value === null ? [] : [{ key, value }];
   });
-  return [...choices, ...filter.person.map((value) => ({ key: 'person' as const, value }))];
+  return [
+    ...choices,
+    ...filter.person.map((value) => ({ key: 'person' as const, value })),
+    ...filter.tag.map((value) => ({ key: 'tag' as const, value })),
+  ];
 }
 
 /** What the timeline's requests carry (`/timeline`, its summary, the viewer's neighbours). */
@@ -107,12 +146,13 @@ export interface FilterQuery {
   visibility?: 'private';
   uploadedAfter?: string;
   kind?: 'photo' | 'video';
-  /** Sent as a repeated parameter. */
+  /** Sent as a repeated parameter, as the tags are. */
   person?: readonly string[];
+  tag?: readonly string[];
 }
 
 export function filterQuery(
-  { favorite, show, uploaded, kind, person }: TimelineFilter,
+  { favorite, show, uploaded, kind, person, tag }: TimelineFilter,
   now: Date,
 ): FilterQuery {
   return {
@@ -124,5 +164,6 @@ export function filterQuery(
     }),
     ...(kind && { kind }),
     ...(person.length > 0 && { person }),
+    ...(tag.length > 0 && { tag }),
   };
 }
