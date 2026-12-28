@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '@swarm-keeper/web-core';
 import { firstValueFrom } from 'rxjs';
-import { type Album, AlbumsApi, MAX_IDS } from '../data-access';
+import { type Album, AlbumsApi, MAX_IDS, WordChanges } from '../data-access';
 import {
   AddToAlbumDialog,
   type AddToAlbumData,
@@ -52,6 +52,7 @@ export class AddToAlbum {
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
   private readonly auth = inject(AuthService);
+  private readonly words = inject(WordChanges);
 
   /** Null when nothing was added: cancelled, or failed (which the snack-bar says). */
   async run(items: readonly AddItem[]): Promise<AddOutcome | null> {
@@ -92,6 +93,9 @@ export class AddToAlbum {
         duration: SNACK_MS,
       });
       return partly;
+    } finally {
+      // Even when a later part failed: photos are found by the titles of their albums.
+      if (partly) this.words.tell();
     }
   }
 

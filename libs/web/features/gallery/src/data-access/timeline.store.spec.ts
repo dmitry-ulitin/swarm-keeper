@@ -9,6 +9,7 @@ import { FakeTagsApi } from './testing';
 import { TimelineApi } from './timeline-api';
 import { type FilterQuery, NO_FILTER } from './timeline-filter';
 import { MAX_LOADS, TimelineStore } from './timeline.store';
+import { WordChanges } from './word-changes';
 
 const tile = (id: string, sortAt: string, change: Partial<TimelineItem> = {}): TimelineItem => ({
   id,
@@ -75,11 +76,15 @@ class FakeApi {
   /** Who is named on the photos, for those a test says. */
   named: Record<string, string[]> = {};
 
+  /** The photos each search finds, for those a test says. */
+  found: Record<string, string[]> = {};
+
   private matching(items: TimelineItem[], query: FilterQuery): TimelineItem[] {
     return items.filter(
       (item) =>
         (query.visibility !== 'private' || !this.family.has(item.id)) &&
         (!query.favorite || item.favorite) &&
+        (!query.q || !!this.found[query.q]?.includes(item.id)) &&
         (query.person ?? []).every((who) => this.named[item.id]?.includes(who)) &&
         (query.tag ?? []).every((tag) => this.tagged.tags[item.id]?.includes(tag)),
     );
@@ -1114,6 +1119,63 @@ describe('TimelineStore', () => {
       await answer('a', []);
       expect(ids(store)).toEqual(['a', 'b']);
       expect(api.summary).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a search', () => {
+    async function searched(q: string) {
+      api.found = { дача: ['a', 'b', 'c'] };
+      const { store } = setup();
+      store.apply({ ...NO_FILTER, q });
+      store.want(['2024-03', '2023-12']);
+      await settle();
+      api.summary.mockClear();
+      api.monthPage.mockClear();
+      return store;
+    }
+    // Another tag every time: one that is there already changes nothing.
+    let tags = 0;
+    const retag = () =>
+      void TestBed.inject(TagEdits).change(['b'], { add: [`Река ${++tags}`], remove: [] });
+    const tells: [string, () => void][] = [
+      ['a tag', retag],
+      ['a face', () => TestBed.inject(FaceChanges).tell('b', ['valya'])],
+      ['a description or an album', () => TestBed.inject(WordChanges).tell()],
+    ];
+
+    it.each(tells)('%s changed: what is found is read again', async (_, tell) => {
+      const store = await searched('дача');
+      store.toggle('b');
+      store.toggle('c');
+      api.found['дача'] = ['a', 'c'];
+      tell();
+      // Until the answer nobody knows which photos leave.
+      expect(ids(store)).toEqual(['a', 'b', 'c']);
+      await settle();
+      expect(ids(store)).toEqual(['a', 'c']);
+      expect(store.months().map(({ photos }) => photos)).toEqual([1, 1]);
+      expect([...store.selected()]).toEqual(['c']);
+      api.found['дача'] = ['a', 'b', 'c'];
+      tell();
+      await settle();
+      expect(ids(store)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('a month whose last photo leaves goes, and its photo from the selection', async () => {
+      const store = await searched('дача');
+      store.toggle('c');
+      api.found['дача'] = ['a', 'b'];
+      TestBed.inject(WordChanges).tell();
+      await settle();
+      expect(store.months().map(({ month }) => month)).toEqual(['2024-03']);
+      expect(store.selectedCount()).toBe(0);
+    });
+
+    it.each(tells)('without one, %s changed reads nothing', async (_, tell) => {
+      await searched('');
+      tell();
+      await settle();
+      expect([api.summary.mock.calls, api.monthPage.mock.calls]).toEqual([[], []]);
     });
   });
 

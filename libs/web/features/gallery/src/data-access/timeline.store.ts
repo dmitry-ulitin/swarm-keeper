@@ -43,6 +43,7 @@ import {
   replaceItems,
   monthOf,
 } from './timeline-months';
+import { WordChanges } from './word-changes';
 
 /** Processing tiles are checked this often, at most this many at a time. */
 export const POLL_MS = 5000;
@@ -477,10 +478,22 @@ export const TimelineStore = signalStore(
     });
 
     /**
+     * Only the server knows whether a photo still fits a search: after any change of its words
+     * everything found is read again.
+     */
+    function searchAgain(): boolean {
+      if (!store.query().q) return false;
+      void load();
+      return true;
+    }
+    inject(WordChanges).listen(searchAgain);
+
+    /**
      * A timeline of certain people loses a photo they are no longer all named on, and is read again
      * for one that may have come back.
      */
     inject(FaceChanges).listen((id, people) => {
+      if (searchAgain()) return;
       const { person } = store.query();
       if (!person) return;
       if (people && !allNamed(person, people)) {
@@ -498,6 +511,7 @@ export const TimelineStore = signalStore(
         links.filter(({ name }) => asked.some((tag) => allTagged([tag], [name])));
       const lost = [...gone, ...ofFilter(removed).flatMap(({ ids }) => ids)];
       removeLocally(lost);
+      if (searchAgain()) return;
       if (ofFilter(added).length > 0) void load();
       else if (lost.length > 0) void refreshSummary();
     });

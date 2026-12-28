@@ -7,7 +7,7 @@ import { TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
 import { Subject, firstValueFrom, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Album, AlbumsApi } from '../data-access';
+import { type Album, AlbumsApi, WordChanges } from '../data-access';
 import { AddToAlbumDialog, SharePrivateDialog } from '../ui';
 import { AddToAlbum } from './add-to-album';
 import { anAlbum, fileLoader } from './testing';
@@ -64,6 +64,24 @@ describe('AddToAlbum', () => {
 
   const run = (items: { id: string; ownPrivate: boolean }[]) =>
     TestBed.inject(AddToAlbum).run(items);
+
+  it('tells a search when photos were added, also when only some were', async () => {
+    const told = vi.fn();
+    TestBed.runInInjectionContext(() => TestBed.inject(WordChanges).listen(told));
+    answers = [undefined, { albumId: 'mine' }, { albumId: 'mine' }, { albumId: 'mine' }];
+    const one = [{ id: 'a', ownPrivate: false }];
+    await run(one);
+    expect(told).not.toHaveBeenCalled();
+    api.add.mockRejectedValueOnce({ status: 500 });
+    await run(one);
+    expect(told).not.toHaveBeenCalled();
+    await run(one);
+    expect(told).toHaveBeenCalledTimes(1);
+    const added = api.add.getMockImplementation()!;
+    api.add.mockImplementationOnce(added).mockRejectedValueOnce({ status: 500 });
+    await run(Array.from({ length: 501 }, (_, i) => ({ id: `a${i}`, ownPrivate: false })));
+    expect(told).toHaveBeenCalledTimes(2);
+  });
 
   it('offers only the albums the caller may add to', async () => {
     answers = [undefined];
