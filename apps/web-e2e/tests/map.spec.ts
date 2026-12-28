@@ -100,6 +100,17 @@ test('shows where photos were taken, opens a place, and finds it by name', async
   await expect(panel(page).locator(hook('photo-link'))).toHaveCount(1);
   await expect(circles(page)).toHaveAttribute('aria-pressed', 'true');
 
+  // Over a map narrowed by a search, the way to a photo's place drops the search.
+  await page.goto(`/map?q=${encodeURIComponent(TOWN[lang])}&view=3/50/30`);
+  await circles(page).click();
+  await panel(page).locator(hook('photo-link')).click();
+  await page.locator(hook('info-on-map')).click();
+  await expect(page).toHaveURL(/\/map\?.*view=14/);
+  await expect(panel(page).locator(hook('panel-title'))).toHaveText(TOWN[lang]);
+  expect(query(page, 'q')).toBeNull();
+  await page.waitForTimeout(1500);
+  expect(query(page, 'view')).toMatch(/^14\//);
+
   await page.goto('/map');
   await page.locator(hook('no-place')).click();
   await expect(page).toHaveURL(/\/\?place=none/);
@@ -121,8 +132,8 @@ test('deleted over the map, a photo leaves it; Undo brings it back', async ({
   await expect(page).toHaveURL(/\/map(\?|$)/);
   await expect(panel(page)).toHaveCount(0);
   await expect(circles(page)).toHaveCount(0);
+  // Nothing has a place now, and everything again: without a reload.
   await page.locator('mat-snack-bar-container button').click();
-  await page.goto('/map');
   await expect(circles(page)).toHaveCount(1);
 });
 

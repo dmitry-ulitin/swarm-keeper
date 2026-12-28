@@ -51,6 +51,7 @@ function fakeStore() {
     loaded: signal(true),
     ready: signal(true),
     error: signal(false),
+    changes: signal(0),
     apply: vi.fn((filter: TimelineFilter) => shown.set(filter)),
     look: vi.fn(),
     load: vi.fn(),
@@ -76,6 +77,7 @@ function fakeTimeline() {
     want: vi.fn(),
     retry: vi.fn(),
     load: vi.fn(),
+    refreshSummary: vi.fn(async () => undefined),
   };
 }
 
@@ -464,22 +466,6 @@ describe('MapPage', () => {
       expect(map.went).toEqual([{ ...map.now, latitude: 46, longitude: 9 }]);
       map.move(map.now, { west: 10, south: 40, east: 15, north: 50 });
       expect(map.went).toHaveLength(1);
-    });
-
-    it('photos that leave it or come into it are counted again, once', async () => {
-      const { store, timeline, api, settle } = await render('/map?place=8.1.1&view=3/1/1');
-      const asked = api.place.mock.calls.length;
-      expect(store.load).not.toHaveBeenCalled();
-      timeline.count.set(4);
-      await settle();
-      expect(store.load).toHaveBeenCalledOnce();
-      expect(api.place).toHaveBeenCalledTimes(asked + 1);
-      // The server says otherwise: it is not asked for ever.
-      await settle();
-      expect(store.load).toHaveBeenCalledOnce();
-      timeline.count.set(5);
-      await settle();
-      expect(api.place).toHaveBeenCalledTimes(asked + 1);
     });
 
     it('"Show on map" of a photo over the map goes to that place', async () => {

@@ -1,7 +1,11 @@
 import { inject } from '@angular/core';
 import { patchState, signalStore, withHooks, withMethods, withState } from '@ngrx/signals';
 import { MapApi, type MapBounds, type MapCircle } from './map-api';
+import { FaceChanges } from './face-changes';
+import { FavoriteMarks } from './favorite-marks';
+import { PhotoChanges } from './photo-changes';
 import { readAfterUploads } from './read-after-uploads';
+import { TagEdits } from './tag-edits';
 import {
   type FilterQuery,
   type TimelineFilter,
@@ -9,6 +13,7 @@ import {
   sameFilter,
   withoutPlace,
 } from './timeline-filter';
+import { WordChanges } from './word-changes';
 
 interface MapState {
   circles: MapCircle[];
@@ -25,6 +30,8 @@ interface MapState {
   ready: boolean;
   /** Something could not be read; what is shown stays. */
   error: boolean;
+  /** Goes up each time photos have changed on the server: an open place is to be read again too. */
+  changes: number;
 }
 
 const initial: MapState = {
@@ -36,6 +43,7 @@ const initial: MapState = {
   loaded: false,
   ready: false,
   error: false,
+  changes: 0,
 };
 
 const TURN = 360;
@@ -127,7 +135,31 @@ export const MapStore = signalStore(
       }
     }
 
+    /** Photos have changed on the server. */
+    function readAgain(): void {
+      patchState(store, { changes: store.changes() + 1 });
+      void read();
+    }
+
+    inject(PhotoChanges).listen(readAgain);
+    // The rest matters only when it is searched for or filtered by. A star tells before it is
+    // saved, too: the server does not have it yet.
+    inject(FavoriteMarks).listen((_, __, step) => {
+      if (step !== 'shown' && query.favorite) readAgain();
+    });
+    inject(TagEdits).listen(({ gone }) => {
+      if (gone.length > 0 || query.tag || query.q) readAgain();
+    });
+    inject(FaceChanges).listen(() => {
+      if (query.person || query.q) readAgain();
+    });
+    inject(WordChanges).listen(() => {
+      if (query.q) readAgain();
+    });
+
     return {
+      readAgain,
+
       /** Reads what matches the filter; its place is not a condition here. */
       apply(next: TimelineFilter): void {
         const wanted = withoutPlace(next);
@@ -153,5 +185,5 @@ export const MapStore = signalStore(
       },
     };
   }),
-  withHooks({ onInit: (store) => readAfterUploads(store.load) }),
+  withHooks({ onInit: (store) => readAfterUploads(store.readAgain) }),
 );

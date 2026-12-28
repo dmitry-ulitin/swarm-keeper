@@ -11,9 +11,10 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AppearanceService, AuthService } from '@swarm-keeper/web-core';
+import { filter, map, startWith } from 'rxjs';
 import {
   MapApi,
   type MapPlace,
@@ -96,6 +97,16 @@ export class MapPage {
   protected readonly heading = viewChild(PhotosHeading);
   protected readonly canvas = viewChild(MapCanvas);
   protected readonly failure = signal<MapFailure | null>(null);
+
+  /** A photo is open over the map. */
+  private readonly covered = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      startWith(null),
+      map(() => pathOf(this.router.url) !== '/map'),
+    ),
+    { requireSync: true },
+  );
 
   /** The cells of the open place. */
   protected readonly place = computed(() => {
@@ -210,48 +221,49 @@ export class MapPage {
     else this.heading()?.focusFilter();
   }
 
-  /** Reads what the open place is; one with nothing left in it closes. */
+  /** Reads what the open place is. */
   protected async readInfo(): Promise<void> {
     const mine = ++this.infoTurn;
     const cells = this.place();
     this.infoFailed.set(false);
-    if (cells === null) return;
+    if (cells === null) {
+      this.info.set(null);
+      return;
+    }
     const query = filterQuery(withoutPlace(this.filter.value()), new Date());
     const place = await this.api.place(cells, query).catch(() => null);
     if (mine !== this.infoTurn) return;
-    if (!place) this.infoFailed.set(true);
-    else if (place.count === 0) this.close(false);
     if (place) this.info.set({ cells, place });
+    else this.infoFailed.set(true);
   }
 
   /** The panel follows the place, the search and the filter, and what happens to its photos. */
   private showPlace(): void {
+    let applied = false;
     effect(() => {
       const filter = this.filter.value();
       if (!this.family()) return;
       untracked(() => {
         void this.readInfo();
-        if (this.place() !== null) this.photos.apply(filter);
+        if (this.place() === null) return;
+        applied = true;
+        this.photos.apply(filter);
       });
     });
-    // A photo left the place or came into it: the circles and the count are no longer right.
-    let counted: number | null = null;
+    // What happens to photos may take them out of the place or bring them into it.
+    effect(() => {
+      if (this.store.changes() === 0) return;
+      untracked(() => {
+        void this.readInfo();
+        // Also behind a closed panel: the same place may be opened again.
+        if (applied) void this.photos.refreshSummary();
+      });
+    });
+    // A photo open over the map stays, whatever becomes of it: its place closes after it.
     effect(() => {
       const info = this.info();
-      if (info?.cells !== this.place() || !this.photos.loaded()) return;
-      const count = this.photos
-        .months()
-        .reduce((sum, { photos, videos }) => sum + photos + videos, 0);
-      const known = counted ?? info?.place.count;
-      if (count === info?.place.count || count === known) {
-        counted = count;
-        return;
-      }
-      counted = count;
-      untracked(() => {
-        this.store.load();
-        void this.readInfo();
-      });
+      if (info?.cells !== this.place() || info?.place.count !== 0 || this.covered()) return;
+      untracked(() => this.close(false));
     });
   }
 
@@ -278,7 +290,10 @@ export class MapPage {
     });
   }
 
-  /** Another search moves the map to what it has found; another condition leaves it. */
+  /**
+   * Another search moves the map to what it has found; another condition leaves it, and so does
+   * the way to a photo's place, which drops the search.
+   */
   private followSearch(): void {
     let q: string | null = null;
     effect(() => {
@@ -288,6 +303,7 @@ export class MapPage {
       q = shown.q;
       if (before === null || before === q) return;
       untracked(() => {
+        if (this.travelling() || this.params().has('near')) return;
         const bounds = this.store.bounds();
         if (bounds) this.canvas()?.go(bounds);
       });

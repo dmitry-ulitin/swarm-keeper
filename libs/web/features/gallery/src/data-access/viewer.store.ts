@@ -3,6 +3,7 @@ import { patchState, signalStore, withComputed, withMethods, withState } from '@
 import type { AssetDetails } from '@swarm-keeper/api-client';
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
+import { PhotoChanges } from './photo-changes';
 import { TagEdits } from './tag-edits';
 import { type FilterQuery, allNamed, allTagged } from './timeline-filter';
 import { ViewerApi, type ViewerNeighbors } from './viewer-api';
@@ -98,6 +99,7 @@ export const ViewerStore = signalStore(
     let neighborsTurn = 0;
     let poll: ReturnType<typeof setTimeout> | null = null;
     const marks = inject(FavoriteMarks);
+    const changes = inject(PhotoChanges);
     const cache = new Map<string, Promise<AssetDetails>>();
     const neighborCache = new Map<string, Promise<ViewerNeighbors>>();
 
@@ -299,6 +301,7 @@ export const ViewerStore = signalStore(
       // Cached neighbours around it still name it.
       cache.delete(id);
       neighborCache.clear();
+      changes.tell();
     }
 
     /** Makes the shown photo a document; it leaves the timeline. The page decides where to go. */
@@ -308,17 +311,20 @@ export const ViewerStore = signalStore(
       await api.setKind([id], 'document');
       cache.delete(id);
       neighborCache.clear();
+      changes.tell();
     }
 
     /** Makes a document a photo again (the Undo of makeDocument). */
     async function makePhoto(id: string): Promise<void> {
       await api.setKind([id], 'photo');
       neighborCache.clear();
+      changes.tell();
     }
 
     async function restore(id: string): Promise<void> {
       await api.restoreAssets([id]);
       neighborCache.clear();
+      changes.tell();
     }
 
     /**
@@ -341,6 +347,7 @@ export const ViewerStore = signalStore(
       for (const id of ids) patchDetails(id, () => ({ visibility }));
       // Such photos leave a filter by it, or come back.
       if (store.query().visibility) void refreshNeighbors();
+      if (ids.length > 0) changes.tell();
     }
 
     /** Sets the description of the photo `id`, shown or not. Rejects on failure. */
