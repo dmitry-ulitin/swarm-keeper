@@ -24,24 +24,38 @@ export class TimelineCoversService {
     const rows = await this.familyDb.run(ctx, async (trx) => {
       // Compiling the plan would take longer than running it: 0.4 s of 0.6 s for 50,000 photos.
       await sql`select set_config('jit', 'off', true)`.execute(trx);
-      // Stars and previews are read whole, not photo by photo, and periods compared as bytes: with a
-      // search on top the covers of 50,000 photos would take longer than 0.3 s.
-      const seen = matchingAssets(trx, ctx, await resolveFilter(trx, ctx, filter))
+      // Stars and previews are joined, one row at most for a photo, and periods compared as bytes: a
+      // lookup for every photo would take the covers of a search over 0.3 s for 50,000 of them.
+      // `in (select …)` in the list of columns would do, but is no longer hashed at about 200,000.
+      const asked = await resolveFilter(trx, ctx, filter);
+      // PostgreSQL expects a search to find few photos and would look their previews up one by one.
+      await sql`select set_config('enable_nestloop', 'off', true)`.execute(trx);
+      const seen = matchingAssets(trx, ctx, asked)
         .leftJoin('photoMeta', 'photoMeta.blobId', 'asset.blobId')
+        .leftJoin('favorite', (join) =>
+          join
+            .onRef('favorite.assetId', '=', 'asset.id')
+            .on('favorite.userId', '=', ctx.userId)
+            .on('favorite.marked', '=', true),
+        )
+        .leftJoin('blobDerivative', (join) =>
+          join
+            .onRef('blobDerivative.blobId', '=', 'asset.blobId')
+            .on('blobDerivative.familyId', '=', ctx.familyId)
+            .on('blobDerivative.kind', '=', 'thumb_512'),
+        )
         .select([
           'asset.id',
           'asset.sortAt',
           sql`asset.sort_at::date`.as('day'),
           sql`count(*) over (partition by asset.sort_at::date)`.as('busy'),
           sql`case
-            when asset.id in (select asset_id from favorite
-              where user_id = ${ctx.userId} and marked) then 0
+            when favorite.asset_id is not null then 0
             when asset.kind = 'photo'
               and coalesce(photo_meta.camera_make, photo_meta.camera_model) is not null then 1
             when asset.kind = 'photo' then 2
             else 3 end`.as('grade'),
-          sql`asset.blob_id in (select blob_id from blob_derivative
-            where family_id = ${ctx.familyId} and kind = 'thumb_512')`.as('shown'),
+          sql`blob_derivative.blob_id is not null`.as('shown'),
         ]);
       const { rows } = await sql<{ period: string; id: string }>`
         with seen as (${seen}), ranked as (
