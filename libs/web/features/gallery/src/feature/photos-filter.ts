@@ -10,19 +10,22 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationStart, Router } from '@angular/router';
-import { AuthService, PeopleApi, TagsApi } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, PeopleApi, TagsApi } from '@swarm-keeper/web-core';
 import { sameTag } from '@swarm-keeper/web-ui';
 import {
   type ChoiceKey,
   FILTER_SECTIONS,
   MAX_FILTER_TAGS,
   MAX_PEOPLE,
+  MapApi,
+  type MapPlace,
   NO_FILTER,
   type Person,
   type TimelineFilter,
   activeConditions,
   filterParams,
   parseFilter,
+  placeTitle,
   sameFilter,
   searchText,
 } from '../data-access';
@@ -43,6 +46,8 @@ export class PhotosFilter {
   private readonly router = inject(Router);
   private readonly api = inject(PeopleApi);
   private readonly tagsApi = inject(TagsApi);
+  private readonly mapApi = inject(MapApi);
+  private readonly lang = inject(AppearanceService).lang;
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
 
   readonly value = computed<TimelineFilter>(
@@ -74,7 +79,9 @@ export class PhotosFilter {
   readonly tags = computed<TagsChoice>(() => ({
     ...{ list: this.knownTags(), failed: this.tagsFailed(), max: MAX_FILTER_TAGS },
   }));
-  /** The conditions that are on, with the names of people and tags. */
+  /** The place of the filter as last read, and which it is. */
+  private readonly knownPlace = signal<{ cells: string; place: MapPlace } | null>(null);
+  /** The conditions that are on, with the names of people, tags and the place. */
   readonly conditions = computed<Condition[]>(() => {
     const known = this.known();
     return activeConditions(this.value()).map((condition) => {
@@ -82,6 +89,7 @@ export class PhotosFilter {
         const tag = this.knownTags()?.find(({ name }) => sameTag(name, condition.value));
         return { ...condition, label: tag?.name ?? condition.value };
       }
+      if (condition.key === 'place') return { ...condition, ...this.calledPlace(condition.value) };
       if (condition.key !== 'person' || !known) return condition;
       const label = known.find(({ id }) => id === condition.value)?.name;
       return label === undefined ? { ...condition, unknown: true } : { ...condition, label };
@@ -111,6 +119,31 @@ export class PhotosFilter {
         if (!this.known() && this.auth.activeFamily()) void this.readPeople();
       });
     });
+    // So does a place.
+    const place = computed(() => this.value().place);
+    effect(() => {
+      const cells = place();
+      if (cells === null || cells === 'none') return;
+      untracked(() => {
+        if (this.knownPlace()?.cells !== cells) void this.readPlace(cells);
+      });
+    });
+  }
+
+  /** The name of a place, or what is said instead of one; nothing while it is not known. */
+  private calledPlace(cells: string): Pick<Condition, 'label' | 'called'> {
+    const known = this.knownPlace();
+    if (known?.cells !== cells) return {};
+    const { title, towns } = placeTitle(known.place, this.lang());
+    if (title !== null) return { label: title };
+    // t(gallery.map.several, gallery.map.unnamed)
+    return { called: towns.length > 0 ? 'gallery.map.several' : 'gallery.map.unnamed' };
+  }
+
+  /** Without its name the condition is just "Place", and can still be taken off. */
+  private async readPlace(cells: string): Promise<void> {
+    const place = await this.mapApi.place(cells).catch(() => null);
+    if (place && this.value().place === cells) this.knownPlace.set({ cells, place });
   }
 
   /** Reads the people; those known stay until then, or if it fails. */
@@ -165,6 +198,7 @@ export class PhotosFilter {
   remove({ key, value }: Condition): void {
     if (key === 'person') this.togglePerson(value);
     else if (key === 'tag') this.toggleTag(value);
+    else if (key === 'place') this.go({ ...this.asked(), place: null });
     else this.change({ key, value: null });
   }
 

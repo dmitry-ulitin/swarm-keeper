@@ -178,6 +178,7 @@ async function open(
         },
         // As in the app: the outlet belongs to the page beneath, which another page does not have yet.
         { path: 'elsewhere', component: Timeline },
+        { path: 'map', component: Timeline },
         {
           path: 'beneath',
           component: AlbumHost,
@@ -1096,6 +1097,34 @@ describe('ViewerPage', () => {
         expect(v.api.deleteAssets).not.toHaveBeenCalled();
       },
     );
+
+    it('Show on map leaves the search and the filter behind, and what is typed only if allowed', async () => {
+      const placed = (id: string) =>
+        details(id, {
+          place: {
+            ...{ latitude: 46.01034, longitude: 9.2837, cell: '24.9.7' },
+            ...{ town: { en: 'Varenna', ru: 'Варенна' }, region: null, country: null },
+          },
+        });
+      for (const leave of [false, true]) {
+        const api = new FakeApi();
+        api.detailsOf['b'] = async () => placed('b');
+        const v = await informed('/photos/b?q=дача&kind=photo', { api, leave });
+        expect(v.q('info-place')!.textContent).toContain('Varenna');
+        await type(v, 'Лодка');
+        await click(v, 'info-on-map');
+        await v.settle();
+        expect(v.asked).toHaveBeenCalledOnce();
+        const { pathname, searchParams } = new URL(v.router.url, 'http://x');
+        expect(pathname).toBe(leave ? '/map' : '/photos/b');
+        if (leave) {
+          expect(Object.fromEntries(searchParams)).toEqual({
+            near: '24.9.7',
+            view: '14/46.0103/9.2837',
+          });
+        }
+      }
+    });
 
     it.each(Object.keys(WAYS))('on Leave %s goes on, asked once', async (way) => {
       const api = new FakeApi();

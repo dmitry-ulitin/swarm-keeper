@@ -22,9 +22,16 @@ export interface FilterSection {
 }
 /**
  * `label`: the name of what has no text of its own (a person, a tag); `unknown`: there is no such person
- * in the family. With neither, that is not known yet.
+ * in the family; `called`: the key of what is said of a place without a name. With none of them,
+ * that is not known yet.
  */
-export type Condition = { key: string; value: string; label?: string; unknown?: true };
+export type Condition = {
+  key: string;
+  value: string;
+  label?: string;
+  unknown?: true;
+  called?: string;
+};
 /** `value` null takes the condition off. */
 export type ConditionChange = { key: string; value: string | null };
 

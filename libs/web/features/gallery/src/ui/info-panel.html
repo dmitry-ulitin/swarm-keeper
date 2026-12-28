@@ -20,6 +20,18 @@
       </dd>
     </div>
   }
+  @if (place(); as where) {
+    <div class="row" data-test="info-place">
+      <mat-icon svgIcon="location_on" aria-hidden="true" />
+      <dt>{{ 'gallery.viewer.panel.place' | transloco }}</dt>
+      <dd>
+        {{ where.text }}
+        <a class="link" routerLink="/map" [queryParams]="where.params" data-test="info-on-map">{{
+          'gallery.viewer.panel.onMap' | transloco
+        }}</a>
+      </dd>
+    </div>
+  }
   <div class="row" data-test="info-size">
     <mat-icon svgIcon="aspect_ratio" aria-hidden="true" />
     <dt>{{ 'gallery.viewer.panel.size' | transloco }}</dt>

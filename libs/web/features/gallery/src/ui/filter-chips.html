@@ -1,7 +1,13 @@
 @if (active().length > 0) {
   <div class="chips" role="group" [attr.aria-label]="'gallery.filter.active' | transloco">
     @for (condition of active(); track condition.key + condition.value) {
-      @let name = condition.label ?? (textOf(condition) | transloco);
+      @let called = condition.label ?? (condition.called ? (condition.called | transloco) : null);
+      @let name =
+        called === null
+          ? (textOf(condition) | transloco)
+          : condition.key === 'place'
+            ? ('gallery.filter.chip.placeNamed' | transloco: { name: called })
+            : called;
       <button
         matButton="tonal"
         type="button"

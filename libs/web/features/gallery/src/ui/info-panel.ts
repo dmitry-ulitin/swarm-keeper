@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
+import { type Params, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { formatFileSize } from '@swarm-keeper/web-ui';
 import { formatDuration } from '@swarm-keeper/web-ui';
@@ -26,7 +27,7 @@ export interface PanelDetails {
  */
 @Component({
   selector: 'sk-info-panel',
-  imports: [MatIconModule, TranslocoPipe],
+  imports: [MatIconModule, RouterLink, TranslocoPipe],
   templateUrl: './info-panel.html',
   styleUrl: './info-panel.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,6 +37,8 @@ export class InfoPanel {
   /** The interface language, for dates and sizes. */
   readonly lang = input('en');
 
+  /** Where it was taken, and the address of that on the map; null: not known. */
+  readonly place = input<{ text: string; params: Params } | null>(null);
   /** Nobody else is in the family: who sees it is not said. */
   readonly personal = input(false);
   /** The caller's own, which a personal archive need not say either. */

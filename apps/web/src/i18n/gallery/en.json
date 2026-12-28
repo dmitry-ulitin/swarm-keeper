@@ -24,6 +24,10 @@
   "overview": {
     "coversFailed": "Couldn't load the covers."
   },
+  "map": {
+    "several": "Several places",
+    "unnamed": "No name"
+  },
   "scale": {
     "label": "Years and months"
   },
@@ -109,7 +113,10 @@
         "photo": "Photos",
         "video": "Videos"
       },
-      "person": "Person"
+      "person": "Person",
+      "place": "Place",
+      "placeNamed": "Place: {name}",
+      "noPlace": "No place"
     },
     "remove": "Remove: {name}",
     "clear": "Clear",
@@ -121,7 +128,7 @@
   },
   "search": {
     "label": "Search photos",
-    "hint": "Description, tag, person, album",
+    "hint": "Description, tag, person, album, place",
     "clear": "Clear search",
     "none": {
       "title": "Nothing found for “{q}”",
@@ -151,6 +158,8 @@
       "title": "Information",
       "taken": "Taken",
       "camera": "Camera",
+      "place": "Place",
+      "onMap": "Show on map",
       "size": "Size",
       "file": "File",
       "uploadedBy": "Uploaded by",

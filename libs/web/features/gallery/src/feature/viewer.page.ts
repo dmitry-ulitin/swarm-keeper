@@ -37,6 +37,7 @@ import {
   PhotoFacesStore,
   TimelineStore,
   ViewerStore,
+  placeLine,
 } from '../data-access';
 import {
   FaceFrames,
@@ -59,6 +60,8 @@ import { PhotoTagging } from './photo-tagging';
 const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Escape', 'i', 'I', 'Delete']);
 /** The trash snack-bar, with its Undo, stays this long (as on the timeline). */
 const UNDO_MS = 8000;
+/** How close the map looks at the place of a photo: the streets around. */
+const ON_MAP_ZOOM = 14;
 /** An album has no filter. */
 const NO_QUERY: FilterQuery = {};
 
@@ -220,6 +223,16 @@ export class ViewerPage implements MayLeave {
       kind: details.kind,
       video: details.video,
       label: date ? `${details.originalName}, ${date}` : details.originalName,
+    };
+  });
+  /** Where it was taken. The map opens there, whatever is searched for or filtered here. */
+  protected readonly place = computed(() => {
+    const place = this.store.details()?.place;
+    if (!place) return null;
+    const at = [place.latitude, place.longitude].map((degrees) => +degrees.toFixed(4));
+    return {
+      text: placeLine(place, this.lang()),
+      params: { near: place.cell, view: [ON_MAP_ZOOM, ...at].join('/') },
     };
   });
   protected readonly original = computed(() => `/api/v1/assets/${this.id()}/original`);

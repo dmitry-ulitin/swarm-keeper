@@ -15,6 +15,7 @@ import {
   narrows,
   parseFilter,
   sameFilter,
+  withoutPlace,
 } from './timeline-filter';
 import { ViewerApi } from './viewer-api';
 
@@ -28,8 +29,8 @@ describe('timeline filter', () => {
       `favorite=yes&show=private&uploaded=week&kind=video&person=${id(1)},${id(2)}`,
     );
     const all = { favorite: 'yes', show: 'private', uploaded: 'week', kind: 'video' };
-    expect(filter).toEqual({ ...all, person: [id(1), id(2)], tag: [], q: '' });
-    const none = { tag: null, q: null };
+    expect(filter).toEqual({ ...all, person: [id(1), id(2)], tag: [], place: null, q: '' });
+    const none = { tag: null, place: null, q: null };
     expect(filterParams(filter)).toEqual({ ...all, ...none, person: `${id(1)},${id(2)}` });
     expect(filterParams(NO_FILTER)).toEqual({
       favorite: null,
@@ -38,8 +39,32 @@ describe('timeline filter', () => {
       kind: null,
       person: null,
       tag: null,
+      place: null,
       q: null,
     });
+  });
+
+  it('takes a place of the map, or none, and nothing else', () => {
+    const place = '12.2048.1361_2049.1361';
+    expect(from(`place=${place}`)).toEqual({ ...NO_FILTER, place });
+    expect(from('place=none')).toEqual({ ...NO_FILTER, place: 'none' });
+    for (const junk of ['', 'varenna', '25.0.0', '3.9.0', 'NONE', '3.1.0 ']) {
+      expect(from(`place=${junk}`), junk).toEqual(NO_FILTER);
+    }
+    const filter = { ...NO_FILTER, place };
+    expect(filterParams(filter)['place']).toBe(place);
+    expect(filterQuery(filter, new Date())).toEqual({ place });
+    expect(sameFilter(filter, { ...NO_FILTER, place })).toBe(true);
+    expect(sameFilter(filter, { ...NO_FILTER, place: 'none' })).toBe(false);
+    expect(activeConditions({ ...filter, kind: 'photo', tag: ['Дача'] })).toEqual([
+      ...[
+        { key: 'kind', value: 'photo' },
+        { key: 'tag', value: 'Дача' },
+      ],
+      { key: 'place', value: place },
+    ]);
+    expect(narrows(filter)).toBe(true);
+    expect(withoutPlace({ ...filter, q: 'дача' })).toEqual({ ...NO_FILTER, q: 'дача' });
   });
 
   it('takes people from one parameter or several, and drops junk, repeats and all past ten', () => {
