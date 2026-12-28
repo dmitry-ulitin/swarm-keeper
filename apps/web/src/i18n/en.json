@@ -113,5 +113,9 @@
   },
   "pick": {
     "add": "Add “{name}”"
+  },
+  "tags": {
+    "add": "Add a tag",
+    "full": "20 tags at most"
   }
 }

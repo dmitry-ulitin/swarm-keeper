@@ -11,7 +11,7 @@ let db: Database;
 let auth: Auth;
 let familyDb: FamilyDb;
 
-const { newFamily, seed, seedPerson, seedFace } = peopleKit(() => ({ app, db, auth }));
+const { newFamily, seed, seedPerson, seedFace, seedTags } = peopleKit(() => ({ app, db, auth }));
 
 const notFound = { code: 'NOT_FOUND', params: {} };
 
@@ -48,6 +48,9 @@ describe('asset details and neighbors', () => {
       durationMs: null,
       camera: { make: 'Apple', model: 'iPhone 15', lens: 'back camera' },
       video: null,
+      description: null,
+      tags: [],
+      canDescribe: true,
     });
     expect(Number.isNaN(Date.parse(body.uploadedAt))).toBe(false);
   });
@@ -195,6 +198,23 @@ describe('asset details and neighbors', () => {
     const old = await named(owner, '2021-01-01 10:00:00');
     const of = async (id: string) =>
       (await owner.get(`/assets/${id}/neighbors?person=${anna}`).expect(200)).body;
+    expect(await of(recent)).toEqual({ previous: null, next: old });
+    expect(await of(between)).toEqual({ previous: recent, next: old });
+  });
+
+  it('neighbors follow the tags asked for', async () => {
+    const owner = await newFamily().person();
+    const tagged = async (takenAtLocal: string) => {
+      const { id } = await seed(owner, { takenAtLocal });
+      await seedTags(owner, id, ['Дача']);
+      return id;
+    };
+    const recent = await tagged('2023-01-01 10:00:00');
+    const { id: between } = await seed(owner, { takenAtLocal: '2022-01-01 10:00:00' });
+    const old = await tagged('2021-01-01 10:00:00');
+    const of = async (id: string) =>
+      (await owner.get(`/assets/${id}/neighbors?tag=${encodeURIComponent('дача')}`).expect(200))
+        .body;
     expect(await of(recent)).toEqual({ previous: null, next: old });
     expect(await of(between)).toEqual({ previous: recent, next: old });
   });

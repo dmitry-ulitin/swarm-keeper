@@ -1,0 +1,25 @@
+// Tokens only.
+:host {
+  // As tall as the buttons beside it: Material's are 40px in large mode.
+  --tag-h: min(var(--fa-control-h), var(--hit-target-touch));
+  --mat-form-field-container-height: var(--tag-h);
+  --mat-form-field-container-vertical-padding: calc((var(--tag-h) - var(--fa-lh-body)) / 2);
+
+  display: block;
+  min-inline-size: 0;
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  :host {
+    --tag-h: var(--hit-target-touch);
+  }
+}
+
+mat-form-field {
+  inline-size: 100%;
+}
+
+input {
+  text-overflow: ellipsis;
+}

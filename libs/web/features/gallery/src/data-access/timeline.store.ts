@@ -13,6 +13,7 @@ import {
   NO_PICKS,
   type Picks,
   UploadHub,
+  dropPicks,
   pickRange,
   pickStretch,
   toggleGroup,
@@ -21,11 +22,13 @@ import {
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
 import { MAX_IDS, chunks, goneId } from './requests';
+import { TagEdits } from './tag-edits';
 import { TimelineApi } from './timeline-api';
 import {
   type FilterQuery,
   type TimelineFilter,
   allNamed,
+  allTagged,
   filterQuery,
   sameFilter,
 } from './timeline-filter';
@@ -488,6 +491,17 @@ export const TimelineStore = signalStore(
       }
     });
 
+    /** A timeline of certain tags loses a photo that lost one, and is read again for one that got it. */
+    inject(TagEdits).listen(({ added, removed, gone }) => {
+      const asked = store.query().tag ?? [];
+      const ofFilter = (links: typeof added) =>
+        links.filter(({ name }) => asked.some((tag) => allTagged([tag], [name])));
+      const lost = [...gone, ...ofFilter(removed).flatMap(({ ids }) => ids)];
+      removeLocally(lost);
+      if (ofFilter(added).length > 0) void load();
+      else if (lost.length > 0) void refreshSummary();
+    });
+
     return {
       load,
 
@@ -627,6 +641,11 @@ export const TimelineStore = signalStore(
       /** Stops a selection still loading; what was selected before it stays. */
       stopGathering(): void {
         endGathering('cancelled');
+      },
+
+      /** Lets go of these; the rest stays selected. */
+      unselect(ids: readonly string[]): void {
+        pick(dropPicks(picks(), new Set(ids)));
       },
 
       clearSelection(): void {

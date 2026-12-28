@@ -19,7 +19,13 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { PeopleApi, AppearanceService, AuthService, UploadHub } from '@swarm-keeper/web-core';
+import {
+  PeopleApi,
+  AppearanceService,
+  AuthService,
+  TagsApi,
+  UploadHub,
+} from '@swarm-keeper/web-core';
 import { FileSizePipe, LocaleDateAdapter, fromIsoDate, toIsoDate } from '@swarm-keeper/web-ui';
 import {
   type DocumentDetail,
@@ -80,6 +86,7 @@ export class DocumentPage {
 
   private readonly api = inject(DocumentsApi);
   private readonly peopleApi = inject(PeopleApi);
+  private readonly tagsApi = inject(TagsApi);
   /** The list behind this page, when the page opened from it. */
   private readonly list = inject(DocumentsStore, { optional: true });
   private readonly hub = inject(UploadHub);
@@ -216,8 +223,8 @@ export class DocumentPage {
     this.draftTags.set(doc.tags);
     this.draftPeople.set(doc.people);
     this.editing.set(true);
-    this.api
-      .tags()
+    this.tagsApi
+      .list()
       .then((list) => this.tagSuggestions.set(list.tags.map((t) => t.name)))
       .catch(() => undefined);
     this.peopleApi

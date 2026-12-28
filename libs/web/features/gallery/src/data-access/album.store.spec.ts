@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import type { AlbumPage } from '@swarm-keeper/api-client';
+import { TagsApi } from '@swarm-keeper/web-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlbumsApi } from './albums-api';
-import { anAlbum, anAlbumItem as item } from './testing';
+import { TagEdits } from './tag-edits';
+import { FakeTagsApi, anAlbum, anAlbumItem as item } from './testing';
 import { AlbumStore } from './album.store';
 import { FavoriteMarks } from './favorite-marks';
 import { TimelineApi } from './timeline-api';
@@ -31,6 +33,7 @@ class FakeTimelineApi {
 describe('AlbumStore', () => {
   let api: FakeAlbumsApi;
   let timeline: FakeTimelineApi;
+  let tags: FakeTagsApi;
 
   function setup() {
     TestBed.configureTestingModule({
@@ -38,6 +41,7 @@ describe('AlbumStore', () => {
         AlbumStore,
         { provide: AlbumsApi, useValue: api },
         { provide: TimelineApi, useValue: timeline },
+        { provide: TagsApi, useValue: tags },
       ],
     });
     return TestBed.inject(AlbumStore);
@@ -47,6 +51,7 @@ describe('AlbumStore', () => {
     TestBed.resetTestingModule();
     api = new FakeAlbumsApi();
     timeline = new FakeTimelineApi();
+    tags = new FakeTagsApi();
   });
 
   it('opens an album and pages until the last page', async () => {
@@ -121,6 +126,30 @@ describe('AlbumStore', () => {
       expect(store.items().map((i) => i.id)).toEqual(['b']);
       expect(api.get).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('a photo gone while tags are changed leaves the album; tags themselves change nothing here', async () => {
+    const store = setup();
+    await store.open('x');
+    const before = store.items();
+    await TestBed.inject(TagEdits).change(['a'], { add: ['Дача'], remove: [] });
+    expect(store.items()).toBe(before);
+    tags.gone.add('b').add('elsewhere');
+    api.get.mockClear();
+    await TestBed.inject(TagEdits).change(['elsewhere'], { add: ['Лето'], remove: [] });
+    expect(api.get).not.toHaveBeenCalled();
+    await TestBed.inject(TagEdits).change(['a', 'b'], { add: ['Лето'], remove: [] });
+    expect(store.items().map((i) => i.id)).toEqual(['a']);
+    expect(api.get).toHaveBeenCalledOnce();
+  });
+
+  it('unselect lets go of those and keeps the rest', async () => {
+    const store = setup();
+    await store.open('x');
+    store.toggle('a');
+    store.toggle('b');
+    store.unselect(['a', 'elsewhere']);
+    expect([...store.selected()]).toEqual(['b']);
   });
 
   it('a page that loads after a failed one clears the error', async () => {

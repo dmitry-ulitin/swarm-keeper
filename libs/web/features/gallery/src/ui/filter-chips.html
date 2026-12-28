@@ -10,7 +10,7 @@
         [disabled]="disabled()"
         (click)="removed.emit(condition)"
       >
-        <span [class.person]="condition.label">{{ name }}</span><mat-icon
+        <span [class.named]="condition.label">{{ name }}</span><mat-icon
           iconPositionEnd
           svgIcon="close"
         />

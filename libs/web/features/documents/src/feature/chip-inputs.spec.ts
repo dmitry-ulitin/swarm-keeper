@@ -4,19 +4,8 @@ import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { describe, expect, it } from 'vitest';
-import { MAX_LINKS, type PersonRef, PersonInput, TagInput, addPerson, addTag } from '../ui';
+import { MAX_LINKS, type PersonRef, PersonInput, TagInput, addPerson } from '../ui';
 import { UI, fileLoader, literalText } from './testing';
-
-describe('addTag', () => {
-  it('trims, keeps the first spelling of a tag in any case, and caps the list', () => {
-    expect(addTag(['Паспорт'], '  паспорт ')).toEqual(['Паспорт']);
-    expect(addTag(['Паспорт'], ' Архив ')).toEqual(['Паспорт', 'Архив']);
-    expect(addTag([], '   ')).toEqual([]);
-    expect(addTag([], 'x'.repeat(101))).toEqual([]);
-    const full = Array.from({ length: MAX_LINKS }, (_, i) => `t${i}`);
-    expect(addTag(full, 'one more')).toBe(full);
-  });
-});
 
 describe('addPerson', () => {
   it('adds a person once and caps the list', () => {

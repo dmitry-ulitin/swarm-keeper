@@ -1,8 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { MAX_TITLE, isUuid } from '../assets/index.js';
+import { MAX_TITLE, isUuid, parseText } from '../assets/index.js';
+import { MAX_TAG, parseTagNames } from '../tags/index.js';
 
-export const MAX_TAG = 100;
-export const MAX_LINKS = 20;
+/** The most people one document names. */
+const MAX_PEOPLE = 20;
 const MAX_QUERY = 100;
 const DEFAULT_LIMIT = 60;
 const MAX_LIMIT = 200;
@@ -29,14 +30,6 @@ export interface DocumentQuery {
   q: string | null;
 }
 
-/** A trimmed text of 1 to `max` characters, else INVALID_REQUEST for `field`. */
-export function parseText(value: unknown, max: number, field: string): string {
-  if (typeof value !== 'string') throw invalid(field);
-  const text = value.trim();
-  if (text.length === 0 || text.length > max) throw invalid(field);
-  return text;
-}
-
 /** `YYYY-MM-DD`, a real calendar day from 1000-01-01 to tomorrow (UTC), or null. */
 function parseDate(value: unknown): string | null {
   if (value === null) return null;
@@ -57,28 +50,10 @@ function parseDate(value: unknown): string | null {
   return value as string;
 }
 
-/** Up to 20 tag names, trimmed, duplicates dropped whatever their case (the first spelling stays). */
-function parseTags(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length > MAX_LINKS) throw invalid('tagNames');
-  const seen = new Map<string, string>();
-  for (const item of value) {
-    const name = parseText(item, MAX_TAG, 'tagNames');
-    if (!seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name);
-  }
-  return [...seen.values()];
-}
-
 function parsePersonIds(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length > MAX_LINKS) throw invalid('personIds');
+  if (!Array.isArray(value) || value.length > MAX_PEOPLE) throw invalid('personIds');
   if (!value.every((id) => typeof id === 'string' && isUuid(id))) throw invalid('personIds');
   return [...new Set(value as string[])];
-}
-
-/** `{ from, to }`: a tag's name in any case, and the name it gets (trimmed, 1–100). */
-export function parseTagRename(body: unknown): { from: string; to: string } {
-  if (!body || typeof body !== 'object') throw invalid('body');
-  const { from, to } = body as { from?: unknown; to?: unknown };
-  return { from: parseText(from, MAX_TAG, 'from'), to: parseText(to, MAX_TAG, 'to') };
 }
 
 /** `{ title?, date?, tagNames?, personIds? }`, at least one. */
@@ -88,7 +63,7 @@ export function parseDocumentPatch(body: unknown): DocumentPatch {
   const patch: DocumentPatch = {};
   if (b['title'] !== undefined) patch.title = parseText(b['title'], MAX_TITLE, 'title');
   if (b['date'] !== undefined) patch.date = parseDate(b['date']);
-  if (b['tagNames'] !== undefined) patch.tagNames = parseTags(b['tagNames']);
+  if (b['tagNames'] !== undefined) patch.tagNames = parseTagNames(b['tagNames'], 'tagNames');
   if (b['personIds'] !== undefined) patch.personIds = parsePersonIds(b['personIds']);
   if (Object.keys(patch).length === 0) throw invalid('body');
   return patch;

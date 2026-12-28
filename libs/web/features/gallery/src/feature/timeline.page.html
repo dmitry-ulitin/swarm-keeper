@@ -45,6 +45,8 @@
             [canFavorite]="true"
             [allFavorite]="store.allFavoriteSelection()"
             (favorite)="starSelection($event)"
+            [canTag]="canUpload()"
+            (tag)="tagSelection()"
             (clear)="store.clearSelection()"
             (addToAlbum)="addSelection()"
             (delete)="deleteSelection()"

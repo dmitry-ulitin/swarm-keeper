@@ -3,6 +3,7 @@ import { ApiQuery } from '@nestjs/swagger';
 import { type Transaction, sql } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
 import { isUuid } from './ids.js';
+import { parseText } from './parse-text.js';
 import { type Visibility, visibleAssets } from './visibility.js';
 
 /** Which of the photos and videos the caller sees are asked for; null: any. */
@@ -17,6 +18,8 @@ export interface TimelineFilter {
   favorite: boolean;
   /** Only photos with all of these people on them, by confirmed names (ids); empty: any. */
   person: string[];
+  /** Only photos and videos with all of these tags, by name in any case; empty: any. */
+  tag: string[];
 }
 
 export const NO_FILTER: TimelineFilter = {
@@ -26,6 +29,7 @@ export const NO_FILTER: TimelineFilter = {
   kind: null,
   favorite: false,
   person: [],
+  tag: [],
 };
 
 /** The filter's query parameters as they came. */
@@ -55,21 +59,29 @@ function parseInstant(field: string, value: unknown): string | null {
 }
 
 const MAX_PEOPLE = 10;
+const MAX_TAGS = 10;
+const MAX_TAG = 100;
 
-/** `person` given once or repeated; each id once. */
-function parsePeople(query: Record<string, unknown>): string[] {
+/** A parameter given once or repeated, up to `max` times, each value read by `parse`. */
+function parseMany(
+  query: Record<string, unknown>,
+  field: string,
+  max: number,
+  parse: (value: unknown) => string,
+): string[] {
   // The query parser leaves `person[]` and `person[x]` as names of their own, which would
   // otherwise pass as no filter at all.
-  if (Object.keys(query).some((key) => key.startsWith('person['))) throw invalid('person');
-  const { person } = query;
-  if (person === undefined) return [];
-  const sent: unknown[] = Array.isArray(person) ? person : [person];
-  if (sent.length > MAX_PEOPLE) throw invalid('person');
-  const ids = sent.map((id) => {
-    if (typeof id !== 'string' || !isUuid(id)) throw invalid('person');
-    return id.toLowerCase();
-  });
-  return [...new Set(ids)];
+  if (Object.keys(query).some((key) => key.startsWith(`${field}[`))) throw invalid(field);
+  const sent = query[field];
+  if (sent === undefined) return [];
+  const values: unknown[] = Array.isArray(sent) ? sent : [sent];
+  if (values.length > max) throw invalid(field);
+  return [...new Set(values.map(parse))];
+}
+
+function parsePerson(value: unknown): string {
+  if (typeof value !== 'string' || !isUuid(value)) throw invalid('person');
+  return value.toLowerCase();
 }
 
 /** Throws `400 INVALID_REQUEST { field }` for a value no parameter takes. */
@@ -80,7 +92,8 @@ export function parseFilter(query: FilterQuery): TimelineFilter {
     uploadedAfter: parseInstant('uploadedAfter', query.uploadedAfter),
     kind: oneOf('kind', query.kind, ['photo', 'video']),
     favorite: oneOf('favorite', query.favorite, ['true']) !== null,
-    person: parsePeople(query),
+    person: parseMany(query, 'person', MAX_PEOPLE, parsePerson),
+    tag: parseMany(query, 'tag', MAX_TAGS, (value) => parseText(value, MAX_TAG, 'tag')),
   };
 }
 
@@ -98,12 +111,19 @@ const shows = (ctx: FamilyContext, personId: string) => sql<boolean>`exists (
   where face.asset_id = asset.id and face.family_id = ${ctx.familyId}
     and face.state = 'named' and face.person_id = ${personId})`;
 
+/** Whether the row's asset has the family's tag of this name, in any case (Postgres's, not JS's). */
+const hasTag = (ctx: FamilyContext, name: string) => sql<boolean>`exists (
+  select from asset_tag
+  where asset_tag.asset_id = asset.id and asset_tag.tag_id = (
+    select tag.id from tag
+    where tag.family_id = ${ctx.familyId} and lower(tag.name) = lower(${name})))`;
+
 /**
  * The timeline's photos and videos the caller may see that match `filter`, which only narrows
  * them. Use inside `FamilyDb.run`.
  */
 export function matchingAssets(trx: Transaction<DB>, ctx: FamilyContext, filter: TimelineFilter) {
-  const { owner, visibility, uploadedAfter, kind, favorite, person } = filter;
+  const { owner, visibility, uploadedAfter, kind, favorite, person, tag } = filter;
   let seen = visibleAssets(trx, ctx)
     .where('asset.kind', 'in', ['photo', 'video'])
     .$if(owner === 'me', (query) => query.where('asset.ownerId', '=', ctx.userId))
@@ -115,6 +135,7 @@ export function matchingAssets(trx: Transaction<DB>, ctx: FamilyContext, filter:
     .$if(favorite, (query) => query.where(isFavorite(ctx)))
     .$if(person.length > 0, (query) => query.where('asset.kind', '=', 'photo'));
   for (const id of person) seen = seen.where(shows(ctx, id));
+  for (const name of tag) seen = seen.where(hasTag(ctx, name));
   return seen;
 }
 
@@ -159,5 +180,18 @@ export const ApiTimelineFilter = () =>
       style: 'form',
       explode: true,
       schema: { type: 'array', items: { type: 'string', format: 'uuid' }, maxItems: MAX_PEOPLE },
+    }),
+    ApiQuery({
+      name: 'tag',
+      required: false,
+      description:
+        'Only photos and videos with all of these tags, in any case; repeat the parameter for each',
+      style: 'form',
+      explode: true,
+      schema: {
+        type: 'array',
+        items: { type: 'string', minLength: 1, maxLength: MAX_TAG },
+        maxItems: MAX_TAGS,
+      },
     }),
   );

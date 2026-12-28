@@ -24,6 +24,7 @@ import {
 } from '../data-access';
 import { ConfirmAlbumDeleteDialog, ConfirmTrashDialog, SharePrivateDialog } from '../ui';
 import { AlbumPage } from './album.page';
+import { PhotoTagging } from './photo-tagging';
 import { FEATURE, UI, anAlbum, fileLoader, literalText, tile } from './testing';
 
 const item = (id: string, change: Partial<AlbumItem> = {}): AlbumItem => ({
@@ -68,6 +69,9 @@ function fakeStore(o: {
       selected.set(next);
     }),
     clearSelection: vi.fn(() => selected.set(new Set())),
+    unselect: vi.fn((ids: readonly string[]) =>
+      selected.set(new Set([...selected()].filter((id) => !ids.includes(id)))),
+    ),
     gathering: signal(false),
     allSelected: computed(() => items().length > 0 && selected().size === items().length),
     selectTo: vi.fn<(id: string) => Promise<Gathered>>(async () => 'done'),
@@ -102,6 +106,8 @@ async function render(
     permissions?: string[];
     nextCursor?: string;
     personal?: boolean;
+    /** The ids done with, once Tags has asked. */
+    tagging?: (ids: readonly string[]) => Promise<string[]>;
   } = {},
 ) {
   TestBed.resetTestingModule();
@@ -132,6 +138,7 @@ async function render(
       { provide: MatDialog, useValue: { open: dialog } },
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: FavoriteMarks, useValue: { set: marks } },
+      { provide: PhotoTagging, useValue: { selection: o.tagging ?? (async () => []) } },
       {
         provide: AuthService,
         useValue: {
@@ -317,6 +324,25 @@ describe('AlbumPage', () => {
     expect(r.store.deleteSelected).toHaveBeenCalled();
     r.action.next();
     expect(r.store.restore).toHaveBeenCalledWith(['x', 'y']);
+  });
+
+  it('Tags is in More for whoever may upload, not for a viewer; what is done with is let go', async () => {
+    const tagging = vi.fn(async () => ['x']);
+    const items = [item('x'), item('y')];
+    const viewer = await render({ items, tagging, permissions: ['asset:read'] });
+    viewer.store.toggle('x');
+    await viewer.settle();
+    await viewer.click('selection-more');
+    expect(viewer.q('selection-tags')).toBeNull();
+    document.querySelectorAll('.cdk-overlay-container').forEach((n) => n.remove());
+    const r = await render({ items, tagging, permissions: ['asset:read', 'asset:create'] });
+    r.store.toggle('x');
+    r.store.toggle('y');
+    await r.settle();
+    await r.click('selection-more');
+    await r.click('selection-tags');
+    expect(tagging).toHaveBeenCalledExactlyOnceWith(['x', 'y']);
+    expect([...r.store.selected()]).toEqual(['y']);
   });
 
   it('delete asks, deletes and goes to /albums', async () => {

@@ -8,7 +8,7 @@ import { provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { DocumentDetail } from '../data-access';
-import { PersonInput } from '../ui';
+import { PersonInput, TagInput } from '../ui';
 import { DocumentPage } from './document.page';
 import { FEATURE, doc, fileLoader, literalText } from './testing';
 
@@ -163,7 +163,7 @@ describe('DocumentPage', () => {
     const { q, http, settle, el } = await render();
     q('doc-edit')!.click();
     await settle();
-    http.expectOne('/api/v1/documents/tags').flush({ tags: [{ name: 'Паспорт', count: 1 }] });
+    http.expectOne('/api/v1/tags').flush({ tags: [{ name: 'Паспорт', photos: 0, documents: 1 }] });
     http
       .expectOne('/api/v1/people')
       .flush({ people: [{ id: 'p1', name: 'Иван', documentCount: 1 }] });
@@ -180,6 +180,18 @@ describe('DocumentPage', () => {
     await settle();
     expect(q('doc-title')?.textContent).toContain('Паспорт Ивана Петровича');
     expect(el.querySelector('[data-test="doc-save"]')).toBeNull();
+  });
+
+  it('suggests tags used on photos too', async () => {
+    const { q, http, settle, fixture } = await render();
+    q('doc-edit')!.click();
+    await settle();
+    http.expectOne('/api/v1/tags').flush({ tags: [{ name: 'Дача', photos: 3, documents: 0 }] });
+    http.expectOne('/api/v1/people').flush({ people: [] });
+    await settle();
+    const field = fixture.debugElement.query((de) => de.componentInstance instanceof TagInput)!
+      .componentInstance as TagInput;
+    expect(field.suggestions()).toEqual(['Дача']);
   });
 
   it('says what is wrong with an empty title or a date it cannot read, and will not save', async () => {
@@ -239,7 +251,7 @@ describe('DocumentPage', () => {
     const { q, http, settle, fixture, snack, el } = await render();
     q('doc-edit')!.click();
     await settle();
-    http.expectOne('/api/v1/documents/tags').flush({ tags: [] });
+    http.expectOne('/api/v1/tags').flush({ tags: [] });
     http
       .expectOne('/api/v1/people')
       .flush({ people: [{ id: 'p1', name: 'Иван', documentCount: 1 }] });

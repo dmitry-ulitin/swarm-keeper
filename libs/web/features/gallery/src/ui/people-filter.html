@@ -1,4 +1,4 @@
-@if (people().failed) {
+@if (failed()) {
   <p class="failed" role="alert" data-test="filter-people-failed">
     {{ 'gallery.filter.person.failed' | transloco }}
     <button matButton="text" type="button" data-test="filter-people-retry" (click)="retried.emit()">
@@ -17,20 +17,20 @@
       data-test="filter-person-search"
       [attr.aria-label]="'gallery.filter.person.search' | transloco"
       [placeholder]="'gallery.filter.person.search' | transloco"
-      (input)="text.set(field.value)"
+      (input)="pick.text.set(field.value)"
     />
   </mat-form-field>
 }
 <p class="note" role="status" data-test="filter-people-note">
-  @if (full()) {
+  @if (pick.full()) {
     {{ 'gallery.filter.person.most' | transloco: { count: people().max } }}
   } @else if (rows().length > 1) {
     {{ 'gallery.filter.person.together' | transloco }}
   }
 </p>
-<div class="rows" [style.--opened]="height()">
+<div class="rows" [style.--opened]="pick.height()">
   <div role="status">
-    @if (people().list && found()?.length === 0) {
+    @if (people().list && pick.found()?.length === 0) {
       <p class="note" data-test="filter-people-nobody">
         {{ 'gallery.filter.person.nobody' | transloco }}
       </p>
@@ -46,7 +46,7 @@
       [attr.data-test]="'filter-person-row-' + row.id"
       [value]="row.id"
       [checked]="row.on"
-      [disabled]="full() && !row.on"
+      [disabled]="pick.full() && !row.on"
       (change)="toggled.emit(row.id)"
     >
       <span class="person">

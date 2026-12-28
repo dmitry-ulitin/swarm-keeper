@@ -56,8 +56,6 @@
     "processing": "Making a preview…",
     "noPreview": "No preview for this file. You can still open or download it",
     "failed": "Couldn't do that. Try again",
-    "addTag": "Add a tag",
-    "tagsFull": "20 tags at most",
     "addPerson": "Add a person",
     "peopleFull": "20 people at most",
     "newPerson": "Add “{name}”",
@@ -78,18 +76,20 @@
   },
   "tagsPage": {
     "title": "Tags",
+    "backToPhotos": "Photos",
     "name": "Tag",
     "save": "Save",
     "rename": "Rename {name}",
-    "count": "{count, plural, one {# document} other {# documents}}",
+    "photos": "{count, plural, one {# photo or video} other {# photos and videos}}",
+    "documents": "{count, plural, one {# document} other {# documents}}",
     "loadError": "Couldn't load the tags.",
     "empty": {
       "title": "No tags yet",
-      "text": "Add tags to documents to find them faster. They appear here."
+      "text": "Add tags to photos and documents to find them faster. They appear here."
     },
     "merge": {
       "title": "Merge into «{into}»?",
-      "text": "{count, plural, one {# document tagged «{from}» will be tagged «{into}» instead.} other {# documents tagged «{from}» will be tagged «{into}» instead.}}",
+      "text": "Everything tagged «{from}» will be tagged «{into}» instead: {on}.",
       "confirm": "Merge"
     }
   },

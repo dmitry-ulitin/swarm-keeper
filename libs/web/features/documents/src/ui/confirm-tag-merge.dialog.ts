@@ -8,8 +8,8 @@ export interface ConfirmTagMergeData {
   from: string;
   /** The existing tag it becomes, as listed. */
   into: string;
-  /** Documents the caller sees that carry `from`. */
-  count: number;
+  /** What carries `from`, in words: "3 photos and videos, 1 document". */
+  on: string;
 }
 
 /** Asks before a rename merges one tag into another: closes with `true` on confirm. */

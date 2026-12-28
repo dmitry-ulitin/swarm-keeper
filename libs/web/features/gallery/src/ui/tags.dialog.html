@@ -1,0 +1,94 @@
+<h2 mat-dialog-title>{{ 'gallery.tagsDialog.title' | transloco: { count: data.count } }}</h2>
+<mat-dialog-content>
+  @if (rows().length > 0) {
+    <ul>
+      @for (row of rows(); track row.name) {
+        <li data-test="tags-row" [attr.data-tag]="row.name" [class.touched]="row.choice">
+          <span class="text">
+            <span class="name" [class.off]="row.choice === 'remove'">{{ row.name }}</span>
+            <small class="state">
+              @if (row.choice === 'add') {
+                {{ 'gallery.tagsDialog.willAdd' | transloco }}
+              } @else if (row.choice === 'remove') {
+                {{ 'gallery.tagsDialog.willRemove' | transloco }}
+              } @else if (row.count === data.count) {
+                {{ 'gallery.tagsDialog.all' | transloco }}
+              } @else {
+                {{ 'gallery.tagsDialog.some' | transloco: { count: row.count, total: data.count } }}
+              }
+            </small>
+          </span>
+          @if (row.fresh) {
+            <button
+              matIconButton
+              type="button"
+              data-test="tags-forget"
+              [attr.aria-label]="'gallery.viewer.tags.remove' | transloco: { name: row.name }"
+              (click)="forget(row.name)"
+            >
+              <mat-icon svgIcon="close" />
+            </button>
+          } @else if (row.choice) {
+            <button
+              matIconButton
+              type="button"
+              data-test="tags-keep"
+              [attr.aria-label]="'gallery.tagsDialog.keep' | transloco: { name: row.name }"
+              (click)="press(row.name, null)"
+            >
+              <mat-icon svgIcon="undo" />
+            </button>
+          } @else {
+            @if (row.count !== data.count) {
+              <button
+                matIconButton
+                type="button"
+                data-test="tags-add"
+                [attr.aria-label]="'gallery.tagsDialog.add' | transloco: { name: row.name }"
+                [disabled]="addFull()"
+                (click)="press(row.name, 'add')"
+              >
+                <mat-icon svgIcon="add" />
+              </button>
+            }
+            <button
+              matIconButton
+              type="button"
+              data-test="tags-remove"
+              [attr.aria-label]="'gallery.tagsDialog.remove' | transloco: { name: row.name }"
+              [disabled]="removeFull()"
+              (click)="press(row.name, 'remove')"
+            >
+              <mat-icon svgIcon="close" />
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  }
+  <sk-tag-field
+    [suggestions]="data.suggestions"
+    [chosen]="names()"
+    [full]="addFull()"
+    (picked)="typed($event)"
+  />
+  @if (addFull() || removeFull()) {
+    <p class="limit" role="status" data-test="tags-limit">
+      {{ 'gallery.tagsDialog.limit' | transloco }}
+    </p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" data-test="tags-cancel" (click)="cancel()">
+    {{ 'gallery.tagsDialog.cancel' | transloco }}
+  </button>
+  <button
+    matButton="filled"
+    type="button"
+    data-test="tags-save"
+    [disabled]="!touched()"
+    (click)="save()"
+  >
+    {{ 'gallery.tagsDialog.save' | transloco }}
+  </button>
+</mat-dialog-actions>

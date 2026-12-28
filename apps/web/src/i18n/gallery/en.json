@@ -31,6 +31,25 @@
     "removed": "Removed from favorites: {count}",
     "failed": "Could not change favorites. Try again"
   },
+  "tagging": {
+    "saved": "{count, plural, one {Tags changed on # photo} other {Tags changed on # photos}}",
+    "full": "A photo can have at most 20 tags",
+    "failed": "Couldn't change the tags. Try again",
+    "undoFailed": "Couldn't bring the tags back"
+  },
+  "tagsDialog": {
+    "title": "{count, plural, one {Tags of # photo} other {Tags of # photos}}",
+    "all": "on all",
+    "some": "on {count} of {total}",
+    "willAdd": "will be on all",
+    "willRemove": "will be removed",
+    "add": "Put {name} on all",
+    "remove": "Take {name} off all",
+    "keep": "Leave {name} as it is",
+    "limit": "At most 20 tags at a time",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
   "filter": {
     "button": "Filter",
     "buttonActive": "{count, plural, one {Filter, # condition} other {Filter, # conditions}}",
@@ -63,6 +82,15 @@
       "most": "{count, plural, one {No more than # person} other {No more than # people}}",
       "nobody": "Nobody found",
       "failed": "Couldn't load the people."
+    },
+    "tag": {
+      "title": "Tags",
+      "search": "Find a tag",
+      "together": "Photos that have all of them",
+      "most": "At most {count} tags",
+      "nobody": "No such tag",
+      "failed": "Couldn't load the tags.",
+      "manage": "All tags"
     },
     "chip": {
       "favorite": {
@@ -155,6 +183,23 @@
       "gone": "This face has changed meanwhile",
       "failed": "Couldn't save this. Try again",
       "loadError": "Couldn't load the faces."
+    },
+    "description": {
+      "title": "Description",
+      "add": "Add a description",
+      "edit": "Edit the description",
+      "save": "Save",
+      "cancel": "Cancel",
+      "tooLong": "At most {max} characters",
+      "failed": "Couldn't save the description. Try again",
+      "leave": "Leave without saving?",
+      "leaveText": "The description you typed will be lost.",
+      "stay": "Stay",
+      "go": "Leave"
+    },
+    "tags": {
+      "title": "Tags",
+      "remove": "Remove the tag {name}"
     }
   },
   "selection": {
@@ -163,6 +208,7 @@
     "delete": "Delete",
     "favorite": "Add to favorites",
     "unfavorite": "Remove from favorites",
+    "tags": "Tags",
     "share": "Show to family",
     "hide": "Make private",
     "addToAlbum": "Add to album",

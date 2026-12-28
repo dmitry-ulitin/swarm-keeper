@@ -11,6 +11,9 @@ export interface DemoItem {
   uploadedDaysAgo: number;
   /** A favorite of the member the archive is made for. */
   favorite: boolean;
+  /** None to three of `TAGS`. */
+  tags: string[];
+  description: string | null;
 }
 
 /** 3:2, 4:3, 3:4, 16:9, 9:16, 1:1, 5:2. */
@@ -34,6 +37,49 @@ const OTHERS_SHARE = 0.25;
 const DAY_SHARE = 0.01;
 const MONTH_SHARE = 0.05;
 const FAVORITE_SHARE = 0.04;
+const TAGGED_SHARE = 0.35;
+const DESCRIBED_SHARE = 0.1;
+
+/** Most used first: a few on a lot of photos, many on a little. */
+export const TAGS: readonly string[] = [
+  'Dacha',
+  'Summer',
+  'Children',
+  'Birthday',
+  'Sea',
+  'New Year',
+  'Forest',
+  'Garden',
+  'Grandparents',
+  'Fishing',
+  'School',
+  'Mountains',
+  'Cat',
+  'Winter',
+  'Trip',
+  'River',
+  'Wedding',
+  'Theatre',
+  'Skiing',
+  'Mushrooms',
+  'Boat',
+  'Old album',
+  'Museum',
+  'Bicycles',
+  'Friends',
+  'Snowman',
+  'Concert',
+  'Harvest',
+  'Kindergarten',
+  'Train',
+];
+const TAG_WEIGHTS = TAGS.map((_, i) => 1 / (i + 1));
+const DESCRIPTIONS = [
+  'Grandfather mends the boat.',
+  'The first day at the dacha.\nIt rained until the evening.',
+  'Everyone together, for the first time in years.',
+  'Nobody remembers who took this one.',
+];
 
 const FIRST_YEAR = 1978;
 const LAST_YEAR = 2026;
@@ -75,12 +121,21 @@ function uploaded(next: () => number): number {
   return share < MONTH_SHARE ? 1 + next() * 29 : 30 + next() * 700;
 }
 
+/** One to three different tags. */
+function tagsOf(next: () => number): string[] {
+  const wanted = 1 + pick([60, 30, 10], next());
+  const tags = new Set<string>();
+  while (tags.size < wanted) tags.add(TAGS[pick(TAG_WEIGHTS, next())]!);
+  return [...tags];
+}
+
 /** The same list every time, oldest year first: 1978 to 2026, uneven, with empty years. */
 export function demoPlan(count: number): DemoItem[] {
   const next = random(1978);
   // Streams of their own: everything else stays what it was without them.
   const access = random(2026);
   const stars = random(4);
+  const words = random(30);
   const years = Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, i) => FIRST_YEAR + i);
   const all = years.reduce((sum, year) => sum + yearWeight(year), 0);
   const items: DemoItem[] = [];
@@ -111,6 +166,11 @@ export function demoPlan(count: number): DemoItem[] {
         others: family && access() < OTHERS_SHARE,
         uploadedDaysAgo: uploaded(access),
         favorite: stars() < FAVORITE_SHARE,
+        tags: words() < TAGGED_SHARE ? tagsOf(words) : [],
+        description:
+          words() < DESCRIBED_SHARE
+            ? DESCRIPTIONS[Math.floor(words() * DESCRIPTIONS.length)]!
+            : null,
       });
     }
   }

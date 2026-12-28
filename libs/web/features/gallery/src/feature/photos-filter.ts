@@ -9,10 +9,12 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AuthService, PeopleApi } from '@swarm-keeper/web-core';
+import { AuthService, PeopleApi, TagsApi } from '@swarm-keeper/web-core';
+import { sameTag } from '@swarm-keeper/web-ui';
 import {
   type ChoiceKey,
   FILTER_SECTIONS,
+  MAX_FILTER_TAGS,
   MAX_PEOPLE,
   NO_FILTER,
   type Person,
@@ -22,7 +24,7 @@ import {
   parseFilter,
   sameFilter,
 } from '../data-access';
-import type { Condition, ConditionChange, Level, PeopleChoice } from '../ui';
+import type { Condition, ConditionChange, Level, PeopleChoice, TagsChoice } from '../ui';
 
 /** Where each level of the photos page lives. */
 export const LEVEL_PATH: Record<Level, string> = { years: '/years', months: '/months', all: '/' };
@@ -35,6 +37,7 @@ export class PhotosFilter {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly api = inject(PeopleApi);
+  private readonly tagsApi = inject(TagsApi);
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
 
   readonly value = computed<TimelineFilter>(
@@ -50,10 +53,21 @@ export class PhotosFilter {
   readonly people = computed<PeopleChoice>(() => ({
     ...{ list: this.known(), failed: this.failed(), max: MAX_PEOPLE },
   }));
-  /** The conditions that are on, with the names of people. */
+  /** The tags in use as last read; null: not read yet. The panel asks for them. */
+  private readonly knownTags = signal<TagsChoice['list']>(null);
+  private readonly tagsFailed = signal(false);
+  private tagReadings = 0;
+  readonly tags = computed<TagsChoice>(() => ({
+    ...{ list: this.knownTags(), failed: this.tagsFailed(), max: MAX_FILTER_TAGS },
+  }));
+  /** The conditions that are on, with the names of people and tags. */
   readonly conditions = computed<Condition[]>(() => {
     const known = this.known();
     return activeConditions(this.value()).map((condition) => {
+      if (condition.key === 'tag') {
+        const tag = this.knownTags()?.find(({ name }) => sameTag(name, condition.value));
+        return { ...condition, label: tag?.name ?? condition.value };
+      }
       if (condition.key !== 'person' || !known) return condition;
       const label = known.find(({ id }) => id === condition.value)?.name;
       return label === undefined ? { ...condition, unknown: true } : { ...condition, label };
@@ -91,6 +105,19 @@ export class PhotosFilter {
     }
   }
 
+  /** Reads the tags, as `readPeople` does the people. */
+  async readTags(): Promise<void> {
+    const mine = ++this.tagReadings;
+    try {
+      const { tags } = await this.tagsApi.list();
+      if (mine !== this.tagReadings) return;
+      this.knownTags.set(tags);
+      this.tagsFailed.set(false);
+    } catch {
+      if (mine === this.tagReadings) this.tagsFailed.set(true);
+    }
+  }
+
   change({ key, value }: ConditionChange): void {
     this.go({ ...this.asked(), [key as ChoiceKey]: value });
   }
@@ -105,8 +132,18 @@ export class PhotosFilter {
     this.go({ ...this.asked(), person: adding ? [...person, id] : others });
   }
 
+  /** Asks for photos with this tag too, or no longer. */
+  toggleTag(name: string): void {
+    const { tag } = this.asked();
+    const others = tag.filter((one) => !sameTag(one, name));
+    const adding = others.length === tag.length;
+    if (adding && tag.length >= MAX_FILTER_TAGS) return;
+    this.go({ ...this.asked(), tag: adding ? [...tag, name] : others });
+  }
+
   remove({ key, value }: Condition): void {
     if (key === 'person') this.togglePerson(value);
+    else if (key === 'tag') this.toggleTag(value);
     else this.change({ key, value: null });
   }
 

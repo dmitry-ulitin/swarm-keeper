@@ -26,6 +26,7 @@ import { UploadsService } from './uploads.service.js';
 import { TimelineController } from './timeline.controller.js';
 import { TimelineCoversService } from './timeline-covers.service.js';
 import { TimelineService } from './timeline.service.js';
+import { DescriptionService } from './description.service.js';
 import { DetailsService } from './details.service.js';
 import { TranscodeVideo } from './transcode-video.js';
 import { VerifyUpload } from './verify-upload.js';
@@ -76,6 +77,7 @@ class ForIdentityModule {}
     TimelineService,
     TimelineCoversService,
     DetailsService,
+    DescriptionService,
     ExifToolHost,
     { provide: HEIF_DECODER, useClass: LibheifWasmDecoder },
     { provide: PDF_RENDERER, useFactory: () => new PdfjsRenderer() },

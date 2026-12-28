@@ -24,7 +24,7 @@ let app: INestApplication;
 let db: Database;
 let auth: Auth;
 let familyDb: FamilyDb;
-const { seedPerson, seedFace } = peopleKit(() => ({ app, db, auth }));
+const { seedPerson, seedFace, seedTags } = peopleKit(() => ({ app, db, auth }));
 
 async function setup() {
   const { familyId } = await createFamily(db);
@@ -589,6 +589,105 @@ describe('timeline routes', () => {
         const res = await owner.get(`${path}?${query}`).expect(400);
         expect(res.body).toEqual({ code: 'INVALID_REQUEST', params: { field: 'person' } });
       }
+    });
+  });
+
+  describe('with tags', () => {
+    const at = (day: number) => ({ takenAtLocal: `2024-03-0${day}T10:00:00` });
+    const q = (...names: string[]) =>
+      `?${names.map((name) => `tag=${encodeURIComponent(name)}`).join('&')}`;
+
+    async function seedTagged(owner: Person) {
+      const dacha = await seed(owner, at(3));
+      await seedTags(owner, dacha, ['Дача']);
+      const both = await seed(owner, { ...at(2), kind: 'video' });
+      await seedTags(owner, both, ['дача', 'Лето, 50% & #1+']);
+      const summer = await seed(owner, at(1));
+      await seedTags(owner, summer, ['Лето, 50% & #1+']);
+      await seed(owner, at(4));
+      return { dacha, both, summer };
+    }
+
+    it('in any case, gives the photos and videos with it; two give those with both', async () => {
+      const { owner } = await setup();
+      const { dacha, both, summer } = await seedTagged(owner);
+      expect(await idsOf(owner, q('ДАЧА'))).toEqual([dacha, both]);
+      expect(await idsOf(owner, q(' дача ', 'Дача'))).toEqual([dacha, both]);
+      expect(await idsOf(owner, q('Лето, 50% & #1+'))).toEqual([both, summer]);
+      expect(await idsOf(owner, q('дача', 'лето, 50% & #1+'))).toEqual([both]);
+      const res = await owner.get(`/timeline/summary${q('дача')}`).expect(200);
+      expect(res.body).toMatchObject({ months: [{ month: '2024-03', photos: 1, videos: 1 }] });
+    });
+
+    it('combines with person, kind, favorite and owner, and pages with a cursor', async () => {
+      const { owner, person } = await setup();
+      const { dacha, both } = await seedTagged(owner);
+      const theirs = await seed(await person(), at(5));
+      await seedTags(owner, theirs, ['Дача']);
+      const anna = await seedPerson(owner, 'Anna');
+      await seedFace(owner, dacha, anna);
+      await familyDb.run(owner.ctx, (trx) =>
+        trx
+          .insertInto('favorite')
+          .values({ ...owner.ctx, assetId: both, marked: true })
+          .execute(),
+      );
+      const tag = q('дача');
+      expect(await idsOf(owner, tag)).toEqual([theirs, dacha, both]);
+      expect(await idsOf(owner, `${tag}&owner=me`)).toEqual([dacha, both]);
+      expect(await idsOf(owner, `${tag}&kind=video`)).toEqual([both]);
+      expect(await idsOf(owner, `${tag}&favorite=true`)).toEqual([both]);
+      expect(await idsOf(owner, `${tag}&person=${anna}`)).toEqual([dacha]);
+      const first = await page(owner, `${tag}&limit=1`);
+      expect(await idsOf(owner, `${tag}&cursor=${first.nextCursor}`)).toEqual([dacha, both]);
+    });
+
+    it('nobody has, or only what the caller does not see has, finds nothing', async () => {
+      const { owner, person } = await setup();
+      const other = await person();
+      const hidden = await seed(other, { visibility: 'private' });
+      await seedTags(other, hidden, ['Онколог']);
+      const stranger = (await setup()).owner;
+      await seedTags(stranger, await seed(stranger), ['Море']);
+      await seed(owner);
+      await seedTags(owner, await seed(owner, { kind: 'document' }), ['Паспорт']);
+      await seedTags(owner, await seed(owner, { deleted: true }), ['Корзина']);
+      for (const name of ['Онколог', 'Море', 'Паспорт', 'Корзина', 'нет такого']) {
+        expect(await idsOf(owner, q(name))).toEqual([]);
+        await owner.get(`/timeline/summary${q(name)}`).expect(200, { months: [] });
+      }
+      expect(await idsOf(other, q('онколог'))).toEqual([hidden]);
+    });
+
+    it.each([
+      'tag=',
+      'tag=%20',
+      'tag=%00',
+      'tag=a%00b',
+      `tag=${'x'.repeat(101)}`,
+      'tag=x&tag=',
+      'tag[]=x',
+      'tag[x]=x',
+      Array.from({ length: 11 }, (_, i) => `tag=t${i}`).join('&'),
+    ])('refuses %s on every route', async (query) => {
+      const { owner } = await setup();
+      const asset = await seed(owner);
+      for (const path of [
+        '/timeline',
+        '/timeline/summary',
+        '/timeline/covers',
+        `/assets/${asset}/neighbors`,
+      ]) {
+        const res = await owner.get(`${path}?${query}`).expect(400);
+        expect(res.body).toEqual({ code: 'INVALID_REQUEST', params: { field: 'tag' } });
+      }
+    });
+
+    it('takes ten', async () => {
+      const { owner } = await setup();
+      await owner
+        .get(`/timeline${q(...Array.from({ length: 10 }, (_, i) => `t${i}`))}`)
+        .expect(200);
     });
   });
 

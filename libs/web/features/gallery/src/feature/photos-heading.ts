@@ -17,9 +17,12 @@ import type { PhotosFilter } from './photos-filter';
         [sections]="filter().sections()"
         [active]="filter().conditions()"
         [people]="filter().people()"
-        (opened)="filter().readPeople()"
+        [tags]="filter().tags()"
+        (opened)="filter().readPeople(); filter().readTags()"
         (personToggled)="filter().togglePerson($event)"
         (peopleRetried)="filter().readPeople()"
+        (tagToggled)="filter().toggleTag($event)"
+        (tagsRetried)="filter().readTags()"
         (changed)="filter().change($event)"
         (cleared)="filter().clear()"
       />

@@ -2,8 +2,9 @@ import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nes
 import { ApiBody, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { FamilyContext } from '../../database/index.js';
 import { ApiErrors, ref } from '../assets/index.js';
+import { parseTagRename } from '../tags/index.js';
 import { Family, RequirePermission } from '../identity/index.js';
-import { parseDocumentPatch, parseDocumentQuery, parseTagRename } from './document-input.js';
+import { parseDocumentPatch, parseDocumentQuery } from './document-input.js';
 import { DocumentsService } from './documents.service.js';
 
 /** Documents: files their owners marked as documents, with a title, date, tags and people. */
@@ -54,7 +55,8 @@ export class DocumentsController {
   @RequirePermission('asset', 'read')
   @ApiOperation({
     operationId: 'renameDocumentTag',
-    summary: 'Rename a tag on the documents the caller sees; a name another tag has merges them',
+    deprecated: true,
+    summary: 'Rename a tag on documents alone; POST /tags/rename changes photos too',
   })
   @ApiBody({ schema: ref('TagRename') })
   @ApiOkResponse({ schema: ref('TagRenameResult') })

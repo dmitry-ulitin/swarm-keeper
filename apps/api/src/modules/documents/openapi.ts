@@ -141,14 +141,6 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
       },
     },
   },
-  TagRename: {
-    type: 'object',
-    required: ['from', 'to'],
-    properties: {
-      from: { type: 'string', minLength: 1, maxLength: 100, description: 'Any case' },
-      to: { type: 'string', minLength: 1, maxLength: 100 },
-    },
-  },
   TagRenameResult: {
     type: 'object',
     required: ['name', 'count'],

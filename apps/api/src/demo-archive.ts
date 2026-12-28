@@ -1,14 +1,15 @@
 // pnpm db:demo --email <member's email> [--count 50000] — a synthetic archive to look at a long
 // timeline and its filters with: photos of one member, 1978 to 2026, private and the family's, some
-// from another member, some the member's favorites, uploaded over two years; it adds to what is
-// there. Development only. The photos share a few plain previews under demo/<family id>/ in
-// storage, so deleting some of them forever takes the previews of the rest along; `pnpm
-// infra:reset` cleans everything up.
+// from another member, some the member's favorites, some with tags and a description, uploaded over
+// two years; it adds to what is there. Development only. The photos share a few plain previews
+// under demo/<family id>/ in storage, so deleting some of them forever takes the previews of the
+// rest along; `pnpm infra:reset` cleans everything up.
 import { createHash, randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
+import { sql } from 'kysely';
 import sharp from 'sharp';
 import { FamilyDb, createDatabase, databaseUrl } from './database/index.js';
-import { type DemoItem, SHAPES, demoPlan } from './demo-plan.js';
+import { type DemoItem, SHAPES, TAGS, demoPlan } from './demo-plan.js';
 import { S3BlobStorage, storageEnv } from './modules/storage/index.js';
 
 if (process.env['NODE_ENV'] !== 'development') {
@@ -102,6 +103,13 @@ try {
   const family = new FamilyDb(db);
   const run = randomUUID();
   const plan = demoPlan(count);
+  const tagIds = await family.run({ familyId, userId }, async (trx) => {
+    const { rows } = await sql<{ id: string; name: string }>`
+      insert into tag (family_id, name) select ${familyId}::uuid, unnest(${[...TAGS]}::text[])
+      on conflict (family_id, lower(name)) do update set name = tag.name
+      returning id, name`.execute(trx);
+    return new Map(rows.map((row) => [row.name.toLowerCase(), row.id]));
+  });
 
   /** The item's previews: the largest one also stands in for the original. */
   const previewsOf = (item: DemoItem, n: number) => {
@@ -158,10 +166,21 @@ try {
             status: 'ready',
             visibility: item.family ? 'family' : 'private',
             createdAt: new Date(now - item.uploadedDaysAgo * DAY_MS),
+            description: item.description,
           })),
         )
         .returning(['id', 'blobId'])
         .execute();
+      const itemOf = new Map(chunk.map(({ item, sha256 }) => [blobIds.get(sha256)!, item]));
+      const links = assets.flatMap((asset) =>
+        itemOf.get(asset.blobId)!.tags.map((name) => ({
+          familyId,
+          assetId: asset.id,
+          tagId: tagIds.get(name.toLowerCase())!,
+          name,
+        })),
+      );
+      if (links.length > 0) await trx.insertInto('assetTag').values(links).execute();
       const starred = new Set(
         chunk.flatMap(({ item, sha256 }) => (item.favorite ? [blobIds.get(sha256)!] : [])),
       );

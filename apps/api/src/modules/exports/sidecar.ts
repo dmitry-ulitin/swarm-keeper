@@ -21,6 +21,8 @@ export interface Sidecar {
   location: { latitude: number; longitude: number; altitude: number | null } | null;
   camera: { make: string | null; model: string | null; lens: string | null } | null;
   albums: string[];
+  /** What people wrote about a photo or video. */
+  description: string | null;
   tags: string[];
   /** Who the document is about, or whose names are confirmed on the photo. */
   people: string[];
@@ -55,6 +57,7 @@ export async function sidecars(
       'asset.fileModifiedAt',
       'asset.createdAt',
       'asset.visibility',
+      'asset.description',
       'user.name as uploader',
       'photoMeta.latitude',
       'photoMeta.longitude',
@@ -141,6 +144,7 @@ export async function sidecars(
             ? { make: row.cameraMake, model: row.cameraModel, lens: row.lens }
             : null,
         albums: albumsOf.get(row.id) ?? [],
+        description: row.description,
         tags: tagsOf.get(row.id) ?? [],
         people: [...new Set(peopleOf.get(row.id))],
         faces: facesOf.get(row.id) ?? [],

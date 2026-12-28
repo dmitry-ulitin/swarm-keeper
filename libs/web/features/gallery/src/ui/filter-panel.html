@@ -32,6 +32,19 @@
       />
     </div>
   }
+  @if (tagged()) {
+    <div role="group" aria-labelledby="filter-title-tag" data-test="filter-tags">
+      <h2 class="title" id="filter-title-tag">
+        {{ 'gallery.filter.tag.title' | transloco }}
+      </h2>
+      <sk-tags-filter
+        [tags]="tags()"
+        [chosen]="picked()"
+        (toggled)="tagToggled.emit($event)"
+        (retried)="tagsRetried.emit()"
+      />
+    </div>
+  }
   <div class="actions">
     <button
       matButton="text"

@@ -92,6 +92,11 @@
             }}</span>
           </button>
         }
+        @if (canTag()) {
+          <button mat-menu-item type="button" data-test="selection-tags" (click)="tag.emit()">
+            <mat-icon svgIcon="label" /><span>{{ 'gallery.selection.tags' | transloco }}</span>
+          </button>
+        }
         @if (canShare()) {
           <button mat-menu-item type="button" data-test="selection-share" (click)="share.emit()">
             <mat-icon svgIcon="group" /><span>{{ 'gallery.selection.share' | transloco }}</span>

@@ -150,8 +150,10 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 - Making a photo a document, or a document a photo, is for the file's owner only, like its visibility.
 - A family document's title, date, tags and people may be changed by anyone who uploads (`asset:create`, member and above): the family describes its papers together. A private document only by its owner.
 - Adding a person and editing a card takes `asset:create`; everyone, a viewer too, edits their own card. Deleting a card takes `asset:manage`, and saying whose card it is `member:update` (admins and owners); a current member's card cannot be deleted. Every member sees every card whole.
-- A tag is listed to a member only while a document they see carries it, so a private document's tags never show to anyone else.
-- Renaming a tag (the Tags page) also needs `asset:create`. It changes the tag on the documents the caller sees, which for a member and up are exactly the ones they may describe; other members' private documents keep their tag, and a tag only those carry is `TAG_NOT_FOUND`.
+- A tag is listed to a member only while a photo, video or document they see carries it, so the tags of a private one never show to anyone else: not in lists and counts, suggestions, the filter or an error.
+- Renaming a tag (the Tags page) also needs `asset:create`. It changes the tag on the photos, videos and documents the caller sees, which for a member and up are exactly the ones they may describe; other members' private ones keep their tag, and a tag only those carry is `TAG_NOT_FOUND`.
+
+**Descriptions and tags of photos** (A11g) go by the same rule as a document's: on a family photo or video whoever uploads (`asset:create`) writes them, on a private one its owner only. Everyone who sees the photo sees both; a viewer changes neither. The details say `canDescribe`, and what was written stays when the owner makes the photo private.
 
 **Faces on photos** (A15) have a resource of their own, `face`:
 

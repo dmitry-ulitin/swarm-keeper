@@ -5,9 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { TimelineApi } from './timeline-api';
 import {
   FILTER_SECTIONS,
+  MAX_FILTER_TAGS,
   MAX_PEOPLE,
   NO_FILTER,
   activeConditions,
+  allTagged,
   filterParams,
   filterQuery,
   parseFilter,
@@ -25,14 +27,15 @@ describe('timeline filter', () => {
       `favorite=yes&show=private&uploaded=week&kind=video&person=${id(1)},${id(2)}`,
     );
     const all = { favorite: 'yes', show: 'private', uploaded: 'week', kind: 'video' };
-    expect(filter).toEqual({ ...all, person: [id(1), id(2)] });
-    expect(filterParams(filter)).toEqual({ ...all, person: `${id(1)},${id(2)}` });
+    expect(filter).toEqual({ ...all, person: [id(1), id(2)], tag: [] });
+    expect(filterParams(filter)).toEqual({ ...all, person: `${id(1)},${id(2)}`, tag: null });
     expect(filterParams(NO_FILTER)).toEqual({
       favorite: null,
       show: null,
       uploaded: null,
       kind: null,
       person: null,
+      tag: null,
     });
   });
 
@@ -45,6 +48,37 @@ describe('timeline filter', () => {
     expect(people(`person=${capital},${capital.toLowerCase()}`)).toEqual([capital.toLowerCase()]);
     expect(MAX_PEOPLE).toBe(10);
     expect(people(`person=junk,${id(0)},${ids(12).join()}`)).toEqual(ids(10));
+  });
+
+  it('tag repeats in the address, one value per tag, commas kept', () => {
+    const filter = from('tag=Дача,+лето&tag=C%2B%2B');
+    expect(filter).toEqual({ ...NO_FILTER, tag: ['Дача, лето', 'C++'] });
+    expect(filterParams(filter)['tag']).toEqual(['Дача, лето', 'C++']);
+    expect(filterQuery(filter, new Date())).toEqual({ tag: ['Дача, лето', 'C++'] });
+    expect(activeConditions(filter)).toEqual([
+      { key: 'tag', value: 'Дача, лето' },
+      { key: 'tag', value: 'C++' },
+    ]);
+  });
+
+  it('drops a second spelling, empty tags, those the server refuses, and more than 10', () => {
+    const tags = (query: string) => from(query).tag;
+    expect(tags('tag= Дача &tag=ДАЧА&tag=&tag=%20')).toEqual(['Дача']);
+    expect(tags(`tag=${'x'.repeat(101)}&tag=a%00b&tag=${'y'.repeat(100)}`)).toEqual([
+      'y'.repeat(100),
+    ]);
+    expect(MAX_FILTER_TAGS).toBe(10);
+    expect(tags(Array.from({ length: 12 }, (_, n) => `tag=t${n}`).join('&'))).toHaveLength(10);
+  });
+
+  it('the same tags in another order or case are the same filter', () => {
+    const one = from('tag=Дача&tag=Лето');
+    expect(sameFilter(one, from('tag=лето&tag=ДАЧА'))).toBe(true);
+    expect(sameFilter(one, from('tag=Дача'))).toBe(false);
+    expect(sameFilter(one, from('tag=Дача&tag=Зима'))).toBe(false);
+    expect(allTagged(['ДАЧА'], ['Лето', 'дача'])).toBe(true);
+    expect(allTagged(['Дача', 'Зима'], ['Дача'])).toBe(false);
+    expect(allTagged([], [])).toBe(true);
   });
 
   it('ignores what it does not know', () => {

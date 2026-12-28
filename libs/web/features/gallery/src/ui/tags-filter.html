@@ -1,0 +1,60 @@
+@if (failed()) {
+  <p class="failed" role="alert" data-test="filter-tags-failed">
+    {{ 'gallery.filter.tag.failed' | transloco }}
+    <button matButton="text" type="button" data-test="filter-tags-retry" (click)="retried.emit()">
+      {{ 'gallery.retry' | transloco }}
+    </button>
+  </p>
+}
+@if (tags().list) {
+  <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
+    <mat-icon matPrefix svgIcon="search" />
+    <input
+      #field
+      matInput
+      type="search"
+      maxlength="100"
+      data-test="filter-tag-search"
+      [attr.aria-label]="'gallery.filter.tag.search' | transloco"
+      [placeholder]="'gallery.filter.tag.search' | transloco"
+      (input)="pick.text.set(field.value)"
+    />
+  </mat-form-field>
+}
+<p class="note" role="status" data-test="filter-tags-note">
+  @if (pick.full()) {
+    {{ 'gallery.filter.tag.most' | transloco: { count: tags().max } }}
+  } @else if (chosen().length > 1) {
+    {{ 'gallery.filter.tag.together' | transloco }}
+  }
+</p>
+<div class="rows" [style.--opened]="pick.height()">
+  <div role="status">
+    @if (tags().list && pick.found()?.length === 0) {
+      <p class="note" data-test="filter-tags-nobody">
+        {{ 'gallery.filter.tag.nobody' | transloco }}
+      </p>
+    }
+  </div>
+  @for (row of pick.rows(); track row.id) {
+    <mat-checkbox
+      class="row"
+      data-test="filter-tag-row"
+      [value]="row.id"
+      [checked]="row.on"
+      [disabled]="pick.full() && !row.on"
+      (change)="toggled.emit(row.name ?? row.id)"
+    >
+      <span class="name">{{ row.name }}</span>
+    </mat-checkbox>
+  }
+</div>
+<a
+  class="all"
+  matButton="text"
+  routerLink="/tags"
+  data-test="filter-tags-all"
+  [state]="{ from: 'photos' }"
+>
+  {{ 'gallery.filter.tag.manage' | transloco }}
+</a>

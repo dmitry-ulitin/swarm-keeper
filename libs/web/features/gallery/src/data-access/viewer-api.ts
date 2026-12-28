@@ -64,6 +64,11 @@ export class ViewerApi {
     return firstValueFrom(this.http.post<RestoreResult>('/api/v1/assets/restore', { ids }));
   }
 
+  /** Sets the description of a photo or a video, or takes it away. */
+  describe(id: string, description: string | null): Promise<AssetDetails> {
+    return firstValueFrom(this.http.patch<AssetDetails>(`/api/v1/assets/${id}`, { description }));
+  }
+
   /** Makes the caller's own photos documents, or documents photos: all of them, or none. */
   setKind(ids: string[], kind: 'photo' | 'document'): Promise<KindResult> {
     return firstValueFrom(this.http.post<KindResult>('/api/v1/assets/kind', { ids, kind }));

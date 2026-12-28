@@ -320,6 +320,15 @@
             "description": "Whether the caller may move it to the trash",
             "type": "boolean"
           },
+          "canDescribe": {
+            "description": "Whether the caller may change the description and tags",
+            "type": "boolean"
+          },
+          "description": {
+            "description": "What people wrote about it; plain text with line breaks",
+            "nullable": true,
+            "type": "string"
+          },
           "durationMs": {
             "nullable": true,
             "type": "integer"
@@ -357,6 +366,13 @@
           "size": {
             "description": "Bytes of the original",
             "type": "integer"
+          },
+          "tags": {
+            "description": "By name, any case",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "takenAt": {
             "description": "Capture time as shot (wall clock), and its offset in minutes when known",
@@ -443,7 +459,10 @@
           "canDelete",
           "visibility",
           "canChangeVisibility",
-          "favorite"
+          "favorite",
+          "description",
+          "tags",
+          "canDescribe"
         ],
         "type": "object"
       },
@@ -465,6 +484,20 @@
         "required": [
           "previous",
           "next"
+        ],
+        "type": "object"
+      },
+      "AssetPatch": {
+        "properties": {
+          "description": {
+            "description": "Trimmed; an empty text or null takes it away",
+            "maxLength": 2000,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "description"
         ],
         "type": "object"
       },
@@ -2476,6 +2509,158 @@
         ],
         "type": "object"
       },
+      "TagChangeInput": {
+        "description": "At least one name, and none in both lists",
+        "properties": {
+          "add": {
+            "description": "A tag already there keeps its spelling",
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          },
+          "remove": {
+            "description": "In any case",
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
+      "TagChangeResult": {
+        "properties": {
+          "added": {
+            "description": "The tags that were not there, and on which photos",
+            "items": {
+              "properties": {
+                "ids": {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "ids"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "removed": {
+            "description": "The tags taken off, each spelling apart",
+            "items": {
+              "properties": {
+                "ids": {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "ids"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "added",
+          "removed"
+        ],
+        "type": "object"
+      },
+      "TagCounts": {
+        "properties": {
+          "tags": {
+            "description": "Most used first",
+            "items": {
+              "properties": {
+                "count": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tags"
+        ],
+        "type": "object"
+      },
+      "TagList": {
+        "properties": {
+          "tags": {
+            "description": "Most used first",
+            "items": {
+              "properties": {
+                "documents": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "photos": {
+                  "description": "Photos and videos",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "photos",
+                "documents"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tags"
+        ],
+        "type": "object"
+      },
       "TagRename": {
         "properties": {
           "from": {
@@ -2509,6 +2694,26 @@
         "required": [
           "name",
           "count"
+        ],
+        "type": "object"
+      },
+      "TagsRenameResult": {
+        "properties": {
+          "documents": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photos": {
+            "description": "Photos and videos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "photos",
+          "documents"
         ],
         "type": "object"
       },
@@ -3768,6 +3973,120 @@
         ]
       }
     },
+    "/api/v1/assets/tags": {
+      "post": {
+        "operationId": "changeAssetTags",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagChangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagChangeResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Add and remove tags on photos and videos: on all of them, or none",
+        "tags": [
+          "tags"
+        ]
+      }
+    },
+    "/api/v1/assets/tags/counts": {
+      "post": {
+        "operationId": "countAssetTags",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagCounts"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The tags on these photos and videos; those the caller does not see are left out",
+        "tags": [
+          "tags"
+        ]
+      }
+    },
     "/api/v1/assets/visibility": {
       "post": {
         "operationId": "setAssetVisibility",
@@ -3866,6 +4185,75 @@
           }
         },
         "summary": "One asset as the timeline shows it",
+        "tags": [
+          "assets"
+        ]
+      },
+      "patch": {
+        "operationId": "describeAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetails"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Describe a photo or video, or take its description away",
         "tags": [
           "assets"
         ]
@@ -4111,6 +4499,23 @@
             "schema": {
               "items": {
                 "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these tags, in any case; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
                 "type": "string"
               },
               "maxItems": 10,
@@ -4607,6 +5012,7 @@
     },
     "/api/v1/documents/tags/rename": {
       "post": {
+        "deprecated": true,
         "operationId": "renameDocumentTag",
         "parameters": [],
         "requestBody": {
@@ -4661,7 +5067,7 @@
             "description": "An error code with params"
           }
         },
-        "summary": "Rename a tag on the documents the caller sees; a name another tag has merges them",
+        "summary": "Rename a tag on documents alone; POST /tags/rename changes photos too",
         "tags": [
           "documents"
         ]
@@ -6779,6 +7185,90 @@
         ]
       }
     },
+    "/api/v1/tags": {
+      "get": {
+        "operationId": "listTags",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The tags on what the caller sees, most used first",
+        "tags": [
+          "tags"
+        ]
+      }
+    },
+    "/api/v1/tags/rename": {
+      "post": {
+        "operationId": "renameTag",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagsRenameResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Rename a tag on all the caller sees; a name another tag has merges them",
+        "tags": [
+          "tags"
+        ]
+      }
+    },
     "/api/v1/timeline": {
       "get": {
         "operationId": "getTimeline",
@@ -6853,6 +7343,23 @@
             "schema": {
               "items": {
                 "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these tags, in any case; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
                 "type": "string"
               },
               "maxItems": 10,
@@ -6998,6 +7505,23 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these tags, in any case; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -7102,6 +7626,23 @@
             "schema": {
               "items": {
                 "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these tags, in any case; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
                 "type": "string"
               },
               "maxItems": 10,

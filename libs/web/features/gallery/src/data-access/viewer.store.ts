@@ -3,7 +3,8 @@ import { patchState, signalStore, withComputed, withMethods, withState } from '@
 import type { AssetDetails } from '@swarm-keeper/api-client';
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
-import { type FilterQuery, allNamed } from './timeline-filter';
+import { TagEdits } from './tag-edits';
+import { type FilterQuery, allNamed, allTagged } from './timeline-filter';
 import { ViewerApi, type ViewerNeighbors } from './viewer-api';
 
 /** A video still being transcoded is asked about this often while it is shown. */
@@ -45,6 +46,13 @@ function storedPanel(): boolean {
   }
 }
 
+/** `tags` without those `removed` and with those `added`, in the order the server gives them. */
+function retagged(tags: readonly string[], removed: string[], added: string[]): string[] {
+  const left = tags.filter((tag) => !allTagged([tag], removed));
+  const got = added.filter((tag) => !allTagged([tag], left));
+  return [...left, ...got].sort((a, b) => a.localeCompare(b));
+}
+
 const previewUrl = (id: string) => `/api/v1/assets/${id}/preview`;
 
 /** The asset the viewer shows: its details, its neighbours, and whether the panel is open. */
@@ -71,7 +79,8 @@ export const ViewerStore = signalStore(
       const left =
         unnamed() ||
         (query().visibility === 'private' && shown?.visibility === 'family') ||
-        (query().favorite && shown?.favorite === false);
+        (query().favorite && shown?.favorite === false) ||
+        (shown && !allTagged(query().tag ?? [], shown.tags));
       return (left ? (neighbors()?.next ?? neighbors()?.previous) : null) ?? id();
     }),
     /** In an album: whether the caller may take the shown photo out, and whether it is the cover. */
@@ -131,9 +140,9 @@ export const ViewerStore = signalStore(
         try {
           const answer = await api.details(id);
           if (mine !== generation) return;
-          // It may have been asked for before a mark was saved: the star on the screen is right.
-          const favorite = store.details()?.favorite ?? answer.favorite;
-          const fresh = { ...answer, favorite };
+          // It may have been asked for before a change was saved: what is on the screen is right.
+          const { favorite, description, tags } = store.details() ?? answer;
+          const fresh = { ...answer, favorite, description, tags };
           cache.set(id, Promise.resolve(fresh));
           patchState(store, { details: fresh });
           pollWhileProcessing(mine, id, fresh);
@@ -173,20 +182,45 @@ export const ViewerStore = signalStore(
       }
     }
 
+    /** What changed about a photo: on the screen at once, else it is asked for again when shown. */
+    function patchDetails(id: string, change: (now: AssetDetails) => Partial<AssetDetails>): void {
+      const details = store.details();
+      if (details?.id !== id) {
+        cache.delete(id);
+        return;
+      }
+      const next = { ...details, ...change(details) };
+      patchState(store, { details: next });
+      cache.set(id, Promise.resolve(next));
+    }
+
+    /** There is no such photo any more. */
+    function lose(id: string): void {
+      cache.delete(id);
+      if (store.details()?.id === id) patchState(store, { details: null, status: 'missing' });
+    }
+
     marks.listen((ids, favorite, step) => {
       for (const id of ids) {
-        const details = store.details();
-        if (details?.id !== id) cache.delete(id);
-        else if (step === 'gone') {
-          cache.delete(id);
-          patchState(store, { details: null, status: 'missing' });
-        } else {
-          const next = { ...details, favorite };
-          patchState(store, { details: next });
-          cache.set(id, Promise.resolve(next));
-        }
+        if (step === 'gone') lose(id);
+        else patchDetails(id, () => ({ favorite }));
       }
       if (step !== 'shown' && store.query().favorite) void refreshNeighbors();
+    });
+
+    inject(TagEdits).listen(({ added, removed, gone }) => {
+      const on = (links: typeof added, id: string) =>
+        links.filter(({ ids }) => ids.includes(id)).map(({ name }) => name);
+      for (const id of new Set([...added, ...removed].flatMap(({ ids }) => ids))) {
+        patchDetails(id, ({ tags }) => ({ tags: retagged(tags, on(removed, id), on(added, id)) }));
+      }
+      for (const id of gone) lose(id);
+      const asked = store.query().tag ?? [];
+      if (
+        [...added, ...removed].some(({ name }) => asked.some((tag) => allTagged([tag], [name])))
+      ) {
+        void refreshNeighbors();
+      }
     });
 
     // What was fetched ahead may not match any more, nor the shown photo itself.
@@ -293,18 +327,15 @@ export const ViewerStore = signalStore(
 
     /** Who sees `ids` changed elsewhere (adding to an album): the shown details and the cache follow. */
     function patchVisibility(ids: readonly string[], visibility: AssetDetails['visibility']): void {
-      for (const id of ids) {
-        const details = store.details();
-        if (details?.id === id) {
-          const next = { ...details, visibility };
-          patchState(store, { details: next });
-          cache.set(id, Promise.resolve(next));
-        } else {
-          cache.delete(id);
-        }
-      }
+      for (const id of ids) patchDetails(id, () => ({ visibility }));
       // Such photos leave a filter by it, or come back.
       if (store.query().visibility) void refreshNeighbors();
+    }
+
+    /** Sets the description of the photo `id`, shown or not. Rejects on failure. */
+    async function describe(id: string, text: string | null): Promise<void> {
+      const { description } = await api.describe(id, text);
+      patchDetails(id, () => ({ description }));
     }
 
     /** Pages through what matches the timeline's filter; call before `show`. */
@@ -352,6 +383,7 @@ export const ViewerStore = signalStore(
       makePhoto,
       setVisibility,
       patchVisibility,
+      describe,
       setAlbum,
       removeFromAlbum,
       makeCover,

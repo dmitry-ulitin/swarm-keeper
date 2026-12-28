@@ -13,6 +13,7 @@ import { IdentityModule } from './modules/identity/index.js';
 import { JobsModule } from './modules/jobs/index.js';
 import { PeopleModule } from './modules/people/index.js';
 import { SearchModule } from './modules/search/index.js';
+import { TagsModule } from './modules/tags/index.js';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { SearchModule } from './modules/search/index.js';
     AssetsModule,
     AlbumsModule,
     DocumentsModule,
+    TagsModule,
     PeopleModule,
     ExportsModule,
     FacesModule,

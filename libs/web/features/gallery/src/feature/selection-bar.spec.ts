@@ -1,6 +1,6 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { ApplicationRef } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
@@ -8,6 +8,8 @@ import { of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { SelectionBar } from '../ui';
 import { fileLoader } from './testing';
+
+let lastBar: ComponentFixture<SelectionBar> | null = null;
 
 async function render(wide: boolean, inputs: Record<string, boolean> = {}) {
   TestBed.configureTestingModule({
@@ -30,6 +32,7 @@ async function render(wide: boolean, inputs: Record<string, boolean> = {}) {
   fixture.componentRef.setInput('canShare', true);
   for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
   await fixture.whenStable();
+  lastBar = fixture;
   return fixture.nativeElement as HTMLElement;
 }
 
@@ -68,6 +71,23 @@ describe('SelectionBar', () => {
     expect(document.querySelector('[data-test="selection-delete"]')?.textContent?.trim()).toBe(
       'Удалить',
     );
+  });
+
+  it('offers Tags in More, after the favorites, to whoever may change them', async () => {
+    const el = await render(true, { canTag: true, canFavorite: true, canDelete: false });
+    let pressed = 0;
+    (el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    const items = [...document.querySelectorAll<HTMLElement>('.mat-mdc-menu-panel [data-test]')];
+    expect(items.map((i) => i.dataset['test'])).toEqual([
+      'selection-favorite',
+      'selection-tags',
+      'selection-share',
+    ]);
+    expect(items[1]!.textContent.trim()).toBe('Теги');
+    lastBar!.componentInstance.tag.subscribe(() => pressed++);
+    items[1]!.click();
+    expect(pressed).toBe(1);
   });
 
   it('offers Make a document above the divider only when every selected item may become one', async () => {

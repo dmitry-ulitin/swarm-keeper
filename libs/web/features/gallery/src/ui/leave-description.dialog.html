@@ -1,0 +1,12 @@
+<h2 mat-dialog-title>{{ 'gallery.viewer.description.leave' | transloco }}</h2>
+<mat-dialog-content>
+  <p>{{ 'gallery.viewer.description.leaveText' | transloco }}</p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" data-test="description-stay" [mat-dialog-close]="false">
+    {{ 'gallery.viewer.description.stay' | transloco }}
+  </button>
+  <button matButton="filled" type="button" data-test="description-leave" [mat-dialog-close]="true">
+    {{ 'gallery.viewer.description.go' | transloco }}
+  </button>
+</mat-dialog-actions>

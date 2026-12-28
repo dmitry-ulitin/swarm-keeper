@@ -49,6 +49,7 @@ import {
 } from '../ui';
 import { AddToAlbum } from './add-to-album';
 import { FavoriteStar } from './favorite-star';
+import { PhotoTagging } from './photo-tagging';
 import { PhotosDrop } from './photos-drop';
 import { PhotosFilter } from './photos-filter';
 import { PhotosHeading } from './photos-heading';
@@ -134,6 +135,7 @@ export class TimelinePage {
   private readonly transloco = inject(TranslocoService);
   private readonly addToAlbum = inject(AddToAlbum);
   private readonly favorites = inject(FavoriteStar);
+  private readonly tagging = inject(PhotoTagging);
 
   protected readonly lang = this.appearance.lang;
   protected readonly family = computed(() => this.auth.activeFamily());
@@ -586,6 +588,11 @@ export class TimelinePage {
   /** Under the Favorites condition a photo leaves the page with its star. */
   private leaves(favorite: boolean): boolean {
     return !favorite && this.store.query().favorite === true;
+  }
+
+  /** Changes the tags of the selection; what could not be changed stays selected. */
+  protected async tagSelection(): Promise<void> {
+    this.store.unselect(await this.tagging.selection([...this.store.selected()]));
   }
 
   /** Adds the selection to an album; photos shown to the family on the way flip here too. */

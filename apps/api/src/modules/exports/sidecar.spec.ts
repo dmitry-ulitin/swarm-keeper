@@ -67,7 +67,10 @@ describe('sidecars', () => {
         .execute();
       await trx
         .updateTable('asset')
-        .set({ fileModifiedAt: new Date('2024-05-02T00:00:00Z') })
+        .set({
+          fileModifiedAt: new Date('2024-05-02T00:00:00Z'),
+          description: 'Дед чинит лодку\nна Волге',
+        })
         .where('id', '=', id)
         .execute();
     });
@@ -91,6 +94,7 @@ describe('sidecars', () => {
       location: { latitude: 55.75, longitude: 37.5, altitude: 150 },
       camera: { make: 'Apple', model: 'iPhone 15', lens: null },
       albums: ['Trip'],
+      description: 'Дед чинит лодку\nна Волге',
       tags: ['дача', 'лето'],
       people: ['Бабушка'],
       faces: [],
@@ -108,6 +112,7 @@ describe('sidecars', () => {
       location: null,
       camera: null,
       albums: [],
+      description: null,
       tags: [],
       people: [],
       faces: [],

@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import type { TimelineItem, TimelineMonth, TimelinePage } from '@swarm-keeper/api-client';
-import { UploadHub } from '@swarm-keeper/web-core';
+import { TagsApi, UploadHub } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
+import { TagEdits } from './tag-edits';
+import { FakeTagsApi } from './testing';
 import { TimelineApi } from './timeline-api';
 import { type FilterQuery, NO_FILTER } from './timeline-filter';
 import { MAX_LOADS, TimelineStore } from './timeline.store';
@@ -67,6 +69,9 @@ class FakeApi {
     }
   }
 
+  /** The tags on the photos. */
+  readonly tagged = new FakeTagsApi();
+
   /** Who is named on the photos, for those a test says. */
   named: Record<string, string[]> = {};
 
@@ -75,7 +80,8 @@ class FakeApi {
       (item) =>
         (query.visibility !== 'private' || !this.family.has(item.id)) &&
         (!query.favorite || item.favorite) &&
-        (query.person ?? []).every((who) => this.named[item.id]?.includes(who)),
+        (query.person ?? []).every((who) => this.named[item.id]?.includes(who)) &&
+        (query.tag ?? []).every((tag) => this.tagged.tags[item.id]?.includes(tag)),
     );
   }
 
@@ -131,7 +137,11 @@ describe('TimelineStore', () => {
 
   function setup() {
     TestBed.configureTestingModule({
-      providers: [TimelineStore, { provide: TimelineApi, useValue: api }],
+      providers: [
+        TimelineStore,
+        { provide: TimelineApi, useValue: api },
+        { provide: TagsApi, useValue: api.tagged },
+      ],
     });
     return { store: TestBed.inject(TimelineStore), hub: TestBed.inject(UploadHub) };
   }
@@ -1104,6 +1114,79 @@ describe('TimelineStore', () => {
       await answer('a', []);
       expect(ids(store)).toEqual(['a', 'b']);
       expect(api.summary).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('tags', () => {
+    async function openedTags(...tag: string[]) {
+      api.tagged.tags = { a: ['Дача'], b: ['Дача', 'Лето'], c: ['Дача'] };
+      const { store } = setup();
+      store.apply({ ...NO_FILTER, tag });
+      store.want(['2024-03', '2023-12']);
+      await settle();
+      api.summary.mockClear();
+      api.monthPage.mockClear();
+      return store;
+    }
+    const change = async (on: string[], add: string[], remove: string[] = []) => {
+      const done = TestBed.inject(TagEdits).change(on, { add, remove });
+      await settle();
+      return (await done).changes;
+    };
+
+    it('under a tag, a photo that lost it leaves at once and Undo brings it back', async () => {
+      const store = await openedTags('Дача');
+      expect(ids(store)).toEqual(['a', 'b', 'c']);
+      store.toggle('c');
+      const changes = await change(['c'], [], ['дача']);
+      expect(ids(store)).toEqual(['a', 'b']);
+      expect(store.months().map(({ month, photos }) => [month, photos])).toEqual([['2024-03', 2]]);
+      expect(store.selectedCount()).toBe(0);
+      const undone = TestBed.inject(TagEdits).undo(changes);
+      await settle();
+      expect(await undone).toBe(true);
+      expect(ids(store)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('a photo that gets the tag joins', async () => {
+      const store = await openedTags('Лето');
+      expect(ids(store)).toEqual(['b']);
+      await change(['a'], ['лето']);
+      // The server finds it in any case; so does this one, once it is spelled as asked for.
+      api.tagged.tags['a'] = ['Дача', 'Лето'];
+      await store.load();
+      await settle();
+      expect(api.summary).toHaveBeenCalledTimes(2);
+      expect(ids(store)).toEqual(['a', 'b']);
+    });
+
+    it('another tag, or no tag in the filter: nothing is read', async () => {
+      const store = await openedTags('Дача');
+      await change(['a'], ['Море'], ['Лето']);
+      expect(ids(store)).toEqual(['a', 'b', 'c']);
+      store.apply(NO_FILTER);
+      await settle();
+      api.summary.mockClear();
+      api.monthPage.mockClear();
+      await change(['a'], [], ['Дача']);
+      expect(ids(store)).toEqual(['a', 'b', 'c']);
+      expect([api.summary.mock.calls, api.monthPage.mock.calls]).toEqual([[], []]);
+    });
+
+    it('a photo that is gone leaves the timeline and the counts', async () => {
+      const store = await openedTags();
+      api.remove(['b']);
+      api.tagged.gone.add('b');
+      await change(['a', 'b'], ['Море']);
+      expect(ids(store)).toEqual(['a', 'c']);
+      expect(store.months()[0]!.photos).toBe(1);
+    });
+
+    it('unselect lets go of those and keeps the rest', async () => {
+      const store = await openedTags();
+      for (const id of ['a', 'b', 'c']) store.toggle(id);
+      store.unselect(['a', 'c', 'elsewhere']);
+      expect([...store.selected()]).toEqual(['b']);
     });
   });
 
