@@ -2,6 +2,14 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { type DemoItem, SHAPES, demoPlan } from './demo-plan.js';
 
+/** Of the plan as it was before it had `keys`. */
+function digestWithout(...keys: string[]): string {
+  const rest = JSON.stringify(demoPlan(5000), (key, value: unknown) =>
+    keys.includes(key) ? undefined : value,
+  );
+  return createHash('sha256').update(rest).digest('hex').slice(0, 16);
+}
+
 describe('demoPlan', () => {
   it('plans exactly as many as asked, the same every time', () => {
     for (const count of [0, 1, 37, 5000]) expect(demoPlan(count)).toHaveLength(count);
@@ -51,11 +59,24 @@ describe('demoPlan', () => {
     expect(new Set(favorites.map((item) => item.takenAtLocal.slice(0, 4))).size).toBeGreaterThan(
       20,
     );
-    // The digest of the plan before there were favorites.
-    const rest = JSON.stringify(demoPlan(5000), (key, value: unknown) =>
-      key === 'favorite' ? undefined : value,
-    );
-    const digest = createHash('sha256').update(rest).digest('hex');
-    expect(digest.slice(0, 16)).toBe('a7604bd408696bf8');
+    expect(digestWithout('favorite', 'tags', 'description')).toBe('a7604bd408696bf8');
+  });
+
+  it('tags 35% with one to three of 30 tags and describes 10%, and leaves the rest as it was', () => {
+    const plan = demoPlan(50_000);
+    const tagged = plan.filter((item) => item.tags.length > 0);
+    expect(tagged.length / plan.length).toBeCloseTo(0.35, 1);
+    expect(new Set(tagged.map((item) => item.tags.length))).toEqual(new Set([1, 2, 3]));
+    expect(tagged.every((item) => new Set(item.tags).size === item.tags.length)).toBe(true);
+    const counts = new Map<string, number>();
+    for (const tag of plan.flatMap((item) => item.tags)) {
+      counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+    expect(counts.size).toBe(30);
+    // As people tag: a few tags on a lot, many on a little.
+    expect(Math.max(...counts.values())).toBeGreaterThan(5 * Math.min(...counts.values()));
+    const described = plan.filter((item) => item.description);
+    expect(described.length / plan.length).toBeCloseTo(0.1, 1);
+    expect(digestWithout('tags', 'description')).toBe('0f4f5ae0a6a9d353');
   });
 });

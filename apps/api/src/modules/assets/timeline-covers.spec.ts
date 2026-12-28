@@ -12,7 +12,7 @@ import type { TimelineCovers } from './timeline-covers.service.js';
 let app: INestApplication;
 let db: Database;
 let auth: Auth;
-const { newFamily, seed, seedPerson, seedFace } = peopleKit(() => ({ app, db, auth }));
+const { newFamily, seed, seedPerson, seedFace, seedTags } = peopleKit(() => ({ app, db, auth }));
 
 beforeAll(async () => {
   ({ app, db, auth } = await startArchiveApp());
@@ -203,6 +203,20 @@ describe('GET /timeline/covers', () => {
     await star(member, mine);
     expect(await of('?favorite=true')).toBe(mine);
     expect(await of('?favorite=true&kind=video')).toBeUndefined();
+  });
+
+  it('follows the tags asked for', async () => {
+    const family = newFamily();
+    const [member, other] = [await family.person(), await family.person()];
+    await shot(member, '2024-03-01T10:00:00', { camera: CAMERA });
+    const tagged = await shot(member, '2024-03-02T10:00:00');
+    await seedTags(member, tagged, ['Дача']);
+    const hidden = await shot(other, '2024-01-02T10:00:00', { visibility: 'private' });
+    await seedTags(other, hidden, ['Дача']);
+    expect(await covers(member, `?tag=${encodeURIComponent('дача')}`)).toEqual({
+      years: [{ year: '2024', assetId: tagged }],
+      months: [{ month: '2024-03', assetId: tagged }],
+    });
   });
 
   it('follows the people asked for', async () => {

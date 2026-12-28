@@ -1,7 +1,7 @@
 // Test helpers: families of people with sessions, and assets seeded straight into the database.
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import type { Transaction } from 'kysely';
+import { type Transaction, sql } from 'kysely';
 import request from 'supertest';
 import { type DB, type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
 // Test helpers of another module: tests only.
@@ -196,5 +196,18 @@ export function peopleKit(env: () => { app: INestApplication; db: Database; auth
         .execute();
     });
 
-  return { newFamily, seed, seedPerson, seedFace };
+  /** Tags on an asset, found or created by name in any case. */
+  const seedTags = (who: Pick<Person, 'ctx'>, assetId: string, names: string[]) =>
+    inFamily(who, async (trx) => {
+      const { familyId } = who.ctx;
+      for (const name of names) {
+        await sql`insert into tag (family_id, name) values (${familyId}, ${name})
+          on conflict (family_id, lower(name)) do nothing`.execute(trx);
+        await sql`insert into asset_tag (family_id, asset_id, tag_id, name)
+          select ${familyId}, ${assetId}, id, ${name} from tag
+          where lower(name) = lower(${name})`.execute(trx);
+      }
+    });
+
+  return { newFamily, seed, seedPerson, seedFace, seedTags };
 }

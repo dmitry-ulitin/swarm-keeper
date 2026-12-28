@@ -4505,6 +4505,23 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these tags, in any case; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -7334,6 +7351,23 @@
             "style": "form"
           },
           {
+            "description": "Only photos and videos with all of these tags, in any case; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
             "description": "Only this month (`YYYY-MM` of `sortAt`)",
             "in": "query",
             "name": "month",
@@ -7471,6 +7505,23 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these tags, in any case; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -7575,6 +7626,23 @@
             "schema": {
               "items": {
                 "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these tags, in any case; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
                 "type": "string"
               },
               "maxItems": 10,

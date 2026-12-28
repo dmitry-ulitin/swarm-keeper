@@ -3228,6 +3228,8 @@ export interface operations {
         favorite?: 'true';
         /** @description Only photos with all of these people, by confirmed names; repeat the parameter for each */
         person?: string[];
+        /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
+        tag?: string[];
       };
       header?: never;
       path: {
@@ -5375,6 +5377,8 @@ export interface operations {
         favorite?: 'true';
         /** @description Only photos with all of these people, by confirmed names; repeat the parameter for each */
         person?: string[];
+        /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
+        tag?: string[];
         /** @description Only this month (`YYYY-MM` of `sortAt`) */
         month?: string;
         limit?: number;
@@ -5420,6 +5424,8 @@ export interface operations {
         favorite?: 'true';
         /** @description Only photos with all of these people, by confirmed names; repeat the parameter for each */
         person?: string[];
+        /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
+        tag?: string[];
       };
       header?: never;
       path?: never;
@@ -5461,6 +5467,8 @@ export interface operations {
         favorite?: 'true';
         /** @description Only photos with all of these people, by confirmed names; repeat the parameter for each */
         person?: string[];
+        /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
+        tag?: string[];
       };
       header?: never;
       path?: never;
