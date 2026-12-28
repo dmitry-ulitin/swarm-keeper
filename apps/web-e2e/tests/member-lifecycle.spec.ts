@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { BASE_URL } from '../env.js';
-import { clientIp, createMember, invite, signInPage, uniqueEmail } from '../support/api.js';
+import { BASE_URL, SECOND_FAMILY } from '../env.js';
+import { clientIp, createMember, invite, signInPage, signUp, uniqueEmail } from '../support/api.js';
 import { expect, hook, t, test, text } from '../support/fixtures.js';
 
 const fixture = (name: string) =>
@@ -23,7 +23,10 @@ test('a member leaves with a private file and gets it back on return', async ({
   const name = `leaving-${tag}.jpg`;
   const email = uniqueEmail('leaving');
   const password = 'leaving password 2026';
-  await createMember(email, password, lang);
+  // Not the family every scenario adds members to: Better Auth lets nobody accept an invitation
+  // into a family of 100.
+  const join = () => invite({ email, locale: lang, family: SECOND_FAMILY });
+  await signUp({ id: await join(), email, password, locale: lang });
   await signInPage(page, email, password);
 
   await page.goto('/upload');
@@ -48,7 +51,7 @@ test('a member leaves with a private file and gets it back on return', async ({
   await expect(page.locator(hook('no-family'))).toHaveText(t(text(lang, 'gallery'), 'noFamily'));
 
   // Invited again and accepted: the private file is back.
-  const id = await invite({ email, locale: lang });
+  const id = await join();
   const accepted = await page.context().request.post('/api/auth/organization/accept-invitation', {
     data: { invitationId: id },
     headers: { origin: BASE_URL, 'x-forwarded-for': clientIp() },
