@@ -1637,6 +1637,185 @@
         ],
         "type": "object"
       },
+      "MapBounds": {
+        "description": "A part of the map; `west` greater than `east`: over the 180th meridian",
+        "properties": {
+          "east": {
+            "type": "number"
+          },
+          "north": {
+            "type": "number"
+          },
+          "south": {
+            "type": "number"
+          },
+          "west": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "west",
+          "south",
+          "east",
+          "north"
+        ],
+        "type": "object"
+      },
+      "MapCircle": {
+        "properties": {
+          "assetId": {
+            "description": "The newest one with a preview; null: none is ready yet",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "count": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "place": {
+            "description": "Its photos are the timeline’s under this `place`",
+            "example": "12.2048.1361_2049.1361",
+            "type": "string"
+          }
+        },
+        "required": [
+          "place",
+          "latitude",
+          "longitude",
+          "count",
+          "assetId"
+        ],
+        "type": "object"
+      },
+      "MapCircles": {
+        "properties": {
+          "circles": {
+            "description": "Those with most first",
+            "items": {
+              "$ref": "#/components/schemas/MapCircle"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "circles"
+        ],
+        "type": "object"
+      },
+      "MapPlace": {
+        "properties": {
+          "bounds": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MapBounds"
+              }
+            ],
+            "description": "West equal to east: all were taken at one point",
+            "nullable": true
+          },
+          "count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "country": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlaceName"
+              }
+            ],
+            "nullable": true
+          },
+          "otherTowns": {
+            "description": "How many more towns there are",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "region": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlaceName"
+              }
+            ],
+            "nullable": true
+          },
+          "town": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlaceName"
+              }
+            ],
+            "description": "Null when its photos are of several, or have no names",
+            "nullable": true
+          },
+          "towns": {
+            "description": "Those with the most photos",
+            "items": {
+              "properties": {
+                "count": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "$ref": "#/components/schemas/PlaceName"
+                }
+              },
+              "required": [
+                "name",
+                "count"
+              ],
+              "type": "object"
+            },
+            "maxItems": 3,
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "town",
+          "region",
+          "country",
+          "towns",
+          "otherTowns",
+          "bounds"
+        ],
+        "type": "object"
+      },
+      "MapSummary": {
+        "properties": {
+          "bounds": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MapBounds"
+              }
+            ],
+            "description": "Holds all that have a place; null: none has",
+            "nullable": true
+          },
+          "placed": {
+            "description": "Photos and videos with a place",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unplaced": {
+            "description": "Those without: the timeline’s under `place=none`",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "placed",
+          "unplaced",
+          "bounds"
+        ],
+        "type": "object"
+      },
       "MarkedFace": {
         "allOf": [
           {
@@ -6653,6 +6832,562 @@
         "summary": "What the invitation page shows",
         "tags": [
           "invitations"
+        ]
+      }
+    },
+    "/api/v1/map/circles": {
+      "get": {
+        "operationId": "getMapCircles",
+        "parameters": [
+          {
+            "description": "`me`: only the caller's own",
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "enum": [
+                "me"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what its owner alone sees, or only what the family sees",
+            "in": "query",
+            "name": "visibility",
+            "required": false,
+            "schema": {
+              "enum": [
+                "private",
+                "family"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what was uploaded at this moment (UTC) or later",
+            "in": "query",
+            "name": "uploadedAfter",
+            "required": false,
+            "schema": {
+              "example": "2026-12-24T12:00:00.000Z",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos, or only videos",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "photo",
+                "video"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true`: only the caller's own favorites",
+            "in": "query",
+            "name": "favorite",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos with all of these people, by confirmed names; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these tags, in any case; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place",
+            "in": "query",
+            "name": "place",
+            "required": false,
+            "schema": {
+              "example": "12.2048.1361_2049.1361",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Whole; the world is 512 px wide at 0. The part must fit a large screen at it",
+            "in": "query",
+            "name": "zoom",
+            "required": true,
+            "schema": {
+              "maximum": 18,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "north",
+            "required": true,
+            "schema": {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Less than `west`: over the 180th meridian",
+            "in": "query",
+            "name": "east",
+            "required": true,
+            "schema": {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "south",
+            "required": true,
+            "schema": {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "west",
+            "required": true,
+            "schema": {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapCircles"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Photos of a part of the map, in groups that do not cover each other",
+        "tags": [
+          "map"
+        ]
+      }
+    },
+    "/api/v1/map/place": {
+      "get": {
+        "operationId": "getMapPlace",
+        "parameters": [
+          {
+            "description": "`me`: only the caller's own",
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "enum": [
+                "me"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what its owner alone sees, or only what the family sees",
+            "in": "query",
+            "name": "visibility",
+            "required": false,
+            "schema": {
+              "enum": [
+                "private",
+                "family"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what was uploaded at this moment (UTC) or later",
+            "in": "query",
+            "name": "uploadedAfter",
+            "required": false,
+            "schema": {
+              "example": "2026-12-24T12:00:00.000Z",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos, or only videos",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "photo",
+                "video"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true`: only the caller's own favorites",
+            "in": "query",
+            "name": "favorite",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos with all of these people, by confirmed names; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these tags, in any case; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place",
+            "in": "query",
+            "name": "place",
+            "required": false,
+            "schema": {
+              "example": "12.2048.1361_2049.1361",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapPlace"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "What the place of a circle is called; its photos are the timeline’s under `place`",
+        "tags": [
+          "map"
+        ]
+      }
+    },
+    "/api/v1/map/summary": {
+      "get": {
+        "operationId": "getMapSummary",
+        "parameters": [
+          {
+            "description": "`me`: only the caller's own",
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "enum": [
+                "me"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what its owner alone sees, or only what the family sees",
+            "in": "query",
+            "name": "visibility",
+            "required": false,
+            "schema": {
+              "enum": [
+                "private",
+                "family"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what was uploaded at this moment (UTC) or later",
+            "in": "query",
+            "name": "uploadedAfter",
+            "required": false,
+            "schema": {
+              "example": "2026-12-24T12:00:00.000Z",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos, or only videos",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "photo",
+                "video"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true`: only the caller's own favorites",
+            "in": "query",
+            "name": "favorite",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos with all of these people, by confirmed names; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Only photos and videos with all of these tags, in any case; repeat the parameter for each",
+            "explode": true,
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place",
+            "in": "query",
+            "name": "place",
+            "required": false,
+            "schema": {
+              "example": "12.2048.1361_2049.1361",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapSummary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "How many photos have a place, and where",
+        "tags": [
+          "map"
+        ]
+      }
+    },
+    "/api/v1/map/world.pmtiles": {
+      "get": {
+        "operationId": "getMapFile",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Range",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          },
+          "206": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The part asked for"
+          },
+          "404": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "416": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The map of the world, a PMTiles archive to be read in parts",
+        "tags": [
+          "map"
         ]
       }
     },

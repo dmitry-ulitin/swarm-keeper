@@ -39,4 +39,6 @@ Every file above is synthetic (gradients and test patterns), made here, with no 
 
 ## Map
 
+`map/world.pmtiles` is the whole world at zoom levels 0 and 1, for the tests of the map and the end-to-end ones: `pmtiles extract https://build.protomaps.com/20261228.pmtiles world.pmtiles --maxzoom=1`. © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [ODbL](https://opendatacommons.org/licenses/odbl/); made by [Protomaps](https://protomaps.com).
+
 `map/places/` holds a few towns with their regions, countries and names, cut line by line out of [GeoNames](https://www.geonames.org/) (`cities500`, `admin1CodesASCII`, `countryInfo` and the `en` and `ru` lines of `alternateNamesV2`; the towns' own list of other names is left out), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files are those `infra/fetch-map.sh` makes, only shorter.
