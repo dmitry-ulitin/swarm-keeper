@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -14,13 +15,15 @@ import { FEATURE, UI, fileLoader, literalText } from './testing';
 
 const MEMBER = ['asset:read', 'asset:create', 'asset:delete'];
 const TAGS = [
-  { name: 'Паспорт', count: 2 },
-  { name: 'паспорта', count: 1 },
+  { name: 'Паспорт', photos: 0, documents: 2 },
+  { name: 'паспорта', photos: 3, documents: 1 },
 ];
-const URL = '/api/v1/documents/tags';
-const RENAME = '/api/v1/documents/tags/rename';
+const TAGS_URL = '/api/v1/tags';
+const RENAME = '/api/v1/tags/rename';
 
-async function render(o: { permissions?: string[]; tags?: typeof TAGS; confirm?: boolean } = {}) {
+async function render(
+  o: { permissions?: string[]; tags?: typeof TAGS; confirm?: boolean; from?: string } = {},
+) {
   TestBed.resetTestingModule();
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
   const snack = vi.fn();
@@ -45,9 +48,10 @@ async function render(o: { permissions?: string[]; tags?: typeof TAGS; confirm?:
   });
   TestBed.inject(AppearanceService).setLang('en');
   const http = TestBed.inject(HttpTestingController);
+  TestBed.inject(Location).replaceState('/tags', '', { from: o.from });
   const fixture = TestBed.createComponent(TagsPage);
   TestBed.tick();
-  http.expectOne(URL).flush({ tags: o.tags ?? TAGS });
+  http.expectOne(TAGS_URL).flush({ tags: o.tags ?? TAGS });
   const settle = async () => {
     for (let i = 0; i < 3; i++) {
       await fixture.whenStable();
@@ -76,12 +80,36 @@ async function render(o: { permissions?: string[]; tags?: typeof TAGS; confirm?:
 }
 
 describe('TagsPage', () => {
-  it('lists tags with how many documents carry them', async () => {
+  it('shows both counts; a zero one is left out', async () => {
     const { rows } = await render();
     expect(rows().map((r) => r.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      expect.stringContaining('Паспорт 2 documents'),
-      expect.stringContaining('паспорта 1 document'),
+      'Паспорт 2 documents',
+      'паспорта 3 photos and videos 1 document',
     ]);
+  });
+
+  it('a count of photos leads to the photos with the tag, of documents to the documents', async () => {
+    const name = 'Дача, лето & Co';
+    const { rows } = await render({ tags: [{ name, photos: 1, documents: 1 }] });
+    const links = [...rows()[0]!.querySelectorAll('a')].map((a) => {
+      const url = new URL(a.getAttribute('href')!, 'http://x');
+      return [url.pathname, url.searchParams.get('tag')];
+    });
+    expect(links).toEqual([
+      ['/', name],
+      ['/documents', name],
+    ]);
+  });
+
+  it('opened from the photos goes back there and leaves Upload to them, else to Documents', async () => {
+    const back = (el: HTMLElement) => el.querySelector('[data-test="tags-back"]')!;
+    const { el } = await render({ from: 'photos' });
+    expect(back(el).getAttribute('href')).toBe('/');
+    expect(back(el).textContent).toContain('Photos');
+    expect(TestBed.inject(UploadHub).pageKind()).not.toBe('document');
+    const { el: other } = await render();
+    expect(back(other).getAttribute('href')).toBe('/documents');
+    expect(back(other).textContent).toContain('Documents');
   });
 
   it('an empty list explains where tags come from', async () => {
@@ -95,9 +123,11 @@ describe('TagsPage', () => {
     expect(dialog).not.toHaveBeenCalled();
     const req = http.expectOne({ method: 'POST', url: RENAME });
     expect(req.request.body).toEqual({ from: 'Паспорт', to: 'Паспорт РФ' });
-    req.flush({ name: 'Паспорт РФ', count: 2 });
+    req.flush({ name: 'Паспорт РФ', photos: 0, documents: 2 });
     await tick();
-    http.expectOne(URL).flush({ tags: [{ name: 'Паспорт РФ', count: 2 }, TAGS[1]!] });
+    http
+      .expectOne(TAGS_URL)
+      .flush({ tags: [{ name: 'Паспорт РФ', photos: 0, documents: 2 }, TAGS[1]!] });
     await settle();
     expect(rows()[0]!.textContent).toContain('Паспорт РФ');
   });
@@ -106,7 +136,7 @@ describe('TagsPage', () => {
     const { http, renameTo, dialog } = await render();
     await renameTo(1, 'ПАСПОРТ');
     expect(dialog).toHaveBeenCalledWith(ConfirmTagMergeDialog, {
-      data: { from: 'паспорта', into: 'Паспорт', count: 1 },
+      data: { from: 'паспорта', into: 'Паспорт', on: '3 photos and videos, 1 document' },
     });
     const req = http.expectOne({ method: 'POST', url: RENAME });
     expect(req.request.body).toEqual({ from: 'паспорта', to: 'Паспорт' });
@@ -120,7 +150,9 @@ describe('TagsPage', () => {
   });
 
   it('a case-only rename does not ask', async () => {
-    const { http, renameTo, dialog } = await render({ tags: [{ name: 'паспорт', count: 1 }] });
+    const { http, renameTo, dialog } = await render({
+      tags: [{ name: 'паспорт', photos: 0, documents: 1 }],
+    });
     await renameTo(0, 'Паспорт');
     expect(dialog).not.toHaveBeenCalled();
     expect(http.expectOne(RENAME).request.body).toEqual({ from: 'паспорт', to: 'Паспорт' });
@@ -141,7 +173,7 @@ describe('TagsPage', () => {
     expect(snack).toHaveBeenCalledWith('This tag is gone. The list is refreshed.', undefined, {
       duration: 6000,
     });
-    http.expectOne(URL);
+    http.expectOne(TAGS_URL);
   });
 
   it("the header's Upload makes documents here", async () => {

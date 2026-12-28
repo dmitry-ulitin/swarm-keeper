@@ -1,6 +1,13 @@
 <section class="people" data-test="tags">
-  <a class="back" matButton="text" routerLink="/documents">
-    <mat-icon svgIcon="arrow_back" />{{ 'documents.title' | transloco }}
+  <a
+    class="back"
+    matButton="text"
+    data-test="tags-back"
+    [routerLink]="fromPhotos ? '/' : '/documents'"
+  >
+    <mat-icon svgIcon="arrow_back" />{{
+      (fromPhotos ? 'documents.tagsPage.backToPhotos' : 'documents.title') | transloco
+    }}
   </a>
   <h1 class="title">{{ 'documents.tagsPage.title' | transloco }}</h1>
 
@@ -51,8 +58,21 @@
         } @else {
           <span class="who">
             <span class="name">{{ tag.name }}</span>
-            <span class="count">
-              {{ 'documents.tagsPage.count' | transloco: { count: tag.count } }}
+            <span class="counts">
+              @if (tag.photos > 0) {
+                <a routerLink="/" [queryParams]="{ tag: tag.name }" data-test="tag-photos">
+                  {{ 'documents.tagsPage.photos' | transloco: { count: tag.photos } }}
+                </a>
+              }
+              @if (tag.documents > 0) {
+                <a
+                  routerLink="/documents"
+                  [queryParams]="{ tag: tag.name }"
+                  data-test="tag-documents"
+                >
+                  {{ 'documents.tagsPage.documents' | transloco: { count: tag.documents } }}
+                </a>
+              }
             </span>
           </span>
           <span class="row-actions">

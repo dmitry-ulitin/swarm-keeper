@@ -23,3 +23,5 @@ export { ActionSnackBar } from './snack/action-snack-bar';
 export { matchPeople } from './people/match-people';
 export { PersonAvatar } from './people/person-avatar';
 export { PersonPick, type PickPerson, type PickedPerson } from './people/person-pick';
+export { MAX_TAG, MAX_TAGS, addTag, sameTag, suggestTags } from './tags/tags';
+export { TagField } from './tags/tag-field';

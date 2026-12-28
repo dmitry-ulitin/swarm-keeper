@@ -1,0 +1,20 @@
+<mat-form-field appearance="outline" subscriptSizing="dynamic">
+  <input
+    #field
+    matInput
+    data-test="tag-field"
+    autocapitalize="off"
+    [attr.maxlength]="maxTag"
+    [attr.aria-label]="'tags.add' | transloco"
+    [placeholder]="(full() ? 'tags.full' : 'tags.add') | transloco"
+    [disabled]="full()"
+    [matAutocomplete]="list"
+    (input)="onInput(field.value)"
+    (keydown.enter)="onEnter($event)"
+  />
+  <mat-autocomplete #list="matAutocomplete" (optionSelected)="onSelected($event)">
+    @for (option of options(); track option) {
+      <mat-option data-test="tag-option" [value]="option">{{ option }}</mat-option>
+    }
+  </mat-autocomplete>
+</mat-form-field>

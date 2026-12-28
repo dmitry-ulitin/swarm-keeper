@@ -48,10 +48,29 @@
   overflow-wrap: anywhere;
 }
 
-.count {
-  color: var(--ink-muted);
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
   font-size: var(--fa-fs-caption);
   line-height: var(--fa-lh-caption);
+}
+
+.counts a {
+  padding-block: var(--space-1);
+  color: var(--brand);
+  text-decoration: none;
+}
+
+.counts a:hover {
+  text-decoration: underline;
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  .counts a {
+    padding-block: var(--space-2);
+  }
 }
 
 .row-actions {

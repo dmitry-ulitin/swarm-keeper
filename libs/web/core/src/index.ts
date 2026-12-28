@@ -34,6 +34,7 @@ export {
   type Who,
 } from './people/faces-api';
 export { PeopleApi, peopleResource } from './people/people-api';
+export { TagsApi, allTagsResource } from './tags/tags-api';
 export { provideWebCore } from './provide-web-core';
 export { type MayLeave, UnsavedChanges, keepUnsaved } from './unsaved-changes';
 export { DownloadHub, type DownloadTarget } from './download-hub';

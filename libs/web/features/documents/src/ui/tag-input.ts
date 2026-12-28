@@ -8,7 +8,7 @@ import { MatChipsModule, type MatChipInputEvent } from '@angular/material/chips'
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { MAX_LINKS, addTag } from './links';
+import { MAX_TAG, MAX_TAGS, addTag, suggestTags } from '@swarm-keeper/web-ui';
 
 /**
  * A document's tags as chips: Enter or a comma adds what was typed, the list suggests the
@@ -41,14 +41,11 @@ export class TagInput {
 
   protected readonly separators = [ENTER, COMMA];
   protected readonly typed = signal('');
-  protected readonly full = computed(() => this.tags().length >= MAX_LINKS);
-  protected readonly options = computed(() => {
-    const chosen = new Set(this.tags().map((tag) => tag.toLowerCase()));
-    const text = this.typed().trim().toLowerCase();
-    return this.suggestions()
-      .filter((tag) => !chosen.has(tag.toLowerCase()) && tag.toLowerCase().includes(text))
-      .slice(0, 8);
-  });
+  protected readonly full = computed(() => this.tags().length >= MAX_TAGS);
+  protected readonly options = computed(() =>
+    suggestTags(this.suggestions(), this.tags(), this.typed()),
+  );
+  protected readonly maxTag = MAX_TAG;
 
   protected add(event: MatChipInputEvent): void {
     this.tags.update((tags) => addTag(tags, event.value));

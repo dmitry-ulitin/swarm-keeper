@@ -16,9 +16,9 @@
     <input
       #field
       data-test="tag-input"
-      maxlength="100"
+      [attr.maxlength]="maxTag"
       [disabled]="full()"
-      [placeholder]="(full() ? 'documents.page.tagsFull' : 'documents.page.addTag') | transloco"
+      [placeholder]="(full() ? 'tags.full' : 'tags.add') | transloco"
       [matChipInputFor]="grid"
       [matChipInputSeparatorKeyCodes]="separators"
       [matAutocomplete]="auto"

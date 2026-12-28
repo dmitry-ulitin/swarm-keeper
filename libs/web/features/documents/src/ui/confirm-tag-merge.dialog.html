@@ -2,8 +2,7 @@
 <mat-dialog-content>
   <p>
     {{
-      'documents.tagsPage.merge.text'
-        | transloco: { count: data.count, from: data.from, into: data.into }
+      'documents.tagsPage.merge.text' | transloco: { from: data.from, into: data.into, on: data.on }
     }}
   </p>
 </mat-dialog-content>
