@@ -12,6 +12,7 @@ import { AssetsModule } from '../assets/index.js';
 import { JobsModule } from '../jobs/index.js';
 import { PeopleModule } from '../people/index.js';
 import { StorageModule } from '../storage/index.js';
+import { TagsModule } from '../tags/index.js';
 import { DocumentsModule } from './documents.module.js';
 
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
@@ -28,6 +29,7 @@ export async function startDocumentsApp(): Promise<{
       JobsModule.forRoot({ worker: false }),
       AssetsModule,
       DocumentsModule,
+      TagsModule,
       PeopleModule,
     ],
   });

@@ -20,3 +20,4 @@ export { IdentityModule } from './modules/identity/index.js';
 export { JobsModule } from './modules/jobs/index.js';
 export { PeopleModule } from './modules/people/index.js';
 export { SearchModule } from './modules/search/index.js';
+export { TagsModule } from './modules/tags/index.js';

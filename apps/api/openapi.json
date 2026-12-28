@@ -2509,6 +2509,158 @@
         ],
         "type": "object"
       },
+      "TagChangeInput": {
+        "description": "At least one name, and none in both lists",
+        "properties": {
+          "add": {
+            "description": "A tag already there keeps its spelling",
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          },
+          "remove": {
+            "description": "In any case",
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
+      "TagChangeResult": {
+        "properties": {
+          "added": {
+            "description": "The tags that were not there, and on which photos",
+            "items": {
+              "properties": {
+                "ids": {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "ids"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "removed": {
+            "description": "The tags taken off, each spelling apart",
+            "items": {
+              "properties": {
+                "ids": {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "ids"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "added",
+          "removed"
+        ],
+        "type": "object"
+      },
+      "TagCounts": {
+        "properties": {
+          "tags": {
+            "description": "Most used first",
+            "items": {
+              "properties": {
+                "count": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tags"
+        ],
+        "type": "object"
+      },
+      "TagList": {
+        "properties": {
+          "tags": {
+            "description": "Most used first",
+            "items": {
+              "properties": {
+                "documents": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "photos": {
+                  "description": "Photos and videos",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "photos",
+                "documents"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tags"
+        ],
+        "type": "object"
+      },
       "TagRename": {
         "properties": {
           "from": {
@@ -2542,6 +2694,26 @@
         "required": [
           "name",
           "count"
+        ],
+        "type": "object"
+      },
+      "TagsRenameResult": {
+        "properties": {
+          "documents": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photos": {
+            "description": "Photos and videos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "photos",
+          "documents"
         ],
         "type": "object"
       },
@@ -3801,6 +3973,120 @@
         ]
       }
     },
+    "/api/v1/assets/tags": {
+      "post": {
+        "operationId": "changeAssetTags",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagChangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagChangeResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Add and remove tags on photos and videos: on all of them, or none",
+        "tags": [
+          "tags"
+        ]
+      }
+    },
+    "/api/v1/assets/tags/counts": {
+      "post": {
+        "operationId": "countAssetTags",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagCounts"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The tags on these photos and videos; those the caller does not see are left out",
+        "tags": [
+          "tags"
+        ]
+      }
+    },
     "/api/v1/assets/visibility": {
       "post": {
         "operationId": "setAssetVisibility",
@@ -4709,6 +4995,7 @@
     },
     "/api/v1/documents/tags/rename": {
       "post": {
+        "deprecated": true,
         "operationId": "renameDocumentTag",
         "parameters": [],
         "requestBody": {
@@ -4763,7 +5050,7 @@
             "description": "An error code with params"
           }
         },
-        "summary": "Rename a tag on the documents the caller sees; a name another tag has merges them",
+        "summary": "Rename a tag on documents alone; POST /tags/rename changes photos too",
         "tags": [
           "documents"
         ]
@@ -6878,6 +7165,90 @@
         "summary": "Choose the face shown for a person; null leaves it to the archive",
         "tags": [
           "people"
+        ]
+      }
+    },
+    "/api/v1/tags": {
+      "get": {
+        "operationId": "listTags",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The tags on what the caller sees, most used first",
+        "tags": [
+          "tags"
+        ]
+      }
+    },
+    "/api/v1/tags/rename": {
+      "post": {
+        "operationId": "renameTag",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagsRenameResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Rename a tag on all the caller sees; a name another tag has merges them",
+        "tags": [
+          "tags"
         ]
       }
     },

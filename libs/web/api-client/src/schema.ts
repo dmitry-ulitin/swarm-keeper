@@ -161,6 +161,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/assets/tags': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add and remove tags on photos and videos: on all of them, or none */
+    post: operations['changeAssetTags'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/tags/counts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The tags on these photos and videos; those the caller does not see are left out */
+    post: operations['countAssetTags'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/visibility': {
     parameters: {
       query?: never;
@@ -411,7 +445,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Rename a tag on the documents the caller sees; a name another tag has merges them */
+    /**
+     * Rename a tag on documents alone; POST /tags/rename changes photos too
+     * @deprecated
+     */
     post: operations['renameDocumentTag'];
     delete?: never;
     options?: never;
@@ -1061,6 +1098,40 @@ export interface paths {
      */
     put: operations['setPersonFace'];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/tags': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The tags on what the caller sees, most used first */
+    get: operations['listTags'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/tags/rename': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Rename a tag on all the caller sees; a name another tag has merges them */
+    post: operations['renameTag'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2025,6 +2096,42 @@ export interface components {
       /** @description The caller's own in the trash that the family saw; whoever manages the archive sees them there */
       trash: number;
     };
+    /** @description At least one name, and none in both lists */
+    TagChangeInput: {
+      /** @description A tag already there keeps its spelling */
+      add?: string[];
+      ids: string[];
+      /** @description In any case */
+      remove?: string[];
+    };
+    TagChangeResult: {
+      /** @description The tags that were not there, and on which photos */
+      added: {
+        ids: string[];
+        name: string;
+      }[];
+      /** @description The tags taken off, each spelling apart */
+      removed: {
+        ids: string[];
+        name: string;
+      }[];
+    };
+    TagCounts: {
+      /** @description Most used first */
+      tags: {
+        count: number;
+        name: string;
+      }[];
+    };
+    TagList: {
+      /** @description Most used first */
+      tags: {
+        documents: number;
+        name: string;
+        /** @description Photos and videos */
+        photos: number;
+      }[];
+    };
     TagRename: {
       /** @description Any case */
       from: string;
@@ -2034,6 +2141,12 @@ export interface components {
       /** @description Documents changed */
       count: number;
       name: string;
+    };
+    TagsRenameResult: {
+      documents: number;
+      name: string;
+      /** @description Photos and videos */
+      photos: number;
     };
     /** @description Newest first; a year or month with no preview to show yet is left out */
     TimelineCovers: {
@@ -2755,6 +2868,97 @@ export interface operations {
       };
       /** @description An error code with params */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  changeAssetTags: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TagChangeInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TagChangeResult'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  countAssetTags: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['IdsInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TagCounts'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
         headers: {
           [name: string]: unknown;
         };
@@ -5056,6 +5260,75 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PersonCard'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  listTags: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TagList'];
+        };
+      };
+    };
+  };
+  renameTag: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TagRename'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TagsRenameResult'];
         };
       };
       /** @description An error code with params */

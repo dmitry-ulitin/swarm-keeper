@@ -16,6 +16,7 @@ import {
   tagNames,
   visibleAssets,
 } from '../assets/index.js';
+import { renameTag, setTags } from '../tags/index.js';
 import {
   type DocumentPatch,
   type DocumentQuery,
@@ -30,7 +31,7 @@ import {
   metadataHasAll,
   textSearch,
 } from './text-search.js';
-import { moveTag, setPeople, setTags } from './links.js';
+import { setPeople } from './links.js';
 
 export interface DocumentSummary {
   id: string;
@@ -223,60 +224,15 @@ export class DocumentsService {
     return { tags: rows };
   }
 
-  /**
-   * Renames a tag on the live documents the caller sees; a name another tag has (any case)
-   * merges into it. Other members' private documents keep theirs: unseen, so never touched,
-   * and a tag only they carry is TAG_NOT_FOUND.
-   */
+  /** Renames a tag on documents alone, for clients older than `POST /tags/rename`. */
   async renameTag(
     ctx: FamilyContext,
-    input: { from: string; to: string },
+    names: { from: string; to: string },
   ): Promise<{ name: string; count: number }> {
-    return this.familyDb.run(ctx, async (trx) => {
-      if (!(await describeRights(trx, ctx)).create) {
-        throw new ForbiddenException({ code: 'FORBIDDEN', params: {} });
-      }
-      const tagNotFound = () => new NotFoundException({ code: 'TAG_NOT_FOUND', params: {} });
-      const byName = (name: string) =>
-        trx
-          .selectFrom('tag')
-          .select('id')
-          .where(sql<boolean>`lower(name) = lower(${name})`)
-          .executeTakeFirst();
-      const source = await byName(input.from);
-      if (!source) throw tagNotFound();
-      const ids = (
-        await visibleAssets(trx, ctx)
-          .innerJoin('assetTag', 'assetTag.assetId', 'asset.id')
-          .where('assetTag.tagId', '=', source.id)
-          .where('asset.kind', '=', 'document')
-          .select('asset.id')
-          .orderBy('asset.id')
-          // The links too: a link an edit took off while we waited drops out, as PATCH saw it.
-          .forUpdate(['asset', 'assetTag'])
-          .execute()
-      ).map((row) => row.id);
-      if (ids.length === 0) throw tagNotFound();
-      await sql`insert into tag (family_id, name) values (${ctx.familyId}::uuid, ${input.to})
-        on conflict (family_id, lower(name)) do nothing`.execute(trx);
-      const target = await byName(input.to);
-      if (!target) throw tagNotFound();
-      await moveTag(trx, ctx, ids, source.id, target.id, input.to);
-      await trx
-        .updateTable('asset')
-        .set({ updatedAt: new Date() })
-        .where('id', 'in', ids)
-        .execute();
-      await recordAuditEvent(trx, {
-        familyId: ctx.familyId,
-        actorId: ctx.userId,
-        action: 'tag.rename',
-        targetType: 'tag',
-        targetId: source.id,
-        params: { from: input.from, to: input.to, count: ids.length },
-      });
-      return { name: input.to, count: ids.length };
-    });
+    const { name, documents } = await this.familyDb.run(ctx, (trx) =>
+      renameTag(trx, ctx, ['document'], names),
+    );
+    return { name, count: documents };
   }
 
   async get(ctx: FamilyContext, id: string): Promise<DocumentDetail> {
