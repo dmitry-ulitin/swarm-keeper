@@ -23,6 +23,8 @@
     "db:seed": "pnpm --filter @swarm-keeper/api db:seed",
     "db:demo": "pnpm --filter @swarm-keeper/api db:demo",
     "models:fetch": "sh infra/fetch-face-models.sh",
+    "map:fetch": "sh infra/fetch-map.sh",
+    "places:load": "pnpm --filter @swarm-keeper/api places:load",
     "db:roles": "pnpm --filter @swarm-keeper/api db:roles",
     "s3:cors": "pnpm --filter @swarm-keeper/api s3:cors",
     "openapi": "pnpm --filter @swarm-keeper/api openapi",

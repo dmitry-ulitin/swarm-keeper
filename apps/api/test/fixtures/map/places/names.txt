@@ -1,0 +1,54 @@
+1596599	2198148	en	Suva						
+1596617	2198148	ru	Сува						
+1556430	2205218	en	Fiji	1					
+1556462	2205218	ru	Фиджи	1					
+2185276	2205272	en	Central	1					
+9393962	2205272	ru	Центральный округ						
+1897084	2985244	ru	Прованс — Альпы — Лазурный Берег						
+9935459	2985244	en	Provence-Alpes-Côte d'Azur Region	1					
+19404454	2985244	en	Provence-Alpes-Côte d'Azur	1	1				
+2002548	2994497	en	Menton						
+2426609	2994497	ru	Ментона						
+1556313	3017382	en	France	1					
+1556349	3017382	ru	Франция	1					
+1639731	3164582	en	Ventimiglia						
+2426799	3164582	ru	Вентимилья						
+2009506	3164701	en	Varenna						
+20864640	3164701	ru	Варенна						
+9381652	3165306	ru	Трастевере						
+1590695	3169070	en	Rome	1					
+1590750	3169070	ru	Рим						
+13901147	3169070	en	Roma						
+2009551	3173598	en	Menaggio						
+2428681	3174618	en	Lombardy	1					
+20959576	3174618	ru	Ломбардия						
+2254513	3174725	en	Liguria	1	1				
+11319197	3174725	ru	Лигурия						
+1638644	3174945	en	Lecco						
+1638655	3174945	ru	Лекко						
+2428729	3174976	en	Latium						
+8208604	3174976	ru	Лацио						
+17279757	3174976	en	Lazio	1					
+1350609	3175395	en	Republic of Italy						
+1563645	3175395	en	Italy	1					
+1563681	3175395	ru	Италия	1					
+4664748	3175395	en	Italian Republic						
+1909657	3176923	en	Fiumicino	1					
+3042692	3176923	ru	Фьюмичино						
+2032329	3177344	en	Esino Lario						
+1617564	3178229	en	Como						
+1617579	3178229	ru	Комо						
+1911237	3182230	en	Bellagio						
+7976476	3182230	ru	Белладжио	1					
+11338319	3182230	ru	Белладжо						
+2299342	524894	en	Moscow	1	1				
+7825386	524894	ru	Москва	1					
+1590979	524901	en	Moscow	1	1				
+2729045	524901	ru	Москва	1					
+993186	2017370	en	Russian Soviet Federated Socialist Republic				1		
+993188	2017370	en	Russian Soviet Federative Socialist Republic				1		
+993191	2017370	en	Russian Socialist Federative Soviet Republic				1		
+1556487	2017370	en	Russia	1					
+1556523	2017370	ru	Россия	1					
+2197904	2017370	ru	Российская Федерация						
+2728832	2017370	en	Russian Federation						

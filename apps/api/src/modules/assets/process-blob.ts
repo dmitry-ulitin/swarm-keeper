@@ -17,6 +17,7 @@ import { type MediaMeta, emptyMeta, readMetadata } from './media/metadata.js';
 import { PDF_RENDERER, type PdfRenderer } from './media/pdf-renderer.js';
 import { renderPoster } from './media/poster.js';
 import { isRaw, uprightSource } from './media/upright-source.js';
+import { requestPlaces } from './place-request.js';
 import { requestText } from './text-request.js';
 import { orphanKeys } from './trash/purge.service.js';
 
@@ -175,6 +176,9 @@ export class ProcessBlob {
           .values({ blobId, familyId: ctx.familyId, ...photoMeta })
           .onConflict((oc) => oc.column('blobId').doUpdateSet(photoMeta))
           .execute();
+      }
+      if (meta.latitude !== null && meta.longitude !== null) {
+        await requestPlaces(trx, this.jobs, ctx.familyId);
       }
       for (const d of rendered.derivatives) {
         await upsertDerivative(trx, ctx.familyId, blobId, {

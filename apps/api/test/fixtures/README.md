@@ -36,3 +36,7 @@ Every file above is synthetic (gradients and test patterns), made here, with no 
 | `crew-2005.jpg` | `s114e6730` | 7 | Collins at x ≈ 0.51 |
 | `williams-2004.jpg` | `jsc2005e02663` | 1 | Sunita Williams |
 | `crew-2012.jpg` | `iss033-s-002` | 6 | Williams at x ≈ 0.17 |
+
+## Map
+
+`map/places/` holds a few towns with their regions, countries and names, cut line by line out of [GeoNames](https://www.geonames.org/) (`cities500`, `admin1CodesASCII`, `countryInfo` and the `en` and `ru` lines of `alternateNamesV2`; the towns' own list of other names is left out), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files are those `infra/fetch-map.sh` makes, only shorter.

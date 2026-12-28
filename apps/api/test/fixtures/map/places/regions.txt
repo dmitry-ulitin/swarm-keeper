@@ -1,0 +1,6 @@
+FJ.01	Central	Central	2205272
+FR.93	Provence-Alpes-Côte d'Azur	Provence-Alpes-Cote d'Azur	2985244
+IT.09	Lombardy	Lombardy	3174618
+IT.08	Liguria	Liguria	3174725
+IT.07	Lazio	Lazio	3174976
+RU.48	Moscow	Moscow	524894

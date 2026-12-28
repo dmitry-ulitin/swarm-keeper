@@ -6,6 +6,7 @@ import {
   ExportsModule,
   FacesModule,
   JobsModule,
+  PlacesModule,
 } from '@swarm-keeper/api';
 
 /** The API codebase in worker mode: job processing modules only, no HTTP. */
@@ -17,6 +18,7 @@ import {
     DocumentsModule,
     ExportsModule,
     FacesModule,
+    PlacesModule,
   ],
 })
 export class WorkerModule {}

@@ -67,6 +67,14 @@ export interface CropFaceJob {
   faceId: string;
 }
 
+export const NAME_PLACES = 'place.name';
+export const PLACES_SAFETY_NET = 'place.safety-net';
+
+/** Photos of a family have places without names (A11h); handled by the places module. */
+export interface NamePlacesJob {
+  familyId: string;
+}
+
 /** Faces wait to be put into groups (`face.placed_at` is null), or averages are stale. */
 export interface GroupFacesJob {
   familyId: string;
