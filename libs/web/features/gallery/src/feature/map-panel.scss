@@ -1,0 +1,124 @@
+// Tokens only. The panel scrolls by itself: neither the map nor the page goes along.
+:host {
+  display: block;
+  min-block-size: 0;
+  background: var(--surface-000);
+}
+
+.panel {
+  position: relative;
+  box-sizing: border-box;
+  block-size: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: var(--space-3);
+}
+
+.head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  background: var(--surface-000);
+}
+
+.title {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--fa-fs-title);
+  line-height: var(--fa-lh-title);
+  overflow-wrap: anywhere;
+}
+
+.title:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--space-0);
+}
+
+.under,
+.count {
+  margin: 0;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+}
+
+.canvas {
+  position: relative;
+  margin-block-end: var(--space-3);
+}
+
+.month,
+.row,
+.rest {
+  position: absolute;
+  inset-inline: 0;
+}
+
+.row {
+  display: flex;
+  overflow: hidden;
+}
+
+// The same sum as the month heading with its margins.
+.probe {
+  position: absolute;
+  visibility: hidden;
+  block-size: calc(var(--space-4) + var(--fa-lh-title) + var(--fa-lh-caption) + var(--space-2));
+}
+
+// Tiles to come: one repeated background, whose first gap is hidden past the edge.
+.rest {
+  background-image: conic-gradient(
+    from 90deg at var(--space-0) var(--space-0),
+    var(--media-placeholder) 90deg,
+    transparent 0
+  );
+  background-position: calc(-1 * var(--space-0)) calc(-1 * var(--space-0));
+}
+
+.tile-link {
+  display: block;
+  flex: none;
+  block-size: 100%;
+  color: inherit;
+  // Under the sticky title a focused tile would be out of sight.
+  scroll-margin-block-start: calc(var(--fa-control-h) + var(--space-4));
+}
+
+// The tile draws the focus itself, over the photo.
+.tile-link:focus-visible {
+  outline: none;
+}
+
+.tile-link > sk-photo-tile {
+  block-size: 100%;
+}
+
+.note {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fa-fs-caption);
+}
+
+.note.danger {
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+}
+
+@media (pointer: coarse) {
+  .actions {
+    --mat-button-outlined-container-height: var(--hit-target-touch);
+  }
+}

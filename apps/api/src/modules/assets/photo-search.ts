@@ -8,6 +8,8 @@ export interface WordHits {
   people: string[];
   tags: string[];
   albums: string[];
+  /** Towns, regions and countries (GeoNames ids). */
+  places: number[];
 }
 
 /** What a person's card says they are called. */
@@ -66,6 +68,11 @@ export async function searchPhotos(
     .select(['id', 'name', 'surname', 'firstName', 'middleName', 'birthSurname'])
     .orderBy('id')
     .execute();
+  // Only places somebody of the family was at: a word is often the name of some town in the world.
+  const { rows: seen } = await sql<{ ids: number[] }>`select coalesce(array_agg(distinct id), '{}')
+    as ids from photo_meta, unnest(array[town_id, region_id, country_id]) as id
+    where family_id = ${ctx.familyId} and id is not null`.execute(trx);
+  const placeIds = seen[0]!.ids;
   const hits: WordHits[] = [];
   for (const word of kept) {
     const tags = await trx
@@ -78,11 +85,18 @@ export async function searchPhotos(
       .where(sql<boolean>`photo_words(album.title) @@ ${query(word)}`)
       .select('album.id')
       .execute();
+    const places = await trx
+      .selectFrom('place')
+      .where('id', '=', sql<number>`any(${placeIds}::int[])`)
+      .where(sql<boolean>`search_words @@ ${query(word)}`)
+      .select('id')
+      .execute();
     hits.push({
       word,
       people: peopleCalled(word, people),
       tags: tags.map(({ id }) => id),
       albums: albums.map(({ id }) => id),
+      places: places.map(({ id }) => id),
     });
   }
   return hits;
@@ -120,6 +134,17 @@ export function hasAllWords(ctx: FamilyContext, hits: readonly WordHits[]): RawB
       join ${albums} on hit.id = album_asset.album_id
       where album_asset.family_id = ${ctx.familyId}`);
   }
+  const places = masks(
+    hits.map((hit) => hit.places),
+    'int',
+  );
+  if (places) {
+    sources.push(sql`select asset.id as asset_id, hit.mask from photo_meta
+      join asset on asset.blob_id = photo_meta.blob_id
+      cross join unnest(array[town_id, region_id, country_id]) as place_id
+      join ${places} on hit.id = place_id
+      where photo_meta.family_id = ${ctx.familyId} and asset.family_id = ${ctx.familyId}`);
+  }
   return sql<boolean>`asset.id in (
     select asset_id from (${sql.join(sources, sql` union all `)}) as word_hit
     group by asset_id having bit_or(mask) = ${sql.lit(2 ** hits.length - 1)})`;
@@ -128,11 +153,14 @@ export function hasAllWords(ctx: FamilyContext, hits: readonly WordHits[]): RawB
 const bit = (i: number) => sql.lit(2 ** i);
 
 /** The ids found for the words, one list for each, as a table `hit (id, mask)`; null: none. */
-function masks(lists: readonly (readonly string[])[]): RawBuilder<unknown> | null {
-  const found = new Map<string, number>();
+function masks<T extends string | number>(
+  lists: readonly (readonly T[])[],
+  type: 'uuid' | 'int' = 'uuid',
+): RawBuilder<unknown> | null {
+  const found = new Map<T, number>();
   lists.forEach((ids, i) => {
     for (const id of ids) found.set(id, (found.get(id) ?? 0) | (2 ** i));
   });
   if (found.size === 0) return null;
-  return sql`unnest(${[...found.keys()]}::uuid[], ${[...found.values()]}::int[]) as hit (id, mask)`;
+  return sql`unnest(${[...found.keys()]}::${sql.raw(type)}[], ${[...found.values()]}::int[]) as hit (id, mask)`;
 }

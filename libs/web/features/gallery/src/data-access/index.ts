@@ -4,7 +4,12 @@ export { type AlbumStatus, AlbumStore } from './album.store';
 export { FaceChanges } from './face-changes';
 export { FavoriteMarks } from './favorite-marks';
 export { OverviewStore } from './overview.store';
+export { PhotoChanges } from './photo-changes';
 export { type Period, type Year, nearestPeriod, yearsOf } from './periods';
+export { MapApi, type MapBounds, type MapCircle, type MapPlace, type MapSummary } from './map-api';
+export { MapStore } from './map.store';
+export { isCells, overlaps } from './place-cells';
+export { type PlaceTitle, placeLine, placeTitle } from './place-title';
 export { MAX_IDS, chunks } from './requests';
 export { DRAFT, PhotoFacesStore, type Said } from './photo-faces.store';
 export { type TagChange, TagEdits, type TagOutcome, type TagsChanged } from './tag-edits';
@@ -28,6 +33,7 @@ export {
   parseFilter,
   sameFilter,
   searchText,
+  withoutPlace,
 } from './timeline-filter';
 export { type MonthView, monthOf, ratioOf } from './timeline-months';
 export { MAX_LOADS, POLL_MAX, POLL_MS, REFRESH_MS, TimelineStore } from './timeline.store';

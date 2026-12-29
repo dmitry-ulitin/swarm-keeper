@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import type { AssetDetails } from '../data-access';
 import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
@@ -27,6 +28,7 @@ const PHOTO: AssetDetails = {
   width: 4032,
   height: 3024,
   durationMs: null,
+  place: null,
   camera: { make: 'Apple', model: 'iPhone 15', lens: 'iPhone 15 back camera 6.86mm f/1.6' },
   video: null,
 };
@@ -34,11 +36,17 @@ const PHOTO: AssetDetails = {
 async function render(
   details: AssetDetails,
   lang: 'en' | 'ru' = 'en',
-  look: { personal?: boolean; own?: boolean } = {},
+  look: { personal?: boolean; own?: boolean; place?: object } = {},
 ) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
-    providers: [provideWebCore(), provideIcons(), fileLoader, provideTranslocoScope('gallery')],
+    providers: [
+      provideWebCore(),
+      provideRouter([]),
+      provideIcons(),
+      fileLoader,
+      provideTranslocoScope('gallery'),
+    ],
   });
   TestBed.inject(AppearanceService).setLang(lang);
   const fixture = TestBed.createComponent(InfoPanel);
@@ -68,6 +76,18 @@ describe('InfoPanel', () => {
     expect(row('size')).toContain('5.9 kB');
     expect(row('file')).toContain('IMG_4127.HEIC');
     expect(row('uploader')).toContain('Марина');
+  });
+
+  it('says where, with a way to the map', async () => {
+    expect((await render(PHOTO)).row('place')).toBeNull();
+    const params = { near: '24.1.2', view: '14/46.0103/9.2837' };
+    const place = { text: 'Варенна, Ломбардия, Италия', params };
+    const { el, row } = await render(PHOTO, 'ru', { place });
+    expect(row('place')).toBe('Место Варенна, Ломбардия, Италия Показать на карте');
+    const link = el.querySelector<HTMLAnchorElement>('[data-test="info-on-map"]')!;
+    const url = new URL(link.href);
+    expect(url.pathname).toBe('/map');
+    expect(Object.fromEntries(url.searchParams)).toEqual(params);
   });
 
   it('rows in ru, with a former member and no camera or capture time', async () => {

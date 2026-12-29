@@ -9,7 +9,7 @@ import type { Auth } from '../identity/create-auth.js';
 import { createFamily, sessionFor } from '../identity/testing.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, derivativeKey } from '../storage/index.js';
-import { TRANSCODE_VIDEO } from './jobs.js';
+import { NAME_PLACES, TRANSCODE_VIDEO } from './jobs.js';
 import { ProcessBlob } from './process-blob.js';
 import { PurgeService, purgeAssets } from './trash/purge.service.js';
 import {
@@ -99,6 +99,20 @@ describe('ProcessBlob', () => {
       expect(d.storageKey).toBe(`families/${s.ctx.familyId}/blobs/${s.blobId}/${d.kind}.webp`);
       expect(await storage.head(d.storageKey)).toEqual({ size: Number(d.size) });
     }
+  });
+
+  it('asks for the name of the place of a photo that has one', async () => {
+    const asked = async (name: string) => {
+      const s = await stored(name, 'image/jpeg');
+      await process.run(s.job);
+      const { rows } = await sql<{ n: number }>`select count(*)::int as n from pgboss.job
+        where name = ${NAME_PLACES} and data = ${JSON.stringify({ familyId: s.ctx.familyId })}::jsonb`.execute(
+        db,
+      );
+      return rows[0]!.n;
+    };
+    expect(await asked('exif-orient6.jpg')).toBe(1);
+    expect(await asked('no-exif.jpg')).toBe(0);
   });
 
   it('leaves the capture time of a no-EXIF PNG empty and keeps its file date', async () => {

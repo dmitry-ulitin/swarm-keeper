@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
 import type { Album, Person, TimelineItem } from '../data-access';
 import { of } from 'rxjs';
+import { type Bounds, MAP_ENGINE, type MapEngine, type MapEvents, type MapView } from '../ui';
 
 // ng test runs from apps/web.
 const json = (path: string): Translation => JSON.parse(readFileSync(path, 'utf8'));
@@ -79,3 +80,50 @@ export const aPerson = (id: string, change: Partial<Person> = {}): Person => ({
   ...{ documentCount: 0, photoCount: 0, faceId: null, userId: null },
   ...change,
 });
+
+type Style = Parameters<MapEngine['restyle']>[0];
+
+/** A map that draws nothing, as jsdom has no WebGL: the test moves it and sees what is on it. */
+export class FakeMap implements MapEngine {
+  events!: MapEvents;
+  /** What it opened at; null: it was never asked for. */
+  at: MapView | Bounds | null = null;
+  styles: Style[] = [];
+  readonly pins = new Map<HTMLElement, readonly [number, number]>();
+  readonly went: (MapView | Bounds)[] = [];
+  destroyed = 0;
+  now: MapView = { zoom: 5, latitude: 46, longitude: 9 };
+  seen: Bounds = { west: 0, south: 40, east: 20, north: 50 };
+  /** What the map waits for before it is there. */
+  loading: Promise<void> = Promise.resolve();
+
+  readonly provider = {
+    provide: MAP_ENGINE,
+    useValue: async (_: HTMLElement, at: MapView | Bounds, style: Style, events: MapEvents) => {
+      this.events = events;
+      this.at = at;
+      this.styles.push(style);
+      await this.loading;
+      return this;
+    },
+  };
+  view = () => this.now;
+  area = () => this.seen;
+  cover = () => undefined;
+  destroy = () => void this.destroyed++;
+  go(to: MapView | Bounds): void {
+    this.went.push(to);
+  }
+  pin(element: HTMLElement, latitude: number, longitude: number) {
+    this.pins.set(element, [latitude, longitude]);
+    return () => void this.pins.delete(element);
+  }
+  restyle(style: Style): void {
+    this.styles.push(style);
+  }
+  move(now: MapView, seen = this.seen): void {
+    this.now = now;
+    this.seen = seen;
+    this.events.moved();
+  }
+}

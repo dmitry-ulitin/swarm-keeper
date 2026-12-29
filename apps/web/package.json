@@ -42,6 +42,8 @@
     "@zip.js/zip.js": "2.27.0",
     "better-auth": "catalog:",
     "hash-wasm": "4.13.0",
+    "maplibre-gl": "6.23.1",
+    "pmtiles": "4.5.0",
     "rxjs": "catalog:",
     "tslib": "2.9.1",
     "uqr": "0.1.3"

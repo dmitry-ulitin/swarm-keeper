@@ -49,7 +49,7 @@ describe('PhotoSearch', () => {
     expect(field.type).toBe('search');
     expect(field.maxLength).toBe(100);
     expect(field.getAttribute('aria-label')).toBe('Search photos');
-    expect(field.placeholder).toBe('Description, tag, person, album');
+    expect(field.placeholder).toBe('Description, tag, person, album, place');
   });
 
   it('gives every letter; the cross is there with text, clears it and gives the field back', async () => {

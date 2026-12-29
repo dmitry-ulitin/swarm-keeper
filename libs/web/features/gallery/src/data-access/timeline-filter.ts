@@ -1,3 +1,5 @@
+import { isCells } from './place-cells';
+
 /**
  * What the photos page leaves of the archive: the conditions of its filter, and its search. The
  * one place that knows them: the address, the requests, the panel and the row of conditions follow
@@ -15,6 +17,8 @@ export interface TimelineFilter {
   person: readonly string[];
   /** Photos and videos with all of these tags (names, in the order they were picked); none: any. */
   tag: readonly string[];
+  /** Taken at this place of the map (cells of its grid); `none`: without a place. */
+  place: string | null;
   /** What was typed in the search; '': nothing. Not a condition of the panel's. */
   q: string;
 }
@@ -29,7 +33,7 @@ export const MAX_SEARCH = 100;
 
 export type FilterKey = Exclude<keyof TimelineFilter, 'q'>;
 /** The conditions with a few fixed values, at most one of which is on. */
-export type ChoiceKey = Exclude<FilterKey, 'person' | 'tag'>;
+export type ChoiceKey = Exclude<FilterKey, 'person' | 'tag' | 'place'>;
 
 export const NO_FILTER: TimelineFilter = {
   favorite: null,
@@ -38,6 +42,7 @@ export const NO_FILTER: TimelineFilter = {
   kind: null,
   person: [],
   tag: [],
+  place: null,
   q: '',
 };
 
@@ -98,11 +103,13 @@ export function parseFilter(
     const value = personal && family ? null : params.get(key);
     return [key, value !== null && values.includes(value) ? value : null];
   });
+  const place = params.get('place');
   const choices = Object.fromEntries(known) as unknown as Pick<TimelineFilter, ChoiceKey>;
   return {
     ...choices,
     person: parsePeople(params.getAll('person')),
     tag: parseTags(params.getAll('tag')),
+    place: place !== null && (place === 'none' || isCells(place)) ? place : null,
     q: searchText(params.get('q') ?? ''),
   };
 }
@@ -115,6 +122,7 @@ export function sameFilter(a: TimelineFilter, b: TimelineFilter): boolean {
     allNamed(a.person, b.person) &&
     a.tag.length === b.tag.length &&
     allTagged(a.tag, b.tag) &&
+    a.place === b.place &&
     a.q === b.q
   );
 }
@@ -152,7 +160,13 @@ export function activeConditions(filter: TimelineFilter): { key: FilterKey; valu
     ...choices,
     ...filter.person.map((value) => ({ key: 'person' as const, value })),
     ...filter.tag.map((value) => ({ key: 'tag' as const, value })),
+    ...(filter.place === null ? [] : [{ key: 'place' as const, value: filter.place }]),
   ];
+}
+
+/** The same without its place: what the map asks for, where the place is what is open on it. */
+export function withoutPlace(filter: TimelineFilter): TimelineFilter {
+  return { ...filter, place: null };
 }
 
 /** Whether it may leave something out: a condition is on, or something is searched for. */
@@ -170,11 +184,12 @@ export interface FilterQuery {
   /** Sent as a repeated parameter, as the tags are. */
   person?: readonly string[];
   tag?: readonly string[];
+  place?: string;
   q?: string;
 }
 
 export function filterQuery(
-  { favorite, show, uploaded, kind, person, tag, q }: TimelineFilter,
+  { favorite, show, uploaded, kind, person, tag, place, q }: TimelineFilter,
   now: Date,
 ): FilterQuery {
   return {
@@ -187,6 +202,7 @@ export function filterQuery(
     ...(kind && { kind }),
     ...(person.length > 0 && { person }),
     ...(tag.length > 0 && { tag }),
+    ...(place && { place }),
     ...(q && { q }),
   };
 }

@@ -10,12 +10,18 @@ import {
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 
-/** How closely the photos page looks at the archive: a tile per year, per month, or every photo. */
-export type Level = 'years' | 'months' | 'all';
+/**
+ * How the photos page looks at the archive: a tile per year, per month, every
+ * photo, or where they were taken.
+ */
+export type Level = 'years' | 'months' | 'all' | 'map';
+
+/** What the address of the map has and the other levels do without. */
+export const OFF_THE_MAP = { view: null, near: null, place: null };
 
 /**
- * Years, Months or All photos. Links, as each is an address of its own; they carry the filter and
- * the place in the archive along.
+ * Years, Months, All photos or Map. Links, as each is an address of its own; they carry the filter
+ * and the place in the archive along. What is open on the map stays on the map.
  */
 @Component({
   selector: 'sk-level-switch',
@@ -25,7 +31,7 @@ export type Level = 'years' | 'months' | 'all';
       @for (link of links(); track link.level) {
         <a
           [routerLink]="link.path"
-          [queryParams]="{ at: link.at }"
+          [queryParams]="link.params"
           queryParamsHandling="merge"
           [state]="{ switched: true }"
           [attr.data-test]="'level-' + link.level"
@@ -91,14 +97,16 @@ export class LevelSwitch {
   /** The page was reached from the switch: the keyboard goes on from it. */
   readonly focused = input(false);
 
-  /** t(gallery.levels.years, gallery.levels.months, gallery.levels.all) */
+  /** t(gallery.levels.years, gallery.levels.months, gallery.levels.all, gallery.levels.map) */
   protected readonly links = computed(() => {
     const at = this.at();
+    const left = this.level() === 'map' ? OFF_THE_MAP : {};
     return [
-      { level: 'years', path: '/years', at: at && at.slice(0, 4) },
-      { level: 'months', path: '/months', at },
-      { level: 'all', path: '/', at },
-    ] as const;
+      { level: 'years', path: '/years', params: { ...left, at: at && at.slice(0, 4) } },
+      { level: 'months', path: '/months', params: { ...left, at } },
+      { level: 'all', path: '/', params: { ...left, at } },
+      { level: 'map', path: '/map', params: { at } },
+    ];
   });
 
   constructor() {

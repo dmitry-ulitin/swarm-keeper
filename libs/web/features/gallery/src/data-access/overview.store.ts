@@ -1,4 +1,4 @@
-import { DestroyRef, computed, effect, inject, untracked } from '@angular/core';
+import { computed, inject } from '@angular/core';
 import {
   patchState,
   signalStore,
@@ -8,11 +8,10 @@ import {
   withState,
 } from '@ngrx/signals';
 import type { TimelineCovers, TimelineMonth } from '@swarm-keeper/api-client';
-import { UploadHub } from '@swarm-keeper/web-core';
 import { yearsOf } from './periods';
+import { readAfterUploads } from './read-after-uploads';
 import { TimelineApi } from './timeline-api';
 import { type FilterQuery, type TimelineFilter, filterQuery } from './timeline-filter';
-import { REFRESH_MS } from './timeline.store';
 
 interface OverviewState {
   months: TimelineMonth[];
@@ -27,12 +26,6 @@ interface OverviewState {
   /** Only the covers could not be read: the tiles are there without them. */
   coversError: boolean;
 }
-
-/**
- * A file is uploaded before it is read: until then it stands under the date of the upload and has
- * no preview. So the archive is read again this long after the last upload, in ms.
- */
-const SETTLE_MS = [5_000, 15_000, 45_000];
 
 const NO_COVERS: ReadonlyMap<string, string> = new Map();
 
@@ -62,9 +55,6 @@ export const OverviewStore = signalStore(
     let turn = 0;
     /** What is shown belongs to another filter: the next counts take its place, covers and all. */
     let replacing = true;
-    let lastRefresh = Number.NEGATIVE_INFINITY;
-    let trailing: ReturnType<typeof setTimeout> | null = null;
-    let settling: ReturnType<typeof setTimeout>[] = [];
 
     const readCovers = () => api.covers(query).then(byKey, () => null);
 
@@ -102,21 +92,6 @@ export const OverviewStore = signalStore(
       else if (store.covers().size === 0) patchState(store, { coversError: true });
     }
 
-    /** Reads again, at most every `REFRESH_MS`. */
-    function refresh(): void {
-      const wait = lastRefresh + REFRESH_MS - Date.now();
-      if (wait <= 0) {
-        lastRefresh = Date.now();
-        void read();
-      } else {
-        trailing ??= setTimeout(() => {
-          trailing = null;
-          lastRefresh = Date.now();
-          void read();
-        }, wait);
-      }
-    }
-
     return {
       apply(next: TimelineFilter): void {
         filter = next;
@@ -135,35 +110,7 @@ export const OverviewStore = signalStore(
         patchState(store, { coversError: false });
         void takeCovers(readCovers(), turn);
       },
-
-      /** An upload has finished: reads again, now and while its files are being processed. */
-      uploaded(): void {
-        for (const timer of settling) clearTimeout(timer);
-        settling = SETTLE_MS.map((ms) => setTimeout(refresh, ms));
-        refresh();
-      },
-
-      cancelRefresh(): void {
-        for (const timer of settling) clearTimeout(timer);
-        if (trailing) clearTimeout(trailing);
-        trailing = null;
-      },
     };
   }),
-  withHooks({
-    onInit(store) {
-      const hub = inject(UploadHub);
-      let first = true;
-      // A finished upload changes the archive: read again, but not on the first run.
-      effect(() => {
-        hub.changed();
-        if (first) {
-          first = false;
-          return;
-        }
-        untracked(() => store.uploaded());
-      });
-      inject(DestroyRef).onDestroy(() => store.cancelRefresh());
-    },
-  }),
+  withHooks({ onInit: (store) => readAfterUploads(store.load) }),
 );

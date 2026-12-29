@@ -254,6 +254,22 @@ describe('FilterChips', () => {
     expect(v.host.emptied).toBe(true);
   });
 
+  it('a place has a chip with its name, and so has none', async () => {
+    const v = await render({ lang: 'ru' });
+    const chip = async (condition: Omit<Condition, 'key'>) => {
+      v.host.persons.set([{ key: 'place', ...condition }]);
+      await v.settle();
+      return v.q('filter-chip-place')!;
+    };
+    const named = await chip({ value: '3.1.2', label: 'Варенна' });
+    expect(named.textContent).toContain('Место: Варенна');
+    expect(named.getAttribute('aria-label')).toBe('Убрать: Место: Варенна');
+    const several = await chip({ value: '3.1.2', called: 'gallery.map.several' });
+    expect(several.textContent).toContain('Место: Несколько мест');
+    expect((await chip({ value: '3.1.2' })).textContent).not.toContain(':');
+    expect((await chip({ value: 'none' })).textContent).toContain('Без места');
+  });
+
   it('people have a chip each, by name, and each goes by itself', async () => {
     const v = await render({ lang: 'ru', on: { kind: 'photo' } });
     v.host.persons.set([

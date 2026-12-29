@@ -2,9 +2,17 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { AuthService, PeopleApi, TagsApi, provideWebCore } from '@swarm-keeper/web-core';
+import {
+  AppearanceService,
+  AuthService,
+  PeopleApi,
+  TagsApi,
+  provideWebCore,
+} from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MapApi, type MapPlace } from '../data-access';
 import type { Level } from '../ui';
+import { MAP_STEP } from './map-address';
 import { PhotosFilter, SEARCH_MS } from './photos-filter';
 
 @Component({ template: '' })
@@ -13,6 +21,8 @@ class Page {
 }
 @Component({ template: '' })
 class Other {}
+
+const places = vi.fn<(place: string, query?: object) => Promise<MapPlace>>();
 
 async function open(url: string) {
   TestBed.configureTestingModule({
@@ -25,6 +35,7 @@ async function open(url: string) {
       { provide: AuthService, useValue: { personal: () => false, activeFamily: () => null } },
       { provide: PeopleApi, useValue: {} },
       { provide: TagsApi, useValue: {} },
+      { provide: MapApi, useValue: { place: places } },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -131,5 +142,125 @@ describe('PhotosFilter: the search', () => {
     await gone;
     expect(router.url).toContain('/photos/a');
     expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('PhotosFilter: a place', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    places.mockReset();
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  const both = (en: string, ru: string) => ({ en, ru });
+  const answer = (known: Partial<MapPlace>): MapPlace => ({
+    ...{ count: 2, town: null, region: null, country: null },
+    ...{ towns: [], otherTowns: 0, bounds: null },
+    ...known,
+  });
+  const varenna = answer({ town: both('Varenna', 'Варенна'), country: both('Italy', 'Италия') });
+
+  it('has a name once it is read, whatever else is asked for', async () => {
+    let say!: (place: MapPlace) => void;
+    places.mockReturnValue(new Promise((resolve) => (say = resolve)));
+    const { filter } = await open('/months?place=3.1.2&kind=photo');
+    const place = () => filter.conditions().find(({ key }) => key === 'place');
+    expect(place()).toEqual({ key: 'place', value: '3.1.2' });
+    say(varenna);
+    await pass(0);
+    expect(place()).toEqual({ key: 'place', value: '3.1.2', label: 'Varenna' });
+    TestBed.inject(AppearanceService).setLang('ru');
+    expect(place()).toMatchObject({ label: 'Варенна' });
+    filter.change({ key: 'kind', value: null });
+    await pass(1);
+    TestBed.tick();
+    await pass(1);
+    // Of all the photos there: the same place is called the same under any condition.
+    expect(places.mock.calls).toEqual([['3.1.2']]);
+  });
+
+  it.each([
+    [{ towns: [{ name: both('Como', 'Комо'), count: 1 }] }, 'gallery.map.several'],
+    [{}, 'gallery.map.unnamed'],
+  ])('may be several, or have no name', async (known, called) => {
+    places.mockResolvedValue(answer(known));
+    const { filter } = await open('/months?place=3.1.2');
+    TestBed.tick();
+    await pass(0);
+    expect(filter.conditions()).toEqual([{ key: 'place', value: '3.1.2', called }]);
+  });
+
+  it('can be taken off when its name cannot be read', async () => {
+    places.mockRejectedValue(new Error('offline'));
+    const { filter, router } = await open('/months?place=3.1.2&q=дача');
+    TestBed.tick();
+    await pass(0);
+    const [condition] = filter.conditions();
+    expect(condition).toEqual({ key: 'place', value: '3.1.2' });
+    filter.remove(condition!);
+    await pass(1);
+    expect(router.parseUrl(router.url).queryParams).toEqual({ q: 'дача' });
+  });
+
+  it('needs no name when it is none', async () => {
+    const { filter } = await open('/months?place=none');
+    TestBed.tick();
+    await pass(0);
+    expect(filter.conditions()).toEqual([{ key: 'place', value: 'none' }]);
+    expect(places).not.toHaveBeenCalled();
+  });
+});
+
+describe('PhotosFilter: on the map', () => {
+  @Component({ template: '' })
+  class MapPage {
+    readonly filter = new PhotosFilter(signal<Level>('map'));
+  }
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    places.mockReset();
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  async function openMap(url: string) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideWebCore(),
+        provideRouter([{ path: 'map', component: MapPage }]),
+        { provide: AuthService, useValue: { personal: () => false, activeFamily: () => null } },
+        { provide: PeopleApi, useValue: {} },
+        { provide: TagsApi, useValue: {} },
+        { provide: MapApi, useValue: { place: places } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    const { filter } = await harness.navigateByUrl(url, MapPage);
+    const router = TestBed.inject(Router);
+    return { filter, router, params: () => router.parseUrl(router.url).queryParams };
+  }
+
+  it('the place is what is open and no condition: it is not listed, named or cleared', async () => {
+    const { filter, params } = await openMap(
+      '/map?place=3.1.2&kind=photo&q=sea&at=2020&view=3/1/1',
+    );
+    TestBed.tick();
+    expect(filter.conditions().map(({ key }) => key)).toEqual(['kind']);
+    expect(places).not.toHaveBeenCalled();
+    filter.clear();
+    await pass(1);
+    // The month to go back to and the position stay too.
+    expect(params()).toEqual({ place: '3.1.2', q: 'sea', at: '2020', view: '3/1/1' });
+    filter.clearAll();
+    await pass(1);
+    expect(params()).toEqual({ place: '3.1.2', at: '2020', view: '3/1/1' });
+  });
+
+  it('a step of the map itself does not stop what is being typed', async () => {
+    const { filter, router, params } = await openMap('/map');
+    filter.type('se');
+    await router.navigate([], { queryParams: { view: '3/1/1' }, info: MAP_STEP });
+    filter.type('sea');
+    await pass(SEARCH_MS);
+    expect(params()).toEqual({ q: 'sea', view: '3/1/1' });
   });
 });

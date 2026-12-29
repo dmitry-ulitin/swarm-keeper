@@ -49,7 +49,23 @@ export {
   type FindFacesJob,
   GROUP_FACES,
   type GroupFacesJob,
+  NAME_PLACES,
+  type NamePlacesJob,
+  PLACES_SAFETY_NET,
 } from './jobs.js';
+export { requestPlaces } from './place-request.js';
+export { dataDir } from './data-dir.js';
+export { MAX_LEVEL, cellsText } from './place-cells.js';
+export { type PlaceName, placeName } from './place-names.js';
+export {
+  ApiTimelineFilter,
+  type AskedFilter,
+  type FilterQuery,
+  invalid,
+  matchingAssets,
+  parseFilter,
+  resolveFilter,
+} from './timeline-filter.js';
 export { DERIVATIVE_MIME } from './derivative-rows.js';
 export { MAX_TITLE, titleFromName } from './document-title.js';
 export type { AssetKind } from './upload-input.js';

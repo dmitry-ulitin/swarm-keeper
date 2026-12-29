@@ -1,0 +1,62 @@
+<div
+  #host
+  class="host"
+  data-test="map"
+  role="group"
+  [id]="id"
+  [attr.aria-label]="'gallery.map.label' | transloco"
+></div>
+<div #layer class="circles" (dblclick)="$event.stopPropagation()">
+  @for (circle of circles(); track circle.place) {
+    <button
+      #button
+      type="button"
+      class="circle"
+      [class.many]="many(circle)"
+      data-test="map-circle"
+      [attr.data-place]="circle.place"
+      [attr.aria-label]="'gallery.map.circle' | transloco: { count: circle.count }"
+      [attr.aria-pressed]="marked().includes(circle.place)"
+      [tabindex]="onScreen(circle) ? 0 : -1"
+      (pointerdown)="down = $event"
+      (click)="press(circle, $event)"
+    >
+      @if (circle.assetId && !broken().has(circle.assetId)) {
+        <img
+          [src]="'/api/v1/assets/' + circle.assetId + '/thumb?size=256'"
+          alt=""
+          draggable="false"
+          (error)="missing(circle.assetId)"
+        />
+      } @else {
+        <mat-icon svgIcon="image" aria-hidden="true" />
+      }
+      <span class="count" aria-hidden="true">{{ numbers().format(circle.count) }}</span>
+    </button>
+  }
+</div>
+<div class="zoom">
+  <button
+    matIconButton
+    type="button"
+    data-test="zoom-in"
+    [attr.aria-label]="'gallery.map.zoomIn' | transloco"
+    (click)="zoom(1)"
+  >
+    <mat-icon svgIcon="add" />
+  </button>
+  <button
+    matIconButton
+    type="button"
+    data-test="zoom-out"
+    [attr.aria-label]="'gallery.map.zoomOut' | transloco"
+    (click)="zoom(-1)"
+  >
+    <mat-icon svgIcon="remove" />
+  </button>
+</div>
+<p class="credits" data-test="credits">
+  @for (credit of credits; track credit.href) {
+    <a [href]="credit.href" target="_blank" rel="noopener noreferrer">{{ credit.name }}</a>
+  }
+</p>

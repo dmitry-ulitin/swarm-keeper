@@ -20,6 +20,8 @@ export BETTER_AUTH_URL=http://localhost:4300
 export PASSKEY_RP_ID=localhost
 export PORT=3100
 export HOST=127.0.0.1
+# A small map and a dozen towns: nothing to download. Not relative: pnpm runs from the packages.
+export MAP_DIR=$PWD/apps/api/test/fixtures/map
 
 node apps/web-e2e/prepare-db.mjs reset
 pnpm --filter @swarm-keeper/api db:roles --dev-login
@@ -27,6 +29,7 @@ pnpm --filter @swarm-keeper/api db:migrate
 SEED_OWNER_EMAIL=owner@e2e.test SEED_OWNER_PASSWORD='e2e owner password 2026' SEED_FAMILY_NAME='Ивановы' \
   pnpm --filter @swarm-keeper/api db:seed
 node apps/web-e2e/prepare-db.mjs second-family
+pnpm --filter @swarm-keeper/api places:load
 # db:roles above built the API; the worker compiles the same sources into its own dist.
 pnpm --filter @swarm-keeper/worker build
 node apps/worker/dist/apps/worker/src/main.js &

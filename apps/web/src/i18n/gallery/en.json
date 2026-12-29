@@ -16,13 +16,34 @@
     "videos": "{count, plural, one {# video} other {# videos}}"
   },
   "levels": {
-    "label": "Years, months or all photos",
+    "label": "Years, months, all photos or the map",
     "years": "Years",
     "months": "Months",
-    "all": "All photos"
+    "all": "All photos",
+    "map": "Map"
   },
   "overview": {
     "coversFailed": "Couldn't load the covers."
+  },
+  "map": {
+    "several": "Several places",
+    "unnamed": "No name",
+    "label": "Map of photos",
+    "circle": "{count, plural, one {# photo or video} other {# photos and videos}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "noPlace": "No place: {count, plural, one {# photo} other {# photos}}",
+    "empty": {
+      "title": "The map is empty so far",
+      "text": "These photos have no coordinates. A phone usually records them when the camera may use the location."
+    },
+    "noFile": "The map is not installed on the server. Years, Months and All photos work as usual.",
+    "noBrowser": "This browser cannot show the map.",
+    "zoomTo": "Zoom in",
+    "toTimeline": "Show in timeline",
+    "close": "Close",
+    "count": "{count, plural, one {# photo} other {# photos}}",
+    "towns": "{names} and {count, plural, one {# more place} other {# more places}}"
   },
   "scale": {
     "label": "Years and months"
@@ -109,7 +130,10 @@
         "photo": "Photos",
         "video": "Videos"
       },
-      "person": "Person"
+      "person": "Person",
+      "place": "Place",
+      "placeNamed": "Place: {name}",
+      "noPlace": "No place"
     },
     "remove": "Remove: {name}",
     "clear": "Clear",
@@ -121,7 +145,7 @@
   },
   "search": {
     "label": "Search photos",
-    "hint": "Description, tag, person, album",
+    "hint": "Description, tag, person, album, place",
     "clear": "Clear search",
     "none": {
       "title": "Nothing found for “{q}”",
@@ -151,6 +175,8 @@
       "title": "Information",
       "taken": "Taken",
       "camera": "Camera",
+      "place": "Place",
+      "onMap": "Show on map",
       "size": "Size",
       "file": "File",
       "uploadedBy": "Uploaded by",

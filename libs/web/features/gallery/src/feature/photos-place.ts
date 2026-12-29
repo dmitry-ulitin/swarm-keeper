@@ -13,7 +13,7 @@ export interface HeldPlace {
 
 const PERIOD = /^\d{4}(-(0[1-9]|1[0-2]))?$/;
 
-const pathOf = (url: string) => url.split(/[?#]/)[0]!;
+export const pathOf = (url: string) => url.split(/[?#]/)[0]!;
 
 /**
  * Reads where the page should open: the place it was left at, when the person came Back to it,

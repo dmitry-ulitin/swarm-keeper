@@ -10,26 +10,36 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationStart, Router } from '@angular/router';
-import { AuthService, PeopleApi, TagsApi } from '@swarm-keeper/web-core';
+import { AppearanceService, AuthService, PeopleApi, TagsApi } from '@swarm-keeper/web-core';
 import { sameTag } from '@swarm-keeper/web-ui';
 import {
   type ChoiceKey,
   FILTER_SECTIONS,
   MAX_FILTER_TAGS,
   MAX_PEOPLE,
+  MapApi,
+  type MapPlace,
   NO_FILTER,
   type Person,
   type TimelineFilter,
   activeConditions,
   filterParams,
   parseFilter,
+  placeTitle,
+  withoutPlace,
   sameFilter,
   searchText,
 } from '../data-access';
 import type { Condition, ConditionChange, Level, PeopleChoice, TagsChoice } from '../ui';
+import { MAP_STEP } from './map-address';
 
 /** Where each level of the photos page lives. */
-export const LEVEL_PATH: Record<Level, string> = { years: '/years', months: '/months', all: '/' };
+export const LEVEL_PATH: Record<Level, string> = {
+  years: '/years',
+  months: '/months',
+  all: '/',
+  map: '/map',
+};
 
 /** Typing settles this long before photos are searched for. */
 export const SEARCH_MS = 300;
@@ -43,6 +53,8 @@ export class PhotosFilter {
   private readonly router = inject(Router);
   private readonly api = inject(PeopleApi);
   private readonly tagsApi = inject(TagsApi);
+  private readonly mapApi = inject(MapApi);
+  private readonly lang = inject(AppearanceService).lang;
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
 
   readonly value = computed<TimelineFilter>(
@@ -74,14 +86,21 @@ export class PhotosFilter {
   readonly tags = computed<TagsChoice>(() => ({
     ...{ list: this.knownTags(), failed: this.tagsFailed(), max: MAX_FILTER_TAGS },
   }));
-  /** The conditions that are on, with the names of people and tags. */
+  /** The place of the filter as last read, and which it is. */
+  private readonly knownPlace = signal<{ cells: string; place: MapPlace } | null>(null);
+  /** On the map the place is what is open there, and not a condition. */
+  private readonly listed = computed(() =>
+    this.level() === 'map' ? withoutPlace(this.value()) : this.value(),
+  );
+  /** The conditions that are on, with the names of people, tags and the place. */
   readonly conditions = computed<Condition[]>(() => {
     const known = this.known();
-    return activeConditions(this.value()).map((condition) => {
+    return activeConditions(this.listed()).map((condition) => {
       if (condition.key === 'tag') {
         const tag = this.knownTags()?.find(({ name }) => sameTag(name, condition.value));
         return { ...condition, label: tag?.name ?? condition.value };
       }
+      if (condition.key === 'place') return { ...condition, ...this.calledPlace(condition.value) };
       if (condition.key !== 'person' || !known) return condition;
       const label = known.find(({ id }) => id === condition.value)?.name;
       return label === undefined ? { ...condition, unknown: true } : { ...condition, label };
@@ -100,6 +119,7 @@ export class PhotosFilter {
     // Somebody goes elsewhere, maybe to a photo found before: a late search would bring them back.
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
       if (!(event instanceof NavigationStart) || this.waiting === undefined) return;
+      if (this.router.currentNavigation()?.extras.info === MAP_STEP) return;
       this.stopWaiting();
       this.typed.set(this.value().q);
     });
@@ -111,6 +131,33 @@ export class PhotosFilter {
         if (!this.known() && this.auth.activeFamily()) void this.readPeople();
       });
     });
+    // So does a place.
+    const place = computed(() => this.listed().place);
+    effect(() => {
+      const cells = place();
+      if (cells === null || cells === 'none') return;
+      untracked(() => {
+        if (this.knownPlace()?.cells !== cells) void this.readPlace(cells);
+      });
+    });
+  }
+
+  /**
+   * The name of a place, or what is said instead of one; nothing while it is not known.
+   * t(gallery.map.several, gallery.map.unnamed)
+   */
+  private calledPlace(cells: string): Pick<Condition, 'label' | 'called'> {
+    const known = this.knownPlace();
+    if (known?.cells !== cells) return {};
+    const { title, towns } = placeTitle(known.place, this.lang());
+    if (title !== null) return { label: title };
+    return { called: towns.length > 0 ? 'gallery.map.several' : 'gallery.map.unnamed' };
+  }
+
+  /** Without its name the condition is just "Place", and can still be taken off. */
+  private async readPlace(cells: string): Promise<void> {
+    const place = await this.mapApi.place(cells).catch(() => null);
+    if (place && this.value().place === cells) this.knownPlace.set({ cells, place });
   }
 
   /** Reads the people; those known stay until then, or if it fails. */
@@ -165,12 +212,13 @@ export class PhotosFilter {
   remove({ key, value }: Condition): void {
     if (key === 'person') this.togglePerson(value);
     else if (key === 'tag') this.toggleTag(value);
+    else if (key === 'place') this.go({ ...this.asked(), place: null });
     else this.change({ key, value: null });
   }
 
-  /** Takes all the conditions off; the search stays. */
+  /** Takes all the conditions off; the search stays, and so does what is open on the map. */
   clear(): void {
-    this.go({ ...NO_FILTER, q: this.asked().q });
+    this.go({ ...this.nothing(), q: this.asked().q });
   }
 
   /** Something was typed in the search field: searched for once typing rests. */
@@ -196,7 +244,11 @@ export class PhotosFilter {
   clearAll(): void {
     this.stopWaiting();
     this.typed.set('');
-    this.go(NO_FILTER);
+    this.go(this.nothing());
+  }
+
+  private nothing(): TimelineFilter {
+    return { ...NO_FILTER, place: this.level() === 'map' ? this.asked().place : null };
   }
 
   private stopWaiting(): void {
@@ -212,8 +264,9 @@ export class PhotosFilter {
     }
     this.asked.set(filter);
     void this.router.navigate([LEVEL_PATH[this.level()]], {
-      // The page keeps its place by itself: the one in the address was for opening it.
-      queryParams: { ...filterParams(filter), at: null },
+      // The page keeps its place by itself: the one in the address was for opening it. The map
+      // has none, and keeps it for the others.
+      queryParams: { ...filterParams(filter), ...(this.level() !== 'map' && { at: null }) },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });

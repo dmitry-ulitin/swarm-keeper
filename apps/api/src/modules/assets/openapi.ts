@@ -283,6 +283,13 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       },
     },
   },
+  PlaceName: {
+    type: 'object',
+    description:
+      'The name of a town, a region or a country; the local one where a language has none',
+    required: ['en', 'ru'],
+    properties: { en: { type: 'string' }, ru: { type: 'string' } },
+  },
   AssetDetails: {
     type: 'object',
     required: [
@@ -299,6 +306,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       'height',
       'durationMs',
       'camera',
+      'place',
       'video',
       'canDelete',
       'visibility',
@@ -341,6 +349,25 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
           make: nullable('string'),
           model: nullable('string'),
           lens: nullable('string'),
+        },
+      },
+      place: {
+        type: 'object',
+        nullable: true,
+        description:
+          'Where it was taken; null when the file does not say. Names are null when none is known',
+        required: ['latitude', 'longitude', 'cell', 'town', 'region', 'country'],
+        properties: {
+          latitude: { type: 'number' },
+          longitude: { type: 'number' },
+          cell: {
+            type: 'string',
+            description: "Its cell on the map, as the timeline's `place` takes it",
+            example: '24.8821760.5710848',
+          },
+          town: { allOf: [ref('PlaceName')], nullable: true },
+          region: { allOf: [ref('PlaceName')], nullable: true },
+          country: { allOf: [ref('PlaceName')], nullable: true },
         },
       },
       canDelete: { type: 'boolean', description: 'Whether the caller may move it to the trash' },

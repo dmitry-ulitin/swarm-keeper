@@ -944,6 +944,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/map/circles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Photos of a part of the map, in groups that do not cover each other */
+    get: operations['getMapCircles'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/map/place': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** What the place of a circle is called; its photos are the timeline’s under `place` */
+    get: operations['getMapPlace'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/map/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** How many photos have a place, and where */
+    get: operations['getMapSummary'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/map/world.pmtiles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The map of the world, a PMTiles archive to be read in parts */
+    get: operations['getMapFile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/me': {
     parameters: {
       query?: never;
@@ -1436,6 +1504,19 @@ export interface components {
       kind: 'photo' | 'video';
       mime: string;
       originalName: string;
+      /** @description Where it was taken; null when the file does not say. Names are null when none is known */
+      place: {
+        /**
+         * @description Its cell on the map, as the timeline's `place` takes it
+         * @example 24.8821760.5710848
+         */
+        cell: string;
+        country: components['schemas']['PlaceName'] | null;
+        latitude: number;
+        longitude: number;
+        region: components['schemas']['PlaceName'] | null;
+        town: components['schemas']['PlaceName'] | null;
+      } | null;
       /** @description Bytes of the original */
       size: number;
       /** @description By name, any case */
@@ -1820,6 +1901,56 @@ export interface components {
       /** @enum {boolean} */
       left: true;
     };
+    /** @description A part of the map; `west` greater than `east`: over the 180th meridian */
+    MapBounds: {
+      east: number;
+      north: number;
+      south: number;
+      west: number;
+    };
+    MapCircle: {
+      /**
+       * Format: uuid
+       * @description The newest one with a preview; null: none is ready yet
+       */
+      assetId: string | null;
+      count: number;
+      latitude: number;
+      longitude: number;
+      /**
+       * @description Its photos are the timeline’s under this `place`
+       * @example 12.2048.1361_2049.1361
+       */
+      place: string;
+    };
+    MapCircles: {
+      /** @description Those with most first */
+      circles: components['schemas']['MapCircle'][];
+    };
+    MapPlace: {
+      /** @description West equal to east: all were taken at one point */
+      bounds: components['schemas']['MapBounds'] | null;
+      count: number;
+      country: components['schemas']['PlaceName'] | null;
+      /** @description How many more towns there are */
+      otherTowns: number;
+      region: components['schemas']['PlaceName'] | null;
+      /** @description Null when its photos are of several, or have no names */
+      town: components['schemas']['PlaceName'] | null;
+      /** @description Those with the most photos */
+      towns: {
+        count: number;
+        name: components['schemas']['PlaceName'];
+      }[];
+    };
+    MapSummary: {
+      /** @description Holds all that have a place; null: none has */
+      bounds: components['schemas']['MapBounds'] | null;
+      /** @description Photos and videos with a place */
+      placed: number;
+      /** @description Those without: the timeline’s under `place=none` */
+      unplaced: number;
+    };
     MarkedFace: components['schemas']['PhotoFace'] & {
       /** Format: uuid */
       actionId: string;
@@ -2033,6 +2164,11 @@ export interface components {
        * @enum {string}
        */
       status: 'waiting' | 'ready' | 'failed';
+    };
+    /** @description The name of a town, a region or a country; the local one where a language has none */
+    PlaceName: {
+      en: string;
+      ru: string;
     };
     Preferences: {
       /** @enum {string} */
@@ -3230,7 +3366,9 @@ export interface operations {
         person?: string[];
         /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
         tag?: string[];
-        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count */
+        /** @description Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place */
+        place?: string;
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count */
         q?: string;
       };
       header?: never;
@@ -4806,6 +4944,202 @@ export interface operations {
       };
     };
   };
+  getMapCircles: {
+    parameters: {
+      query: {
+        /** @description `me`: only the caller's own */
+        owner?: 'me';
+        /** @description Only what its owner alone sees, or only what the family sees */
+        visibility?: 'private' | 'family';
+        /** @description Only what was uploaded at this moment (UTC) or later */
+        uploadedAfter?: string;
+        /** @description Only photos, or only videos */
+        kind?: 'photo' | 'video';
+        /** @description `true`: only the caller's own favorites */
+        favorite?: 'true';
+        /** @description Only photos with all of these people, by confirmed names; repeat the parameter for each */
+        person?: string[];
+        /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
+        tag?: string[];
+        /** @description Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place */
+        place?: string;
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count */
+        q?: string;
+        /** @description Whole; the world is 512 px wide at 0. The part must fit a large screen at it */
+        zoom: number;
+        north: number;
+        /** @description Less than `west`: over the 180th meridian */
+        east: number;
+        south: number;
+        west: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MapCircles'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getMapPlace: {
+    parameters: {
+      query?: {
+        /** @description `me`: only the caller's own */
+        owner?: 'me';
+        /** @description Only what its owner alone sees, or only what the family sees */
+        visibility?: 'private' | 'family';
+        /** @description Only what was uploaded at this moment (UTC) or later */
+        uploadedAfter?: string;
+        /** @description Only photos, or only videos */
+        kind?: 'photo' | 'video';
+        /** @description `true`: only the caller's own favorites */
+        favorite?: 'true';
+        /** @description Only photos with all of these people, by confirmed names; repeat the parameter for each */
+        person?: string[];
+        /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
+        tag?: string[];
+        /** @description Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place */
+        place?: string;
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count */
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MapPlace'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getMapSummary: {
+    parameters: {
+      query?: {
+        /** @description `me`: only the caller's own */
+        owner?: 'me';
+        /** @description Only what its owner alone sees, or only what the family sees */
+        visibility?: 'private' | 'family';
+        /** @description Only what was uploaded at this moment (UTC) or later */
+        uploadedAfter?: string;
+        /** @description Only photos, or only videos */
+        kind?: 'photo' | 'video';
+        /** @description `true`: only the caller's own favorites */
+        favorite?: 'true';
+        /** @description Only photos with all of these people, by confirmed names; repeat the parameter for each */
+        person?: string[];
+        /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
+        tag?: string[];
+        /** @description Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place */
+        place?: string;
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count */
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MapSummary'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getMapFile: {
+    parameters: {
+      query?: never;
+      header?: {
+        Range?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/octet-stream': string;
+        };
+      };
+      /** @description The part asked for */
+      206: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/octet-stream': string;
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/octet-stream': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      416: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/octet-stream': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
   getMe: {
     parameters: {
       query?: never;
@@ -5381,7 +5715,9 @@ export interface operations {
         person?: string[];
         /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
         tag?: string[];
-        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count */
+        /** @description Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place */
+        place?: string;
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count */
         q?: string;
         /** @description Only this month (`YYYY-MM` of `sortAt`) */
         month?: string;
@@ -5430,7 +5766,9 @@ export interface operations {
         person?: string[];
         /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
         tag?: string[];
-        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count */
+        /** @description Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place */
+        place?: string;
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count */
         q?: string;
       };
       header?: never;
@@ -5475,7 +5813,9 @@ export interface operations {
         person?: string[];
         /** @description Only photos and videos with all of these tags, in any case; repeat the parameter for each */
         tag?: string[];
-        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it or the title of an album it is in: the family's albums and the caller's own. The first 8 words of two characters or more count */
+        /** @description Only what was taken at this place of the map, as `/map/circles` and an asset's details name it: a level of the grid (0 to 24) and up to 9 of its cells. `none`: only what has no place */
+        place?: string;
+        /** @description Only photos and videos with all of these words, each in the description, a tag, the name of a person on it, the title of an album it is in (the family's albums and the caller's own) or the town, region or country it was taken in. The first 8 words of two characters or more count */
         q?: string;
       };
       header?: never;

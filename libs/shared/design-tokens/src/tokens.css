@@ -30,6 +30,14 @@
   --danger-container: light-dark(#f9dedc, #4a1c18);
   --on-danger-container: light-dark(#5f1410, #fad3cf);
   --media-placeholder: light-dark(#e7e1d7, #2f2b26);
+  --map-land: light-dark(#f3efe7, #26231f);
+  --map-green: light-dark(#dfe6d2, #2b3126);
+  --map-water: light-dark(#c3d7e6, #16242f);
+  --map-road: light-dark(#ffffff, #3a362f);
+  --map-road-major: light-dark(#e9d7b4, #5a4d36);
+  --map-boundary: light-dark(#a3978a, #6b6358);
+  --map-label: light-dark(#4a433a, #cfc6b9);
+  --map-halo: light-dark(#fbf9f5, #1a1815);
   --viewer-bg: light-dark(#141210, #0b0a09);
   --on-viewer: #f1ece4;
   --scrim: light-dark(rgba(20, 16, 12, 0.56), rgba(0, 0, 0, 0.64));
@@ -63,6 +71,8 @@
   --timeline-scale-large: 72px;
   --album-card-min: 160px;
   --album-card-min-large: 220px;
+  --map-circle: 44px;
+  --map-circle-many: 56px;
   --document-card-min: 180px;
   --document-card-min-large: 240px;
   --hit-target-touch: 40px;

@@ -25,7 +25,7 @@ import {
 import { ActionSnackBar, TileSizeService, provideIcons } from '@swarm-keeper/web-ui';
 import { EMPTY, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FavoriteMarks, NO_FILTER, TimelineApi, TimelineStore } from '../data-access';
+import { FavoriteMarks, MapApi, NO_FILTER, TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, aPerson, fileLoader, literalText, tile } from './testing';
 import { LONG_PRESS_MS, TimelinePage } from './timeline.page';
@@ -198,6 +198,8 @@ async function render(
     people?: () => Promise<{ people: Person[] }>;
     /** The tags in use. */
     tags?: () => Promise<TagList>;
+    /** How many photos have a place. */
+    placed?: number;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
@@ -208,6 +210,7 @@ async function render(
   );
   const tags = vi.fn(o.tags ?? (async () => ({ tags: [] })));
   const people = vi.fn(o.people ?? (async () => ({ people: [] })));
+  const map = vi.fn(async () => ({ placed: o.placed ?? 0, unplaced: 1, bounds: null }));
   const actions = vi.fn(() => (o.choose === undefined ? EMPTY : of(o.choose)));
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
   TestBed.configureTestingModule({
@@ -231,6 +234,7 @@ async function render(
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: FavoriteMarks, useValue: { set: marks } },
       { provide: PeopleApi, useValue: { list: people } },
+      { provide: MapApi, useValue: { summary: map } },
       { provide: TagsApi, useValue: { list: tags } },
       { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: MatDialog, useValue: { open: dialog } },
@@ -254,6 +258,7 @@ async function render(
     snack,
     marks,
     people,
+    map,
     tags,
     actions,
     dialog,
@@ -918,6 +923,29 @@ describe('TimelinePage', () => {
       // The whole archive is not known yet: rather a switch too many.
       const filtered = await render({ items: [ITEMS[0]!], months: [], url: '/?favorite=yes' });
       expect(months(filtered.el)).not.toBeNull();
+    });
+
+    it('is there for one month too when something in it has a place, asked once', async () => {
+      const { el, store, map, fixture } = await render({
+        items: [ITEMS[0]!],
+        months: [],
+        placed: 1,
+      });
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(months(el)).not.toBeNull();
+      });
+      expect(map.mock.calls).toEqual([[]]);
+      store.items.set([ITEMS[0]!, { ...ITEMS[0]!, id: 'more' }]);
+      await fixture.whenStable();
+      expect(map).toHaveBeenCalledOnce();
+      TestBed.resetTestingModule();
+      // Several months: the switch is there anyway. None: there is nothing to look at.
+      const many = await render();
+      expect(many.map).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      const none = await render({ items: [], months: [] });
+      expect(none.map).not.toHaveBeenCalled();
     });
 
     it('gives its place to the selection bar', async () => {

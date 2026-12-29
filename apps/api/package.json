@@ -18,6 +18,7 @@
     "db:roles": "pnpm build && node dist/apps/api/src/db-roles.js",
     "db:seed": "pnpm build && node dist/apps/api/src/seed.js",
     "db:demo": "pnpm build && node dist/apps/api/src/demo-archive.js",
+    "places:load": "pnpm build && node dist/apps/api/src/places-load.js",
     "family": "pnpm build && node dist/apps/api/src/family.js",
     "s3:cors": "pnpm build && node dist/apps/api/src/s3-cors.js",
     "openapi": "pnpm build && node dist/apps/api/src/openapi-cli.js"

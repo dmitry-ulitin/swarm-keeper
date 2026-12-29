@@ -43,3 +43,17 @@ dd {
 .sub {
   display: block;
 }
+
+.link {
+  display: block;
+  inline-size: fit-content;
+  color: var(--brand);
+}
+// Never too small for a finger.
+@media (pointer: coarse) {
+  .link {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--hit-target-touch);
+  }
+}

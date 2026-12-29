@@ -20,7 +20,8 @@ import type { Condition } from './filter-panel';
  * t(gallery.filter.chip.favorite.yes, gallery.filter.chip.show.mine, gallery.filter.chip.show.private,
  * gallery.filter.chip.uploaded.day, gallery.filter.chip.uploaded.week,
  * gallery.filter.chip.uploaded.month, gallery.filter.chip.kind.photo,
- * gallery.filter.chip.kind.video, gallery.filter.chip.person, gallery.filter.person.unknown)
+ * gallery.filter.chip.kind.video, gallery.filter.chip.person, gallery.filter.person.unknown,
+ * gallery.filter.chip.place, gallery.filter.chip.noPlace)
  */
 @Component({
   selector: 'sk-filter-chips',
@@ -43,6 +44,7 @@ export class FilterChips {
   /** The text of a condition that has no name of its own. */
   protected textOf({ key, value, unknown }: Condition): string {
     if (unknown) return 'gallery.filter.person.unknown';
+    if (key === 'place') return `gallery.filter.chip.${value === 'none' ? 'noPlace' : 'place'}`;
     return key === 'person' ? 'gallery.filter.chip.person' : `gallery.filter.chip.${key}.${value}`;
   }
 

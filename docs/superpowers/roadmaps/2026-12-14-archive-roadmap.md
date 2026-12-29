@@ -34,6 +34,8 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A11g | Photos: descriptions and tags | A11c, A8a | A photo is described and tagged in the viewer, many are tagged at once, and the photos page is filtered by tag |
 | A11e | Photo search | A11g | A field on the photos page: words of descriptions, tags, people's names and album titles leave the photos they fit |
 | A11f | Timeline: overview by year and month | A11a | One tile per year or month, as in iOS Photos; opening it goes to that part of the timeline |
+| A11h | Photo map | A11c, A11e | A map shows where photos were taken and opens the photos of a place; photos have the names of places and are found by them |
+| A11i | A place by hand | A11h | A photo without a place gets one, or a wrong one is corrected |
 | A12 | A personal archive | A11d | While a family has one member, nothing in the interface speaks of private and family: it looks like one person's archive |
 | A13 | People: cards with contacts | A12 | One list of people with names, dates, contacts and a note; every member has a card; People is a section of its own |
 | A14 | Family tree | A13 | Kinship between people and a way to look at it |
@@ -170,7 +172,7 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 ### A11. The photos page
 
-- Order agreed with the owner on 2026-12-24. Six steps, and a seventh (A11g) since 2026-12-28, each with its own design, plan and branch. A11a goes first because it changes how the timeline loads and renders photos, which the others build on. A11b and A11c can swap; favorites reuse the filters; search goes after them. A11f was added by the owner the same day, for later; its place in the order is open.
+- Order agreed with the owner on 2026-12-24. Six steps, and since 2026-12-28 three more (A11g, A11h, A11i), each with its own design, plan and branch. A11a goes first because it changes how the timeline loads and renders photos, which the others build on. A11b and A11c can swap; favorites reuse the filters; search goes after them. A11f was added by the owner the same day, for later; its place in the order is open.
 - Picks up what earlier steps deferred: virtual scrolling and the year scrubber (A3), Shift+click ranges (A6a, A7), filters (A6b), and possibly tags and people on photos (A8a).
 
 #### A11a. The whole archive
@@ -202,12 +204,22 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 #### A11e. Photo search
 
 - **Settled** (design `docs/superpowers/specs/2026-12-28-photo-search-design.md`, plan `docs/superpowers/plans/2026-12-28-photo-search.md`): a field on the photos page that works like the filter and together with it, on All photos, Years and Months. Every word must be found, each anywhere: in the description, a tag, a person on the photo or an album (the owner's idea). Words are found in their other forms and by their beginning, names only as written. Somebody else's private album finds nothing.
-- **Deferred:** suggestions while typing; showing why a photo was found; forgiving typos; dates in words (the owner: not needed for now); places, when they are worked on (the owner); a search in an album or the trash. Documents keep their own search.
+- **Deferred:** suggestions while typing; showing why a photo was found; forgiving typos; dates in words (the owner: not needed for now); places came with A11h; a search in an album or the trash. Documents keep their own search.
 
 #### A11f. Overview by year and month
 
 - **Settled** (design `docs/superpowers/specs/2026-12-25-timeline-overview-design.md`, plan `docs/superpowers/plans/2026-12-25-timeline-overview.md`): the photos page has Years and Months beside All photos, a tile with a cover for every period; a year leads to its months, a month to its photos, and Back returns to the place left. The server picks the covers when the page opens: favorites first, then photos from a camera, from the busiest day. The filter holds on every level.
 - **Deferred:** picking a cover by hand (a star does it); selecting or downloading a whole year from its tile; an overview in albums.
+
+#### A11h. Photo map
+
+- Added by the owner on 2026-12-28: nearly all new photos come from a phone and have coordinates.
+- **Settled** (design `docs/superpowers/specs/2026-12-28-photo-map-design.md`, plan `docs/superpowers/plans/2026-12-28-photo-map.md`): Map beside Years, Months and All photos, with circles that open the photos of a place in a panel; the search and the filter hold there. Information names the place, and the search finds photos by it in both languages. The map and the names are on our own server, and the page asks nobody else for anything. The real archive takes the map down to streets (18 GB), development a rough one.
+- **Deferred:** names of one's own for places; a map in albums; a finer map (levels 13 to 15) if the streets turn out not to be enough.
+
+#### A11i. A place by hand
+
+- Rarely needed, in the owner's words. To be settled in its design: giving a place to one photo or a selection, correcting one, and suggesting the place of a camera's photos from a phone's photos of the same day.
 
 ### A12. A personal archive
 

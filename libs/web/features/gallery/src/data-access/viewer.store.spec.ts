@@ -9,6 +9,7 @@ import { FakeTagsApi } from './testing';
 import { TimelineApi } from './timeline-api';
 import type { FilterQuery } from './timeline-filter';
 import { ViewerApi } from './viewer-api';
+import { PhotoChanges } from './photo-changes';
 import { PANEL_KEY, PRELOAD, VIEWER_POLL_MS, ViewerStore } from './viewer.store';
 import { WordChanges } from './word-changes';
 
@@ -32,6 +33,7 @@ const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails =
   width: 300,
   height: 200,
   durationMs: null,
+  place: null,
   camera: null,
   video: null,
   ...change,
@@ -98,6 +100,7 @@ class FakeApi {
   });
   deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
   restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
+  setKind = vi.fn(async (ids: string[]) => ({ changed: ids }));
   setVisibility = vi.fn<
     (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
   >(async (ids) => ({ changed: ids }));
@@ -287,6 +290,24 @@ describe('ViewerStore', () => {
     api.setVisibility.mockResolvedValueOnce({ changed: [] });
     expect(await store.setVisibility('private')).toEqual([]);
     expect(store.details()?.visibility).toBe('family');
+  });
+
+  it('tells of every photo that leaves the timeline or comes back, once the server has it', async () => {
+    const store = setup();
+    const told = vi.fn();
+    const changes = TestBed.inject(PhotoChanges);
+    TestBed.runInInjectionContext(() => changes.listen(told));
+    await store.show('b');
+    await settle();
+    await store.remove();
+    await store.restore('b');
+    await store.makeDocument();
+    await store.makePhoto('b');
+    await store.setVisibility('private');
+    expect(told).toHaveBeenCalledTimes(5);
+    api.restoreAssets.mockRejectedValueOnce(new Error('offline'));
+    await expect(store.restore('b')).rejects.toThrow('offline');
+    expect(told).toHaveBeenCalledTimes(5);
   });
 
   it('restore brings an asset back', async () => {

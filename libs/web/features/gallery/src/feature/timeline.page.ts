@@ -22,7 +22,7 @@ import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { AppearanceService, AuthService, DownloadHub, type Gathered } from '@swarm-keeper/web-core';
-import { TimelineStore, narrows, nearestPeriod } from '../data-access';
+import { MapApi, TimelineStore, narrows, nearestPeriod } from '../data-access';
 import {
   ActionSnackBar,
   PhotoTile,
@@ -136,6 +136,7 @@ export class TimelinePage {
   private readonly addToAlbum = inject(AddToAlbum);
   private readonly favorites = inject(FavoriteStar);
   private readonly tagging = inject(PhotoTagging);
+  private readonly map = inject(MapApi);
 
   protected readonly lang = this.appearance.lang;
   protected readonly family = computed(() => this.auth.activeFamily());
@@ -345,11 +346,13 @@ export class TimelinePage {
     }),
     computation: ({ some, empty }, previous) => some || (!empty && previous?.value === true),
   });
+  /** Something has a place, as far as was asked. */
+  private readonly mapped = signal(false);
   /**
-   * Years and Months are worth going to: the archive, not what the filter leaves of it, has
-   * several months. Nobody knows while there has always been a filter: rather a switch too many.
+   * Years, Months and the map are worth going to: the archive, not what the filter leaves of it,
+   * has several months, or something in it has a place. Nobody knows while there has always been a filter: rather a switch too many.
    */
-  protected readonly switchable = computed(() => this.levels().several);
+  protected readonly switchable = computed(() => this.levels().several || this.mapped());
   private readonly levels = linkedSignal<
     { months: number; loaded: boolean; filtered: boolean; empty: boolean },
     { several: boolean; known: boolean }
@@ -410,6 +413,7 @@ export class TimelinePage {
       this.opened.set(false);
     });
     effect(() => this.reveal());
+    this.askForMap();
     keepBarFocus({
       state: () => [this.selecting(), this.store.gathering()],
       bar: this.bar,
@@ -473,6 +477,20 @@ export class TimelinePage {
     this.filter.clearAll();
     if (searched) this.heading()?.focusSearch();
     else this.heading()?.focusFilter();
+  }
+
+  /** In an archive of one month only a place makes the other levels worth it: asks once. */
+  private askForMap(): void {
+    let asked = false;
+    effect(() => {
+      const { several, known } = this.levels();
+      if (asked || several || !known || this.narrowed() || !this.store.months().length) return;
+      asked = true;
+      void this.map.summary().then(
+        ({ placed }) => this.mapped.set(placed > 0),
+        () => undefined,
+      );
+    });
   }
 
   /** Brings the photo the viewer showed last to the screen, loading its month first if need be. */

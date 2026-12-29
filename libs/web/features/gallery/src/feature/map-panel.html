@@ -1,0 +1,150 @@
+<section
+  #scroller
+  class="panel"
+  data-test="map-panel"
+  aria-labelledby="sk-map-panel-title"
+  (scroll)="scrolled()"
+>
+  <header #head class="head">
+    <h2 #heading id="sk-map-panel-title" class="title" tabindex="-1" data-test="panel-title">
+      @if (named(); as named) {
+        @if (named.title) {
+          {{ named.title }}
+        } @else if (named.towns.length) {
+          {{ 'gallery.map.several' | transloco }}
+        } @else {
+          {{ 'gallery.map.unnamed' | transloco }}
+        }
+      }
+    </h2>
+    <button
+      matIconButton
+      type="button"
+      data-test="panel-close"
+      [attr.aria-label]="'gallery.map.close' | transloco"
+      (click)="closed.emit()"
+    >
+      <mat-icon svgIcon="close" />
+    </button>
+  </header>
+
+  @if (failed()) {
+    <p class="note danger" role="alert" data-test="panel-failed">
+      {{ 'gallery.loadError' | transloco }}
+      <button matButton="text" type="button" data-test="panel-retry" (click)="retried.emit()">
+        {{ 'gallery.retry' | transloco }}
+      </button>
+    </p>
+  }
+  @if (named(); as named) {
+    @if (named.under) {
+      <p class="under" data-test="panel-under">{{ named.under }}</p>
+    }
+    @if (named.towns.length) {
+      <p class="under" data-test="panel-towns">
+        @if (named.others) {
+          {{
+            'gallery.map.towns' | transloco: { names: named.towns.join(', '), count: named.others }
+          }}
+        } @else {
+          {{ named.towns.join(', ') }}
+        }
+      </p>
+    }
+  }
+  @if (place(); as place) {
+    <p class="count" data-test="panel-count">
+      {{ 'gallery.map.count' | transloco: { count: place.count } }}
+    </p>
+  }
+  <div class="actions">
+    @if (area(); as area) {
+      <button matButton="outlined" type="button" data-test="panel-zoom" (click)="zoomed.emit(area)">
+        {{ 'gallery.map.zoomTo' | transloco }}
+      </button>
+    }
+    <a
+      matButton="outlined"
+      routerLink="/"
+      [queryParams]="toTimeline"
+      queryParamsHandling="merge"
+      data-test="panel-timeline"
+      >{{ 'gallery.map.toTimeline' | transloco }}</a
+    >
+  </div>
+
+  @if (store.error()) {
+    <p class="note danger" role="alert">
+      {{ 'gallery.loadError' | transloco }}
+      <button matButton="text" type="button" (click)="store.load()">
+        {{ 'gallery.retry' | transloco }}
+      </button>
+    </p>
+  }
+  <div #canvas class="canvas" [style.block-size.px]="layout().height">
+    <div #probe class="probe" aria-hidden="true"></div>
+    @for (block of blocks(); track block.month) {
+      <section
+        class="month"
+        [style.inset-block-start.px]="block.top"
+        [style.block-size.px]="block.height"
+      >
+        <sk-month-heading
+          [month]="block.month"
+          [photos]="block.photos"
+          [videos]="block.videos"
+          [lang]="lang()"
+        />
+        @for (row of block.rows; track row.index) {
+          <div
+            class="row"
+            [style.inset-block-start.px]="row.top - block.top"
+            [style.block-size.px]="row.height"
+            [style.gap.px]="gap"
+          >
+            @for (tile of row.tiles; track tile.item.id) {
+              <a
+                class="tile-link"
+                data-test="photo-link"
+                [attr.data-id]="tile.item.id"
+                [routerLink]="['/map/photos', tile.item.id]"
+                [state]="{ fromTimeline: true }"
+                queryParamsHandling="preserve"
+                [style.inline-size.px]="tile.width"
+              >
+                <sk-photo-tile
+                  [item]="tile.item"
+                  [rowHeight]="row.height"
+                  [lang]="lang()"
+                  [locks]="!personal()"
+                />
+              </a>
+            }
+          </div>
+        }
+        @if (block.rest; as rest) {
+          <div
+            class="rest"
+            [style.inset-block-start.px]="rest.top - block.top"
+            [style.block-size.px]="rest.height"
+            [style.background-size]="placeholder"
+          >
+            @if (block.status === 'failed') {
+              <p class="note danger" role="alert" data-test="month-failed">
+                {{ 'gallery.month.failed' | transloco }}
+                <button
+                  matButton="text"
+                  type="button"
+                  data-test="month-retry"
+                  (click)="store.retry(block.month)"
+                >
+                  {{ 'gallery.retry' | transloco }}
+                </button>
+              </p>
+            }
+          </div>
+        }
+      </section>
+    }
+  </div>
+</section>

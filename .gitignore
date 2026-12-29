@@ -28,6 +28,9 @@ blob-report/
 # Face recognition models (pnpm models:fetch)
 .models/
 
+# The map of the world and the names of places (pnpm map:fetch)
+.map/
+
 # Local data (MinIO, Postgres volumes in dev)
 .data/
 

@@ -378,15 +378,40 @@ export interface PhotoMeta {
   blobId: string;
   cameraMake: string | null;
   cameraModel: string | null;
+  countryId: number | null;
   createdAt: Generated<Timestamp>;
   familyId: string;
   latitude: number | null;
   lens: string | null;
   longitude: number | null;
   orientation: number | null;
+  placesVersion: string | null;
   raw: Generated<Json>;
+  regionId: number | null;
   takenAtLocal: string | null;
   takenAtOffset: number | null;
+  townId: number | null;
+  x24: Generated<number | null>;
+  y24: Generated<number | null>;
+}
+
+export interface Place {
+  countryId: number | null;
+  id: number;
+  kind: string;
+  latitude: number | null;
+  longitude: number | null;
+  name: string;
+  nameEn: string;
+  nameRu: string;
+  regionId: number | null;
+  searchWords: Generated<string | null>;
+}
+
+export interface PlaceList {
+  loadedAt: Generated<Timestamp>;
+  onlyOne: Generated<boolean>;
+  version: string;
 }
 
 export interface RateLimit {
@@ -505,6 +530,8 @@ export interface DB {
   person: Person;
   personContact: PersonContact;
   photoMeta: PhotoMeta;
+  place: Place;
+  placeList: PlaceList;
   rateLimit: RateLimit;
   session: Session;
   tag: Tag;
