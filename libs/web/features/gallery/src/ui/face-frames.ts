@@ -22,6 +22,7 @@ import {
   fitPicture,
   placeOf,
 } from './face-geometry';
+import { outside } from './zoom-geometry';
 
 /** A face as a frame shows it; the API's `PhotoFace` fits it. */
 export interface FrameFace extends Fractions {
@@ -50,17 +51,22 @@ export class FaceFrames {
   /** The size of the picture shown: only its proportions matter. */
   readonly width = input.required<number>();
   readonly height = input.required<number>();
+  /** Where the picture lies when it is enlarged; null: fitted. */
+  readonly place = input<Place | null>(null);
   readonly drawing = input(false);
   readonly picked = output<string>();
   readonly drawn = output<Fractions>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly stage = signal({ width: 0, height: 0 });
-  private readonly picture = computed(() =>
-    fitPicture(this.stage(), { width: this.width(), height: this.height() }),
+  private readonly picture = computed(
+    () => this.place() ?? fitPicture(this.stage(), { width: this.width(), height: this.height() }),
   );
+  /** Without those out of sight, whose labels would stand at the edge. */
   protected readonly frames = computed(() =>
-    this.faces().map((face) => ({ ...face, place: placeOf(face, this.picture()) })),
+    this.faces()
+      .map((face) => ({ ...face, place: placeOf(face, this.picture()) }))
+      .filter(({ place }) => !this.place() || !outside(place, this.stage())),
   );
 
   private readonly buttons = viewChildren<ElementRef<HTMLElement>>('frame');

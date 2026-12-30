@@ -18,6 +18,28 @@ video {
   object-fit: contain;
 }
 
+// Over the preview, fitted the same way.
+.original {
+  position: absolute;
+  inset: 0;
+}
+
+.original.waiting {
+  visibility: hidden;
+}
+
+// Out of sight and not hidden: it has the photo's name.
+.covered {
+  opacity: 0;
+}
+
+// Enlarged: its place comes from the bindings, and may be larger than the stage.
+.placed {
+  position: absolute;
+  max-inline-size: none;
+  max-block-size: none;
+}
+
 .placeholder {
   display: flex;
   align-items: center;
