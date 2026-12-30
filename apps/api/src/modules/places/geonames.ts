@@ -17,6 +17,8 @@ export interface PlaceRow {
   longitude: number | null;
   regionId: number | null;
   countryId: number | null;
+  /** Of a town; 0: not known. */
+  population: number;
 }
 
 /**
@@ -39,7 +41,7 @@ export async function readGeoNames(dir: string): Promise<PlaceRow[]> {
     nameEn: names.en.get(id)?.all.has(name) ? name : (names.en.get(id)?.best ?? name),
     nameRu: names.ru.get(id)?.best ?? name,
   });
-  const nowhere = { latitude: null, longitude: null };
+  const nowhere = { latitude: null, longitude: null, population: 0 };
 
   const countries = new Map<string, PlaceRow>();
   for await (const f of lines(path.join(dir, 'countries.txt'))) {
@@ -69,6 +71,7 @@ export async function readGeoNames(dir: string): Promise<PlaceRow[]> {
       longitude: Number(f[5]),
       regionId: regions.get(`${f[8]}.${f[10]}`)?.id ?? null,
       countryId: countryId(f[8]!),
+      population: Number(f[14]) || 0,
     });
   }
   return [...countries.values(), ...regions.values(), ...towns];
@@ -121,12 +124,14 @@ export async function loadPlaces(db: Database, rows: PlaceRow[], version: string
       const batch = rows.slice(i, i + BATCH);
       const all = <K extends keyof PlaceRow>(key: K) => batch.map((row) => row[key]);
       await sql`insert into place
-          (id, kind, name, name_en, name_ru, latitude, longitude, region_id, country_id)
+          (id, kind, name, name_en, name_ru, latitude, longitude, region_id, country_id,
+            population)
         select * from unnest(
           ${all('id')}::int[], ${all('kind')}::text[], ${all('name')}::text[],
           ${all('nameEn')}::text[], ${all('nameRu')}::text[],
           ${all('latitude')}::float8[], ${all('longitude')}::float8[],
-          ${all('regionId')}::int[], ${all('countryId')}::int[])`.execute(trx);
+          ${all('regionId')}::int[], ${all('countryId')}::int[],
+          ${all('population')}::int[])`.execute(trx);
     }
     await trx.insertInto('placeList').values({ version }).execute();
   });

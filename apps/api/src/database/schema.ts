@@ -92,6 +92,20 @@ export interface AssetPerson {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface AssetPlace {
+  assetId: string;
+  countryId: number | null;
+  familyId: string;
+  latitude: number;
+  longitude: number;
+  placesVersion: string | null;
+  regionId: number | null;
+  townId: number | null;
+  updatedAt: Generated<Timestamp>;
+  x24: Generated<number>;
+  y24: Generated<number>;
+}
+
 export interface AssetTag {
   assetId: string;
   familyId: string;
@@ -404,6 +418,7 @@ export interface Place {
   name: string;
   nameEn: string;
   nameRu: string;
+  population: Generated<number>;
   regionId: number | null;
   searchWords: Generated<string | null>;
 }
@@ -507,6 +522,7 @@ export interface DB {
   albumAsset: AlbumAsset;
   asset: Asset;
   assetPerson: AssetPerson;
+  assetPlace: AssetPlace;
   assetTag: AssetTag;
   auditEvent: AuditEvent;
   blob: Blob;
