@@ -15,12 +15,38 @@
 } @else {
   <img
     [attr.data-test]="item().kind === 'photo' ? 'viewer-photo' : 'viewer-poster'"
+    [class.placed]="place()"
+    [class.covered]="sharp()"
+    [style.left.px]="place()?.left"
+    [style.top.px]="place()?.top"
+    [style.width.px]="place()?.width"
+    [style.height.px]="place()?.height"
     [src]="preview()"
     [alt]="item().label"
     decoding="async"
+    draggable="false"
     (load)="loaded($event)"
     (error)="broken.set(true)"
   />
+  @if (original(); as url) {
+    <img
+      class="original"
+      data-test="viewer-original"
+      alt=""
+      aria-hidden="true"
+      [class.placed]="place()"
+      [class.waiting]="!sharp()"
+      [style.left.px]="place()?.left"
+      [style.top.px]="place()?.top"
+      [style.width.px]="place()?.width"
+      [style.height.px]="place()?.height"
+      [src]="url"
+      decoding="sync"
+      draggable="false"
+      (load)="originalLoaded($event)"
+      (error)="originalLost(url)"
+    />
+  }
 }
 @if (item().kind === 'video' && videoStatus() === 'processing') {
   <p class="note" data-test="viewer-video-processing" role="status">

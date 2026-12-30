@@ -397,6 +397,42 @@ describe('who is on the photo', () => {
     expect(document.activeElement).toBe(frame(0));
   });
 
+  describe('on an enlarged photo', () => {
+    /** Three times the whole one: only Kolya's face is on the stage. */
+    async function enlarged() {
+      const v = await open();
+      for (let i = 0; i < 3; i++) await v.key('+');
+      const framed = () => v.all('face-frame').map((f) => f.getAttribute('aria-label'));
+      const left = () => v.q('viewer-photo')!.style.left;
+      expect(framed()).toEqual(['Is this Uncle Kolya?']);
+      return { ...v, framed, left };
+    }
+
+    it('choosing somebody out of sight moves it to them; somebody in sight moves nothing', async () => {
+      const v = await enlarged();
+      const before = v.left();
+      await v.select('Uncle Kolya');
+      expect(v.left()).toBe(before);
+      await v.select('Grandma Valya');
+      expect(v.framed()).toContain('Grandma Valya');
+      expect(v.q('viewer-photo')!.style.width).toBe('1800px');
+    });
+
+    it('Esc leaves the name first, then the zoom, then the photo', async () => {
+      const v = await enlarged();
+      await v.select('Who is this?');
+      expect(v.focused()).toBe('pick-input');
+      await v.key('Escape');
+      expect(v.selected()).toBeNull();
+      expect(v.q('viewer-photo')!.style.width).toBe('1800px');
+      await v.key('Escape');
+      expect(v.q('viewer-photo')!.style.width).toBe('');
+      expect(v.router.url).toBe('/photos/a');
+      await v.key('Escape');
+      expect(v.router.url).toBe('/');
+    });
+  });
+
   it('each state offers its own', async () => {
     const v = await open();
     expect(v.offers()).toEqual([]);

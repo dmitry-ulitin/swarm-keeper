@@ -13,6 +13,7 @@ import { fileLoader } from './testing';
     [selected]="selected()"
     [width]="width()"
     [height]="height()"
+    [place]="place()"
     [drawing]="drawing()"
     (picked)="picked($event)"
     (drawn)="drawn($event)"
@@ -27,6 +28,9 @@ class Host {
   readonly selected = signal<string | null>(null);
   readonly width = signal(3000);
   readonly height = signal(2000);
+  readonly place = signal<{ left: number; top: number; width: number; height: number } | null>(
+    null,
+  );
   readonly drawing = signal(false);
   readonly picked = vi.fn();
   readonly drawn = vi.fn();
@@ -189,5 +193,40 @@ describe('FaceFrames', () => {
     await v.point('pointerdown', 100, 200);
     await v.point('pointerup', 113, 209);
     expect(v.host.drawn).toHaveBeenCalledTimes(1);
+  });
+
+  describe('on an enlarged photo', () => {
+    /** Twice the whole one, around its middle. */
+    const PLACE = { left: -300, top: -100, width: 1200, height: 800 };
+
+    it('they lie on the faces', async () => {
+      const v = await setup();
+      v.host.place.set(PLACE);
+      await v.fixture.whenStable();
+      expect(v.at(0)).toEqual([-180, 100, 240, 400]);
+      expect(v.at(1)).toEqual([180, 100, 240, 400]);
+    });
+
+    it('one wholly out of sight is not there', async () => {
+      const v = await setup();
+      v.host.place.set({ ...PLACE, left: 0 });
+      await v.fixture.whenStable();
+      expect(v.frames().map((f) => f.getAttribute('aria-label'))).toEqual([
+        'Valya',
+        'Is this Kolya?',
+      ]);
+    });
+
+    it('a new one is drawn in fractions of the photo', async () => {
+      const v = await setup();
+      v.host.place.set(PLACE);
+      v.host.drawing.set(true);
+      await v.fixture.whenStable();
+      expect(v.layer()!.hasAttribute('data-own-drag')).toBe(true);
+      await v.point('pointerdown', 0, 100);
+      await v.point('pointerup', 300, 300);
+      const { x, y, w, h } = v.host.drawn.mock.calls[0]![0];
+      expect([x, y, w, h].map((n: number) => +n.toFixed(3))).toEqual([0.25, 0.25, 0.25, 0.25]);
+    });
   });
 });

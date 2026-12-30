@@ -77,7 +77,8 @@ A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes fi
 - Full-screen viewer with keyboard and swipe navigation, original download.
 - `video_720` transcoded with ffmpeg in the worker; playback through a presigned URL or an API proxy with Range support.
 - **Settled** (`docs/superpowers/specs/2026-12-15-viewer-video-design.md`): video plays from a 302 to a presigned URL (6 h; S3 serves byte ranges), not a Range proxy. The viewer is a child route over the timeline with an information panel and neighbours from the server; ffmpeg comes from `ffmpeg-static`; a poster is made at once and the 720p rendition by a separate job, one at a time per worker.
-- **Deferred:** zoom, slideshow, map and GPS in the panel, metadata editing, delete from the viewer (A6), several renditions or HLS, hardware encoding, playing originals without the rendition, tone mapping for HDR (HLG/PQ) phone video, which the 8-bit rendition shows washed out.
+- **Zoom** came on 2026-12-30 (design `docs/superpowers/specs/2026-12-30-viewer-zoom-design.md`, plan `docs/superpowers/plans/2026-12-30-viewer-zoom.md`): with a mouse, a trackpad, the keyboard or fingers, to the detail of the original, which loads with the first zoom. HEIC outside Safari and RAW are enlarged from the preview only.
+- **Deferred:** slideshow, map and GPS in the panel, metadata editing, delete from the viewer (A6), several renditions or HLS, hardware encoding, playing originals without the rendition, tone mapping for HDR (HLG/PQ) phone video, which the 8-bit rendition shows washed out.
 
 ### A5. Deployment and launch
 

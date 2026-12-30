@@ -65,6 +65,35 @@
           <mat-icon svgIcon="delete" />
         </button>
       }
+      <!-- Not on a phone: it has no room for them, and fingers. -->
+      @if (details.kind === 'photo') {
+        <div class="zoom">
+          <button
+            matIconButton
+            disabledInteractive
+            type="button"
+            data-test="viewer-zoom-out"
+            [disabled]="zoom.whole()"
+            [attr.aria-label]="'gallery.viewer.zoomOut' | transloco"
+            [matTooltip]="'gallery.viewer.zoomOut' | transloco"
+            (click)="zoomOut()"
+          >
+            <mat-icon svgIcon="zoom_out" />
+          </button>
+          <button
+            matIconButton
+            disabledInteractive
+            type="button"
+            data-test="viewer-zoom-in"
+            [disabled]="!zoom.zoomable() || zoom.atLimit()"
+            [attr.aria-label]="'gallery.viewer.zoomIn' | transloco"
+            [matTooltip]="'gallery.viewer.zoomIn' | transloco"
+            (click)="zoomIn()"
+          >
+            <mat-icon svgIcon="zoom_in" />
+          </button>
+        </div>
+      }
       <!-- Wide screens: every action in the bar. Narrow ones: the same actions in More. -->
       <div class="wide">
         @if (canAddToAlbum()) {
@@ -206,12 +235,19 @@
 
   <div class="main">
     <div
-      #stage
       class="stage"
       data-test="viewer-stage"
-      (pointerdown)="pointerDown($event)"
-      (pointerup)="pointerUp($event)"
-      (pointercancel)="pointerDown($event)"
+      skStageGestures
+      [class.enlarged]="!zoom.whole()"
+      [photo]="photoStage()"
+      [zoomable]="zoom.zoomable()"
+      [whole]="zoom.whole()"
+      [held]="faces.engaged()"
+      (resized)="zoom.stage.set($event)"
+      (swiped)="$event === 'next' ? next() : previous()"
+      (moved)="zoom.move($event)"
+      (scaled)="zoom.scaleBy($event.by, $event.at)"
+      (toggled)="zoom.toggle($event)"
     >
       @switch (store.status()) {
         @case ('missing') {
@@ -236,7 +272,12 @@
         }
         @default {
           @if (media(); as item) {
-            <sk-media-view [item]="item" />
+            <sk-media-view
+              [item]="item"
+              [place]="zoom.place()"
+              [original]="zoom.original()"
+              (originalFailed)="zoom.failed($event)"
+            />
             @if (picture(); as size) {
               <sk-face-frames
                 class="faces"
@@ -244,6 +285,7 @@
                 [selected]="faces.selected()"
                 [width]="size.width"
                 [height]="size.height"
+                [place]="zoom.place()"
                 [drawing]="faces.drawing()"
                 (picked)="answers.pick($event)"
                 (drawn)="answers.drawn($event)"

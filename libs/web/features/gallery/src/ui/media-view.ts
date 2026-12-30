@@ -1,7 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  linkedSignal,
+  output,
+  signal,
+} from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
-import type { Size } from './face-geometry';
+import type { Place, Size } from './face-geometry';
 
 /** What the viewer shows for one asset: a photo, or a video in its rendition's state. */
 export interface MediaItem {
@@ -15,6 +23,9 @@ export interface MediaItem {
 /**
  * The photo's preview fitted to the stage, or the video: playable once its 720p rendition is
  * ready, otherwise its poster with a note. A preview that fails to load shows the type icon.
+ *
+ * An enlarged photo lies at a `place`, and its `original` takes over from the preview once it can
+ * be shown.
  */
 @Component({
   selector: 'sk-media-view',
@@ -25,6 +36,12 @@ export interface MediaItem {
 })
 export class MediaView {
   readonly item = input.required<MediaItem>();
+  /** Where the photo lies in the stage; null: whole. */
+  readonly place = input<Place | null>(null);
+  /** The URL of the original, once it is wanted. */
+  readonly original = input<string | null>(null);
+  /** It does not load, or the browser cannot show it. */
+  readonly originalFailed = output<string>();
 
   // Both are of one preview, and stay while the item changes in other ways: a star or a new label
   // runs the computation too, and the image does not load again.
@@ -43,6 +60,11 @@ export class MediaView {
     source: () => this.item().id,
     computation: (id, before) => (before?.source === id ? before.value : null),
   });
+  /** The original that was loaded and decoded. */
+  private readonly decoded = signal<string | null>(null);
+  protected readonly sharp = computed(
+    () => this.original() !== null && this.decoded() === this.original(),
+  );
   protected readonly preview = computed(() => `/api/v1/assets/${this.item().id}/preview`);
   protected readonly video = computed(() => `/api/v1/assets/${this.item().id}/video`);
   protected readonly videoStatus = computed(() => this.item().video?.status ?? 'processing');
@@ -52,5 +74,23 @@ export class MediaView {
     // The one before it may still come while this one is being put in.
     if (image.getAttribute('src') !== this.preview()) return;
     this.shown.set({ width: image.naturalWidth, height: image.naturalHeight });
+  }
+
+  /** It is put over the preview when it can be painted at once: there is no gap between them. */
+  protected async originalLoaded(event: Event): Promise<void> {
+    const image = event.currentTarget as HTMLImageElement;
+    const url = image.getAttribute('src')!;
+    try {
+      await image.decode?.();
+    } catch {
+      this.originalLost(url);
+      return;
+    }
+    if (url === this.original()) this.decoded.set(url);
+  }
+
+  protected originalLost(url: string): void {
+    // One given up for another photo is not a failure.
+    if (url === this.original()) this.originalFailed.emit(url);
   }
 }

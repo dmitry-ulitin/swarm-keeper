@@ -24,10 +24,15 @@
   color: var(--on-viewer);
 }
 
+.top button[aria-disabled='true'] {
+  color: color-mix(in srgb, var(--on-viewer) 40%, transparent);
+}
+
 .top .favorite {
   color: var(--accent);
 }
 
+.zoom,
 .wide {
   display: flex;
   align-items: center;
@@ -80,7 +85,12 @@
   // On a phone the stage gives way to the panel below it, whatever the photo's height.
   min-block-size: 0;
   padding: var(--space-2);
-  touch-action: pan-y pinch-zoom;
+  // An enlarged photo goes over the edges.
+  overflow: hidden;
+}
+
+.stage.enlarged {
+  cursor: grab;
 }
 
 // Exactly over the photo, which keeps the stage's padding.
@@ -145,6 +155,13 @@
     border-start-end-radius: var(--radius-lg);
   }
 
+  .zoom {
+    display: none;
+  }
+}
+
+// The bar has no room for every action, in the large size least of all.
+@media (max-width: 60em) {
   .wide {
     display: none;
   }
