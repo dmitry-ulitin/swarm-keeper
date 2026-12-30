@@ -17,6 +17,8 @@ export { PeriodCard } from './period-card';
 export { TimelineScale } from './timeline-scale';
 export { InfoPanel, type PanelDetails } from './info-panel';
 export { FaceFrames, type FrameFace } from './face-frames';
+export type { Fractions, Place, Point, Size } from './face-geometry';
+export { WHOLE, type Zoom, bringIn, moveBy, placeAt, rangeOf, zoomAt } from './zoom-geometry';
 export { LeaveDescriptionDialog } from './leave-description.dialog';
 export { PhotoDescription } from './photo-description';
 export { PhotoPeople } from './photo-people';

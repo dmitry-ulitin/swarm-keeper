@@ -19,7 +19,7 @@ import {
 } from '@swarm-keeper/web-core';
 import { ActionSnackBar, provideIcons } from '@swarm-keeper/web-ui';
 import { Subject, of } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AlbumStore,
   PANEL_KEY,
@@ -372,6 +372,169 @@ describe('ViewerPage', () => {
     expect(v.router.url).toBe('/photos/c');
     await swipe(100, 100 + quarter + 10);
     expect(v.router.url).toBe('/photos/b');
+  });
+
+  describe('zoom', () => {
+    let sizes: ((entries: unknown[]) => void)[] = [];
+    beforeEach(() => {
+      sizes = [];
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: (entries: unknown[]) => void) {
+            sizes.push(callback);
+          }
+          observe(): void {}
+          disconnect(): void {}
+        },
+      );
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const image = () => document.querySelector<HTMLImageElement>('[data-test="viewer-photo"]')!;
+    /** On a stage of 1000 by 600 a photo is 900 by 600; its original is 3000 wide. */
+    async function look(o: Parameters<typeof open>[1] = {}, id = 'b') {
+      const api = o.api ?? new FakeApi();
+      for (const one of ['a', 'b', 'c']) {
+        api.detailsOf[one] ??= async () => details(one, { width: 3000, height: 2000 });
+      }
+      const v = await open(`/photos/${id}`, { ...o, api });
+      const load = async () => {
+        for (const resized of sizes) resized([{ contentRect: { width: 1000, height: 600 } }]);
+        const img = image();
+        if (img) {
+          Object.defineProperty(img, 'naturalWidth', { value: 1440, configurable: true });
+          Object.defineProperty(img, 'naturalHeight', { value: 960, configurable: true });
+          img.dispatchEvent(new Event('load'));
+        }
+        await v.settle();
+      };
+      await load();
+      const width = () => Math.round(parseFloat(image().style.width || '900'));
+      const send = async (type: string, x: number, y: number) => {
+        image().dispatchEvent(
+          new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true }),
+        );
+        await v.settle();
+      };
+      const drag = async (from: number, to: number) => {
+        await send('pointerdown', from, 300);
+        await send('pointermove', to, 300);
+        await send('pointerup', to, 300);
+      };
+      const button = (name: 'in' | 'out') => v.q(`viewer-zoom-${name}`) as HTMLButtonElement | null;
+      return { ...v, load, width, send, drag, button };
+    }
+
+    it('+ and = zoom in, - zooms out, 0 shows the whole photo', async () => {
+      const v = await look();
+      await v.key('+');
+      expect(v.width()).toBe(1350);
+      await v.key('=');
+      expect(v.width()).toBe(2025);
+      await v.key('-');
+      expect(v.width()).toBe(1350);
+      await v.key('0');
+      expect(image().style.width).toBe('');
+    });
+
+    it('the browser keeps its own zoom, and a field its signs', async () => {
+      const v = await look();
+      await v.key('+', { ctrlKey: true });
+      await v.key('=', { metaKey: true });
+      const field = document.createElement('input');
+      v.q('viewer')!.append(field);
+      await v.key('+', {}, field);
+      expect(v.width()).toBe(900);
+    });
+
+    it('Esc shows the whole photo first and closes second', async () => {
+      const v = await look();
+      await v.key('+');
+      await v.key('Escape');
+      expect(v.router.url).toBe('/photos/b');
+      expect(v.width()).toBe(900);
+      await v.key('Escape');
+      expect(v.router.url).toBe('/');
+    });
+
+    it('the original comes with the first zoom', async () => {
+      const v = await look();
+      expect(v.q('viewer-original')).toBeNull();
+      await v.key('+');
+      expect(v.q('viewer-original')?.getAttribute('src')).toBe('/api/v1/assets/b/original');
+      v.q('viewer-original')!.dispatchEvent(new Event('error'));
+      await v.settle();
+      expect(v.q('viewer-original')).toBeNull();
+      expect(v.width()).toBe(1350);
+    });
+
+    it('a wheel and a double click zoom', async () => {
+      const v = await look();
+      image().dispatchEvent(
+        new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true }),
+      );
+      await v.settle();
+      expect(v.width()).toBe(Math.round(900 * Math.exp(0.15)));
+      await v.send('dblclick', 500, 300);
+      expect(v.width()).toBe(900);
+      await v.send('dblclick', 500, 300);
+      expect(v.width()).toBe(3000);
+    });
+
+    it('enlarged, a drag moves it, the arrows page, and the next photo is whole', async () => {
+      const v = await look();
+      await v.send('dblclick', 500, 300);
+      const left = parseFloat(image().style.left);
+      await v.drag(900, 100);
+      expect(parseFloat(image().style.left)).toBeCloseTo(left - 800);
+      expect(v.router.url).toBe('/photos/b');
+      await v.key('ArrowRight');
+      expect(v.router.url).toBe('/photos/c');
+      await v.load();
+      expect(v.width()).toBe(900);
+      expect(v.q('viewer-original')).toBeNull();
+      await v.drag(100, 900);
+      expect(v.router.url).toBe('/photos/b');
+    });
+
+    it('a star keeps the zoom', async () => {
+      const v = await look();
+      await v.key('+');
+      await v.key('f', { code: 'KeyF' });
+      expect(v.width()).toBe(1350);
+    });
+
+    it('the buttons zoom, and stop at the whole photo and at the limit', async () => {
+      const v = await look({ lang: 'ru' });
+      const [zoomIn, zoomOut] = [v.button('in')!, v.button('out')!];
+      expect(zoomIn.getAttribute('aria-label')).toBe('Приблизить');
+      expect(zoomOut.getAttribute('aria-label')).toBe('Отдалить');
+      const stopped = () => [zoomOut, zoomIn].map((b) => b.getAttribute('aria-disabled'));
+      expect(stopped()).toEqual(['true', null]);
+      zoomIn.click();
+      await v.settle();
+      expect(v.width()).toBe(1350);
+      expect(stopped()).toEqual([null, null]);
+      for (let i = 0; i < 6; i++) await v.key('+');
+      expect(v.width()).toBe(6000);
+      expect(stopped()).toEqual([null, 'true']);
+      // The keyboard's place is not lost with it.
+      expect(zoomIn.disabled).toBe(false);
+    });
+
+    it('a video and a missing photo have none of it', async () => {
+      const api = new FakeApi();
+      api.detailsOf['a'] = async () =>
+        details('a', { kind: 'video', mime: 'video/mp4', video: { status: 'ready' } });
+      api.detailsOf['b'] = () => Promise.reject({ status: 404 });
+      const video = await look({ api }, 'a');
+      await video.key('+');
+      expect(video.button('in')).toBeNull();
+      expect(video.q('viewer-original')).toBeNull();
+      const missing = await look({ api }, 'b');
+      expect(missing.button('in')).toBeNull();
+    });
   });
 
   it('shows not available for a 404', async () => {

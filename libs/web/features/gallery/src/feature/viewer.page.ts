@@ -48,6 +48,7 @@ import {
   PhotoDescription,
   PhotoPeople,
   PhotoTags,
+  StageGestures,
   formatOffset,
   formatTaken,
 } from '../ui';
@@ -55,9 +56,16 @@ import { AddToAlbum } from './add-to-album';
 import { FaceAnswers } from './face-answers';
 import { FavoriteStar } from './favorite-star';
 import { PhotoTagging } from './photo-tagging';
+import { PhotoZoom } from './photo-zoom';
 
 /** Keys the viewer answers to, besides F on any keyboard layout, unless a field or a playing video has focus. */
-const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Escape', 'i', 'I', 'Delete']);
+const KEYS = new Set([
+  ...['ArrowLeft', 'ArrowRight', 'Escape', 'i', 'I', 'Delete'],
+  // + is over = on many keyboards.
+  ...['+', '=', '-', '0'],
+]);
+/** What one press of a key or a button zooms by. */
+const ZOOM_STEP = 1.5;
 /** The trash snack-bar, with its Undo, stays this long (as on the timeline). */
 const UNDO_MS = 8000;
 /** How close the map looks at the place of a photo: the streets around. */
@@ -77,7 +85,8 @@ const NO_QUERY: FilterQuery = {};
 /**
  * `/photos/:id`: one photo or video full screen over the timeline, which stays rendered (and
  * scrolled) beneath. Arrows, ← →, and a swipe page through the timeline's order; paging replaces
- * the URL, so Back leaves the viewer. Esc or close returns to the timeline.
+ * the URL, so Back leaves the viewer. Esc or close returns to the timeline. A photo can be
+ * enlarged (`PhotoZoom`): then a drag moves it, and Esc shows it whole first.
  *
  * Under `/albums/:albumId/photos/:id` the same viewer pages through the album instead, over the
  * album page, and offers Remove from album and Make cover. Under `/map/photos/:id` it lies over
@@ -95,6 +104,7 @@ const NO_QUERY: FilterQuery = {};
     PhotoDescription,
     PhotoPeople,
     PhotoTags,
+    StageGestures,
     TranslocoPipe,
     MatTooltipModule,
   ],
@@ -102,6 +112,7 @@ const NO_QUERY: FilterQuery = {};
   // The viewer is dark in both themes: its tooltips take the viewer's colors (styles.scss).
   providers: [
     FaceAnswers,
+    PhotoZoom,
     {
       provide: MAT_TOOLTIP_DEFAULT_OPTIONS,
       useValue: { tooltipClass: 'sk-viewer-tooltip', showDelay: 300 },
@@ -162,6 +173,7 @@ export class ViewerPage implements MayLeave {
   );
   protected readonly faces = inject(PhotoFacesStore);
   protected readonly answers = inject(FaceAnswers);
+  protected readonly zoom = inject(PhotoZoom);
   private readonly people = viewChild(PhotoPeople);
   private readonly tags = viewChild(PhotoTags);
   protected readonly draft = DRAFT;
@@ -198,8 +210,6 @@ export class ViewerPage implements MayLeave {
   private asking: Promise<boolean> | null = null;
   protected readonly tagsInUse = signal<readonly string[]>([]);
   private readonly dialog = viewChild<ElementRef<HTMLElement>>('dialog');
-  private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
-  private swipeStart: { x: number; y: number } | null = null;
   /** A step asked for while the neighbours were loading: taken as soon as they arrive. */
   private pending: 'previous' | 'next' | null = null;
   /** A step's navigation is under way: the store still holds the asset being left. */
@@ -258,6 +268,19 @@ export class ViewerPage implements MayLeave {
       untracked(() => void this.faces.show(id));
     });
     effect(() => {
+      const details = this.store.details();
+      this.zoom.photo.set(details?.kind === 'photo' ? details : null);
+    });
+    effect(() => this.zoom.picture.set(this.mediaView()?.shown() ?? null));
+    // Chosen in Information, a face may be out of sight.
+    effect(() => {
+      const id = this.faces.selected();
+      untracked(() => {
+        const face = this.faces.faces().find((one) => one.id === id);
+        if (face) this.zoom.bringIn(face);
+      });
+    });
+    effect(() => {
       const neighbors = this.store.neighbors();
       const status = this.store.status();
       if (this.pending === null) return;
@@ -293,6 +316,14 @@ export class ViewerPage implements MayLeave {
       );
     });
     afterNextRender(() => this.dialog()?.nativeElement.focus());
+  }
+
+  protected zoomIn(): void {
+    this.zoom.scaleBy(ZOOM_STEP);
+  }
+
+  protected zoomOut(): void {
+    this.zoom.scaleBy(1 / ZOOM_STEP);
   }
 
   protected previous(): void {
@@ -419,8 +450,12 @@ export class ViewerPage implements MayLeave {
       if (!event.repeat) this.star();
     } else if (event.key === 'ArrowLeft') this.previous();
     else if (event.key === 'ArrowRight') this.next();
-    else if (event.key === 'Escape') void this.close();
-    else if (event.key === 'Delete') void this.remove();
+    else if (event.key === '+' || event.key === '=') this.zoomIn();
+    else if (event.key === '-') this.zoomOut();
+    else if (event.key === '0') this.zoom.reset();
+    else if (event.key === 'Escape') {
+      if (!this.zoom.reset()) void this.close();
+    } else if (event.key === 'Delete') void this.remove();
     else this.store.togglePanel();
   }
 
@@ -615,27 +650,6 @@ export class ViewerPage implements MayLeave {
     if (this.album) void this.album.reload();
     else void this.timeline?.load();
     if (this.alive) void this.open(id);
-  }
-
-  protected pointerDown(event: PointerEvent): void {
-    const target = event.target instanceof Element ? event.target : null;
-    // Dragging a video's controls is not a swipe, nor is anything while a person is named.
-    const busy = this.faces.engaged() || document.activeElement?.closest('input, textarea');
-    this.swipeStart =
-      busy || target?.closest('video') ? null : { x: event.clientX, y: event.clientY };
-  }
-
-  /** A mostly horizontal swipe over a quarter of the stage pages: left for next. */
-  protected pointerUp(event: PointerEvent): void {
-    const start = this.swipeStart;
-    this.swipeStart = null;
-    if (!start) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    const width = this.stage()?.nativeElement.getBoundingClientRect().width || window.innerWidth;
-    if (Math.abs(dx) <= width / 4 || Math.abs(dx) <= Math.abs(dy)) return;
-    if (dx < 0) this.next();
-    else this.previous();
   }
 
   /** Pages to `id`; with the neighbours still loading, remembers the step instead of losing it. */

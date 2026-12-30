@@ -164,6 +164,8 @@
     "previous": "Previous",
     "next": "Next",
     "info": "Information",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
     "download": "Download",
     "processing": "Video is processing",
     "failed": "This video can't be played here. Download it to watch.",
