@@ -144,17 +144,8 @@ export class PhotoPlaceService {
     ctx: FamilyContext,
     about: readonly string[],
   ): Promise<Suggestion[]> {
-    const dated = await trx
-      .selectFrom('asset')
-      .where('id', '=', anyOf(about))
-      .where('takenAtLocal', 'is not', null)
-      .select(sql<string>`taken_at_local::date::text`.as('day'))
-      .distinct()
-      .execute();
-    if (dated.length === 0) return [];
-    const days = dated.map(({ day }) => day);
     const others = this.photos(trx, ctx)
-      .where(sql<boolean>`asset.taken_at_local::date = any(${days}::date[])`)
+      .where('asset.takenAtLocal', 'is not', null)
       .where(sql<boolean>`asset.id <> all(${[...about]}::uuid[])`)
       .select(['asset.id', 'asset.takenAtLocal as at'])
       .select([placed('latitude').as('latitude'), placed('longitude').as('longitude')])
@@ -163,21 +154,22 @@ export class PhotoPlaceService {
       .select(placed('region_id').as('regionId'))
       .select(placed('country_id').as('countryId'));
     const { rows } = await sql<NameColumns & Suggestion>`
+      with mine as materialized (
+        select distinct taken_at_local as at, taken_at_local::date as day from asset
+        where id = any(${[...about]}::uuid[]) and taken_at_local is not null
+      ), other as (
+        -- Without a town, what lies in one cell of some 10 km is one place.
+        select photo.*, coalesce(photo.town_id::text,
+          (photo.x24 >> 12) || '.' || (photo.y24 >> 12)) as spot
+        from (${others}) as photo
+        where photo.x24 is not null
+      )
       select near.latitude, near.longitude, round(near.seconds / 60)::int as minutes, ${NAMES}
       from (
-        -- Without a town, what lies in one cell of some 10 km is one place.
-        select distinct on (coalesce(other.town_id::text,
-            (other.x24 >> 12) || '.' || (other.y24 >> 12))) other.*, one.seconds
-        from (${others}) as other
-          cross join lateral (
-            select min(abs(extract(epoch from other.at - asset.taken_at_local))) as seconds
-            from asset
-            where asset.id = any(${[...about]}::uuid[])
-              and asset.taken_at_local::date = other.at::date
-          ) as one
-        where other.x24 is not null
-        order by coalesce(other.town_id::text, (other.x24 >> 12) || '.' || (other.y24 >> 12)),
-          one.seconds, other.id
+        select distinct on (other.spot) other.*,
+          abs(extract(epoch from other.at - mine.at)) as seconds
+        from other join mine on mine.day = other.at::date
+        order by other.spot, seconds, other.id
       ) as near
         left join place as town on town.id = near.town_id
         left join place as region on region.id = near.region_id
