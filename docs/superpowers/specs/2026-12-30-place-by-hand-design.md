@@ -1,6 +1,6 @@
 # A place by hand (A11i)
 
-**Status:** approach and behavior approved 2026-12-30. Items marked *(call)* are Claude's own decisions, made while writing this down.
+**Status:** built (approved by the owner on 2026-12-30). Plan: `docs/superpowers/plans/2026-12-30-place-by-hand.md`. Items marked *(call)* are Claude's own decisions, made while writing this down.
 
 ## Why
 

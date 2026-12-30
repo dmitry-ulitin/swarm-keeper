@@ -220,7 +220,8 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 #### A11i. A place by hand
 
-- Rarely needed, in the owner's words. To be settled in its design: giving a place to one photo or a selection, correcting one, and suggesting the place of a camera's photos from a phone's photos of the same day.
+- **Settled** (design `docs/superpowers/specs/2026-12-30-place-by-hand-design.md`, plan `docs/superpowers/plans/2026-12-30-place-by-hand.md`): one photo or a selection gets a place by a town's name or a point on the map, and is then like any other on the map, in the search, the filters and the export. Places of photos taken on the same day are suggested and taken by a press. A place given by hand wins over the file's, can be taken back, and every change has an exact Undo. After the update `pnpm places:load` has to be run once more.
+- **Deferred:** names of one's own for places; saying that a photo has no place when its file has one; writing coordinates into files.
 
 ### A12. A personal archive
 

@@ -66,7 +66,10 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Years · Months · All photos | Годы · Месяцы · Все фото | How closely the photos page looks at the archive: a tile per year, per month, or every photo. |
 | Map | Карта | Where the photos were taken, a circle for those near each other. |
 | Place | Место | Where a photo or video was taken: a town, its region and country; also an open circle of the map. |
-| No place | Без места | Photos and videos whose file has no coordinates. |
+| No place | Без места | Photos and videos without coordinates, in the file or given by hand. |
+| Set place · Change | Указать место · Изменить | Gives a photo or a selection a place, by a town's name or a point on the map. |
+| Given by hand | Указано вручную | The place was given by a person, not read from the file. |
+| Remove the given place | Убрать указанное место | Takes back a place given by hand; the file's own counts again, if it has one. |
 | Timeline scale | Шкала ленты | The years and months along the edge of the timeline; press or drag to go there. |
 | Search | Поиск | Finds photos by words of a description, a tag, a person's name, an album's title or the name of a place. |
 | Filter | Фильтр | Leaves only the photos that match on the photos page; what is on shows under the heading. |
@@ -90,7 +93,7 @@ The palette is warm and "papery": background `surface-100`, cards `surface-000`,
 - Colors that must be told apart also differ in saturation or by a word: roles by decreasing fill weight, statuses by a label.
 - **The map** has colors of its own, `map-*`: quiet land, water and roads, so that the circles stand out in both themes.
 
-**Circles on the map** are round previews with their number on the lower edge: `map-circle` 44px, and `map-circle-many` 56px from a hundred photos up. The one that is open has a `brand` ring and number. © OpenStreetMap, Protomaps and GeoNames are always in sight in the corner of the map; their licences ask for it.
+**Circles on the map** are round previews with their number on the lower edge: `map-circle` 44px, and `map-circle-many` 56px from a hundred photos up. The one that is open has a `brand` ring and number. A single point chosen on a map is a plain `brand` dot with a `surface-000` rim. © OpenStreetMap, Protomaps and GeoNames are always in sight in the corner of the map; their licences ask for it.
 
 ## Typography
 

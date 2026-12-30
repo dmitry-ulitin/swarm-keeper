@@ -133,6 +133,7 @@ pnpm family:list                                                          famili
 - Private assets (`visibility = private`) are visible only to their owner, whatever the role.
 - What one sees of faces (groups, sizes, suggestions, counts, avatars, the filter) depends only on photos one sees: every read goes through `visibleAssets`, and averages of the family's layer are made of faces on family photos only. The jobs only group and suggest; a name takes a person's answer. Face vectors never go into an API answer, a log, an audit event or an export.
 - IDs are UUIDv7.
+- A place given by hand (`asset_place`) wins over what the file says (`photo_meta`) in every read; read places through `assets/asset-place.ts`, never from `photo_meta` alone.
 - The map asks no outside server for anything: map, fonts, styles, scripts and names come from our origin. Coordinates and the map's position never go into a log or an audit event. A circle's number, its panel and the timeline under `place` are the same set of photos.
 
 **Storage**

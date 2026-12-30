@@ -19,7 +19,7 @@ In the owner's development archive 323 of 607 photos and videos have coordinates
 
 ## Non-goals
 
-- Giving a photo a place by hand, or correcting one: the next step (A11i).
+- Giving a photo a place by hand, or correcting one: the next step (A11i), built since: `docs/superpowers/specs/2026-12-30-place-by-hand-design.md`.
 - A map inside an album, the trash or Documents.
 - Names of one's own for places ("Dacha"): tags and albums do that.
 - Streets, sights and city districts as names; routes and tracks; satellite pictures.
