@@ -8,6 +8,7 @@ import { StageGestures } from '../ui';
   template: `<div
     skStageGestures
     data-test="stage"
+    [photo]="photo()"
     [zoomable]="zoomable()"
     [whole]="whole()"
     [held]="held()"
@@ -18,7 +19,9 @@ import { StageGestures } from '../ui';
     (toggled)="toggled($event)"
   >
     <p>photo</p>
-    <button type="button" (click)="clicked()">frame</button>
+    @if (there()) {
+      <button type="button" (click)="clicked()">frame</button>
+    }
     <a href="#there">link</a>
     <video></video>
     <div data-own-drag>layer</div>
@@ -26,6 +29,8 @@ import { StageGestures } from '../ui';
   </div>`,
 })
 class Host {
+  readonly photo = signal(true);
+  readonly there = signal(true);
   readonly zoomable = signal(true);
   readonly whole = signal(true);
   readonly held = signal(false);
@@ -56,9 +61,12 @@ describe('StageGestures', () => {
     vi.useRealTimers();
   });
 
-  async function setup(o: { zoomable?: boolean; whole?: boolean; held?: boolean } = {}) {
+  async function setup(
+    o: { photo?: boolean; zoomable?: boolean; whole?: boolean; held?: boolean } = {},
+  ) {
     const fixture = TestBed.createComponent(Host);
     const host = fixture.componentInstance;
+    host.photo.set(o.photo ?? true);
     host.zoomable.set(o.zoomable ?? true);
     host.whole.set(o.whole ?? true);
     host.held.set(o.held ?? false);
@@ -82,6 +90,8 @@ describe('StageGestures', () => {
     ) => {
       const event = new MouseEvent(type, {
         ...{ clientX: x, clientY: y, bubbles: true, cancelable: true },
+        // The button is held on the way.
+        ...{ buttons: type === 'pointermove' ? 1 : 0 },
         ...init,
       });
       Object.defineProperty(event, 'pointerId', { value: init.id ?? 1 });
@@ -106,11 +116,11 @@ describe('StageGestures', () => {
       send('pointerup', ...points.at(-1)!, init, target);
     };
     /** Changes an input of the directive. */
-    const set = (name: 'zoomable' | 'whole' | 'held', value: boolean) => {
+    const set = (name: 'there' | 'zoomable' | 'whole' | 'held', value: boolean) => {
       host[name].set(value);
       fixture.detectChanges();
     };
-    return { host, set, on, send, wheel, safari, drag, capture };
+    return { host, stage, set, on, send, wheel, safari, drag, capture };
   }
   const factor = (host: Host, call = 0) => host.scaled.mock.calls[call]![0].by as number;
 
@@ -146,7 +156,7 @@ describe('StageGestures', () => {
     });
 
     it('is left alone over what does not zoom', async () => {
-      const { host, wheel } = await setup({ zoomable: false });
+      const { host, wheel } = await setup({ photo: false, zoomable: false });
       expect(wheel({ deltaY: -100 }).defaultPrevented).toBe(false);
       expect(host.scaled).not.toHaveBeenCalled();
     });
@@ -317,7 +327,117 @@ describe('StageGestures', () => {
     });
   });
 
+  describe('a release that is not heard of', () => {
+    it('ends the drag as soon as the mouse comes back with no button held', async () => {
+      const { host, send } = await setup({ whole: false });
+      send('pointerdown', 700, 300);
+      send('pointermove', 600, 300, { buttons: 0 });
+      send('pointermove', 500, 300, { buttons: 0 });
+      expect(host.moved).not.toHaveBeenCalled();
+    });
+
+    it('is none of a press with Ctrl, which opens the menu of a Mac', async () => {
+      const { host, send } = await setup({ whole: false });
+      send('pointerdown', 700, 300, { ctrlKey: true });
+      send('pointermove', 600, 300);
+      expect(host.moved).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the zoom of the page itself', () => {
+    const page = (scale: number) => {
+      const viewport = Object.assign(new EventTarget(), { scale });
+      vi.stubGlobal('visualViewport', viewport);
+      return (next: number) => {
+        viewport.scale = next;
+        viewport.dispatchEvent(new Event('resize'));
+      };
+    };
+
+    it('does not begin while the photo is on its way', async () => {
+      const { host, stage, wheel, safari } = await setup({ zoomable: false });
+      expect(stage.style.touchAction).toBe('none');
+      expect(wheel({ deltaY: -10, ctrlKey: true }).defaultPrevented).toBe(true);
+      expect(safari('gesturestart', 1).defaultPrevented).toBe(true);
+      expect(safari('gesturechange', 1.5).defaultPrevented).toBe(true);
+      expect(host.scaled).not.toHaveBeenCalled();
+    });
+
+    it('is the browser’s over a video', async () => {
+      const { stage, safari } = await setup({ photo: false, zoomable: false });
+      expect(stage.style.touchAction).toBe('pan-y pinch-zoom');
+      expect(safari('gesturestart', 1).defaultPrevented).toBe(false);
+    });
+
+    it('can be taken back over a photo, which zooms again afterwards', async () => {
+      const zoomed = page(3);
+      const { host, stage, wheel, safari, send, set } = await setup();
+      expect(stage.style.touchAction).toBe('pan-x pan-y pinch-zoom');
+      expect(wheel({ deltaY: 10, ctrlKey: true }).defaultPrevented).toBe(false);
+      expect(safari('gesturestart', 1).defaultPrevented).toBe(false);
+      expect(safari('gesturechange', 0.5).defaultPrevented).toBe(false);
+      send('pointerdown', 220, 210, { id: 1, touch: true });
+      send('pointerdown', 320, 210, { id: 2, touch: true });
+      send('pointermove', 370, 210, { id: 2, touch: true });
+      send('pointercancel', 220, 210, { id: 1, touch: true });
+      send('pointercancel', 370, 210, { id: 2, touch: true });
+      expect(host.scaled).not.toHaveBeenCalled();
+      expect(host.moved).not.toHaveBeenCalled();
+      zoomed(1);
+      set('there', true);
+      expect(stage.style.touchAction).toBe('none');
+      expect(wheel({ deltaY: -10, ctrlKey: true }).defaultPrevented).toBe(true);
+      expect(host.scaled).toHaveBeenCalledOnce();
+    });
+  });
+
   describe('twice', () => {
+    it.each([false, true])(
+      'on a button that goes with the first press, nothing happens (touch: %s)',
+      async (touch) => {
+        const { host, on, set, send } = await setup();
+        const press = (target?: Element) => {
+          send('pointerdown', 300, 300, { touch }, target);
+          send('pointerup', 300, 300, { touch }, target);
+        };
+        press(on('button'));
+        set('there', false);
+        press();
+        send('dblclick', 300, 300);
+        // Somebody who pages in a hurry presses more often than there are photos.
+        press();
+        send('dblclick', 300, 300);
+        expect(host.toggled).not.toHaveBeenCalled();
+      },
+    );
+
+    it('a drag that began on a button is no press of it', async () => {
+      const { host, on, drag } = await setup({ whole: false });
+      drag(
+        [
+          [300, 300],
+          [200, 300],
+        ],
+        { touch: true },
+        on('button'),
+      );
+      drag([[300, 300]], { touch: true });
+      drag([[300, 300]], { touch: true });
+      expect(host.toggled).toHaveBeenCalledOnce();
+    });
+
+    it('later presses on the photo itself count again', async () => {
+      const { host, on, set, send, drag } = await setup();
+      vi.useFakeTimers();
+      drag([[300, 300]], {}, on('button'));
+      set('there', false);
+      vi.advanceTimersByTime(600);
+      drag([[300, 300]]);
+      drag([[300, 300]]);
+      send('dblclick', 300, 300);
+      expect(host.toggled).toHaveBeenCalledOnce();
+    });
+
     it('a double click toggles at its point', async () => {
       const { host, send } = await setup();
       send('dblclick', 295, 160);

@@ -392,6 +392,8 @@ describe('ViewerPage', () => {
     afterEach(() => vi.unstubAllGlobals());
 
     const image = () => document.querySelector<HTMLImageElement>('[data-test="viewer-photo"]')!;
+    const touchAction = () =>
+      document.querySelector<HTMLElement>('[data-test="viewer-stage"]')!.style.touchAction;
     /** On a stage of 1000 by 600 a photo is 900 by 600; its original is 3000 wide. */
     async function look(o: Parameters<typeof open>[1] = {}, id = 'b') {
       const api = o.api ?? new FakeApi();
@@ -456,6 +458,13 @@ describe('ViewerPage', () => {
       expect(v.width()).toBe(900);
       await v.key('Escape');
       expect(v.router.url).toBe('/');
+    });
+
+    it('a photo still on its way keeps a pinch from the page', async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = () => new Promise(() => undefined);
+      await look({ api });
+      expect(touchAction()).toBe('none');
     });
 
     it('the original comes with the first zoom', async () => {
@@ -529,10 +538,12 @@ describe('ViewerPage', () => {
         details('a', { kind: 'video', mime: 'video/mp4', video: { status: 'ready' } });
       api.detailsOf['b'] = () => Promise.reject({ status: 404 });
       const video = await look({ api }, 'a');
+      expect(touchAction()).toBe('pan-y pinch-zoom');
       await video.key('+');
       expect(video.button('in')).toBeNull();
       expect(video.q('viewer-original')).toBeNull();
       const missing = await look({ api }, 'b');
+      expect(touchAction()).toBe('pan-y pinch-zoom');
       expect(missing.button('in')).toBeNull();
     });
   });

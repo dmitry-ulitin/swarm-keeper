@@ -1,4 +1,13 @@
-import { Directive, ElementRef, effect, inject, input, output } from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import type { Point, Size } from './face-geometry';
 
 /** A press that moves less than this, in px, is a click or a tap. */
@@ -6,6 +15,10 @@ const SLIP = 4;
 /** Two taps this close in time (ms) and place (px) are a double one. */
 const TAPS_MS = 300;
 const TAPS_PX = 30;
+/** Presses no further apart than this may make a double click. */
+const CLICKS_MS = 500;
+/** Rounding aside, the browser has enlarged the page itself. */
+const PAGE_ZOOMED = 1.01;
 /** How a wheel's px, and those of a pinch on a trackpad, become a factor. */
 const WHEEL = 0.0015;
 const PINCH = 0.01;
@@ -32,7 +45,7 @@ const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 @Directive({
   selector: '[skStageGestures]',
   host: {
-    '[style.touch-action]': "zoomable() ? 'none' : 'pan-y pinch-zoom'",
+    '[style.touch-action]': 'touchAction()',
     '(pointerdown)': 'press($event)',
     '(pointermove)': 'move($event)',
     '(pointerup)': 'release($event)',
@@ -44,7 +57,9 @@ const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
   },
 })
 export class StageGestures {
-  /** A photo is shown. Otherwise there are only swipes. */
+  /** The stage has a photo, or is about to. */
+  readonly photo = input(false);
+  /** It is shown, and can be zoomed. */
   readonly zoomable = input(false);
   /** The photo is whole: a drag pages instead of moving it. */
   readonly whole = input(true);
@@ -60,6 +75,18 @@ export class StageGestures {
   /** A double click or tap. */
   readonly toggled = output<Point>();
 
+  /**
+   * The page was pinched larger, on the timeline or over a video. Then a pinch is the browser's,
+   * here too: there may be no other place left on the screen to take it back.
+   */
+  private readonly pageZoomed = signal((window.visualViewport?.scale ?? 1) > PAGE_ZOOMED);
+  /** Pinches are for the photo, from before it has come: the page must not take the early ones. */
+  private readonly pinches = computed(() => this.photo() && !this.pageZoomed());
+  protected readonly touchAction = computed(() => {
+    if (this.pageZoomed()) return 'pan-x pan-y pinch-zoom';
+    return this.photo() ? 'none' : 'pan-y pinch-zoom';
+  });
+
   private readonly stage = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /** Where the pointers that are down were last. */
   private readonly down = new Map<number, Point>();
@@ -72,6 +99,12 @@ export class StageGestures {
   /** The last press was of a finger: its taps are counted here, not by the browser. */
   private touch = false;
   private lastTap: { at: Point; time: number } | null = null;
+  /**
+   * The presses in a row, of which this is one, began on a button. It may be gone since (the arrow
+   * at the last photo), and the next ones come to the photo, but they are not meant for it.
+   */
+  private onButton = false;
+  private lastPress = 0;
   /** The click that ends a drag is not one. */
   private swallow = false;
   private pinchScale = 1;
@@ -86,6 +119,10 @@ export class StageGestures {
       // On the way down, before what is under the pointer hears of it.
       this.stage.addEventListener('click', click, { capture: true });
       onCleanup(() => this.stage.removeEventListener('click', click, { capture: true }));
+      const viewport = window.visualViewport;
+      const zoomed = () => this.pageZoomed.set(viewport!.scale > PAGE_ZOOMED);
+      viewport?.addEventListener('resize', zoomed);
+      onCleanup(() => viewport?.removeEventListener('resize', zoomed));
       if (typeof ResizeObserver === 'undefined') return;
       const resize = new ResizeObserver(([entry]) => {
         const { width, height } = entry!.contentRect;
@@ -97,8 +134,15 @@ export class StageGestures {
   }
 
   protected press(event: PointerEvent): void {
+    const now = Date.now();
+    const inRow = now - this.lastPress < CLICKS_MS;
+    this.lastPress = now;
+    this.onButton = this.control(event) || (inRow && this.onButton);
     // A video has its own controls, and marking a face its own drag.
     if (event.button !== 0 || this.target(event)?.closest('video, [data-own-drag]')) return;
+    const touch = event.pointerType === 'touch';
+    // The menu of a Mac, which keeps the release to itself; a finger that moves the enlarged page.
+    if (touch ? this.pageZoomed() : event.ctrlKey) return;
     if (event.isPrimary) this.down.clear();
     const at = this.at(event);
     if (this.down.size === 0) {
@@ -107,7 +151,7 @@ export class StageGestures {
         this.whole() && !this.held() && !document.activeElement?.closest('input, textarea');
       this.dragging = false;
       this.pinched = false;
-      this.touch = event.pointerType === 'touch';
+      this.touch = touch;
     }
     this.down.set(event.pointerId, at);
     if (this.down.size > 1) this.pinched = true;
@@ -116,6 +160,11 @@ export class StageGestures {
   protected move(event: PointerEvent): void {
     const from = this.down.get(event.pointerId);
     if (!from) return;
+    // Released where the stage did not hear of it.
+    if (event.pointerType === 'mouse' && event.buttons === 0) {
+      this.down.delete(event.pointerId);
+      return;
+    }
     const to = this.at(event);
     if (this.down.size > 1) {
       const [a, b] = [...this.down.values()] as [Point, Point];
@@ -139,13 +188,14 @@ export class StageGestures {
   protected release(event: PointerEvent): void {
     if (!this.down.delete(event.pointerId) || this.down.size > 0) return;
     if (this.dragging) {
+      this.onButton = false;
       this.swallow = true;
       setTimeout(() => (this.swallow = false));
     }
     if (this.pinched) return;
     const at = this.at(event);
     if (this.dragging || apart(this.start, at) > SLIP) this.swipe(at);
-    else if (this.touch) this.tap(event, at);
+    else if (this.touch) this.tap(at, this.control(event));
   }
 
   protected cancel(event: PointerEvent): void {
@@ -153,8 +203,9 @@ export class StageGestures {
   }
 
   protected wheel(event: WheelEvent): void {
-    if (!this.zoomable()) return;
+    if (!this.pinches()) return;
     event.preventDefault();
+    if (!this.zoomable()) return;
     const px = -event.deltaY * (UNIT[event.deltaMode] ?? 1) * (event.ctrlKey ? PINCH : WHEEL);
     // Sideways only.
     if (px === 0) return;
@@ -163,23 +214,25 @@ export class StageGestures {
   }
 
   protected twice(event: MouseEvent): void {
-    if (!this.touch) this.toggle(event, this.at(event));
+    if (!this.touch) this.toggle(this.at(event), this.control(event));
   }
 
   protected pinchStart(event: Event): void {
-    if (!this.zoomable()) return;
+    if (!this.pinches()) return;
     event.preventDefault();
     this.pinchScale = 1;
   }
 
   /** On a Mac. A phone sends it beside the fingers, which are counted already. */
   protected pinch(event: Event): void {
-    if (!this.zoomable()) return;
+    if (!this.pinches()) return;
     event.preventDefault();
     const { scale } = event as GestureEvent;
     const by = scale / this.pinchScale;
     this.pinchScale = scale;
-    if (this.down.size === 0) this.scaled.emit({ by, at: this.at(event as GestureEvent) });
+    if (this.zoomable() && this.down.size === 0) {
+      this.scaled.emit({ by, at: this.at(event as GestureEvent) });
+    }
   }
 
   /** Two fingers, from `a` and `b` to `c` and `d`. */
@@ -199,18 +252,21 @@ export class StageGestures {
     this.swiped.emit(dx < 0 ? 'next' : 'previous');
   }
 
-  private tap(event: PointerEvent, at: Point): void {
+  private tap(at: Point, control: boolean): void {
     const last = this.lastTap;
     const time = Date.now();
     this.lastTap = { at, time };
     if (!last || time - last.time > TAPS_MS || apart(last.at, at) > TAPS_PX) return;
     this.lastTap = null;
-    this.toggle(event, at);
+    this.toggle(at, control);
   }
 
-  private toggle(event: Event, at: Point): void {
-    if (!this.zoomable() || this.target(event)?.closest('a, button, video')) return;
-    this.toggled.emit(at);
+  private toggle(at: Point, control: boolean): void {
+    if (this.zoomable() && !control && !this.onButton) this.toggled.emit(at);
+  }
+
+  private control(event: Event): boolean {
+    return !!this.target(event)?.closest('a, button, video');
   }
 
   private target(event: Event): Element | null {

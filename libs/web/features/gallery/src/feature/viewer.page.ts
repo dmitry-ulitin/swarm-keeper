@@ -184,6 +184,11 @@ export class ViewerPage implements MayLeave {
     return details.width && details.height ? details.id : null;
   });
   private readonly mediaView = viewChild(MediaView);
+  /** The stage has a photo or waits for one: a pinch is not for the page. */
+  protected readonly photoStage = computed(() => {
+    const status = this.store.status();
+    return status !== 'missing' && status !== 'error' && this.media()?.kind !== 'video';
+  });
   /** The picture their frames lie on: as shown, and not before it is. */
   protected readonly picture = computed(() =>
     this.peopled() ? (this.mediaView()?.shown() ?? null) : null,

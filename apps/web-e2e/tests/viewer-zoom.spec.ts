@@ -103,6 +103,20 @@ test('a mouse enlarges a photo to the pixels of its original, moves it and goes 
   await expect.poll(() => placed(page)).toBeNull();
   await expect(page.locator(ORIGINAL)).toHaveCount(0);
 
+  // To the last photo: the arrow goes with the first click, and the second comes to the photo.
+  const next = page.locator(hook('viewer-next'));
+  let steps = 0;
+  while ((await next.count()) > 0 && steps++ < 200) {
+    const at = (await next.boundingBox())!;
+    const from = page.url();
+    await page.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 });
+    await expect(page).not.toHaveURL(from);
+    await expect(page.locator(PHOTO)).toBeVisible();
+    await page.waitForTimeout(300);
+  }
+  await expect(next).toHaveCount(0);
+  expect(await placed(page)).toBeNull();
+
   const zoomOut = page.locator(hook('viewer-zoom-out'));
   await expect(zoomOut).toHaveAttribute('aria-disabled', 'true');
   await page.locator(hook('viewer-zoom-in')).click();
@@ -162,6 +176,34 @@ test.describe('on a phone', () => {
         { x: 60, y },
       ]);
     await expect(page.locator(hook('viewer-zoom-in'))).toBeHidden();
+    // The bar is the page's own. Enlarged by it, the page can be pinched back on the photo.
+    const pageScale = () => page.evaluate<number>('visualViewport.scale');
+    const bar = 20;
+    await touch(
+      [
+        { x: 60, y: bar },
+        { x: 40, y: bar },
+      ],
+      [
+        { x: 80, y: bar },
+        { x: 200, y: bar },
+      ],
+    );
+    await expect.poll(pageScale).toBeGreaterThan(1.1);
+    for (let i = 0; i < 3; i++) {
+      await touch(
+        [
+          { x: 40, y },
+          { x: 170, y },
+        ],
+        [
+          { x: 330, y },
+          { x: 200, y },
+        ],
+      );
+    }
+    await expect.poll(pageScale).toBe(1);
+    expect(await placed(page)).toBeNull();
 
     await touch(
       [
@@ -181,7 +223,7 @@ test.describe('on a phone', () => {
     expect((await placed(page))!.width).toBeCloseTo(width);
     expect(page.url()).toBe(opened);
     // The page itself has not been enlarged by the browser.
-    expect(await page.evaluate<number>('visualViewport.scale')).toBe(1);
+    expect(await pageScale()).toBe(1);
 
     await page.touchscreen.tap(180, y);
     await page.touchscreen.tap(180, y);
