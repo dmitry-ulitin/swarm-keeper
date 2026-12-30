@@ -65,9 +65,9 @@
           <mat-icon svgIcon="delete" />
         </button>
       }
-      <!-- Wide screens: every action in the bar. Narrow ones: the same actions in More. -->
-      <div class="wide">
-        @if (details.kind === 'photo') {
+      <!-- Not on a phone: it has no room for them, and fingers. -->
+      @if (details.kind === 'photo') {
+        <div class="zoom">
           <button
             matIconButton
             disabledInteractive
@@ -92,7 +92,10 @@
           >
             <mat-icon svgIcon="zoom_in" />
           </button>
-        }
+        </div>
+      }
+      <!-- Wide screens: every action in the bar. Narrow ones: the same actions in More. -->
+      <div class="wide">
         @if (canAddToAlbum()) {
           <button
             matIconButton
