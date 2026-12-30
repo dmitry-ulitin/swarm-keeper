@@ -118,13 +118,9 @@ export class FakePlacesApi {
   /** Asked before each change is answered: may wait, or throw what the server refuses with. */
   before: (nth: number) => Promise<void> | void = () => undefined;
 
-  async towns(_: string): Promise<TownList['towns']> {
-    return [];
-  }
+  towns = async (): Promise<TownList['towns']> => [];
 
-  async name(_: PlacePoint): Promise<PlaceNames> {
-    return { town: null, region: null, country: null };
-  }
+  name = async (): Promise<PlaceNames> => ({ town: null, region: null, country: null });
 
   /** What the summaries were asked for. */
   readonly summed: (readonly string[])[] = [];

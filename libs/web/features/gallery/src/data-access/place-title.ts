@@ -29,8 +29,14 @@ export function placeTitle(place: MapPlace, lang: Lang): PlaceTitle {
   };
 }
 
+/** A point and what it is called, by hand or by the file. */
+export type NamedSpot = Pick<
+  NonNullable<AssetDetails['place']>,
+  'latitude' | 'longitude' | 'town' | 'region' | 'country'
+>;
+
 /** Where a photo was taken in one line: "Varenna, Lombardy, Italy", else its coordinates. */
-export function placeLine(place: NonNullable<AssetDetails['place']>, lang: Lang): string {
+export function placeLine(place: NamedSpot, lang: Lang): string {
   const names = said([place.town, place.region, place.country], lang);
   // With points in every language: they are for pasting into some other map.
   const numbers = [place.latitude, place.longitude].map((degrees) => degrees.toFixed(4));

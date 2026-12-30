@@ -93,6 +93,22 @@
   outline-offset: var(--space-0);
 }
 
+// What is under it can still be pressed.
+.point {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  inline-size: var(--space-5);
+  block-size: var(--space-5);
+  border: var(--space-1) solid var(--surface-000);
+  border-radius: var(--radius-full);
+  background: var(--brand);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+}
+
 .zoom {
   position: absolute;
   inset-block-start: var(--space-3);

@@ -7,6 +7,7 @@ export {
   type MapEngine,
   type MapEvents,
   type MapFailure,
+  type MapSpot,
   type MapView,
 } from './map-engine';
 export { MonthHeading } from './month-heading';

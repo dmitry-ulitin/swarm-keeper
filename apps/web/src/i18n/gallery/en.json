@@ -71,6 +71,27 @@
     "save": "Save",
     "cancel": "Cancel"
   },
+  "placing": {
+    "title": "{count, plural, =1 {Place} one {Place, # photo} other {Place, # photos}}",
+    "near": "Taken near in time:",
+    "town": "Town",
+    "noTown": "No such town",
+    "townsFailed": "Couldn't look for the town. Try again",
+    "map": "Map to choose a place on",
+    "choose": "Choose a town or press the map",
+    "noMap": "The map is not installed on the server. A town can be chosen without it.",
+    "have": "{count, plural, one {# photo already has a place:} other {# photos already have a place:}}",
+    "mayHave": "If a photo already has a place:",
+    "all": "They all have a place already. It will be replaced.",
+    "leave": "leave it",
+    "replace": "replace it",
+    "remove": "Remove the given place",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saved": "{count, plural, one {Place changed on # photo} other {Place changed on # photos}}",
+    "failed": "Couldn't change the place. Try again",
+    "undoFailed": "Couldn't bring the places back"
+  },
   "filter": {
     "button": "Filter",
     "buttonActive": "{count, plural, one {Filter, # condition} other {Filter, # conditions}}",

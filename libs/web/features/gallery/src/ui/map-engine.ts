@@ -21,10 +21,13 @@ export interface Bounds {
   north: number;
 }
 
-export interface MapView {
-  zoom: number;
+export interface MapSpot {
   latitude: number;
   longitude: number;
+}
+
+export interface MapView extends MapSpot {
+  zoom: number;
 }
 
 /** `file`: the server has no map; `browser`: it cannot draw one; `read`: it did not come this time. */
@@ -33,8 +36,8 @@ export type MapFailure = 'file' | 'browser' | 'read';
 export interface MapEvents {
   /** The map has come to rest somewhere else, or has another size. */
   moved(): void;
-  /** The map itself was pressed, and nothing on it. */
-  pressed(): void;
+  /** The map itself was pressed, and nothing on it; not held within 180 degrees. */
+  pressed(at: MapSpot): void;
   failed(why: MapFailure): void;
 }
 
@@ -161,8 +164,9 @@ async function openMap(
   };
   map.on('move', () => pins.forEach((where, element) => place(element, where)));
   map.on('moveend', () => events.moved());
-  map.on('click', ({ originalEvent }) => {
-    if (originalEvent.target === map.getCanvas()) events.pressed();
+  map.on('click', ({ originalEvent, lngLat }) => {
+    if (originalEvent.target !== map.getCanvas()) return;
+    events.pressed({ latitude: lngLat.lat, longitude: lngLat.lng });
   });
 
   return {

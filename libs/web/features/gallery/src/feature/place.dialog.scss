@@ -1,0 +1,149 @@
+// Tokens only. On a phone it fills the screen (`.sk-full-dialog` in the app's styles).
+:host {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  max-block-size: inherit;
+}
+
+// The map takes what the rest leaves; when that is too little, all of it scrolls.
+mat-dialog-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-block-size: none;
+}
+
+mat-dialog-content > * {
+  flex: none;
+}
+
+p {
+  margin: 0;
+}
+
+.quiet {
+  color: var(--ink-muted);
+}
+
+.danger {
+  color: var(--danger);
+}
+
+.near {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-block-size: var(--fa-control-h);
+  padding-inline: var(--space-3);
+  border: thin solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.suggestion:hover {
+  background: var(--surface-200);
+}
+
+.suggestion[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--brand-container);
+  color: var(--on-brand-container);
+}
+
+.suggestion:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--space-0);
+}
+
+.suggestion .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ago {
+  flex: none;
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space-1);
+}
+
+.said:empty {
+  display: none;
+}
+
+.map {
+  flex: 1 1 auto;
+  block-size: calc(9 * var(--fa-row-h));
+  min-block-size: calc(5 * var(--fa-row-h));
+  border: thin solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.no-map {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  padding: var(--space-4);
+  background: var(--surface-200);
+  text-align: center;
+}
+
+// As tall while the name is on its way.
+.called {
+  min-block-size: var(--fa-lh-body);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.have,
+mat-radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+
+mat-dialog-actions {
+  gap: var(--space-2);
+}
+
+.last {
+  display: flex;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+// Never too small for a finger.
+@media (pointer: coarse) {
+  :host {
+    --mat-button-filled-container-height: var(--hit-target-touch);
+    --mat-button-text-container-height: var(--hit-target-touch);
+  }
+
+  .suggestion {
+    min-block-size: var(--hit-target-touch);
+  }
+}

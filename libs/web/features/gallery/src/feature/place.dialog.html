@@ -1,0 +1,146 @@
+<h2 mat-dialog-title>{{ 'gallery.placing.title' | transloco: { count: data.count } }}</h2>
+<mat-dialog-content>
+  @if (suggestions.length > 0) {
+    <div class="near" role="group" aria-labelledby="sk-place-near" data-test="place-near">
+      <span id="sk-place-near" class="quiet">{{ 'gallery.placing.near' | transloco }}</span>
+      @for (one of suggestions; track one) {
+        <button
+          type="button"
+          class="suggestion"
+          data-test="place-suggestion"
+          [attr.aria-pressed]="chosen() === one.spot"
+          (click)="chooseSuggestion(one.spot)"
+        >
+          <span class="name">{{ one.name() }}</span>
+          <span class="ago">{{ ' · ' + one.ago() }}</span>
+        </button>
+      }
+    </div>
+  }
+  <mat-form-field class="town" appearance="outline" subscriptSizing="dynamic">
+    <input
+      #field
+      matInput
+      type="text"
+      autocomplete="off"
+      maxlength="100"
+      data-test="place-town"
+      [attr.aria-label]="'gallery.placing.town' | transloco"
+      [placeholder]="'gallery.placing.town' | transloco"
+      [value]="typed()"
+      [matAutocomplete]="list"
+      (input)="type(field.value)"
+    />
+    <mat-autocomplete
+      #list="matAutocomplete"
+      [displayWith]="townName"
+      (optionSelected)="chooseTown($event)"
+    >
+      @for (town of towns(); track town.id) {
+        <mat-option data-test="place-town-option" [value]="town">
+          <span class="option">
+            <span>{{ townName(town) }}</span>
+            <small class="quiet">{{ ' ' + under(town) }}</small>
+          </span>
+        </mat-option>
+      }
+    </mat-autocomplete>
+  </mat-form-field>
+  <div class="said" role="status">
+    @switch (townNote()) {
+      @case ('none') {
+        <p class="quiet" data-test="place-town-note">
+          {{ 'gallery.placing.noTown' | transloco }}
+        </p>
+      }
+      @case ('failed') {
+        <p class="danger" data-test="place-town-note">
+          {{ 'gallery.placing.townsFailed' | transloco }}
+        </p>
+      }
+    }
+  </div>
+  @if (failure(); as why) {
+    <div class="map no-map" data-test="place-no-map">
+      @switch (why) {
+        @case ('file') {
+          <p>{{ 'gallery.placing.noMap' | transloco }}</p>
+        }
+        @case ('browser') {
+          <p>{{ 'gallery.map.noBrowser' | transloco }}</p>
+        }
+        @default {
+          <p>{{ 'gallery.loadError' | transloco }}</p>
+          <button matButton="outlined" type="button" data-test="place-map-retry" (click)="retry()">
+            {{ 'gallery.retry' | transloco }}
+          </button>
+        }
+      }
+    </div>
+  } @else {
+    <sk-map-canvas
+      class="map"
+      [circles]="[]"
+      [start]="start"
+      [lang]="lang()"
+      [point]="point()"
+      [label]="'gallery.placing.map' | transloco"
+      (moved)="moved()"
+      (pressed)="press($event)"
+      (failed)="failure.set($event)"
+    />
+  }
+  <p class="called" role="status" data-test="place-name">
+    @if (point()) {
+      {{ called() }}
+    } @else if (!failure()) {
+      <span class="quiet">{{ 'gallery.placing.choose' | transloco }}</span>
+    }
+  </p>
+  @if (mixed) {
+    <div class="have">
+      <span id="sk-place-have" data-test="place-have">
+        @if (data.placed === null) {
+          {{ 'gallery.placing.mayHave' | transloco }}
+        } @else {
+          {{ 'gallery.placing.have' | transloco: { count: data.placed } }}
+        }
+      </span>
+      <mat-radio-group
+        aria-labelledby="sk-place-have"
+        [value]="leave()"
+        (change)="leave.set($event.value)"
+      >
+        <mat-radio-button [value]="true">{{
+          'gallery.placing.leave' | transloco
+        }}</mat-radio-button>
+        <mat-radio-button [value]="false">{{
+          'gallery.placing.replace' | transloco
+        }}</mat-radio-button>
+      </mat-radio-group>
+    </div>
+  } @else if (allPlaced) {
+    <p class="have" data-test="place-all">{{ 'gallery.placing.all' | transloco }}</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions>
+  @if (data.byHand > 0) {
+    <button matButton="text" type="button" data-test="place-remove" (click)="remove()">
+      {{ 'gallery.placing.remove' | transloco }}
+    </button>
+  }
+  <span class="last">
+    <button matButton="text" type="button" data-test="place-cancel" (click)="cancel()">
+      {{ 'gallery.placing.cancel' | transloco }}
+    </button>
+    <button
+      matButton="filled"
+      type="button"
+      data-test="place-save"
+      [disabled]="!chosen()"
+      (click)="save()"
+    >
+      {{ 'gallery.placing.save' | transloco }}
+    </button>
+  </span>
+</mat-dialog-actions>
