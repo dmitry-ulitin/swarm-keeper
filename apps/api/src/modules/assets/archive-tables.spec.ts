@@ -20,6 +20,7 @@ const ARCHIVE_TABLES = [
   'audit_event',
   'blob_derivative',
   'photo_meta',
+  'asset_place',
   'tombstone',
   'orphan_object',
   'album',
@@ -111,6 +112,10 @@ describe('archive tables under the family policy', () => {
       await trx
         .insertInto('photoMeta')
         .values({ familyId: ctx.familyId, blobId: blob.id })
+        .execute();
+      await trx
+        .insertInto('assetPlace')
+        .values({ familyId: ctx.familyId, assetId: asset.id, latitude: 55.75, longitude: 37.62 })
         .execute();
       await sql`insert into tombstone (family_id, entity_type, entity_id)
         values (${ctx.familyId}, 'asset', ${asset.id})`.execute(trx);
@@ -303,6 +308,29 @@ describe('archive tables under the family policy', () => {
         .executeTakeFirstOrThrow(),
     );
     expect(row).toEqual({ visibility: 'family', status: 'processing' });
+  });
+
+  it('takes only a place for one given by hand, and lets it go with the asset', async () => {
+    const { assetId } = await seed(a);
+    const move = (latitude: number, longitude: number) =>
+      familyDb.run(a, (trx) =>
+        trx
+          .updateTable('assetPlace')
+          .set({ latitude, longitude })
+          .where('assetId', '=', assetId)
+          .returning(['x24', 'y24'])
+          .executeTakeFirst(),
+      );
+    expect(await move(90, 180)).toEqual({ x24: 16777215, y24: 15 });
+    expect(await move(0, 10)).toMatchObject({ y24: 8388608 });
+    await expect(move(0, 0)).rejects.toThrow(/check constraint/);
+    await expect(move(91, 0)).rejects.toThrow(/check constraint/);
+    await expect(move(1, -181)).rejects.toThrow(/check constraint/);
+    const left = await familyDb.run(a, async (trx) => {
+      await trx.deleteFrom('asset').where('id', '=', assetId).execute();
+      return trx.selectFrom('assetPlace').where('assetId', '=', assetId).selectAll().execute();
+    });
+    expect(left).toEqual([]);
   });
 
   it('keeps one derivative per blob and kind', async () => {

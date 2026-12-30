@@ -4,7 +4,7 @@
   data-test="map"
   role="group"
   [id]="id"
-  [attr.aria-label]="'gallery.map.label' | transloco"
+  [attr.aria-label]="label() ?? ('gallery.map.label' | transloco)"
 ></div>
 <div #layer class="circles" (dblclick)="$event.stopPropagation()">
   @for (circle of circles(); track circle.place) {
@@ -33,6 +33,9 @@
       }
       <span class="count" aria-hidden="true">{{ numbers().format(circle.count) }}</span>
     </button>
+  }
+  @if (point()) {
+    <span #mark class="point" data-test="map-point"></span>
   }
 </div>
 <div class="zoom">

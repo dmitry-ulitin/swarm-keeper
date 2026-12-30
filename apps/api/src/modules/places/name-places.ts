@@ -7,15 +7,29 @@ import { TownIndex } from './nearest.js';
 /** Photos named in one transaction. */
 const BATCH = 1000;
 
+/** Where places are: those the files say, and those given by hand (A11i). */
+const TABLES = [
+  { table: sql.table('photo_meta'), id: sql.ref('blob_id') },
+  { table: sql.table('asset_place'), id: sql.ref('asset_id') },
+] as const;
+type PlaceTable = (typeof TABLES)[number];
+
 /**
- * Photos with a place that the list `version` has not named yet: uploaded since, or named by
- * another list. One in the middle of the sea is named too, with nothing.
+ * Whether the list `version` has not named it yet: it is new, or named by another list. One in
+ * the middle of the sea is named too, with nothing.
  */
-export function toName(trx: Transaction<DB>, version: string) {
-  return trx
-    .selectFrom('photoMeta')
-    .where('x24', 'is not', null)
-    .where('placesVersion', 'is distinct from', version);
+const waiting = (version: string) =>
+  sql`x24 is not null and places_version is distinct from ${version}`;
+
+/** Whether any place of the family waits for a name. */
+export async function anyToName(trx: Transaction<DB>, version: string): Promise<boolean> {
+  const found = TABLES.map(
+    ({ table }) => sql`exists (select from ${table} where ${waiting(version)})`,
+  );
+  const { rows } = await sql<{
+    waits: boolean;
+  }>`select ${sql.join(found, sql` or `)} as waits`.execute(trx);
+  return rows[0]!.waits;
 }
 
 /** The list the installation has now; null: none was loaded (`pnpm places:load`). */
@@ -40,30 +54,29 @@ export class NamePlaces {
   async run({ familyId }: NamePlacesJob): Promise<void> {
     const version = await placesVersion(this.db);
     if (version === null) return; // The safety net asks again once there is a list.
-    let named = BATCH;
-    while (named === BATCH) named = await this.nameSome(familyId, version);
+    for (const places of TABLES) {
+      let named = BATCH;
+      while (named === BATCH) named = await this.nameSome(places, familyId, version);
+    }
   }
 
-  private nameSome(familyId: string, version: string): Promise<number> {
+  private nameSome({ table, id }: PlaceTable, familyId: string, version: string): Promise<number> {
     return this.familyDb.run({ familyId, userId: SYSTEM_ACTOR }, async (trx) => {
-      const photos = await toName(trx, version)
-        .select(['blobId', 'latitude', 'longitude'])
-        .limit(BATCH)
-        // Two workers share the photos instead of naming the same ones.
-        .forUpdate()
-        .skipLocked()
-        .execute();
+      // Two workers share the photos instead of naming the same ones.
+      const { rows: photos } = await sql<{ id: string; latitude: number; longitude: number }>`
+        select ${id} as id, latitude, longitude from ${table}
+        where ${waiting(version)} limit ${BATCH} for update skip locked`.execute(trx);
       if (photos.length === 0) return 0;
       const index = await this.index(version);
       if (!index) return 0; // Another list came meanwhile.
-      const names = photos.map((photo) => index.name(photo.latitude!, photo.longitude!));
-      await sql`update photo_meta set town_id = named.town_id, region_id = named.region_id,
+      const names = photos.map((photo) => index.name(photo.latitude, photo.longitude));
+      await sql`update ${table} set town_id = named.town_id, region_id = named.region_id,
           country_id = named.country_id, places_version = ${version}
-        from unnest(${photos.map((photo) => photo.blobId)}::uuid[],
+        from unnest(${photos.map((photo) => photo.id)}::uuid[],
           ${names.map((name) => name.townId)}::int[], ${names.map((name) => name.regionId)}::int[],
           ${names.map((name) => name.countryId)}::int[])
-          as named(blob_id, town_id, region_id, country_id)
-        where photo_meta.blob_id = named.blob_id`.execute(trx);
+          as named(id, town_id, region_id, country_id)
+        where ${id} = named.id`.execute(trx);
       return photos.length;
     });
   }

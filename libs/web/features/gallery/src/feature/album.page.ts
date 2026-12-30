@@ -51,6 +51,7 @@ import {
   type SharePrivateResult,
 } from '../ui';
 import { FavoriteStar } from './favorite-star';
+import { PhotoPlacing } from './photo-placing';
 import { PhotoTagging } from './photo-tagging';
 import { TilePress } from './tile-press';
 
@@ -107,6 +108,7 @@ export class AlbumPage {
   private readonly transloco = inject(TranslocoService);
   private readonly favorites = inject(FavoriteStar);
   private readonly tagging = inject(PhotoTagging);
+  private readonly placing = inject(PhotoPlacing);
 
   protected readonly lang = this.appearance.lang;
   /** Nobody else is in the family: nothing here speaks of private and family. */
@@ -248,6 +250,11 @@ export class AlbumPage {
   /** Changes the tags of the selection; what could not be changed stays selected. */
   protected async tagSelection(): Promise<void> {
     this.store.unselect(await this.tagging.selection([...this.store.selected()]));
+  }
+
+  /** Gives the selection a place; what could not be changed stays selected. */
+  protected async placeSelection(): Promise<void> {
+    this.store.unselect(await this.placing.open([...this.store.selected()]));
   }
 
   protected selectAll(): void {

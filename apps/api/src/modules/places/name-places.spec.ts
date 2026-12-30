@@ -96,6 +96,33 @@ describe('NamePlaces', () => {
     expect(await named(who)).toMatchObject([{ town: 'Bellagio', version: 'two' }]);
   });
 
+  it('names places given by hand, and again by another list, though no file waits', async () => {
+    await loadFixturePlaces(owner, 'one');
+    const who = await someone();
+    const { id } = await kit.seed(who);
+    await kit.givePlace(who, id, VARENNA);
+    const given = () =>
+      kit.inFamily(who, (trx) =>
+        trx
+          .selectFrom('assetPlace')
+          .leftJoin('place as town', 'town.id', 'assetPlace.townId')
+          .select(['town.nameEn as town', 'assetPlace.placesVersion as version'])
+          .execute(),
+      );
+    await net.run();
+    expect(await queued(who)).toBe(1);
+    await name(who);
+    expect(await given()).toEqual([{ town: 'Varenna', version: 'one' }]);
+    const rows = await readGeoNames(fixture('map/places'));
+    await loadPlaces(
+      owner,
+      rows.filter((row) => row.name !== 'Varenna'),
+      'two',
+    );
+    await name(who);
+    expect(await given()).toEqual([{ town: 'Bellagio', version: 'two' }]);
+  });
+
   it('waits for a list when none is loaded', async () => {
     const who = await someone();
     await kit.seedSpots(who, [VARENNA]);

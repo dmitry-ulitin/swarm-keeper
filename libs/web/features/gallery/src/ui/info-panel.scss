@@ -49,8 +49,17 @@ dd {
   inline-size: fit-content;
   color: var(--brand);
 }
+
+.set-place {
+  margin-block-start: var(--space-1);
+}
+
 // Never too small for a finger.
 @media (pointer: coarse) {
+  :host {
+    --mat-button-outlined-container-height: var(--hit-target-touch);
+  }
+
   .link {
     display: flex;
     align-items: center;

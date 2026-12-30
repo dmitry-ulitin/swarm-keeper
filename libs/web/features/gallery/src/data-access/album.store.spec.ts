@@ -3,8 +3,10 @@ import type { AlbumPage } from '@swarm-keeper/api-client';
 import { TagsApi } from '@swarm-keeper/web-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlbumsApi } from './albums-api';
+import { PlaceEdits } from './place-edits';
+import { PlacesApi } from './places-api';
 import { TagEdits } from './tag-edits';
-import { FakeTagsApi, anAlbum, anAlbumItem as item } from './testing';
+import { FakePlacesApi, FakeTagsApi, anAlbum, anAlbumItem as item } from './testing';
 import { AlbumStore } from './album.store';
 import { FavoriteMarks } from './favorite-marks';
 import { TimelineApi } from './timeline-api';
@@ -34,6 +36,7 @@ describe('AlbumStore', () => {
   let api: FakeAlbumsApi;
   let timeline: FakeTimelineApi;
   let tags: FakeTagsApi;
+  let places: FakePlacesApi;
 
   function setup() {
     TestBed.configureTestingModule({
@@ -42,6 +45,7 @@ describe('AlbumStore', () => {
         { provide: AlbumsApi, useValue: api },
         { provide: TimelineApi, useValue: timeline },
         { provide: TagsApi, useValue: tags },
+        { provide: PlacesApi, useValue: places },
       ],
     });
     return TestBed.inject(AlbumStore);
@@ -52,6 +56,7 @@ describe('AlbumStore', () => {
     api = new FakeAlbumsApi();
     timeline = new FakeTimelineApi();
     tags = new FakeTagsApi();
+    places = new FakePlacesApi();
   });
 
   it('opens an album and pages until the last page', async () => {
@@ -141,6 +146,14 @@ describe('AlbumStore', () => {
     await TestBed.inject(TagEdits).change(['a', 'b'], { add: ['Лето'], remove: [] });
     expect(store.items().map((i) => i.id)).toEqual(['a']);
     expect(api.get).toHaveBeenCalledOnce();
+  });
+
+  it('a photo gone while places are given leaves the album', async () => {
+    const store = setup();
+    await store.open('x');
+    places.gone.add('b');
+    await TestBed.inject(PlaceEdits).change(['a', 'b'], { latitude: 1, longitude: 2 }, false);
+    expect(store.items().map((i) => i.id)).toEqual(['a']);
   });
 
   it('unselect lets go of those and keeps the rest', async () => {

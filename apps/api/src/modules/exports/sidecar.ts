@@ -1,7 +1,7 @@
 import { type Transaction, sql } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
 import { visibleAlbums } from '../albums/index.js';
-import { LOCAL_TEXT } from '../assets/index.js';
+import { LOCAL_TEXT, placed } from '../assets/index.js';
 import type { ArchiveKind } from './export-view.js';
 
 /**
@@ -18,7 +18,13 @@ export interface Sidecar {
   uploadedAt: string;
   uploadedBy: string | null;
   visibility: string;
-  location: { latitude: number; longitude: number; altitude: number | null } | null;
+  /** `byHand`: somebody said so; what the file itself says is in the file. */
+  location: {
+    latitude: number;
+    longitude: number;
+    altitude: number | null;
+    byHand: boolean;
+  } | null;
   camera: { make: string | null; model: string | null; lens: string | null } | null;
   albums: string[];
   /** What people wrote about a photo or video. */
@@ -45,6 +51,7 @@ export async function sidecars(
   const rows = await trx
     .selectFrom('asset')
     .leftJoin('photoMeta', 'photoMeta.blobId', 'asset.blobId')
+    .leftJoin('assetPlace', 'assetPlace.assetId', 'asset.id')
     .leftJoin('documentMeta', 'documentMeta.assetId', 'asset.id')
     .leftJoin('user', 'user.id', 'asset.ownerId')
     .where('asset.familyId', '=', ctx.familyId)
@@ -59,14 +66,15 @@ export async function sidecars(
       'asset.visibility',
       'asset.description',
       'user.name as uploader',
-      'photoMeta.latitude',
-      'photoMeta.longitude',
+      'assetPlace.assetId as placedByHand',
       'photoMeta.altitude',
       'photoMeta.cameraMake',
       'photoMeta.cameraModel',
       'photoMeta.lens',
       'documentMeta.title',
       'documentMeta.documentDate',
+      placed('latitude').as('latitude'),
+      placed('longitude').as('longitude'),
       sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
     ])
     .execute();
@@ -137,7 +145,12 @@ export async function sidecars(
         visibility: row.visibility,
         location:
           row.latitude !== null && row.longitude !== null
-            ? { latitude: row.latitude, longitude: row.longitude, altitude: row.altitude }
+            ? {
+                latitude: row.latitude,
+                longitude: row.longitude,
+                altitude: row.placedByHand === null ? row.altitude : null,
+                byHand: row.placedByHand !== null,
+              }
             : null,
         camera:
           row.cameraMake || row.cameraModel || row.lens

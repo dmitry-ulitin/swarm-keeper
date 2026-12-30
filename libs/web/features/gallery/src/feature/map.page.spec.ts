@@ -404,7 +404,7 @@ describe('MapPage', () => {
       await settle();
       expect(params()).toEqual({});
       await open();
-      map.events.pressed();
+      map.events.pressed({ latitude: 1, longitude: 2 });
       await settle();
       expect(params()).toEqual({});
     });

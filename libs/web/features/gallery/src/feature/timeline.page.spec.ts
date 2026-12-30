@@ -30,6 +30,7 @@ import { ConfirmTrashDialog } from '../ui';
 import { FEATURE, UI, aPerson, fileLoader, literalText, tile } from './testing';
 import { LONG_PRESS_MS, TimelinePage } from './timeline.page';
 import { AddToAlbum } from './add-to-album';
+import { PhotoPlacing } from './photo-placing';
 import { PhotoTagging } from './photo-tagging';
 
 /** The months of `items`, all loaded, with other counts or states where `months` gives them. */
@@ -186,6 +187,7 @@ async function render(
     add?: { run: ReturnType<typeof vi.fn> };
     /** The ids done with, once Tags has asked. */
     tagging?: (ids: readonly string[]) => Promise<string[]>;
+    placing?: (ids: readonly string[]) => Promise<string[]>;
     /** Which action of a two-action snack is taken (its index), if any. */
     choose?: number;
     /** The summary is still on its way. */
@@ -239,6 +241,7 @@ async function render(
       { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: MatDialog, useValue: { open: dialog } },
       { provide: PhotoTagging, useValue: { selection: o.tagging ?? (async () => []) } },
+      { provide: PhotoPlacing, useValue: { open: o.placing ?? (async () => []) } },
       { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
     ],
   });
@@ -2252,6 +2255,24 @@ describe('TimelinePage', () => {
       await fixture.whenStable();
       document.querySelector<HTMLElement>('[data-test="selection-tags"]')!.click();
       await vi.waitFor(() => expect([...store.selected()]).toEqual(['c']));
+    });
+
+    it('Place is there for the same people; what is done with is let go', async () => {
+      const placing = vi.fn(async () => ['a']);
+      for (const permissions of [['asset:read'], ['asset:read', 'asset:create']]) {
+        TestBed.resetTestingModule();
+        const { el, store, fixture } = await render({ permissions, placing });
+        for (const id of ['a', 'c']) store.toggle(id);
+        await fixture.whenStable();
+        (el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+        await fixture.whenStable();
+        const place = document.querySelector<HTMLElement>('[data-test="selection-place"]');
+        expect(place !== null).toBe(permissions.length > 1);
+        if (!place) continue;
+        place.click();
+        await vi.waitFor(() => expect([...store.selected()]).toEqual(['c']));
+        expect(placing).toHaveBeenCalledExactlyOnceWith(['a', 'c']);
+      }
     });
 
     it('no Add to album without album:create', async () => {

@@ -364,9 +364,13 @@
             "type": "string"
           },
           "place": {
-            "description": "Where it was taken; null when the file does not say. Names are null when none is known",
+            "description": "Where it was taken; null when nobody says. Names are null when none is known",
             "nullable": true,
             "properties": {
+              "byHand": {
+                "description": "Given by a person, not read from the file",
+                "type": "boolean"
+              },
               "cell": {
                 "description": "Its cell on the map, as the timeline's `place` takes it",
                 "example": "24.8821760.5710848",
@@ -409,7 +413,8 @@
               "cell",
               "town",
               "region",
-              "country"
+              "country",
+              "byHand"
             ],
             "type": "object"
           },
@@ -549,6 +554,83 @@
         },
         "required": [
           "description"
+        ],
+        "type": "object"
+      },
+      "AssetsPlaceSummary": {
+        "properties": {
+          "byHand": {
+            "description": "How many of these were given it by a person",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "placed": {
+            "description": "How many of them have a place",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "suggestions": {
+            "description": "Places of other photos of the same days, the nearest in time first",
+            "items": {
+              "properties": {
+                "country": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceName"
+                    }
+                  ],
+                  "nullable": true
+                },
+                "latitude": {
+                  "maximum": 90,
+                  "minimum": -90,
+                  "type": "number"
+                },
+                "longitude": {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                },
+                "minutes": {
+                  "description": "Between the photos, by the time as shot",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "region": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceName"
+                    }
+                  ],
+                  "nullable": true
+                },
+                "town": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceName"
+                    }
+                  ],
+                  "nullable": true
+                }
+              },
+              "required": [
+                "latitude",
+                "longitude",
+                "town",
+                "region",
+                "country",
+                "minutes"
+              ],
+              "type": "object"
+            },
+            "maxItems": 3,
+            "type": "array"
+          }
+        },
+        "required": [
+          "placed",
+          "byHand",
+          "suggestions"
         ],
         "type": "object"
       },
@@ -2518,6 +2600,68 @@
         ],
         "type": "object"
       },
+      "PlaceChange": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "place": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlacePoint"
+              }
+            ],
+            "description": "Null: none by hand; that of the file counts, if it has one",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ids",
+          "place"
+        ],
+        "type": "object"
+      },
+      "PlaceChangeInput": {
+        "properties": {
+          "changes": {
+            "description": "Up to 500 photos in all, each once",
+            "items": {
+              "$ref": "#/components/schemas/PlaceChange"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "onlyMissing": {
+            "default": false,
+            "description": "Leave alone those that have a place, by hand or by file",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "type": "object"
+      },
+      "PlaceChangeResult": {
+        "properties": {
+          "changed": {
+            "description": "What the changed photos had by hand; as `changes`, it restores them",
+            "items": {
+              "$ref": "#/components/schemas/PlaceChange"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "type": "object"
+      },
       "PlaceName": {
         "description": "The name of a town, a region or a country; the local one where a language has none",
         "properties": {
@@ -2531,6 +2675,61 @@
         "required": [
           "en",
           "ru"
+        ],
+        "type": "object"
+      },
+      "PlaceNames": {
+        "description": "Null: nothing to say, far from every town",
+        "properties": {
+          "country": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlaceName"
+              }
+            ],
+            "nullable": true
+          },
+          "region": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlaceName"
+              }
+            ],
+            "nullable": true
+          },
+          "town": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlaceName"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "town",
+          "region",
+          "country"
+        ],
+        "type": "object"
+      },
+      "PlacePoint": {
+        "description": "Exactly 0, 0 is no place",
+        "properties": {
+          "latitude": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude"
         ],
         "type": "object"
       },
@@ -3169,6 +3368,68 @@
         },
         "required": [
           "months"
+        ],
+        "type": "object"
+      },
+      "TownList": {
+        "properties": {
+          "towns": {
+            "items": {
+              "properties": {
+                "country": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceName"
+                    }
+                  ],
+                  "nullable": true
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "latitude": {
+                  "maximum": 90,
+                  "minimum": -90,
+                  "type": "number"
+                },
+                "longitude": {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                },
+                "region": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceName"
+                    }
+                  ],
+                  "nullable": true
+                },
+                "town": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaceName"
+                    }
+                  ],
+                  "nullable": true
+                }
+              },
+              "required": [
+                "id",
+                "latitude",
+                "longitude",
+                "town",
+                "region",
+                "country"
+              ],
+              "type": "object"
+            },
+            "maxItems": 10,
+            "type": "array"
+          }
+        },
+        "required": [
+          "towns"
         ],
         "type": "object"
       },
@@ -4154,6 +4415,110 @@
         "summary": "Make the caller’s own photos documents, or documents photos, all or none",
         "tags": [
           "assets"
+        ]
+      }
+    },
+    "/api/v1/assets/place": {
+      "post": {
+        "operationId": "changeAssetsPlace",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceChangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceChangeResult"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Give photos and videos a place, or take it away: all of them, or none",
+        "tags": [
+          "map"
+        ]
+      }
+    },
+    "/api/v1/assets/place/summary": {
+      "post": {
+        "operationId": "getAssetsPlaceSummary",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetsPlaceSummary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "How many of these photos have a place, and the places of others of the same day",
+        "tags": [
+          "map"
         ]
       }
     },
@@ -7034,6 +7399,59 @@
         ]
       }
     },
+    "/api/v1/map/name": {
+      "get": {
+        "operationId": "namePoint",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "longitude",
+            "required": true,
+            "schema": {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "latitude",
+            "required": true,
+            "schema": {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceNames"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "What a photo taken at this point would be said to be taken in",
+        "tags": [
+          "map"
+        ]
+      }
+    },
     "/api/v1/map/place": {
       "get": {
         "operationId": "getMapPlace",
@@ -7323,6 +7741,49 @@
           }
         },
         "summary": "How many photos have a place, and where",
+        "tags": [
+          "map"
+        ]
+      }
+    },
+    "/api/v1/map/towns": {
+      "get": {
+        "operationId": "findTowns",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TownList"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Towns of the world by the beginning of a name: called exactly so first, then large",
         "tags": [
           "map"
         ]

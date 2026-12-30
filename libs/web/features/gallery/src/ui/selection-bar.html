@@ -97,6 +97,13 @@
             <mat-icon svgIcon="label" /><span>{{ 'gallery.selection.tags' | transloco }}</span>
           </button>
         }
+        @if (canPlace()) {
+          <button mat-menu-item type="button" data-test="selection-place" (click)="place.emit()">
+            <mat-icon svgIcon="location_on" /><span>{{
+              'gallery.selection.place' | transloco
+            }}</span>
+          </button>
+        }
         @if (canShare()) {
           <button mat-menu-item type="button" data-test="selection-share" (click)="share.emit()">
             <mat-icon svgIcon="group" /><span>{{ 'gallery.selection.share' | transloco }}</span>

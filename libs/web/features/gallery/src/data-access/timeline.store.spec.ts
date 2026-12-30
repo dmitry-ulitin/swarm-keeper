@@ -4,8 +4,10 @@ import { TagsApi, UploadHub } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
+import { PlaceEdits } from './place-edits';
+import { PlacesApi } from './places-api';
 import { TagEdits } from './tag-edits';
-import { FakeTagsApi } from './testing';
+import { FakePlacesApi, FakeTagsApi } from './testing';
 import { TimelineApi } from './timeline-api';
 import { type FilterQuery, NO_FILTER } from './timeline-filter';
 import { MAX_LOADS, TimelineStore } from './timeline.store';
@@ -72,6 +74,8 @@ class FakeApi {
 
   /** The tags on the photos. */
   readonly tagged = new FakeTagsApi();
+  /** The places given by hand. */
+  readonly located = new FakePlacesApi();
 
   /** Who is named on the photos, for those a test says. */
   named: Record<string, string[]> = {};
@@ -86,6 +90,7 @@ class FakeApi {
         (!query.favorite || item.favorite) &&
         (!query.q || !!this.found[query.q]?.includes(item.id)) &&
         (query.person ?? []).every((who) => this.named[item.id]?.includes(who)) &&
+        (query.place !== 'none' || !this.located.places[item.id]) &&
         (query.tag ?? []).every((tag) => this.tagged.tags[item.id]?.includes(tag)),
     );
   }
@@ -146,6 +151,7 @@ describe('TimelineStore', () => {
         TimelineStore,
         { provide: TimelineApi, useValue: api },
         { provide: TagsApi, useValue: api.tagged },
+        { provide: PlacesApi, useValue: api.located },
       ],
     });
     return { store: TestBed.inject(TimelineStore), hub: TestBed.inject(UploadHub) };
@@ -1137,10 +1143,12 @@ describe('TimelineStore', () => {
     let tags = 0;
     const retag = () =>
       void TestBed.inject(TagEdits).change(['b'], { add: [`Река ${++tags}`], remove: [] });
+    const spot = () => ({ latitude: 46, longitude: ++tags });
     const tells: [string, () => void][] = [
       ['a tag', retag],
       ['a face', () => TestBed.inject(FaceChanges).tell('b', ['valya'])],
       ['a description or an album', () => TestBed.inject(WordChanges).tell()],
+      ['a place', () => void TestBed.inject(PlaceEdits).change(['b'], spot(), false)],
     ];
 
     it.each(tells)('%s changed: what is found is read again', async (_, tell) => {
@@ -1177,6 +1185,43 @@ describe('TimelineStore', () => {
       await settle();
       expect([api.summary.mock.calls, api.monthPage.mock.calls]).toEqual([[], []]);
     });
+  });
+
+  it('under "no place", a photo given one leaves with its count, and Undo brings it back', async () => {
+    const { store } = setup();
+    store.apply({ ...NO_FILTER, place: 'none' });
+    store.want(['2024-03', '2023-12']);
+    await settle();
+    expect(ids(store)).toEqual(['a', 'b', 'c']);
+    store.toggle('c');
+    const edits = TestBed.inject(PlaceEdits);
+    const { changes } = await edits.change(['b', 'c'], { latitude: 46, longitude: 9 }, false);
+    await settle();
+    expect(ids(store)).toEqual(['a']);
+    expect(store.selectedCount()).toBe(0);
+    expect(store.months().map(({ month, photos }) => [month, photos])).toEqual([['2024-03', 1]]);
+    await edits.undo(changes);
+    await settle();
+    expect(ids(store)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('a photo gone while places are given leaves the timeline', async () => {
+    const { store } = setup();
+    store.apply(NO_FILTER);
+    store.want(['2024-03', '2023-12']);
+    await settle();
+    api.located.gone.add('b');
+    api.data['2024-03'] = api.data['2024-03']!.map((page) => page.filter(({ id }) => id !== 'b'));
+    api.summary.mockClear();
+    const { changes } = await TestBed.inject(PlaceEdits).change(
+      ['a', 'b'],
+      { latitude: 46, longitude: 9 },
+      false,
+    );
+    expect(changes).toHaveLength(2);
+    await settle();
+    expect(ids(store)).toEqual(['a', 'c']);
+    expect(api.summary).toHaveBeenCalledOnce();
   });
 
   describe('tags', () => {

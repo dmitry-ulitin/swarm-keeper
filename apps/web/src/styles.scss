@@ -189,6 +189,31 @@ body {
   );
 }
 
+// A dialog that needs room: the whole screen of a phone, elsewhere as tall as what is in it.
+.sk-full-dialog {
+  @include mat.dialog-overrides(
+    (
+      container-max-width: calc(100vw - 2 * var(--space-4)),
+      container-small-max-width: 100vw,
+    )
+  );
+  inline-size: 40em;
+  max-block-size: calc(100dvh - 2 * var(--space-4));
+}
+
+@media (max-width: 37.5em) {
+  .sk-full-dialog {
+    @include mat.dialog-overrides(
+      (
+        container-shape: 0,
+      )
+    );
+    inline-size: 100vw;
+    block-size: 100dvh;
+    max-block-size: none;
+  }
+}
+
 // An inline image stands on the text's baseline, so an icon sat above the middle of its button.
 mat-icon > svg {
   display: block;

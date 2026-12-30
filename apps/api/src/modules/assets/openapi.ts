@@ -354,9 +354,8 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       place: {
         type: 'object',
         nullable: true,
-        description:
-          'Where it was taken; null when the file does not say. Names are null when none is known',
-        required: ['latitude', 'longitude', 'cell', 'town', 'region', 'country'],
+        description: 'Where it was taken; null when nobody says. Names are null when none is known',
+        required: ['latitude', 'longitude', 'cell', 'town', 'region', 'country', 'byHand'],
         properties: {
           latitude: { type: 'number' },
           longitude: { type: 'number' },
@@ -368,6 +367,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
           town: { allOf: [ref('PlaceName')], nullable: true },
           region: { allOf: [ref('PlaceName')], nullable: true },
           country: { allOf: [ref('PlaceName')], nullable: true },
+          byHand: { type: 'boolean', description: 'Given by a person, not read from the file' },
         },
       },
       canDelete: { type: 'boolean', description: 'Whether the caller may move it to the trash' },

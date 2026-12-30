@@ -10,7 +10,7 @@ export interface Cells {
   cells: readonly { x: number; y: number }[];
 }
 
-/** The level of `photo_meta.x24` and `y24`: cells of about two metres. */
+/** The level of `x24` and `y24` in `photo_meta` and `asset_place`: cells of about two metres. */
 export const MAX_LEVEL = 24;
 /** A circle of the map takes in at most the cells around its own. */
 export const MAX_CELLS = 9;
@@ -42,12 +42,16 @@ export function cellsText({ level, cells }: Cells): string {
   return `${level}.${sorted.map(({ x, y }) => `${x}.${y}`).join('_')}`;
 }
 
-/** Whether the row of `photo_meta` lies in one of the cells; ranges, for its index. */
-export function inCells({ level, cells }: Cells): RawBuilder<boolean> {
+/** Whether the row of the table lies in one of the cells; ranges, for its index. */
+export function inCells(
+  { level, cells }: Cells,
+  table: 'photo_meta' | 'asset_place',
+): RawBuilder<boolean> {
+  const [x24, y24] = [sql.ref(`${table}.x24`), sql.ref(`${table}.y24`)];
   const size = 2 ** (MAX_LEVEL - level);
   const inside = cells.map(
-    ({ x, y }) => sql`(photo_meta.x24 between ${x * size}::int and ${(x + 1) * size - 1}::int
-      and photo_meta.y24 between ${y * size}::int and ${(y + 1) * size - 1}::int)`,
+    ({ x, y }) => sql`(${x24} between ${x * size}::int and ${(x + 1) * size - 1}::int
+      and ${y24} between ${y * size}::int and ${(y + 1) * size - 1}::int)`,
   );
   return sql<boolean>`(${sql.join(inside, sql` or `)})`;
 }

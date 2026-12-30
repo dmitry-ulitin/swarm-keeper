@@ -1,5 +1,6 @@
 import { type RawBuilder, type Transaction, sql } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
+import { asFileSays } from './asset-place.js';
 import { visibleAlbums } from './visible-albums.js';
 
 /** A word of a search, and whom and what of the family it names (ids). */
@@ -42,7 +43,7 @@ export function peopleCalled(word: string, people: readonly PersonNames[]): stri
 }
 
 /** The word in any of its forms, or a beginning. Matched against `photo_words(…)`. */
-const query = (word: string) =>
+export const wordQuery = (word: string) =>
   sql`(to_tsquery('russian', ${word}) || to_tsquery('simple', ${`${word}:*`}))`;
 
 /**
@@ -70,7 +71,10 @@ export async function searchPhotos(
     .execute();
   // Only places somebody of the family was at: a word is often the name of some town in the world.
   const { rows: seen } = await sql<{ ids: number[] }>`select coalesce(array_agg(distinct id), '{}')
-    as ids from photo_meta, unnest(array[town_id, region_id, country_id]) as id
+    as ids from (
+      select family_id, town_id, region_id, country_id from photo_meta
+      union all select family_id, town_id, region_id, country_id from asset_place
+    ) as somewhere, unnest(array[town_id, region_id, country_id]) as id
     where family_id = ${ctx.familyId} and id is not null`.execute(trx);
   const placeIds = seen[0]!.ids;
   const hits: WordHits[] = [];
@@ -78,17 +82,17 @@ export async function searchPhotos(
     const tags = await trx
       .selectFrom('tag')
       .where('familyId', '=', ctx.familyId)
-      .where(sql<boolean>`photo_words(name) @@ ${query(word)}`)
+      .where(sql<boolean>`photo_words(name) @@ ${wordQuery(word)}`)
       .select('id')
       .execute();
     const albums = await visibleAlbums(trx, ctx)
-      .where(sql<boolean>`photo_words(album.title) @@ ${query(word)}`)
+      .where(sql<boolean>`photo_words(album.title) @@ ${wordQuery(word)}`)
       .select('album.id')
       .execute();
     const places = await trx
       .selectFrom('place')
       .where('id', '=', sql<number>`any(${placeIds}::int[])`)
-      .where(sql<boolean>`search_words @@ ${query(word)}`)
+      .where(sql<boolean>`search_words @@ ${wordQuery(word)}`)
       .select('id')
       .execute();
     hits.push({
@@ -107,7 +111,7 @@ export async function searchPhotos(
  * whatever the number of words: an asset gathers a bit for each word it has.
  */
 export function hasAllWords(ctx: FamilyContext, hits: readonly WordHits[]): RawBuilder<boolean> {
-  const queries = hits.map(({ word }) => query(word));
+  const queries = hits.map(({ word }) => wordQuery(word));
   const bits = queries.map((q, i) => sql`case when search_words @@ ${q} then ${bit(i)} else 0 end`);
   const sources = [
     sql`select id as asset_id, ${sql.join(bits, sql` | `)} as mask from asset
@@ -143,7 +147,12 @@ export function hasAllWords(ctx: FamilyContext, hits: readonly WordHits[]): RawB
       join asset on asset.blob_id = photo_meta.blob_id
       cross join unnest(array[town_id, region_id, country_id]) as place_id
       join ${places} on hit.id = place_id
-      where photo_meta.family_id = ${ctx.familyId} and asset.family_id = ${ctx.familyId}`);
+      where photo_meta.family_id = ${ctx.familyId} and asset.family_id = ${ctx.familyId}
+        and ${asFileSays}`);
+    sources.push(sql`select asset_place.asset_id, hit.mask from asset_place
+      cross join unnest(array[town_id, region_id, country_id]) as place_id
+      join ${places} on hit.id = place_id
+      where asset_place.family_id = ${ctx.familyId}`);
   }
   return sql<boolean>`asset.id in (
     select asset_id from (${sql.join(sources, sql` union all `)}) as word_hit

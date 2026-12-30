@@ -49,6 +49,7 @@ import {
 } from '../ui';
 import { AddToAlbum } from './add-to-album';
 import { FavoriteStar } from './favorite-star';
+import { PhotoPlacing } from './photo-placing';
 import { PhotoTagging } from './photo-tagging';
 import { PhotosDrop } from './photos-drop';
 import { PhotosFilter } from './photos-filter';
@@ -136,6 +137,7 @@ export class TimelinePage {
   private readonly addToAlbum = inject(AddToAlbum);
   private readonly favorites = inject(FavoriteStar);
   private readonly tagging = inject(PhotoTagging);
+  private readonly placing = inject(PhotoPlacing);
   private readonly map = inject(MapApi);
 
   protected readonly lang = this.appearance.lang;
@@ -614,6 +616,11 @@ export class TimelinePage {
   /** Changes the tags of the selection; what could not be changed stays selected. */
   protected async tagSelection(): Promise<void> {
     this.store.unselect(await this.tagging.selection([...this.store.selected()]));
+  }
+
+  /** Gives the selection a place; what could not be changed stays selected. */
+  protected async placeSelection(): Promise<void> {
+    this.store.unselect(await this.placing.open([...this.store.selected()]));
   }
 
   /** Adds the selection to an album; photos shown to the family on the way flip here too. */

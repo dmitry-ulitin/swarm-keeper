@@ -144,6 +144,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/assets/place': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Give photos and videos a place, or take it away: all of them, or none */
+    post: operations['changeAssetsPlace'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/place/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** How many of these photos have a place, and the places of others of the same day */
+    post: operations['getAssetsPlaceSummary'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/restore': {
     parameters: {
       query?: never;
@@ -961,6 +995,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/map/name': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** What a photo taken at this point would be said to be taken in */
+    get: operations['namePoint'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/map/place': {
     parameters: {
       query?: never;
@@ -987,6 +1038,23 @@ export interface paths {
     };
     /** How many photos have a place, and where */
     get: operations['getMapSummary'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/map/towns': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Towns of the world by the beginning of a name: called exactly so first, then large */
+    get: operations['findTowns'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1504,8 +1572,10 @@ export interface components {
       kind: 'photo' | 'video';
       mime: string;
       originalName: string;
-      /** @description Where it was taken; null when the file does not say. Names are null when none is known */
+      /** @description Where it was taken; null when nobody says. Names are null when none is known */
       place: {
+        /** @description Given by a person, not read from the file */
+        byHand: boolean;
         /**
          * @description Its cell on the map, as the timeline's `place` takes it
          * @example 24.8821760.5710848
@@ -1560,6 +1630,22 @@ export interface components {
     AssetPatch: {
       /** @description Trimmed; an empty text or null takes it away */
       description: string | null;
+    };
+    AssetsPlaceSummary: {
+      /** @description How many of these were given it by a person */
+      byHand: number;
+      /** @description How many of them have a place */
+      placed: number;
+      /** @description Places of other photos of the same days, the nearest in time first */
+      suggestions: {
+        country: components['schemas']['PlaceName'] | null;
+        latitude: number;
+        longitude: number;
+        /** @description Between the photos, by the time as shot */
+        minutes: number;
+        region: components['schemas']['PlaceName'] | null;
+        town: components['schemas']['PlaceName'] | null;
+      }[];
     };
     DeleteResult: {
       deleted: string[];
@@ -2165,10 +2251,39 @@ export interface components {
        */
       status: 'waiting' | 'ready' | 'failed';
     };
+    PlaceChange: {
+      ids: string[];
+      /** @description Null: none by hand; that of the file counts, if it has one */
+      place: components['schemas']['PlacePoint'] | null;
+    };
+    PlaceChangeInput: {
+      /** @description Up to 500 photos in all, each once */
+      changes: components['schemas']['PlaceChange'][];
+      /**
+       * @description Leave alone those that have a place, by hand or by file
+       * @default false
+       */
+      onlyMissing: boolean;
+    };
+    PlaceChangeResult: {
+      /** @description What the changed photos had by hand; as `changes`, it restores them */
+      changed: components['schemas']['PlaceChange'][];
+    };
     /** @description The name of a town, a region or a country; the local one where a language has none */
     PlaceName: {
       en: string;
       ru: string;
+    };
+    /** @description Null: nothing to say, far from every town */
+    PlaceNames: {
+      country: components['schemas']['PlaceName'] | null;
+      region: components['schemas']['PlaceName'] | null;
+      town: components['schemas']['PlaceName'] | null;
+    };
+    /** @description Exactly 0, 0 is no place */
+    PlacePoint: {
+      latitude: number;
+      longitude: number;
     };
     Preferences: {
       /** @enum {string} */
@@ -2351,6 +2466,16 @@ export interface components {
     };
     TimelineSummary: {
       months: components['schemas']['TimelineMonth'][];
+    };
+    TownList: {
+      towns: {
+        country: components['schemas']['PlaceName'] | null;
+        id: number;
+        latitude: number;
+        longitude: number;
+        region: components['schemas']['PlaceName'] | null;
+        town: components['schemas']['PlaceName'] | null;
+      }[];
     };
     TrashItem: components['schemas']['TimelineItem'] & {
       /** Format: date-time */
@@ -2954,6 +3079,88 @@ export interface operations {
       };
       /** @description An error code with params */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  changeAssetsPlace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlaceChangeInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlaceChangeResult'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getAssetsPlaceSummary: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['IdsInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AssetsPlaceSummary'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
         headers: {
           [name: string]: unknown;
         };
@@ -4998,6 +5205,37 @@ export interface operations {
       };
     };
   };
+  namePoint: {
+    parameters: {
+      query: {
+        longitude: number;
+        latitude: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlaceNames'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
   getMapPlace: {
     parameters: {
       query?: {
@@ -5079,6 +5317,36 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MapSummary'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  findTowns: {
+    parameters: {
+      query: {
+        q: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TownList'];
         };
       };
       /** @description An error code with params */

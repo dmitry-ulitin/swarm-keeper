@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
 import { type FamilyContext, FamilyDb } from '../../database/index.js';
+import { placed } from './asset-place.js';
 import { describeRights, mayDescribe } from './describe-rights.js';
 import { isUuid } from './ids.js';
 import { MAX_LEVEL, cellsText } from './place-cells.js';
@@ -37,7 +38,7 @@ export interface AssetDetails {
   durationMs: number | null;
   /** Null when the file names no camera, model or lens. */
   camera: { make: string | null; model: string | null; lens: string | null } | null;
-  /** Where it was taken; the names are null when none is known. Null: the file does not say. */
+  /** Where it was taken; the names are null when none is known. Null: nobody says. */
   place: {
     latitude: number;
     longitude: number;
@@ -46,6 +47,8 @@ export interface AssetDetails {
     town: PlaceName | null;
     region: PlaceName | null;
     country: PlaceName | null;
+    /** Somebody said so, whatever the file says. */
+    byHand: boolean;
   } | null;
   /** The 720p rendition the viewer plays; null for photos. */
   video: { status: 'processing' | 'ready' | 'failed' } | null;
@@ -86,9 +89,10 @@ export class DetailsService {
       row: await visibleAssets(trx, ctx)
         .innerJoin('blob', 'blob.id', 'asset.blobId')
         .leftJoin('photoMeta', 'photoMeta.blobId', 'asset.blobId')
-        .leftJoin('place as town', 'town.id', 'photoMeta.townId')
-        .leftJoin('place as region', 'region.id', 'photoMeta.regionId')
-        .leftJoin('place as country', 'country.id', 'photoMeta.countryId')
+        .leftJoin('assetPlace', 'assetPlace.assetId', 'asset.id')
+        .leftJoin('place as town', (join) => join.on('town.id', '=', placed('town_id')))
+        .leftJoin('place as region', (join) => join.on('region.id', '=', placed('region_id')))
+        .leftJoin('place as country', (join) => join.on('country.id', '=', placed('country_id')))
         .leftJoin('user', 'user.id', 'asset.ownerId')
         .leftJoin('blobDerivative', (join) =>
           join
@@ -118,10 +122,7 @@ export class DetailsService {
           'photoMeta.cameraMake',
           'photoMeta.cameraModel',
           'photoMeta.lens',
-          'photoMeta.latitude',
-          'photoMeta.longitude',
-          'photoMeta.x24',
-          'photoMeta.y24',
+          'assetPlace.assetId as placedByHand',
           'town.nameEn as townEn',
           'town.nameRu as townRu',
           'region.nameEn as regionEn',
@@ -130,6 +131,10 @@ export class DetailsService {
           'country.nameRu as countryRu',
           'blobDerivative.id as rendition',
           sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
+          placed('latitude').as('latitude'),
+          placed('longitude').as('longitude'),
+          placed('x24').as('x24'),
+          placed('y24').as('y24'),
           isFavorite(ctx).as('favorite'),
           tagNames.as('tags'),
         ])
@@ -164,6 +169,7 @@ export class DetailsService {
               town: placeName(row.townEn, row.townRu),
               region: placeName(row.regionEn, row.regionRu),
               country: placeName(row.countryEn, row.countryRu),
+              byHand: row.placedByHand !== null,
             },
       video:
         row.kind === 'video'

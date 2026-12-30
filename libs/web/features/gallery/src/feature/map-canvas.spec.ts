@@ -4,7 +4,7 @@ import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type Bounds, MapCanvas, type MapCircle, type MapView } from '../ui';
+import { type Bounds, MapCanvas, type MapCircle, type MapSpot, type MapView } from '../ui';
 import { FakeMap, UI, fileLoader, literalText } from './testing';
 
 const circle = (place: string, change: Partial<MapCircle> = {}): MapCircle => ({
@@ -21,9 +21,11 @@ const START: MapView = { zoom: 5, latitude: 46, longitude: 9 };
       [marked]="marked()"
       [start]="start"
       [lang]="lang()"
+      [point]="point()"
+      [label]="label()"
       (moved)="moved($event)"
       (picked)="picked($event.place)"
-      (pressed)="pressed()"
+      (pressed)="pressed($event)"
       (failed)="failed($event)"
     />
   }`,
@@ -36,7 +38,9 @@ class Host {
   readonly start = START;
   readonly moved = vi.fn<(to: { view: MapView; area: Bounds }) => void>();
   readonly picked = vi.fn<(place: string) => void>();
-  readonly pressed = vi.fn<() => void>();
+  readonly pressed = vi.fn<(at: MapSpot) => void>();
+  readonly point = signal<MapSpot | null>(null);
+  readonly label = signal<string | undefined>(undefined);
   readonly failed = vi.fn<(why: string) => void>();
   readonly map = viewChild(MapCanvas);
 }
@@ -161,10 +165,58 @@ describe('MapCanvas', () => {
     expect(host.picked).toHaveBeenCalledTimes(2);
   });
 
-  it('the empty map says it was pressed', async () => {
+  it('the empty map says where it was pressed, within 180 degrees and to a hand', async () => {
     const { map, host } = await render();
-    map.events.pressed();
-    expect(host.pressed).toHaveBeenCalledOnce();
+    map.events.pressed({ latitude: 45.812345678, longitude: 9.1 });
+    // A turn around the world farther, both ways.
+    map.events.pressed({ latitude: -1, longitude: 361.5 });
+    map.events.pressed({ latitude: -1, longitude: -190 });
+    // Never as 1e-7.
+    map.events.pressed({ latitude: 0.0000001, longitude: 180 });
+    expect(host.pressed.mock.calls.map(([at]) => at)).toEqual([
+      { latitude: 45.812346, longitude: 9.1 },
+      { latitude: -1, longitude: 1.5 },
+      { latitude: -1, longitude: 170 },
+      { latitude: 0, longitude: -180 },
+    ]);
+  });
+
+  it('a point is kept at its place, moves and goes; it is no button', async () => {
+    const { map, host, el, settle } = await render({ circles: [circle('3.1.1')] });
+    const point = () => el.querySelector<HTMLElement>('[data-test="map-point"]');
+    expect(point()).toBeNull();
+    host.point.set({ latitude: 1, longitude: 2 });
+    await settle();
+    const first = point()!;
+    expect(first.tagName).toBe('SPAN');
+    expect(map.pins.get(first)).toEqual([1, 2]);
+    host.point.set({ latitude: 3, longitude: 4 });
+    await settle();
+    expect([...map.pins.values()]).toEqual([
+      [46, 9],
+      [3, 4],
+    ]);
+    host.point.set(null);
+    await settle();
+    expect(point()).toBeNull();
+    expect([...map.pins.values()]).toEqual([[46, 9]]);
+  });
+
+  it('two on one page have names and ids of their own', async () => {
+    const { host, el, settle } = await render();
+    const other = TestBed.createComponent(Host);
+    other.componentInstance.label.set('Map to choose a place on');
+    document.body.append(other.nativeElement);
+    await other.whenStable();
+    await settle();
+    const box = (of: HTMLElement) => of.querySelector<HTMLElement>('[data-test="map"]')!;
+    const [one, two] = [box(el), box(other.nativeElement)];
+    expect(one.getAttribute('aria-label')).toBe('Map of photos');
+    expect(two.getAttribute('aria-label')).toBe('Map to choose a place on');
+    expect(one.id).toBeTruthy();
+    expect(one.id).not.toBe(two.id);
+    expect(host.point()).toBeNull();
+    other.nativeElement.remove();
   });
 
   it('the focus stays on a circle that comes again, wherever it stands then', async () => {

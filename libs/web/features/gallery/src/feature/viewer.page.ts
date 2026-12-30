@@ -55,6 +55,7 @@ import {
 import { AddToAlbum } from './add-to-album';
 import { FaceAnswers } from './face-answers';
 import { FavoriteStar } from './favorite-star';
+import { PhotoPlacing } from './photo-placing';
 import { PhotoTagging } from './photo-tagging';
 import { PhotoZoom } from './photo-zoom';
 
@@ -206,6 +207,7 @@ export class ViewerPage implements MayLeave {
   });
   private readonly tagsApi = inject(TagsApi);
   private readonly tagging = inject(PhotoTagging);
+  private readonly placing = inject(PhotoPlacing);
   private readonly questions = inject(MatDialog);
   /** The description being typed; null: it is not being edited. */
   protected readonly description = signal<string | null>(null);
@@ -251,6 +253,7 @@ export class ViewerPage implements MayLeave {
     return {
       text: placeLine(place, this.lang()),
       params: { near: place.cell, view: [ON_MAP_ZOOM, ...at].join('/') },
+      byHand: place.byHand,
     };
   });
   protected readonly original = computed(() => `/api/v1/assets/${this.id()}/original`);
@@ -412,6 +415,15 @@ export class ViewerPage implements MayLeave {
     const id = this.store.details()?.id;
     const leaves = this.store.query().tag?.some((tag) => sameTag(tag, name)) === true;
     if (id) void this.tagging.one(id, { add: [], remove: [name] }, leaves);
+  }
+
+  /** The photo stays on the screen, though it may have left the filter with its old place. */
+  protected givePlace(): void {
+    const details = this.store.details();
+    if (!details) return;
+    const { id, place } = details;
+    // What it has is read first, and meanwhile one can page on or close.
+    void this.placing.open([id], place, () => this.alive && this.id() === id);
   }
 
   protected async close(): Promise<void> {

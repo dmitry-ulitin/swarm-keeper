@@ -219,7 +219,7 @@ describe('the place in the details', () => {
     const id = await taken(who, VARENNA);
     const unnamed = {
       ...{ latitude: 46.0103, longitude: 9.2837, cell: cell(VARENNA, 24) },
-      ...{ town: null, region: null, country: null },
+      ...{ town: null, region: null, country: null, byHand: false },
     };
     expect(await place(who, id)).toEqual(unnamed);
     await app.get(NamePlaces).run({ familyId: who.ctx.familyId });

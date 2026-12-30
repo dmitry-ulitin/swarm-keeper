@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { type Params, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -27,7 +28,7 @@ export interface PanelDetails {
  */
 @Component({
   selector: 'sk-info-panel',
-  imports: [MatIconModule, RouterLink, TranslocoPipe],
+  imports: [MatButtonModule, MatIconModule, RouterLink, TranslocoPipe],
   templateUrl: './info-panel.html',
   styleUrl: './info-panel.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,7 +39,10 @@ export class InfoPanel {
   readonly lang = input('en');
 
   /** Where it was taken, and the address of that on the map; null: not known. */
-  readonly place = input<{ text: string; params: Params } | null>(null);
+  readonly place = input<{ text: string; params: Params; byHand: boolean } | null>(null);
+  /** The caller may give the photo a place. */
+  readonly canPlace = input(false);
+  readonly placing = output<void>();
   /** Nobody else is in the family: who sees it is not said. */
   readonly personal = input(false);
   /** The caller's own, which a personal archive need not say either. */

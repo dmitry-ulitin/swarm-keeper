@@ -36,7 +36,7 @@ const PHOTO: AssetDetails = {
 async function render(
   details: AssetDetails,
   lang: 'en' | 'ru' = 'en',
-  look: { personal?: boolean; own?: boolean; place?: object } = {},
+  look: { personal?: boolean; own?: boolean; place?: object; canPlace?: boolean } = {},
 ) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
@@ -60,7 +60,7 @@ async function render(
   const row = (name: string) =>
     el.querySelector(`[data-test="info-${name}"]`)?.textContent?.replace(/\s+/g, ' ').trim() ??
     null;
-  return { el, row };
+  return { el, row, fixture };
 }
 
 describe('InfoPanel', () => {
@@ -81,13 +81,30 @@ describe('InfoPanel', () => {
   it('says where, with a way to the map', async () => {
     expect((await render(PHOTO)).row('place')).toBeNull();
     const params = { near: '24.1.2', view: '14/46.0103/9.2837' };
-    const place = { text: 'Варенна, Ломбардия, Италия', params };
+    const place = { text: 'Варенна, Ломбардия, Италия', params, byHand: false };
     const { el, row } = await render(PHOTO, 'ru', { place });
     expect(row('place')).toBe('Место Варенна, Ломбардия, Италия Показать на карте');
     const link = el.querySelector<HTMLAnchorElement>('[data-test="info-on-map"]')!;
     const url = new URL(link.href);
     expect(url.pathname).toBe('/map');
     expect(Object.fromEntries(url.searchParams)).toEqual(params);
+  });
+
+  it('a place can be changed or set by whoever may; one given by hand says so', async () => {
+    const place = { text: 'Varenna, Italy', params: {}, byHand: true };
+    expect((await render(PHOTO, 'en', { place })).row('place')).toMatch(
+      /^Place Varenna, Italy Given by hand ?Show on map$/,
+    );
+    const { el, row } = await render(PHOTO, 'en', { place, canPlace: true });
+    expect(row('place')).toMatch(/^Place Varenna, Italy Given by hand ?Show on map ?Change$/);
+    const button = el.querySelector<HTMLElement>('[data-test="info-set-place"]')!;
+    expect(button.getAttribute('aria-label')).toBe('Change place');
+    const none = await render(PHOTO, 'ru', { canPlace: true });
+    expect(none.row('place')).toBe('Место Указать место');
+    let pressed = 0;
+    none.fixture.componentInstance.placing.subscribe(() => pressed++);
+    none.el.querySelector<HTMLElement>('[data-test="info-set-place"]')!.click();
+    expect(pressed).toBe(1);
   });
 
   it('rows in ru, with a former member and no camera or capture time', async () => {

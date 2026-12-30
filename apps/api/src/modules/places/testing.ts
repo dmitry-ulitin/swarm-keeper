@@ -43,6 +43,15 @@ export function placeKit(env: () => { app: INestApplication; db: Database; auth:
         .execute(),
     );
 
+  /** A place given by hand, straight into the database; nobody has named it yet. */
+  const givePlace = (who: Pick<Person, 'ctx'>, assetId: string, [latitude, longitude]: Spot) =>
+    kit.inFamily(who, (trx) =>
+      trx
+        .insertInto('assetPlace')
+        .values({ assetId, familyId: who.ctx.familyId, latitude, longitude })
+        .execute(),
+    );
+
   /** A ready photo for each of the spots, all at once. */
   const seedSpots = (who: Pick<Person, 'ctx'>, spots: readonly (Spot | null)[]) =>
     kit.inFamily(who, async (trx) => {
@@ -78,7 +87,7 @@ export function placeKit(env: () => { app: INestApplication; db: Database; auth:
         .execute();
     });
 
-  return { ...kit, startPlacesApp, place, seedSpots };
+  return { ...kit, startPlacesApp, place, givePlace, seedSpots };
 }
 
 /** Loads the small list of the fixtures, as `version`. */

@@ -25,14 +25,24 @@ import {
   type MapCircle,
   type MapEngine,
   type MapFailure,
+  type MapSpot,
   type MapView,
 } from './map-engine';
 import { MAP_COLORS, type MapColor, type MapStyle, mapStyle } from './map-style';
 
 /** A press that has gone farther than this, in px, was a drag of the map. */
 const DRAG_PX = 5;
+/** Digits of a degree: a tenth of a meter. */
+const DIGITS = 6;
 /** Circles of this many are larger. */
 const MANY = 100;
+
+/** There may be two on a page: over the map of photos a dialog has its own. */
+let count = 0;
+
+const rounded = (degrees: number): number => Number(degrees.toFixed(DIGITS));
+/** Within 180 degrees, whatever turn around the world the map is on. */
+const wrapped = (longitude: number): number => ((((longitude + 180) % 360) + 360) % 360) - 180;
 
 /**
  * The map with a circle for the photos and videos near each other. The circles are our own
@@ -52,16 +62,21 @@ export class MapCanvas {
   readonly marked = input<readonly string[]>([]);
   readonly start = input.required<MapView | Bounds>();
   readonly lang = input.required<'en' | 'ru'>();
+  /** Marked on the map, for the eye only. */
+  readonly point = input<MapSpot | null>(null);
+  /** What the map is called, translated; unless given, the map of photos. */
+  readonly label = input<string>();
   /** Where the map is, once it is there and whenever it has come to rest. */
   readonly moved = output<{ view: MapView; area: Bounds }>();
   readonly picked = output<MapCircle>();
-  /** The map was pressed beside the circles. */
-  readonly pressed = output<void>();
+  /** Where the map was pressed, beside the circles. */
+  readonly pressed = output<MapSpot>();
   readonly failed = output<MapFailure>();
 
   private readonly open = inject(MAP_ENGINE);
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
+  private readonly mark = viewChild<ElementRef<HTMLElement>>('mark');
   private readonly buttons = viewChildren<ElementRef<HTMLElement>>('button');
   private readonly engine = signal<MapEngine | null>(null);
   private readonly area = signal<Bounds | null>(null);
@@ -74,7 +89,7 @@ export class MapCanvas {
   private held: string | null = null;
 
   /** The engine's canvas goes by the name of the box. */
-  protected readonly id = 'sk-map';
+  protected readonly id = `sk-map-${count++}`;
   /** Where a press on a circle began. */
   protected down: { clientX: number; clientY: number } | null = null;
   /** Previews that did not load. */
@@ -124,6 +139,11 @@ export class MapCanvas {
       const circles = this.circles();
       if (engine) this.pinAll(engine, buttons, circles);
       this.keepFocus(buttons);
+    });
+    afterRenderEffect((onCleanup) => {
+      const [engine, mark, point] = [this.engine(), this.mark(), this.point()];
+      if (!engine || !mark || !point) return;
+      onCleanup(engine.pin(mark.nativeElement, point.latitude, point.longitude));
     });
   }
 
@@ -177,7 +197,10 @@ export class MapCanvas {
   private async load(): Promise<void> {
     const engine = await this.open(this.host().nativeElement, this.start(), this.style(), {
       moved: () => this.tell(),
-      pressed: () => this.pressed.emit(),
+      pressed: ({ latitude, longitude }) => {
+        const at = { latitude: rounded(latitude), longitude: rounded(wrapped(longitude)) };
+        this.pressed.emit(at);
+      },
       failed: (why) => this.fail(why),
     }).catch(() => null);
     if (this.gone) engine?.destroy();

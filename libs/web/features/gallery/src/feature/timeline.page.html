@@ -47,6 +47,8 @@
             (favorite)="starSelection($event)"
             [canTag]="canUpload()"
             (tag)="tagSelection()"
+            [canPlace]="canUpload()"
+            (place)="placeSelection()"
             (clear)="store.clearSelection()"
             (addToAlbum)="addSelection()"
             (delete)="deleteSelection()"

@@ -47,6 +47,13 @@ describe('readGeoNames', () => {
     expect(byName(rows, 'country', 'Russia')?.nameRu).toBe('Россия');
   });
 
+  it('knows how many live in a town', async () => {
+    const rows = await readGeoNames(fixture('map/places'));
+    expect(byName(rows, 'town', 'Varenna')?.population).toBe(764);
+    expect(byName(rows, 'region', 'Lombardy')?.population).toBe(0);
+    expect(byName(rows, 'country', 'Italy')?.population).toBe(0);
+  });
+
   it('leaves city districts out', async () => {
     const rows = await readGeoNames(fixture('map/places'));
     expect(byName(rows, 'town', 'Trastevere')).toBeUndefined();
@@ -110,6 +117,9 @@ describe('loadPlaces', () => {
         .map(({ id }) => id)
         .sort((a, b) => a - b),
     );
+    await loadPlaces(owner, rows, 'three');
+    const rome = db.selectFrom('place').where('name', '=', 'Rome').select('population');
+    expect(await rome.executeTakeFirst()).toEqual({ population: 2318895 });
     await expect(db.deleteFrom('place').execute()).rejects.toThrow('permission denied');
   });
 });

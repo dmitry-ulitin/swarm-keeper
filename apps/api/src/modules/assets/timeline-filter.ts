@@ -2,9 +2,10 @@ import { BadRequestException, applyDecorators } from '@nestjs/common';
 import { ApiQuery } from '@nestjs/swagger';
 import { type Transaction, sql } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
+import { takenIn, withoutPlace } from './asset-place.js';
 import { isUuid } from './ids.js';
 import { parseText } from './parse-text.js';
-import { type Cells, MAX_CELLS, MAX_LEVEL, inCells, parseCells } from './place-cells.js';
+import { type Cells, MAX_CELLS, MAX_LEVEL, parseCells } from './place-cells.js';
 import { type WordHits, hasAllWords, searchPhotos } from './photo-search.js';
 import { searchWords } from './search-words.js';
 import { type Visibility, visibleAssets } from './visibility.js';
@@ -161,12 +162,6 @@ const hasTag = (ctx: FamilyContext, name: string) => sql<boolean>`exists (
     select tag.id from tag
     where tag.family_id = ${ctx.familyId} and lower(tag.name) = lower(${name})))`;
 
-/** Whether the row's file says where it was taken: in one of the cells, or, for null, anywhere. */
-const takenIn = (cells: Cells | null) => sql<boolean>`exists (
-  select from photo_meta
-  where photo_meta.blob_id = asset.blob_id
-    and ${cells ? inCells(cells) : sql`photo_meta.x24 is not null`})`;
-
 /**
  * The timeline's photos and videos the caller may see that match `filter`, which only narrows
  * them. Use inside `FamilyDb.run`.
@@ -185,8 +180,8 @@ export function matchingAssets(trx: Transaction<DB>, ctx: FamilyContext, filter:
     .$if(person.length > 0, (query) => query.where('asset.kind', '=', 'photo'));
   for (const id of person) seen = seen.where(shows(ctx, id));
   for (const name of tag) seen = seen.where(hasTag(ctx, name));
-  if (place === 'none') seen = seen.where(sql<boolean>`not ${takenIn(null)}`);
-  else if (place) seen = seen.where(takenIn(place));
+  if (place === 'none') seen = seen.where(withoutPlace);
+  else if (place) seen = seen.where(takenIn(ctx, place));
   if (search.length > 0) seen = seen.where(hasAllWords(ctx, search));
   return seen;
 }

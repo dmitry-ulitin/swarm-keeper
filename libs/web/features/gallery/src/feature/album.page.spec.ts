@@ -24,6 +24,7 @@ import {
 } from '../data-access';
 import { ConfirmAlbumDeleteDialog, ConfirmTrashDialog, SharePrivateDialog } from '../ui';
 import { AlbumPage } from './album.page';
+import { PhotoPlacing } from './photo-placing';
 import { PhotoTagging } from './photo-tagging';
 import { FEATURE, UI, anAlbum, fileLoader, literalText, tile } from './testing';
 
@@ -108,6 +109,7 @@ async function render(
     personal?: boolean;
     /** The ids done with, once Tags has asked. */
     tagging?: (ids: readonly string[]) => Promise<string[]>;
+    placing?: (ids: readonly string[]) => Promise<string[]>;
   } = {},
 ) {
   TestBed.resetTestingModule();
@@ -139,6 +141,7 @@ async function render(
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: FavoriteMarks, useValue: { set: marks } },
       { provide: PhotoTagging, useValue: { selection: o.tagging ?? (async () => []) } },
+      { provide: PhotoPlacing, useValue: { open: o.placing ?? (async () => []) } },
       {
         provide: AuthService,
         useValue: {
@@ -342,6 +345,19 @@ describe('AlbumPage', () => {
     await r.click('selection-more');
     await r.click('selection-tags');
     expect(tagging).toHaveBeenCalledExactlyOnceWith(['x', 'y']);
+    expect([...r.store.selected()]).toEqual(['y']);
+  });
+
+  it('Place is in More beside Tags; what is done with is let go', async () => {
+    const placing = vi.fn(async () => ['x']);
+    const items = [item('x'), item('y')];
+    const r = await render({ items, placing, permissions: ['asset:read', 'asset:create'] });
+    r.store.toggle('x');
+    r.store.toggle('y');
+    await r.settle();
+    await r.click('selection-more');
+    await r.click('selection-place');
+    expect(placing).toHaveBeenCalledExactlyOnceWith(['x', 'y']);
     expect([...r.store.selected()]).toEqual(['y']);
   });
 

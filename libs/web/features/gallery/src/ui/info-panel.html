@@ -20,15 +20,39 @@
       </dd>
     </div>
   }
-  @if (place(); as where) {
+  @if (place() || canPlace()) {
     <div class="row" data-test="info-place">
       <mat-icon svgIcon="location_on" aria-hidden="true" />
       <dt>{{ 'gallery.viewer.panel.place' | transloco }}</dt>
       <dd>
-        {{ where.text }}
-        <a class="link" routerLink="/map" [queryParams]="where.params" data-test="info-on-map">{{
-          'gallery.viewer.panel.onMap' | transloco
-        }}</a>
+        @if (place(); as where) {
+          {{ where.text }}
+          @if (where.byHand) {
+            <span class="sub" data-test="info-by-hand">{{
+              'gallery.viewer.panel.byHand' | transloco
+            }}</span>
+          }
+          <a class="link" routerLink="/map" [queryParams]="where.params" data-test="info-on-map">{{
+            'gallery.viewer.panel.onMap' | transloco
+          }}</a>
+        }
+        @if (canPlace()) {
+          <button
+            matButton="outlined"
+            type="button"
+            class="set-place"
+            data-test="info-set-place"
+            [attr.aria-label]="
+              place() ? ('gallery.viewer.panel.changePlaceLabel' | transloco) : null
+            "
+            (click)="placing.emit()"
+          >
+            {{
+              (place() ? 'gallery.viewer.panel.changePlace' : 'gallery.viewer.panel.setPlace')
+                | transloco
+            }}
+          </button>
+        }
       </dd>
     </div>
   }
