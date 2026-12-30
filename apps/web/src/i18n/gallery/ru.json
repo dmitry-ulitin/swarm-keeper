@@ -207,7 +207,11 @@
       "formerMember": "Бывший участник",
       "visibleTo": "Кто видит",
       "onlyYou": "Только вы",
-      "wholeFamily": "Вся семья"
+      "wholeFamily": "Вся семья",
+      "changePlace": "Изменить",
+      "changePlaceLabel": "Изменить место",
+      "setPlace": "Указать место",
+      "byHand": "Указано вручную"
     },
     "delete": "Переместить в корзину",
     "share": "Показать семье",
@@ -268,6 +272,7 @@
     "favorite": "В избранное",
     "unfavorite": "Убрать из избранного",
     "tags": "Теги",
+    "place": "Место",
     "share": "Показать семье",
     "hide": "Сделать личными",
     "addToAlbum": "В альбом",

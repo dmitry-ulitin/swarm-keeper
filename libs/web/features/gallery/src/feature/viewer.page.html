@@ -327,6 +327,8 @@
           [details]="details"
           [lang]="lang()"
           [place]="place()"
+          [canPlace]="details.canDescribe"
+          (placing)="givePlace()"
           [personal]="personal()"
           [own]="details.canChangeVisibility"
         >

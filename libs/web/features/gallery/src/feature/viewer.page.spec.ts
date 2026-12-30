@@ -25,6 +25,8 @@ import {
   PANEL_KEY,
   PRELOAD,
   PhotoFacesStore,
+  PlaceEdits,
+  PlacesApi,
   TimelineApi,
   TimelineStore,
   VIEWER_POLL_MS,
@@ -32,9 +34,10 @@ import {
   ViewerStore,
 } from '../data-access';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
-import { FakeTagsApi } from '../data-access/testing';
+import { FakePlacesApi, FakeTagsApi } from '../data-access/testing';
 import { LeaveDescriptionDialog } from '../ui';
 import { GALLERY_ROUTES } from './gallery.routes';
+import { PhotoPlacing } from './photo-placing';
 import { FEATURE, UI, anAlbum, fileLoader, literalText } from './testing';
 import { ViewerPage } from './viewer.page';
 import { AddToAlbum } from './add-to-album';
@@ -86,6 +89,7 @@ class FakeApi {
     z: { previous: 'y', next: null, canRemove: false, isCover: false },
   };
   readonly tagged = new FakeTagsApi();
+  readonly located = new FakePlacesApi();
   describe = vi.fn(async (id: string, description: string | null) => details(id, { description }));
   /** What is private, in the timeline's order: what a filter by it pages through. */
   own = ['a', 'b', 'c'];
@@ -131,6 +135,7 @@ async function open(
     permissions?: string[];
     personal?: boolean;
     add?: { run: ReturnType<typeof vi.fn> };
+    placing?: ReturnType<typeof vi.fn>;
     /** The timeline's filter. */
     query?: FilterQuery;
     /** The answer to whether to leave what is typed. */
@@ -230,6 +235,8 @@ async function open(
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: MatDialog, useValue: { open: asked } },
       { provide: TagsApi, useValue: api.tagged },
+      { provide: PlacesApi, useValue: api.located },
+      { provide: PhotoPlacing, useValue: { open: o.placing ?? vi.fn(async () => []) } },
       { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: TimelineStore, useValue: timeline },
       { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
@@ -1253,6 +1260,55 @@ describe('ViewerPage', () => {
       const v = await informed('/photos/b', { api });
       expect(v.q('info-panel')).not.toBeNull();
       expect([v.q('photo-description'), v.q('photo-tags')]).toEqual([null, null]);
+    });
+
+    it('the place is changed by whoever may describe the photo, who stays where they are', async () => {
+      const api = new FakeApi();
+      const names = { town: { en: 'Como', ru: 'Комо' }, region: null, country: null };
+      const spot = { latitude: 45.81, longitude: 9.08 };
+      api.detailsOf['b'] = async () =>
+        details('b', {
+          place: api.located.places['b']
+            ? { ...spot, ...names, cell: '24.9.7', byHand: true }
+            : null,
+        });
+      const placing = vi.fn(async (ids: string[], _now: unknown) => {
+        void _now;
+        await TestBed.inject(PlaceEdits).change(ids, spot, false);
+        return ids;
+      });
+      const query = { place: 'none' };
+      const v = await informed('/photos/b?place=none', { api, placing, query });
+      expect(v.q('info-place')!.textContent).toContain('Set place');
+      await click(v, 'info-set-place');
+      await v.settle();
+      expect(placing).toHaveBeenCalledExactlyOnceWith(['b'], null);
+      expect(v.router.url).toBe('/photos/b?place=none');
+      expect(v.q('info-place')!.textContent).toMatch(/Como[^]*Given by hand[^]*Change/);
+      await click(v, 'info-set-place');
+      expect(placing.mock.lastCall![1]).toMatchObject({ ...spot, ...names });
+      // It has left the timeline beneath.
+      await v.key('Escape');
+      expect(v.timeline.reveal).toHaveBeenCalledExactlyOnceWith('c');
+    });
+
+    it('nobody else is offered to change the place', async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = async () => details('b', { canDescribe: false });
+      const v = await informed('/photos/b', { api });
+      expect(v.q('info-place')).toBeNull();
+    });
+
+    it('keys in the dialog of the place are its own', async () => {
+      const v = await informed('/photos/b');
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      const map = dialog.appendChild(document.createElement('canvas'));
+      document.body.append(dialog);
+      for (const k of ['ArrowRight', '+', 'Delete', 'Escape']) await v.key(k, {}, map);
+      dialog.remove();
+      expect(v.router.url).toBe('/photos/b');
+      expect(v.api.deleteAssets).not.toHaveBeenCalled();
     });
 
     it('a video has both too', async () => {

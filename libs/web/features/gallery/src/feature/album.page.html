@@ -139,6 +139,8 @@
           (favorite)="starSelection($event)"
           [canTag]="canTag()"
           (tag)="tagSelection()"
+          [canPlace]="canTag()"
+          (place)="placeSelection()"
           (clear)="store.clearSelection()"
           (remove)="removeSelection()"
           (delete)="deleteSelection()"

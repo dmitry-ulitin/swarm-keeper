@@ -90,6 +90,23 @@ describe('SelectionBar', () => {
     expect(pressed).toBe(1);
   });
 
+  it('offers Place beside Tags', async () => {
+    const el = await render(true, { canTag: true, canPlace: true, canDelete: false });
+    let pressed = 0;
+    (el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    const items = [...document.querySelectorAll<HTMLElement>('.mat-mdc-menu-panel [data-test]')];
+    expect(items.map((i) => i.dataset['test'])).toEqual([
+      'selection-tags',
+      'selection-place',
+      'selection-share',
+    ]);
+    expect(items[1]!.textContent.trim()).toBe('Место');
+    lastBar!.componentInstance.place.subscribe(() => pressed++);
+    items[1]!.click();
+    expect(pressed).toBe(1);
+  });
+
   it('offers Make a document above the divider only when every selected item may become one', async () => {
     const without = await render(true);
     (without.querySelector('[data-test="selection-more"]') as HTMLElement).click();
