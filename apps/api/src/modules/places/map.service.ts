@@ -11,6 +11,7 @@ import {
   matchingAssets,
   parseFilter,
   placeName,
+  placed,
   resolveFilter,
 } from '../assets/index.js';
 import { type Bounds, latitudeOf, longitudeOf, tightest } from './bounds.js';
@@ -57,9 +58,9 @@ export class MapService {
       const photos = await this.photos(trx, ctx, asked);
       const { rows } = await sql<Column>`select ${COLUMN} as "column", ${EXTENT}
         from (${photos}) as photo group by 1`.execute(trx);
-      const placed = rows.filter(({ column }) => column !== null);
+      const somewhere = rows.filter(({ column }) => column !== null);
       const unplaced = rows.find(({ column }) => column === null)?.count ?? 0;
-      return { placed: total(placed), unplaced, bounds: boundsOf(placed) };
+      return { placed: total(somewhere), unplaced, bounds: boundsOf(somewhere) };
     });
   }
 
@@ -121,8 +122,16 @@ export class MapService {
           .onRef('photoMeta.blobId', '=', 'asset.blobId')
           .on('photoMeta.familyId', '=', ctx.familyId),
       )
-      .select(['asset.id', 'asset.sortAt', 'asset.status', 'photoMeta.x24', 'photoMeta.y24'])
-      .select(['photoMeta.townId', 'photoMeta.regionId', 'photoMeta.countryId']);
+      .leftJoin('assetPlace', (join) =>
+        join
+          .onRef('assetPlace.assetId', '=', 'asset.id')
+          .on('assetPlace.familyId', '=', ctx.familyId),
+      )
+      .select(['asset.id', 'asset.sortAt', 'asset.status'])
+      .select([placed('x24').as('x24'), placed('y24').as('y24')])
+      .select(placed('town_id').as('townId'))
+      .select(placed('region_id').as('regionId'))
+      .select(placed('country_id').as('countryId'));
   }
 }
 

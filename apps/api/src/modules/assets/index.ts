@@ -56,6 +56,7 @@ export {
 export { requestPlaces } from './place-request.js';
 export { dataDir } from './data-dir.js';
 export { MAX_LEVEL, cellsText } from './place-cells.js';
+export { placed } from './asset-place.js';
 export { type PlaceName, placeName } from './place-names.js';
 export {
   ApiTimelineFilter,

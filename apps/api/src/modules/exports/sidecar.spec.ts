@@ -91,7 +91,7 @@ describe('sidecars', () => {
       uploadedAt: '2026-01-02T03:04:05.000Z',
       uploadedBy: name,
       visibility: 'family',
-      location: { latitude: 55.75, longitude: 37.5, altitude: 150 },
+      location: { latitude: 55.75, longitude: 37.5, altitude: 150, byHand: false },
       camera: { make: 'Apple', model: 'iPhone 15', lens: null },
       albums: ['Trip'],
       description: 'Дед чинит лодку\nна Волге',
@@ -99,6 +99,27 @@ describe('sidecars', () => {
       people: ['Бабушка'],
       faces: [],
       document: null,
+    });
+  });
+
+  it('a place given by hand stands for that of the file, and says so', async () => {
+    const me = await newFamily().person();
+    const camera = { make: 'Apple', model: 'iPhone 15', lens: null };
+    const { id, blobId } = await seed(me, { camera });
+    await app.get(FamilyDb).run(me.ctx, async (trx) => {
+      await trx
+        .updateTable('photoMeta')
+        .set({ latitude: 55.75, longitude: 37.5, altitude: 150 })
+        .where('blobId', '=', blobId)
+        .execute();
+      await trx
+        .insertInto('assetPlace')
+        .values({ assetId: id, familyId: me.ctx.familyId, latitude: 46, longitude: 9.25 })
+        .execute();
+    });
+    expect(await read(me, id)).toMatchObject({
+      location: { latitude: 46, longitude: 9.25, altitude: null, byHand: true },
+      camera,
     });
   });
 

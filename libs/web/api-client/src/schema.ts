@@ -1504,8 +1504,10 @@ export interface components {
       kind: 'photo' | 'video';
       mime: string;
       originalName: string;
-      /** @description Where it was taken; null when the file does not say. Names are null when none is known */
+      /** @description Where it was taken; null when nobody says. Names are null when none is known */
       place: {
+        /** @description Given by a person, not read from the file */
+        byHand: boolean;
         /**
          * @description Its cell on the map, as the timeline's `place` takes it
          * @example 24.8821760.5710848

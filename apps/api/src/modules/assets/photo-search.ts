@@ -1,5 +1,6 @@
 import { type RawBuilder, type Transaction, sql } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
+import { asFileSays } from './asset-place.js';
 import { visibleAlbums } from './visible-albums.js';
 
 /** A word of a search, and whom and what of the family it names (ids). */
@@ -70,7 +71,10 @@ export async function searchPhotos(
     .execute();
   // Only places somebody of the family was at: a word is often the name of some town in the world.
   const { rows: seen } = await sql<{ ids: number[] }>`select coalesce(array_agg(distinct id), '{}')
-    as ids from photo_meta, unnest(array[town_id, region_id, country_id]) as id
+    as ids from (
+      select family_id, town_id, region_id, country_id from photo_meta
+      union all select family_id, town_id, region_id, country_id from asset_place
+    ) as somewhere, unnest(array[town_id, region_id, country_id]) as id
     where family_id = ${ctx.familyId} and id is not null`.execute(trx);
   const placeIds = seen[0]!.ids;
   const hits: WordHits[] = [];
@@ -143,7 +147,12 @@ export function hasAllWords(ctx: FamilyContext, hits: readonly WordHits[]): RawB
       join asset on asset.blob_id = photo_meta.blob_id
       cross join unnest(array[town_id, region_id, country_id]) as place_id
       join ${places} on hit.id = place_id
-      where photo_meta.family_id = ${ctx.familyId} and asset.family_id = ${ctx.familyId}`);
+      where photo_meta.family_id = ${ctx.familyId} and asset.family_id = ${ctx.familyId}
+        and ${asFileSays}`);
+    sources.push(sql`select asset_place.asset_id, hit.mask from asset_place
+      cross join unnest(array[town_id, region_id, country_id]) as place_id
+      join ${places} on hit.id = place_id
+      where asset_place.family_id = ${ctx.familyId}`);
   }
   return sql<boolean>`asset.id in (
     select asset_id from (${sql.join(sources, sql` union all `)}) as word_hit

@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DATABASE, type Database, FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
 import { requestPlaces } from '../assets/index.js';
 import { JobsService } from '../jobs/index.js';
-import { placesVersion, toName } from './name-places.js';
+import { anyToName, placesVersion } from './name-places.js';
 
 /**
  * Hourly and when a worker starts: asks for the places of families with photos the present list
@@ -28,8 +28,7 @@ export class PlacesSafetyNet {
     const families = await this.db.selectFrom('organization').select('id').execute();
     for (const { id: familyId } of families) {
       await this.familyDb.run({ familyId, userId: SYSTEM_ACTOR }, async (trx) => {
-        const waits = await toName(trx, version).select('blobId').limit(1).executeTakeFirst();
-        if (waits) await requestPlaces(trx, this.jobs, familyId);
+        if (await anyToName(trx, version)) await requestPlaces(trx, this.jobs, familyId);
       });
     }
   }
