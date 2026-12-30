@@ -1309,7 +1309,7 @@ describe('ViewerPage', () => {
       const placed = (id: string) =>
         details(id, {
           place: {
-            ...{ latitude: 46.01034, longitude: 9.2837, cell: '24.9.7' },
+            ...{ latitude: 46.01034, longitude: 9.2837, cell: '24.9.7', byHand: false },
             ...{ town: { en: 'Varenna', ru: 'Варенна' }, region: null, country: null },
           },
         });

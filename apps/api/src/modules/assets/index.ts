@@ -2,9 +2,15 @@ export { AssetsModule } from './assets.module.js';
 export { ASSETS_SCHEMAS, ApiErrors, ref } from './openapi.js';
 export { anyOf, isUuid } from './ids.js';
 export { searchWords } from './search-words.js';
+export { wordQuery } from './photo-search.js';
 export { visibleAlbums } from './visible-albums.js';
 export { parseText } from './parse-text.js';
-export { type DescribeRights, describeRights, mayDescribe } from './describe-rights.js';
+export {
+  type DescribeRights,
+  describeRights,
+  lockToDescribe,
+  mayDescribe,
+} from './describe-rights.js';
 export { tagNames } from './tag-names.js';
 export { contentDisposition } from './content-disposition.js';
 export { PurgeService, orphanKeys } from './trash/purge.service.js';

@@ -1,12 +1,7 @@
-import {
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
-import { describeRights, mayDescribe, visibleAssets } from '../assets/index.js';
+import { lockToDescribe, visibleAssets } from '../assets/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { createTags, renameTag } from './links.js';
 import { MAX_TAGS } from './tag-input.js';
@@ -85,7 +80,7 @@ export class TagsService {
     remove: string[],
   ): Promise<TagChangeResult> {
     return this.familyDb.run(ctx, async (trx) => {
-      await this.lock(trx, ctx, ids);
+      await lockToDescribe(trx, ctx, ids);
       await createTags(trx, ctx, add);
       const adding = await this.tagsNamed(trx, add);
       const removing = (await this.tagsNamed(trx, remove)).filter(
@@ -134,24 +129,6 @@ export class TagsService {
         [...names].flatMap(([name, on]) => (on.length > 0 ? [{ name, ids: on }] : []));
       return { added: list(added), removed: list(removed) };
     });
-  }
-
-  /** Locks the photos for the rest of the transaction, in one order whatever the request's. */
-  private async lock(trx: Transaction<DB>, ctx: FamilyContext, ids: string[]): Promise<void> {
-    const rows = await visibleAssets(trx, ctx)
-      .where('asset.familyId', '=', ctx.familyId)
-      .where('asset.kind', 'in', ['photo', 'video'])
-      .where('asset.id', 'in', ids)
-      .select(['asset.id', 'asset.ownerId', 'asset.visibility'])
-      .orderBy('asset.id')
-      .forUpdate()
-      .execute();
-    const found = new Map(rows.map((row) => [row.id, row]));
-    const missing = ids.find((id) => !found.has(id));
-    if (missing) throw new NotFoundException({ code: 'NOT_FOUND', params: { id: missing } });
-    const rights = await describeRights(trx, ctx);
-    const refused = ids.find((id) => !mayDescribe(ctx, rights, found.get(id)!));
-    if (refused) throw new ForbiddenException({ code: 'FORBIDDEN', params: { id: refused } });
   }
 
   /** The family's tags of these names, each once, in the first spelling asked for. */

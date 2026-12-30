@@ -43,7 +43,7 @@ export function peopleCalled(word: string, people: readonly PersonNames[]): stri
 }
 
 /** The word in any of its forms, or a beginning. Matched against `photo_words(…)`. */
-const query = (word: string) =>
+export const wordQuery = (word: string) =>
   sql`(to_tsquery('russian', ${word}) || to_tsquery('simple', ${`${word}:*`}))`;
 
 /**
@@ -82,17 +82,17 @@ export async function searchPhotos(
     const tags = await trx
       .selectFrom('tag')
       .where('familyId', '=', ctx.familyId)
-      .where(sql<boolean>`photo_words(name) @@ ${query(word)}`)
+      .where(sql<boolean>`photo_words(name) @@ ${wordQuery(word)}`)
       .select('id')
       .execute();
     const albums = await visibleAlbums(trx, ctx)
-      .where(sql<boolean>`photo_words(album.title) @@ ${query(word)}`)
+      .where(sql<boolean>`photo_words(album.title) @@ ${wordQuery(word)}`)
       .select('album.id')
       .execute();
     const places = await trx
       .selectFrom('place')
       .where('id', '=', sql<number>`any(${placeIds}::int[])`)
-      .where(sql<boolean>`search_words @@ ${query(word)}`)
+      .where(sql<boolean>`search_words @@ ${wordQuery(word)}`)
       .select('id')
       .execute();
     hits.push({
@@ -111,7 +111,7 @@ export async function searchPhotos(
  * whatever the number of words: an asset gathers a bit for each word it has.
  */
 export function hasAllWords(ctx: FamilyContext, hits: readonly WordHits[]): RawBuilder<boolean> {
-  const queries = hits.map(({ word }) => query(word));
+  const queries = hits.map(({ word }) => wordQuery(word));
   const bits = queries.map((q, i) => sql`case when search_words @@ ${q} then ${bit(i)} else 0 end`);
   const sources = [
     sql`select id as asset_id, ${sql.join(bits, sql` | `)} as mask from asset

@@ -51,7 +51,7 @@ describe('placeTitle', () => {
 });
 
 describe('placeLine', () => {
-  const at = { latitude: 55.75, longitude: -37.62, cell: '24.1.1' };
+  const at = { latitude: 55.75, longitude: -37.62, cell: '24.1.1', byHand: false };
   const nowhere = { town: null, region: null, country: null };
 
   it('is the names from the narrowest, each once', () => {
