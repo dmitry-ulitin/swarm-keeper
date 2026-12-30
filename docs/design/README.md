@@ -53,6 +53,7 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Album | Альбом | A hand-picked collection of photos. |
 | Family album · Private album | Семейный альбом · Личный альбом | Who sees an album: the whole family, or only its author. |
 | Make cover | Сделать обложкой | Pick the photo shown on an album's card. |
+| Zoom in, Zoom out | Приблизить, Отдалить | Show a photo in the viewer, or the map, larger or smaller. |
 | Add to album · Remove from album | В альбом / Добавить в альбом · Убрать из альбома | Photos join or leave an album; leaving an album never deletes them. |
 | Document | Документ | A scan or file with a title, a date, tags and people. |
 | Description | Описание | What is on a photo or video, in the family's own words. |
