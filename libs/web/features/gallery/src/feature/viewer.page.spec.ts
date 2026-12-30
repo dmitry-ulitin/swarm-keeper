@@ -920,7 +920,11 @@ describe('ViewerPage', () => {
     const URL = '/map/photos/b?place=8.1.1&view=3%2F1%2F1';
 
     it('pages through the open place under the address of the map, and closes to it', async () => {
-      const v = await open(URL, { query: { place: '8.1.1' } });
+      const api = new FakeApi();
+      const nowhere = { town: null, region: null, country: null };
+      const place = { latitude: 85, longitude: -178, ...nowhere, cell: '9.2.3', byHand: false };
+      for (const id of ['a', 'b', 'c']) api.detailsOf[id] = async () => details(id, { place });
+      const v = await open(URL, { api, query: { place: '8.1.1' } });
       expect(v.api.neighbors).toHaveBeenCalledWith('b', null, { place: '8.1.1' });
       await v.key('ArrowRight');
       expect(v.router.url).toBe('/map/photos/c?place=8.1.1&view=3%2F1%2F1');

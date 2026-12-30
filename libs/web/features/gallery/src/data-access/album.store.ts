@@ -12,6 +12,7 @@ import {
 } from '@swarm-keeper/web-core';
 import { AlbumsApi } from './albums-api';
 import { FavoriteMarks } from './favorite-marks';
+import { PlaceEdits } from './place-edits';
 import { TagEdits } from './tag-edits';
 import { TimelineApi } from './timeline-api';
 import { MAX_IDS, chunks } from './requests';
@@ -201,10 +202,12 @@ export const AlbumStore = signalStore(
       }
     });
 
-    inject(TagEdits).listen(({ gone }) => {
+    const leave = ({ gone }: { gone: readonly string[] }) => {
       const here = store.items().filter((item) => gone.includes(item.id));
       if (here.length > 0) void drop(here.map((item) => item.id));
-    });
+    };
+    inject(TagEdits).listen(leave);
+    inject(PlaceEdits).listen(leave);
 
     async function update(patch: Parameters<AlbumsApi['update']>[1]): Promise<void> {
       patchState(store, { album: await api.update(id(), patch) });

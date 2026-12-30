@@ -3,6 +3,9 @@ import { UploadHub } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapApi, type MapBounds, type MapCircle, type MapSummary } from './map-api';
 import { MapStore } from './map.store';
+import { PlaceEdits } from './place-edits';
+import { PlacesApi } from './places-api';
+import { FakePlacesApi } from './testing';
 import { type FilterQuery, NO_FILTER } from './timeline-filter';
 
 const FAVORITES = { ...NO_FILTER, favorite: 'yes' as const };
@@ -40,7 +43,11 @@ describe('MapStore', () => {
         circle(`${zoom + 3}.1.1`, { count: query?.favorite ? 1 : 5 }),
       ]);
     TestBed.configureTestingModule({
-      providers: [MapStore, { provide: MapApi, useValue: api }],
+      providers: [
+        MapStore,
+        { provide: MapApi, useValue: api },
+        { provide: PlacesApi, useValue: new FakePlacesApi() },
+      ],
     });
   });
   afterEach(() => vi.useRealTimers());
@@ -65,6 +72,22 @@ describe('MapStore', () => {
     expect(store.ready()).toBe(true);
     // Half a screen more on every side, at a whole zoom.
     expect(api.circles.mock.calls).toEqual([[{ west: -5, south: -5, east: 15, north: 15 }, 5, {}]]);
+  });
+
+  it('a place given by hand is counted, under any filter', async () => {
+    const store = open();
+    store.apply(NO_FILTER);
+    store.look(HERE, 5);
+    await settle();
+    api.summary.mockClear();
+    api.circles.mockClear();
+    const { changes } = store;
+    const before = changes();
+    await TestBed.inject(PlaceEdits).change(['a'], { latitude: 1, longitude: 2 }, false);
+    await settle();
+    expect(changes()).toBe(before + 1);
+    expect(api.summary).toHaveBeenCalledOnce();
+    expect(api.circles).toHaveBeenCalledOnce();
   });
 
   it('a look before the counts are in waits for them', async () => {

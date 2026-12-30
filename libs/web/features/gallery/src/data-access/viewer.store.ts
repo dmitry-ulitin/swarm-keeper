@@ -4,7 +4,9 @@ import type { AssetDetails } from '@swarm-keeper/api-client';
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
 import { PhotoChanges } from './photo-changes';
+import { PlaceEdits } from './place-edits';
 import { TagEdits } from './tag-edits';
+import { overlaps } from './place-cells';
 import { type FilterQuery, allNamed, allTagged } from './timeline-filter';
 import { ViewerApi, type ViewerNeighbors } from './viewer-api';
 import { WordChanges } from './word-changes';
@@ -55,6 +57,10 @@ function retagged(tags: readonly string[], removed: string[], added: string[]): 
   return [...left, ...got].sort((a, b) => a.localeCompare(b));
 }
 
+/** Whether a photo in this cell of the map, or in none, is of the place a filter asks for. */
+const isOf = (place: string | undefined, cell: string | null): boolean =>
+  !place || (place === 'none' ? cell === null : cell !== null && overlaps(place, cell));
+
 const previewUrl = (id: string) => `/api/v1/assets/${id}/preview`;
 
 /** The asset the viewer shows: its details, its neighbours, and whether the panel is open. */
@@ -82,7 +88,8 @@ export const ViewerStore = signalStore(
         unnamed() ||
         (query().visibility === 'private' && shown?.visibility === 'family') ||
         (query().favorite && shown?.favorite === false) ||
-        (shown && !allTagged(query().tag ?? [], shown.tags));
+        (shown && !allTagged(query().tag ?? [], shown.tags)) ||
+        (shown && !isOf(query().place, shown.place?.cell ?? null));
       return (left ? (neighbors()?.next ?? neighbors()?.previous) : null) ?? id();
     }),
     /** In an album: whether the caller may take the shown photo out, and whether it is the cover. */
@@ -97,6 +104,8 @@ export const ViewerStore = signalStore(
     let generation = 0;
     /** Bumped by every reading of the shown photo's neighbours: only the last one counts. */
     let neighborsTurn = 0;
+    /** Bumped by every reading of the shown photo's place after a change: only the last one counts. */
+    let placeTurn = 0;
     let poll: ReturnType<typeof setTimeout> | null = null;
     const marks = inject(FavoriteMarks);
     const changes = inject(PhotoChanges);
@@ -140,12 +149,16 @@ export const ViewerStore = signalStore(
       if (details.video?.status !== 'processing') return;
       poll = setTimeout(async () => {
         poll = null;
+        const turn = placeTurn;
         try {
           const answer = await api.details(id);
           if (mine !== generation) return;
           // It may have been asked for before a change was saved: what is on the screen is right.
-          const { favorite, description, tags } = store.details() ?? answer;
-          const fresh = { ...answer, favorite, description, tags };
+          const shown = store.details() ?? answer;
+          const { favorite, description, tags } = shown;
+          // A place may be news here, too: it is named after the upload.
+          const { place } = turn === placeTurn ? answer : shown;
+          const fresh = { ...answer, favorite, description, tags, place };
           cache.set(id, Promise.resolve(fresh));
           patchState(store, { details: fresh });
           pollWhileProcessing(mine, id, fresh);
@@ -234,6 +247,26 @@ export const ViewerStore = signalStore(
       ) {
         void refreshNeighbors();
       }
+    });
+
+    /**
+     * The names of a new place are the server's; all else about the photo is right as shown. Not
+     * from the cache: a star or a tag meanwhile puts the photo there with its old place.
+     */
+    async function readPlace(id: string): Promise<void> {
+      cache.delete(id);
+      if (store.details()?.id !== id) return;
+      const [mine, turn] = [generation, ++placeTurn];
+      const answer = await api.details(id).catch(() => null);
+      if (answer && mine === generation && turn === placeTurn) {
+        patchDetails(id, () => ({ place: answer.place }));
+      } else cache.delete(id);
+    }
+
+    inject(PlaceEdits).listen(({ changed, gone }) => {
+      for (const id of changed.flatMap(({ ids }) => ids)) void readPlace(id);
+      for (const id of gone) lose(id);
+      if (!searchAgain() && store.query().place) void refreshNeighbors();
     });
 
     // What was fetched ahead may not match any more, nor the shown photo itself.

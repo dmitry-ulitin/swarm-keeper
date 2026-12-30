@@ -5,6 +5,7 @@ import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
 import { PhotoChanges } from './photo-changes';
 import { readAfterUploads } from './read-after-uploads';
+import { PlaceEdits } from './place-edits';
 import { TagEdits } from './tag-edits';
 import {
   type FilterQuery,
@@ -150,6 +151,7 @@ export const MapStore = signalStore(
     inject(TagEdits).listen(({ gone }) => {
       if (gone.length > 0 || query.tag || query.q) readAgain();
     });
+    inject(PlaceEdits).listen(readAgain);
     inject(FaceChanges).listen(() => {
       if (query.person || query.q) readAgain();
     });

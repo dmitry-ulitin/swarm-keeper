@@ -22,6 +22,7 @@ import {
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
 import { MAX_IDS, chunks, goneId } from './requests';
+import { PlaceEdits } from './place-edits';
 import { TagEdits } from './tag-edits';
 import { TimelineApi } from './timeline-api';
 import {
@@ -514,6 +515,14 @@ export const TimelineStore = signalStore(
       if (searchAgain()) return;
       if (ofFilter(added).length > 0) void load();
       else if (lost.length > 0) void refreshSummary();
+    });
+
+    /** Which photos are of a place now, only the server knows: their names are its own, too. */
+    inject(PlaceEdits).listen(({ gone }) => {
+      removeLocally(gone);
+      if (searchAgain()) return;
+      if (store.query().place) void load();
+      else if (gone.length > 0) void refreshSummary();
     });
 
     return {

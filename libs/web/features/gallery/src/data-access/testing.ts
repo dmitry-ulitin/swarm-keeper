@@ -2,9 +2,15 @@
 import type {
   Album,
   AlbumItem,
+  AssetsPlaceSummary,
+  PlaceChange,
+  PlaceChangeResult,
+  PlaceNames,
+  PlacePoint,
   TagChangeResult,
   TagCounts,
   TagList,
+  TownList,
 } from '@swarm-keeper/api-client';
 
 export const anAlbum = (id: string, change: Partial<Album> = {}): Album => ({
@@ -97,5 +103,58 @@ export class FakeTagsApi {
     const list = (links: Map<string, string[]>) =>
       [...links].map(([name, on]) => ({ name, ids: on }));
     return { added: list(added), removed: list(removed) };
+  }
+}
+
+/** A server that keeps the places given by hand, all of a request or none. */
+export class FakePlacesApi {
+  /** By hand. */
+  places: Record<string, PlacePoint> = {};
+  /** Photos whose file says where they were taken. */
+  readonly byFile = new Set<string>();
+  /** Photos that are there no more. */
+  readonly gone = new Set<string>();
+  readonly sent: { changes: readonly PlaceChange[]; onlyMissing: boolean }[] = [];
+  /** Asked before each change is answered: may wait, or throw what the server refuses with. */
+  before: (nth: number) => Promise<void> | void = () => undefined;
+
+  async towns(_: string): Promise<TownList['towns']> {
+    return [];
+  }
+
+  async name(_: PlacePoint): Promise<PlaceNames> {
+    return { town: null, region: null, country: null };
+  }
+
+  /** What the summaries were asked for. */
+  readonly summed: (readonly string[])[] = [];
+  suggestions: AssetsPlaceSummary['suggestions'] = [];
+
+  async summary(ids: readonly string[]): Promise<AssetsPlaceSummary> {
+    this.summed.push(ids);
+    const byHand = ids.filter((id) => this.places[id]).length;
+    const placed = ids.filter((id) => this.places[id] || this.byFile.has(id)).length;
+    return { placed, byHand, suggestions: this.suggestions };
+  }
+
+  async change(changes: readonly PlaceChange[], onlyMissing: boolean): Promise<PlaceChangeResult> {
+    this.sent.push({ changes, onlyMissing });
+    await this.before(this.sent.length);
+    const gone = changes.flatMap(({ ids }) => ids).find((id) => this.gone.has(id));
+    if (gone) throw { status: 404, error: { code: 'NOT_FOUND', params: { id: gone } } };
+    const had = new Map<string, PlaceChange>();
+    for (const { ids, place } of changes) {
+      for (const id of ids) {
+        const before = this.places[id] ?? null;
+        if (onlyMissing && (before || this.byFile.has(id))) continue;
+        if (JSON.stringify(before) === JSON.stringify(place)) continue;
+        const key = JSON.stringify(before);
+        if (!had.has(key)) had.set(key, { ids: [], place: before });
+        had.get(key)!.ids.push(id);
+        if (place) this.places[id] = place;
+        else delete this.places[id];
+      }
+    }
+    return { changed: [...had.values()] };
   }
 }

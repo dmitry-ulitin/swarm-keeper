@@ -4,8 +4,10 @@ import { TagsApi } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
+import { PlaceEdits } from './place-edits';
+import { PlacesApi } from './places-api';
 import { TagEdits } from './tag-edits';
-import { FakeTagsApi } from './testing';
+import { FakePlacesApi, FakeTagsApi } from './testing';
 import { TimelineApi } from './timeline-api';
 import type { FilterQuery } from './timeline-filter';
 import { ViewerApi } from './viewer-api';
@@ -39,6 +41,8 @@ const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails =
   ...change,
 });
 
+const COMO = { latitude: 45.8, longitude: 9.1 };
+
 /** Answers per id; a deferred answer resolves when the test says so. */
 class FakeApi {
   neighborsOf: Record<string, AssetNeighbors> = {
@@ -53,8 +57,16 @@ class FakeApi {
       favorite: this.stars.has(id),
       tags: this.tagged.tags[id] ?? [],
       description: this.words[id] ?? null,
+      place: this.placeOf(id),
     });
+  private placeOf(id: string): AssetDetails['place'] {
+    const spot = this.located.places[id];
+    const nowhere = { town: null, region: null, country: null };
+    return spot ? { ...spot, ...nowhere, cell: '24.9.7', byHand: true } : null;
+  }
   readonly tagged = new FakeTagsApi();
+  /** The places given by hand. */
+  readonly located = new FakePlacesApi();
   words: Record<string, string | null> = {};
   describe = vi.fn(async (id: string, description: string | null) => {
     this.words[id] = description;
@@ -121,6 +133,7 @@ describe('ViewerStore', () => {
         { provide: ViewerApi, useValue: api },
         { provide: TimelineApi, useValue: api },
         { provide: TagsApi, useValue: api.tagged },
+        { provide: PlacesApi, useValue: api.located },
         { provide: PRELOAD, useValue: (url: string) => preloaded.push(url) },
       ],
     });
@@ -693,6 +706,7 @@ describe('ViewerStore', () => {
       ['a tag', () => TestBed.inject(TagEdits).change(['b'], { add: ['Река'], remove: [] })],
       ['a face', () => TestBed.inject(FaceChanges).tell('b', ['valya'])],
       ['an album', () => TestBed.inject(WordChanges).tell()],
+      ['a place', () => TestBed.inject(PlaceEdits).change(['b'], COMO, false)],
     ];
 
     it.each(tells)(
@@ -727,6 +741,114 @@ describe('ViewerStore', () => {
       api.describe.mockRejectedValueOnce({ status: 0 });
       await expect(store.describe('b', 'Река')).rejects.toEqual({ status: 0 });
       expect(told).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('a place given by hand', () => {
+    async function opened(id: string, query: FilterQuery = {}) {
+      const store = setup();
+      store.setFilter(query);
+      store.show(id);
+      await settle();
+      return store;
+    }
+    const give = async (ids: string[], place: typeof COMO | null = COMO) => {
+      const done = TestBed.inject(PlaceEdits).change(ids, place, false);
+      await settle();
+      return done;
+    };
+
+    it('is read again with its names; the photo and what is on its way stay', async () => {
+      const store = await opened('b');
+      let answer!: () => void;
+      api.overrides['b'] = () =>
+        new Promise((resolve) => (answer = () => resolve(api.answer('b'))));
+      await give(['a', 'b']);
+      expect(store.status()).toBe('ready');
+      expect(store.details()).toMatchObject({ id: 'b', place: null });
+      // A tag set meanwhile, after the server had answered.
+      const asked = api.answer('b');
+      api.overrides['b'] = async () => asked;
+      void TestBed.inject(TagEdits).change(['b'], { add: ['Дача'], remove: [] });
+      await settle();
+      answer();
+      await settle();
+      expect(store.details()).toMatchObject({ place: { ...COMO, byHand: true }, tags: ['Дача'] });
+      delete api.overrides['b'];
+      store.show('a');
+      await settle();
+      expect(store.details()).toMatchObject({ id: 'a', place: COMO });
+    });
+
+    it('of other photos reads nothing now', async () => {
+      const store = await opened('b');
+      api.details.mockClear();
+      await give(['c']);
+      expect(api.details).not.toHaveBeenCalled();
+      store.show('c');
+      await settle();
+      expect(store.details()!.place).toMatchObject(COMO);
+    });
+
+    it('answered after paging on says nothing about the next photo', async () => {
+      const store = await opened('a');
+      let answer!: () => void;
+      api.overrides['a'] = () =>
+        new Promise((resolve) => (answer = () => resolve(api.answer('a'))));
+      await give(['a']);
+      store.show('b');
+      await settle();
+      answer();
+      await settle();
+      expect(store.details()).toMatchObject({ id: 'b', place: null });
+    });
+
+    it('under a place: the arrows are read again, and closing lands on what is still there', async () => {
+      const store = await opened('b', { place: 'none' });
+      expect(store.landing()).toBe('b');
+      api.neighbors.mockClear();
+      const { changes } = await give(['b']);
+      expect(api.neighbors).toHaveBeenCalled();
+      expect(store.id()).toBe('b');
+      expect(store.landing()).toBe('c');
+      await TestBed.inject(PlaceEdits).undo(changes);
+      await settle();
+      expect(store.landing()).toBe('b');
+    });
+
+    it('elsewhere than the open circle, the photo has left it', async () => {
+      api.located.places = { b: COMO };
+      const store = await opened('b', { place: '24.9.7' });
+      expect(store.landing()).toBe('b');
+      await give(['b'], null);
+      expect(store.landing()).toBe('c');
+    });
+
+    it('of a video asked about before it was given stays, once that answer comes', async () => {
+      const video = (id: string) => ({
+        ...api.answer(id),
+        kind: 'video' as const,
+        video: { status: 'processing' as const },
+      });
+      api.overrides['b'] = async () => video('b');
+      const store = await opened('b');
+      let answer!: () => void;
+      const old = video('b');
+      api.overrides['b'] = () => new Promise((resolve) => (answer = () => resolve(old)));
+      await vi.advanceTimersByTimeAsync(VIEWER_POLL_MS);
+      api.overrides['b'] = async () => video('b');
+      await give(['b']);
+      expect(store.details()!.place).toMatchObject(COMO);
+      answer();
+      await settle();
+      expect(store.details()!.place).toMatchObject(COMO);
+    });
+
+    it('a photo gone meanwhile is missing', async () => {
+      const store = await opened('b');
+      api.located.gone.add('b');
+      await give(['b']);
+      expect(store.status()).toBe('missing');
     });
   });
 
