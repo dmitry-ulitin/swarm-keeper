@@ -184,6 +184,19 @@ describe('PlaceDialog', () => {
     expect(d.options()).toEqual([]);
   });
 
+  it('one letter is not a town yet: nobody is asked and nothing is said', async () => {
+    const d = await render();
+    d.api.towns.mockResolvedValue([]);
+    for (const text of ['Н', ' н. ', 'L-']) {
+      await d.type(text);
+      expect(d.q('place-town-note')).toBeNull();
+    }
+    expect(d.api.towns).not.toHaveBeenCalled();
+    await d.type('Нн');
+    expect(d.api.towns).toHaveBeenCalledExactlyOnceWith('Нн');
+    expect(d.q('place-town-note')).not.toBeNull();
+  });
+
   it('typed words without a chosen town save nothing, not even what was chosen before', async () => {
     const d = await render({ suggestions: [NEAR] });
     await d.click('place-suggestion');

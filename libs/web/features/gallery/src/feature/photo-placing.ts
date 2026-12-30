@@ -16,7 +16,8 @@ import { PlaceDialog, type PlaceDialogData, type PlaceDialogResult } from './pla
 
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
- * t(gallery.placing.saved, gallery.placing.failed, gallery.placing.undoFailed, gallery.trash.undo)
+ * t(gallery.placing.saved, gallery.placing.partly, gallery.placing.failed,
+ *   gallery.placing.undoFailed, gallery.trash.undo)
  */
 
 /** The messages, with an Undo or not, stay this long (as on the timeline). */
@@ -38,13 +39,21 @@ export class PhotoPlacing {
   /** The dialog is open or about to be: pressed again, nothing opens twice. */
   private asking = false;
 
-  /** `now`: where the one photo is. The ids that are done with; [] when cancelled. */
-  async open(ids: readonly string[], now: NamedSpot | null = null): Promise<string[]> {
+  /**
+   * `now`: where the one photo is. `still`: whether the photos are still what one looks at; when
+   * they are not by the time the dialog could open, it would be about others than it seems, and
+   * does not. The ids that are done with; [] when cancelled.
+   */
+  async open(
+    ids: readonly string[],
+    now: NamedSpot | null = null,
+    still: () => boolean = () => true,
+  ): Promise<string[]> {
     if (this.asking || ids.length === 0) return [];
     this.asking = true;
     let answer: PlaceDialogResult;
     try {
-      answer = await this.ask(ids, now);
+      answer = await this.ask(ids, now, still);
     } finally {
       this.asking = false;
     }
@@ -54,17 +63,22 @@ export class PhotoPlacing {
       answer.place,
       answer.onlyMissing,
     );
-    this.tell(changes, failed);
+    this.tell(changes, failed ? left.length : 0);
     const undone = new Set(left);
     return ids.filter((id) => !undone.has(id));
   }
 
-  private async ask(ids: readonly string[], now: NamedSpot | null): Promise<PlaceDialogResult> {
+  private async ask(
+    ids: readonly string[],
+    now: NamedSpot | null,
+    still: () => boolean,
+  ): Promise<PlaceDialogResult> {
     // Without it a place can still be given.
     const known = await this.summary(ids).catch(() => ({
       placed: ids.length > 1 ? null : now ? 1 : 0,
       ...{ byHand: 0, suggestions: [] },
     }));
+    if (!still()) return undefined;
     return firstValueFrom(
       this.dialog
         .open<PlaceDialog, PlaceDialogData, PlaceDialogResult>(PlaceDialog, {
@@ -91,20 +105,20 @@ export class PhotoPlacing {
     return { placed, byHand, suggestions: nearest(suggestions) };
   }
 
-  /** Says that the places are changed, or that not all are, and offers to take back what is. */
-  private tell(changes: readonly PlacesChanged[], failed: boolean): void {
+  /** Says how many places are changed, and how many could not be, and offers to take back what is. */
+  private tell(changes: readonly PlacesChanged[], left: number): void {
     const count = changes.reduce(
       (sum, { changed }) => sum + changed.reduce((n, { ids }) => n + ids.length, 0),
       0,
     );
     if (count === 0) {
-      if (failed) this.say('gallery.placing.failed');
+      if (left > 0) this.say('gallery.placing.failed');
       return;
     }
     this.snackBar
       .open(
-        failed
-          ? this.text('gallery.placing.failed')
+        left > 0
+          ? this.text('gallery.placing.partly', { count, left })
           : this.text('gallery.placing.saved', { count }),
         this.text('gallery.trash.undo'),
         { duration: SNACK_MS },

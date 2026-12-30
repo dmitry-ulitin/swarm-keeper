@@ -108,13 +108,13 @@ describe('PhotoPlacing', () => {
     expect(said()).toEqual([]);
   });
 
-  it('partly failed: Undo is for what changed, and only the done ids are returned', async () => {
+  it('partly failed: says what changed and what did not, Undo is for what changed, and only the done ids are returned', async () => {
     const { api, placing, undo, said, settle } = await setup(GIVE);
     api.before = (nth) => {
       if (nth === 2) throw { status: 0 };
     };
     expect(await placing.open(ids)).toEqual(ids.slice(0, 500));
-    expect(said()).toEqual([["Couldn't change the place. Try again", 'Undo']]);
+    expect(said()).toEqual([['Place changed on 500 photos, but not on 1 more. Try again', 'Undo']]);
     undo.next();
     await settle();
     expect(api.places).toEqual({});
@@ -137,6 +137,22 @@ describe('PhotoPlacing', () => {
       ['Place changed on 1 photo', 'Undo'],
       ["Couldn't bring the places back", undefined],
     ]);
+  });
+
+  it('the photo is not on the screen any more when the dialog could open: it does not', async () => {
+    const { api, placing, asked } = await setup(GIVE);
+    let shown = true;
+    const read = api.summary.bind(api);
+    vi.spyOn(api, 'summary').mockImplementation(async (ids) => {
+      shown = false;
+      return read(ids);
+    });
+    expect(await placing.open(['a'], null, () => shown)).toEqual([]);
+    expect(asked).not.toHaveBeenCalled();
+    expect(api.sent).toEqual([]);
+    // The next one is asked about as ever.
+    expect(await placing.open(['b'], null, () => true)).toEqual(['b']);
+    expect(asked).toHaveBeenCalledOnce();
   });
 
   it('pressed again while it asks, opens one dialog', async () => {

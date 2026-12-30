@@ -1282,7 +1282,7 @@ describe('ViewerPage', () => {
       expect(v.q('info-place')!.textContent).toContain('Set place');
       await click(v, 'info-set-place');
       await v.settle();
-      expect(placing).toHaveBeenCalledExactlyOnceWith(['b'], null);
+      expect(placing).toHaveBeenCalledExactlyOnceWith(['b'], null, expect.any(Function));
       expect(v.router.url).toBe('/photos/b?place=none');
       expect(v.q('info-place')!.textContent).toMatch(/Como[^]*Given by hand[^]*Change/);
       await click(v, 'info-set-place');
@@ -1290,6 +1290,28 @@ describe('ViewerPage', () => {
       // It has left the timeline beneath.
       await v.key('Escape');
       expect(v.timeline.reveal).toHaveBeenCalledExactlyOnceWith('c');
+    });
+
+    it('the place is asked about only while its photo is on the screen', async () => {
+      const placing = vi.fn(async (_ids: string[], _now: unknown, _still: () => boolean) => {
+        void [_ids, _now, _still];
+        return [];
+      });
+      const v = await informed('/photos/b', { placing });
+      await click(v, 'info-set-place');
+      const paged = placing.mock.lastCall![2];
+      expect(paged()).toBe(true);
+      await v.key('ArrowRight');
+      await v.settle();
+      expect(v.router.url).toBe('/photos/c');
+      expect(paged()).toBe(false);
+      await click(v, 'info-set-place');
+      const closed = placing.mock.lastCall![2];
+      expect(closed()).toBe(true);
+      await v.key('Escape');
+      await v.settle();
+      expect(v.router.url).toBe('/');
+      expect(closed()).toBe(false);
     });
 
     it('nobody else is offered to change the place', async () => {

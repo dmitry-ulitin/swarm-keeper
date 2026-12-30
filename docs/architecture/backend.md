@@ -302,6 +302,7 @@ There are two clients: the Angular web app and a separate native app with auto-u
     - `GET /map/world.pmtiles` is the map itself, one [PMTiles](https://docs.protomaps.com/pmtiles/) file read in byte ranges, for signed-in people only; `404 MAP_NOT_INSTALLED` when the installation has none, and then everything else still works. The page draws it with MapLibre and asks no other server for anything.
     - The details of a photo (item 9) have `place`: coordinates, names, and `cell`, the place of level 24 it is in; null without one.
     - The search (`q`) looks in the names of the town, the region and the country too, in English and Russian whatever the language of the interface.
+    - Coordinates and the position of the map are in requests, here and in item 23, so a proxy in front must not log their query strings. We put them neither in a log nor in an audit event.
     - **A place given by hand wins (A11i).** A row in `asset_place` stands in for the coordinates, the cell and the names of `photo_meta` in every read: the map, `place`, the search, the details and the export. The choice is one `case` per column in `assets/asset-place.ts`, never a `coalesce`: a point at sea has no names, and must not borrow the file's. New code that reads a place goes through those helpers.
 23. **A place by hand (A11i).** Photos and videos only. Who may give one is the rule of descriptions (item 21); reading needs `asset:read`.
     - `GET /map/towns?q=` answers `{ towns: [{ id, latitude, longitude, town, region, country }] }`, ten at most, by the beginning of a name in English, Russian or the local language: exactly that name first, then the larger town. The population comes with `pnpm places:load`, so after the update that added it the names have to be loaded once more; until then towns are found in a poorer order.
@@ -310,7 +311,6 @@ There are two clients: the Angular web app and a separate native app with auto-u
     - `POST /assets/place` `{ changes: [{ ids, place }], onlyMissing? }` (up to 500 ids in all, each once) gives every group its `{ latitude, longitude }`, and `null` takes back what was given by hand. `onlyMissing` leaves alone photos that have a place already. All or nothing, with the refusals of item 21; out of range or exactly 0, 0 is `400 INVALID_REQUEST { field: "place" }`. The answer `{ changed: [{ ids, place }] }` holds only what really changed and the place each had by hand before, in the shape of `changes`: sent back, it undoes exactly that.
     - Every changed photo gets `updated_at` bumped and an `asset.update { fields: ["place"] }` audit event in the same transaction. The coordinates are neither there nor in a log.
     - In the details `place.byHand` says so, and in the export's sidecar `location.byHand`; the original keeps its own coordinates.
-    - Coordinates and the position of the map are in requests, so a proxy in front must not log their query strings. We put them neither in a log nor in an audit event.
 
 **Languages: English and Russian from day one.** Clients translate; the backend returns data and codes (see [i18n.md](i18n.md)).
 

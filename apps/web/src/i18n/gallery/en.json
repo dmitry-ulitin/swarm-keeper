@@ -89,6 +89,7 @@
     "cancel": "Cancel",
     "save": "Save",
     "saved": "{count, plural, one {Place changed on # photo} other {Place changed on # photos}}",
+    "partly": "{count, plural, one {Place changed on # photo} other {Place changed on # photos}}, but not on {left} more. Try again",
     "failed": "Couldn't change the place. Try again",
     "undoFailed": "Couldn't bring the places back"
   },

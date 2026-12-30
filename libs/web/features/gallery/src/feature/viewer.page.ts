@@ -420,7 +420,10 @@ export class ViewerPage implements MayLeave {
   /** The photo stays on the screen, though it may have left the filter with its old place. */
   protected givePlace(): void {
     const details = this.store.details();
-    if (details) void this.placing.open([details.id], details.place);
+    if (!details) return;
+    const { id, place } = details;
+    // What it has is read first, and meanwhile one can page on or close.
+    void this.placing.open([id], place, () => this.alive && this.id() === id);
   }
 
   protected async close(): Promise<void> {

@@ -48,6 +48,8 @@ export type PlaceDialogResult = { place: PlacePoint | null; onlyMissing: boolean
 const TYPING_MS = 200;
 /** A town and what is around it. */
 const TOWN_ZOOM = 10;
+/** What the server can look for: a word of two letters or digits (its `searchWords`). */
+const A_WORD = /[\p{L}\p{N}]{2}/u;
 const WORLD: MapView = { zoom: 1, latitude: 30, longitude: 15 };
 
 const around = ({ latitude, longitude }: PlacePoint): MapView => ({
@@ -134,7 +136,8 @@ export class PlaceDialog {
     this.typed.set(text);
     this.chosen.set(null);
     const words = text.trim();
-    if (words) this.typing = setTimeout(() => void this.look(words), TYPING_MS);
+    if (A_WORD.test(words.normalize('NFC')))
+      this.typing = setTimeout(() => void this.look(words), TYPING_MS);
     else this.towns.set([]);
   }
 
