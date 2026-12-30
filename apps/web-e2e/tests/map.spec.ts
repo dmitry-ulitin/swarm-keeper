@@ -1,14 +1,11 @@
 import type { Page } from '@playwright/test';
-import { BASE_URL } from '../env.js';
-import { startArchive } from '../support/archive.js';
+import { startArchive, watchOutside } from '../support/archive.js';
 import { uniqueJpeg } from '../support/files.js';
 import { type Lang, expect, hook, t, test, text } from '../support/fixtures.js';
 
 /** GPS 55.75 N 37.62 E. */
 const PLACED = 'exif-orient6.jpg';
 const TOWN = { en: 'Moscow', ru: 'Москва' };
-/** The storage, where the previews are (S3_PUBLIC_ENDPOINT of the e2e API). */
-const STORAGE = process.env['S3_ENDPOINT']?.trim() || 'http://127.0.0.1:3900';
 
 const circles = (page: Page) => page.locator('[data-place]');
 const panel = (page: Page) => page.locator(hook('map-panel'));
@@ -34,18 +31,6 @@ async function openArchive(page: Page, lang: Lang, run: string): Promise<void> {
     expect(items).toHaveLength(1);
     expect(items[0].status).toBe('ready');
   }).toPass({ timeout: 60_000 });
-}
-
-/** What the page asks of anybody but us. */
-function watchOutside(page: Page): string[] {
-  const outside: string[] = [];
-  const ours = [BASE_URL, STORAGE].map((url) => new URL(url).origin);
-  page.on('request', (request) => {
-    const url = new URL(request.url());
-    if (['blob:', 'data:'].includes(url.protocol)) return;
-    if (!ours.includes(url.origin)) outside.push(request.url());
-  });
-  return outside;
 }
 
 const query = (page: Page, name: string) => new URL(page.url()).searchParams.get(name);
