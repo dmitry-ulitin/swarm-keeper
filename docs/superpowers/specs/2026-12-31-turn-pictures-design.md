@@ -1,6 +1,6 @@
 # Turning pictures (A8c)
 
-**Status:** draft, December 31, 2026; waits for the owner's approval. Items marked *(call)* are Claude's own decisions, made while writing this down.
+**Status:** approved by the owner on December 31, 2026. Items marked *(call)* are Claude's own decisions, made while writing this down.
 
 ## Why
 
