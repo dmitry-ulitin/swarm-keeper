@@ -59,6 +59,7 @@ const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails =
   description: null,
   tags: [],
   canDescribe: true,
+  edits: { turn: 0, wanted: null, failed: false, pictureVersion: 0, width: 300, height: 200 },
   takenAt: { local: '2023-07-15T14:32:00.000', offset: 180 },
   fileModifiedAt: null,
   uploadedAt: '2026-12-01T10:00:00.000Z',

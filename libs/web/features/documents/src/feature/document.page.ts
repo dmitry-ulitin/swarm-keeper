@@ -26,7 +26,13 @@ import {
   TagsApi,
   UploadHub,
 } from '@swarm-keeper/web-core';
-import { FileSizePipe, LocaleDateAdapter, fromIsoDate, toIsoDate } from '@swarm-keeper/web-ui';
+import {
+  FileSizePipe,
+  LocaleDateAdapter,
+  fromIsoDate,
+  pictureUrl,
+  toIsoDate,
+} from '@swarm-keeper/web-ui';
 import {
   type DocumentDetail,
   type DocumentPatch,
@@ -126,7 +132,9 @@ export class DocumentPage {
     };
   });
   protected readonly original = computed(() => `/api/v1/assets/${this.id()}/original`);
-  protected readonly preview = computed(() => `/api/v1/assets/${this.id()}/preview`);
+  protected readonly preview = computed(() =>
+    pictureUrl(this.id(), 'preview', this.doc()?.pictureVersion ?? 0),
+  );
   protected readonly date = computed(() => {
     const date = this.doc()?.date;
     return date

@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { pictureUrl } from '@swarm-keeper/web-ui';
 import type { Place, Size } from './face-geometry';
 
 /** What the viewer shows for one asset: a photo, or a video in its rendition's state. */
@@ -18,6 +19,8 @@ export interface MediaItem {
   video: { status: 'processing' | 'ready' | 'failed' } | null;
   /** The accessible name of the image: the file name and date. */
   label: string;
+  /** Changes with its picture. */
+  pictureVersion: number;
 }
 
 /**
@@ -47,25 +50,33 @@ export class MediaView {
   // runs the computation too, and the image does not load again.
   // That of a video still being processed may come later: a broken one is asked for again when the
   // video was read anew, and only then is `video` another object.
-  protected readonly broken = linkedSignal<Pick<MediaItem, 'id' | 'video'>, boolean>({
+  protected readonly broken = linkedSignal<
+    Pick<MediaItem, 'id' | 'video' | 'pictureVersion'>,
+    boolean
+  >({
     source: () => this.item(),
-    computation: ({ id, video }, before) =>
-      before?.source.id === id && before.source.video === video && before.value,
+    computation: ({ id, video, pictureVersion }, before) =>
+      before?.source.id === id &&
+      before.source.video === video &&
+      before.source.pictureVersion === pictureVersion &&
+      before.value,
   });
   /**
    * The size of the preview shown, once it is known. Its proportions may be others than the
    * original's: a RAW is shown by the picture the camera put in it.
    */
   readonly shown = linkedSignal<string, Size | null>({
-    source: () => this.item().id,
-    computation: (id, before) => (before?.source === id ? before.value : null),
+    source: () => this.preview(),
+    computation: (url, before) => (before?.source === url ? before.value : null),
   });
   /** The original that was loaded and decoded. */
   private readonly decoded = signal<string | null>(null);
   protected readonly sharp = computed(
     () => this.original() !== null && this.decoded() === this.original(),
   );
-  protected readonly preview = computed(() => `/api/v1/assets/${this.item().id}/preview`);
+  protected readonly preview = computed(() =>
+    pictureUrl(this.item().id, 'preview', this.item().pictureVersion),
+  );
   protected readonly video = computed(() => `/api/v1/assets/${this.item().id}/video`);
   protected readonly videoStatus = computed(() => this.item().video?.status ?? 'processing');
 

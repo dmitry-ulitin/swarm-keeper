@@ -14,7 +14,7 @@ export { MonthHeading } from './month-heading';
 export { monthOnly } from './month-name';
 export { NothingMatches } from './nothing-matches';
 export { PhotoSearch } from './photo-search';
-export { PeriodCard } from './period-card';
+export { PeriodCard, type PeriodCover } from './period-card';
 export { TimelineScale } from './timeline-scale';
 export { InfoPanel, type PanelDetails } from './info-panel';
 export { FaceFrames, type FrameFace } from './face-frames';

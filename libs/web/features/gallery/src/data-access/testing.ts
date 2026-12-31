@@ -19,6 +19,7 @@ export const anAlbum = (id: string, change: Partial<Album> = {}): Album => ({
   visibility: 'family',
   authorId: 'me',
   coverAssetId: null,
+  coverPictureVersion: 0,
   count: 0,
   ownPrivateCount: 0,
   createdAt: '2026-12-01T10:00:00.000Z',
@@ -43,6 +44,7 @@ export const anAlbumItem = (id: string, change: Partial<AlbumItem> = {}): AlbumI
   visibility: 'family',
   canChangeVisibility: true,
   favorite: false,
+  pictureVersion: 0,
   canRemove: true,
   ...change,
 });

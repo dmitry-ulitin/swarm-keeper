@@ -11,6 +11,7 @@ const KOLYA = { id: 'kolya', name: 'Uncle Kolya' };
 const face = (id: string, x: number, change: Partial<PhotoFace> = {}): PhotoFace => ({
   id,
   assetId: 'a',
+  pictureVersion: 0,
   ...{ x, y: 0.2, w: 0.1, h: 0.2 },
   state: 'open',
   person: null,

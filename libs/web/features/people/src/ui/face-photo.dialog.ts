@@ -3,6 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { pictureUrl } from '@swarm-keeper/web-ui';
 import type { FaceView } from './face-row';
 
 export interface FacePhotoData {
@@ -21,7 +22,11 @@ export interface FacePhotoData {
 })
 export class FacePhotoDialog {
   protected readonly data = inject<FacePhotoData>(MAT_DIALOG_DATA);
-  protected readonly src = `/api/v1/assets/${this.data.face.assetId}/preview`;
+  protected readonly src = pictureUrl(
+    this.data.face.assetId,
+    'preview',
+    this.data.face.pictureVersion,
+  );
   protected readonly status = signal<'loading' | 'ready' | 'failed'>('loading');
   protected readonly frame = computed(() => {
     const { x, y, w, h } = this.data.face;

@@ -26,6 +26,7 @@ const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails =
   description: null,
   tags: [],
   canDescribe: true,
+  edits: { turn: 0, wanted: null, failed: false, pictureVersion: 0, width: 300, height: 200 },
   takenAt: null,
   fileModifiedAt: null,
   uploadedAt: '2026-12-01T10:00:00.000Z',
@@ -220,9 +221,14 @@ describe('ViewerStore', () => {
 
   it("prefetches the neighbours' previews and details", async () => {
     const store = setup();
+    const turned = { turn: 90, wanted: null, failed: false, pictureVersion: 3 } as const;
+    const read = api.details.getMockImplementation()!;
+    api.details.mockImplementation(async (id) =>
+      id === 'a' ? details('a', { edits: { ...turned, width: 200, height: 300 } }) : read(id),
+    );
     store.show('b');
     await settle();
-    expect(preloaded.sort()).toEqual(['/api/v1/assets/a/preview', '/api/v1/assets/c/preview']);
+    expect(preloaded.sort()).toEqual(['/api/v1/assets/a/preview?v=3', '/api/v1/assets/c/preview']);
     api.details.mockClear();
     store.show('c');
     await settle();

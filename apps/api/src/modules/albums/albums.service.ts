@@ -33,6 +33,8 @@ export interface Album {
   visibility: Visibility;
   authorId: string | null;
   coverAssetId: string | null;
+  /** The version of the cover's picture; 0 without one. */
+  coverPictureVersion: number;
   count: number;
   ownPrivateCount: number;
   createdAt: string;
@@ -189,6 +191,10 @@ export class AlbumsService {
   private summaries(trx: Transaction<DB>, ctx: FamilyContext) {
     const me = ctx.userId;
     const links = sql`album_asset aa join asset a on a.id = aa.asset_id where aa.album_id = album.id`;
+    const cover = sql<string | null>`coalesce(
+      (select a.id from asset a where a.id = album.cover_asset_id and ${seen(me)}),
+      (select a.id from ${links} and ${seen(me)} order by aa.added_at, aa.id limit 1)
+    )`;
     return visibleAlbums(trx, ctx).select([
       'album.id',
       'album.title',
@@ -199,10 +205,9 @@ export class AlbumsService {
       sql<number>`(select count(*)::int from ${links} and a.deleted_at is null
         and a.kind in ('photo', 'video') and a.owner_id = ${me}::uuid
         and a.visibility = 'private')`.as('ownPrivateCount'),
-      sql<string | null>`coalesce(
-        (select a.id from asset a where a.id = album.cover_asset_id and ${seen(me)}),
-        (select a.id from ${links} and ${seen(me)} order by aa.added_at, aa.id limit 1)
-      )`.as('coverAssetId'),
+      cover.as('coverAssetId'),
+      sql<number>`coalesce((select shown.picture_version from asset shown
+        where shown.id = ${cover}), 0)`.as('coverPictureVersion'),
     ]);
   }
 }
@@ -281,7 +286,12 @@ async function shareOwnPrivate(
 }
 
 function toAlbum(
-  row: AlbumRow & { createdAt: Date; count: number; ownPrivateCount: number },
+  row: AlbumRow & {
+    createdAt: Date;
+    count: number;
+    ownPrivateCount: number;
+    coverPictureVersion: number;
+  },
   rights: AlbumRights,
   ctx: FamilyContext,
 ): Album {
@@ -291,6 +301,7 @@ function toAlbum(
     visibility: row.visibility as Visibility,
     authorId: row.authorId,
     coverAssetId: row.coverAssetId,
+    coverPictureVersion: row.coverPictureVersion,
     count: row.count,
     ownPrivateCount: row.ownPrivateCount,
     createdAt: row.createdAt.toISOString(),

@@ -32,7 +32,7 @@ class Elsewhere {}
 const ITALY: MapBounds = { west: 9, south: 45, east: 10, north: 46 };
 const LECCO: MapBounds = { west: 9.3, south: 45.8, east: 9.4, north: 45.9 };
 const circle = (place: string, change: Partial<MapCircle> = {}): MapCircle => ({
-  ...{ place, latitude: 46, longitude: 9, count: 5, assetId: 'a' },
+  ...{ place, latitude: 46, longitude: 9, count: 5, assetId: 'a', pictureVersion: 0 },
   ...change,
 });
 const placeOf = (bounds: MapBounds | null, count = 5): MapPlace => ({

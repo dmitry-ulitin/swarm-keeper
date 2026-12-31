@@ -66,7 +66,7 @@ export const PhotoFacesStore = signalStore(
       const [id, box] = [assetId(), draft()];
       if (!id || !box) return found();
       const drawn: PhotoFace = {
-        ...{ id: DRAFT, assetId: id, ...box },
+        ...{ id: DRAFT, assetId: id, pictureVersion: 0, ...box },
         ...{ state: 'open', person: null, canName: true, canDelete: true },
       };
       return leftToRight([...found(), drawn]);

@@ -8,7 +8,7 @@ import { type MediaItem, MediaView } from '../ui';
 import { fileLoader } from './testing';
 
 const photo = (id: string, label = `${id}.jpg`): MediaItem => ({
-  ...{ id, kind: 'photo', video: null, label },
+  ...{ id, kind: 'photo', video: null, label, pictureVersion: 0 },
 });
 const original = (id: string) => `/api/v1/assets/${id}/original`;
 const PLACE = { left: -400, top: -300, width: 1800, height: 1200 };
@@ -76,6 +76,16 @@ describe('MediaView', () => {
       expect([left, top, width, height]).toEqual(['-400px', '-300px', '1800px', '1200px']);
       expect(image.draggable).toBe(false);
     }
+  });
+
+  it('shows the version of the preview it is told, and gives each its own chance', async () => {
+    const { host, image, settle } = await setup();
+    image('photo')!.dispatchEvent(new Event('error'));
+    await settle();
+    expect(image('photo')).toBeNull();
+    host.item.set({ ...photo('a'), pictureVersion: 3 });
+    await settle();
+    expect(image('photo')?.getAttribute('src')).toBe('/api/v1/assets/a/preview?v=3');
   });
 
   it('the original takes the place of the preview once decoded, and keeps it', async () => {

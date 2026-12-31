@@ -1511,6 +1511,8 @@ export interface components {
        * @description The chosen cover if the caller sees it, else the first photo added that they see
        */
       coverAssetId: string | null;
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      coverPictureVersion: number;
       /** Format: date-time */
       createdAt: string;
       /** Format: uuid */
@@ -1759,6 +1761,8 @@ export interface components {
         id: string;
         name: string;
       }[];
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      pictureVersion: number;
       /** @enum {string} */
       status: 'processing' | 'ready' | 'failed';
       /** @description By name, any case */
@@ -1789,7 +1793,7 @@ export interface components {
       /** @description The last copy asked for could not be made */
       failed: boolean;
       height: number | null;
-      /** @description Changes with the picture shown: add it to the URLs of previews as `v` */
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
       pictureVersion: number;
       /**
        * @description Degrees clockwise from the uploaded file, of the picture shown
@@ -1960,6 +1964,8 @@ export interface components {
       h: number;
       /** Format: uuid */
       id: string;
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      pictureVersion: number;
       w: number;
       x: number;
       y: number;
@@ -2066,6 +2072,8 @@ export interface components {
       count: number;
       latitude: number;
       longitude: number;
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      pictureVersion: number;
       /**
        * @description Its photos are the timeline’s under this `place`
        * @example 12.2048.1361_2049.1361
@@ -2469,10 +2477,14 @@ export interface components {
         assetId: string;
         /** @example 2024-03 */
         month: string;
+        /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+        pictureVersion: number;
       }[];
       years: {
         /** Format: uuid */
         assetId: string;
+        /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+        pictureVersion: number;
         /** @example 2024 */
         year: string;
       }[];
@@ -2494,6 +2506,8 @@ export interface components {
        */
       kind: 'photo' | 'video' | 'document';
       originalName: string;
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      pictureVersion: number;
       /**
        * @description Capture time, else file date, else upload time (the last two at UTC)
        * @example 2024-03-01T10:00:00.000

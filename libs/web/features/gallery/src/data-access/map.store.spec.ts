@@ -12,7 +12,7 @@ const FAVORITES = { ...NO_FILTER, favorite: 'yes' as const };
 const HERE: MapBounds = { west: 0, south: 0, east: 10, north: 10 };
 
 const circle = (place: string, change: Partial<MapCircle> = {}): MapCircle => ({
-  ...{ place, latitude: 46, longitude: 9, count: 5, assetId: 'a' },
+  ...{ place, latitude: 46, longitude: 9, count: 5, assetId: 'a', pictureVersion: 0 },
   ...change,
 });
 const summaryOf = (query: FilterQuery = {}): MapSummary => ({

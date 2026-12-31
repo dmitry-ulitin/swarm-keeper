@@ -78,6 +78,10 @@
             "nullable": true,
             "type": "string"
           },
+          "coverPictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -107,6 +111,7 @@
           "visibility",
           "authorId",
           "coverAssetId",
+          "coverPictureVersion",
           "count",
           "ownPrivateCount",
           "createdAt",
@@ -888,6 +893,10 @@
             },
             "type": "array"
           },
+          "pictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
+          },
           "status": {
             "enum": [
               "processing",
@@ -925,7 +934,8 @@
           "status",
           "pageCount",
           "mime",
-          "createdAt"
+          "createdAt",
+          "pictureVersion"
         ],
         "type": "object"
       },
@@ -997,7 +1007,7 @@
             "type": "integer"
           },
           "pictureVersion": {
-            "description": "Changes with the picture shown: add it to the URLs of previews as `v`",
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
             "type": "integer"
           },
           "turn": {
@@ -1464,6 +1474,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "pictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
+          },
           "w": {
             "maximum": 1,
             "minimum": 0,
@@ -1483,6 +1497,7 @@
         "required": [
           "id",
           "assetId",
+          "pictureVersion",
           "x",
           "y",
           "w",
@@ -1843,6 +1858,10 @@
           "longitude": {
             "type": "number"
           },
+          "pictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
+          },
           "place": {
             "description": "Its photos are the timeline’s under this `place`",
             "example": "12.2048.1361_2049.1361",
@@ -1854,7 +1873,8 @@
           "latitude",
           "longitude",
           "count",
-          "assetId"
+          "assetId",
+          "pictureVersion"
         ],
         "type": "object"
       },
@@ -3257,11 +3277,16 @@
                 "month": {
                   "example": "2024-03",
                   "type": "string"
+                },
+                "pictureVersion": {
+                  "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+                  "type": "integer"
                 }
               },
               "required": [
                 "month",
-                "assetId"
+                "assetId",
+                "pictureVersion"
               ],
               "type": "object"
             },
@@ -3274,6 +3299,10 @@
                   "format": "uuid",
                   "type": "string"
                 },
+                "pictureVersion": {
+                  "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+                  "type": "integer"
+                },
                 "year": {
                   "example": "2024",
                   "type": "string"
@@ -3281,7 +3310,8 @@
               },
               "required": [
                 "year",
-                "assetId"
+                "assetId",
+                "pictureVersion"
               ],
               "type": "object"
             },
@@ -3331,6 +3361,10 @@
           },
           "originalName": {
             "type": "string"
+          },
+          "pictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
           },
           "sortAt": {
             "description": "Capture time, else file date, else upload time (the last two at UTC)",
@@ -3390,7 +3424,8 @@
           "canDelete",
           "visibility",
           "canChangeVisibility",
-          "favorite"
+          "favorite",
+          "pictureVersion"
         ],
         "type": "object"
       },

@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { pictureUrl } from './picture-url';
 
 /** What a tile shows; the timeline item fits it. */
 export interface TileView {
@@ -18,6 +19,8 @@ export interface TileView {
   takenAt: { local: string; offset: number | null } | null;
   sortAt: string;
   originalName: string;
+  /** Changes with its picture. */
+  pictureVersion: number;
   /** `private`: only its owner sees it, so the tile carries a lock (see `locks`). */
   visibility?: 'private' | 'family';
   /** The caller's own favorite: the tile carries a star. */
@@ -122,16 +125,18 @@ export class PhotoTile {
 
   /** The thumb failed to load (a video before A4, a broken preview): show the type icon. */
   protected readonly broken = linkedSignal({
-    source: () => this.item().id,
+    source: () => this.thumb(256),
     computation: () => false,
   });
 
-  protected readonly thumb = computed(() => `/api/v1/assets/${this.item().id}/thumb`);
+  private thumb(size: 256 | 512): string {
+    return pictureUrl(this.item().id, 'thumb', this.item().pictureVersion, size);
+  }
   /** Thumbs are 256 or 512px tall: a taller row needs the big one on every screen. */
   private readonly big = computed(() => this.rowHeight() > 256);
-  protected readonly src = computed(() => `${this.thumb()}?size=${this.big() ? 512 : 256}`);
+  protected readonly src = computed(() => this.thumb(this.big() ? 512 : 256));
   protected readonly srcset = computed(() =>
-    this.big() ? null : `${this.thumb()}?size=256 1x, ${this.thumb()}?size=512 2x`,
+    this.big() ? null : `${this.thumb(256)} 1x, ${this.thumb(512)} 2x`,
   );
   protected readonly label = computed(() => {
     const local = this.item().takenAt?.local ?? this.item().sortAt;

@@ -22,6 +22,8 @@ import { PersonPick, type PickPerson, type PickedPerson, loadNearEnd } from '@sw
 export interface FaceView {
   id: string;
   assetId: string;
+  /** Changes with the photo's picture. */
+  pictureVersion: number;
   x: number;
   y: number;
   w: number;

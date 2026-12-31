@@ -776,7 +776,7 @@ describe('NewFacesPage', () => {
     await click(all('faces-photo', rows()[0])[2]!);
     const dialog = document.querySelector<HTMLElement>('mat-dialog-container')!;
     const image = dialog.querySelector<HTMLImageElement>('[data-test="face-photo-image"]')!;
-    expect(image.getAttribute('src')).toBe('/api/v1/assets/photo-valya-3/preview');
+    expect(image.getAttribute('src')).toBe('/api/v1/assets/photo-valya-3/preview?v=3');
     expect(dialog.querySelector('[data-test="face-photo-frame"]')).toBeNull();
     image.dispatchEvent(new Event('load'));
     await pass(1);

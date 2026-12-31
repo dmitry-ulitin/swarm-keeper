@@ -42,6 +42,7 @@ const photo = (id: string): TimelineItem => ({
   width: 300,
   height: 200,
   favorite: false,
+  pictureVersion: 0,
   canDelete: true,
   canChangeVisibility: true,
   visibility: 'private',

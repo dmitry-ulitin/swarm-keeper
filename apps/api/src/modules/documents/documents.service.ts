@@ -47,6 +47,8 @@ export interface DocumentSummary {
   pageCount: number | null;
   mime: string;
   createdAt: string;
+  /** Changes with the picture shown: goes into the URLs of its previews. */
+  pictureVersion: number;
   /** Where a search's words were found in the text (searches only). */
   match?: DocumentMatch;
 }
@@ -121,6 +123,7 @@ function toSummary(row: Row, ctx: FamilyContext): DocumentSummary {
     pageCount: row.pageCount,
     mime: row.mime,
     createdAt: new Date(row.createdAt).toISOString(),
+    pictureVersion: row.pictureVersion,
   };
 }
 

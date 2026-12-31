@@ -62,7 +62,7 @@ describe('AlbumsPage', () => {
   it('lists albums with their covers, counts and a lock on private ones', async () => {
     const { el, store } = await render({
       albums: [
-        anAlbum('a', { title: 'Trip', count: 1, coverAssetId: 'p1' }),
+        anAlbum('a', { title: 'Trip', count: 1, coverAssetId: 'p1', coverPictureVersion: 3 }),
         anAlbum('b', { title: 'Mine', count: 12, visibility: 'private' }),
       ],
     });
@@ -73,7 +73,7 @@ describe('AlbumsPage', () => {
     expect(cards[0]!.textContent).toContain('1 photo');
     expect(cards[1]!.textContent).toContain('12 photos');
     expect(cards[0]!.querySelector('img')?.getAttribute('src')).toBe(
-      '/api/v1/assets/p1/thumb?size=512',
+      '/api/v1/assets/p1/thumb?size=512&v=3',
     );
     expect(cards[1]!.querySelector('img')).toBeNull();
     expect(cards[0]!.querySelector('[data-test="album-private"]')).toBeNull();

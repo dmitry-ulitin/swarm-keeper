@@ -26,6 +26,7 @@ const detail = (change: Partial<DocumentDetail> = {}): DocumentDetail => ({
   canChangeVisibility: true,
   canDelete: true,
   canMoveToPhotos: false,
+  edits: null,
   ...change,
 });
 
@@ -76,14 +77,14 @@ async function render(
 
 describe('DocumentPage', () => {
   it('shows the document read-only for someone who may not edit it', async () => {
-    const { el, q } = await render(detail({ canEdit: false, canDelete: false }));
+    const { el, q } = await render(detail({ canEdit: false, canDelete: false, pictureVersion: 3 }));
     expect(q('doc-title')?.textContent).toContain('Паспорт Ивана');
     expect(el.textContent).toContain('March 2, 1931');
     expect(el.textContent).toContain('Иван');
     expect(q('doc-edit')).toBeNull();
     expect(q('doc-delete')).toBeNull();
     expect(q<HTMLImageElement>('doc-preview')?.getAttribute('src')).toBe(
-      '/api/v1/assets/d1/preview',
+      '/api/v1/assets/d1/preview?v=3',
     );
   });
 

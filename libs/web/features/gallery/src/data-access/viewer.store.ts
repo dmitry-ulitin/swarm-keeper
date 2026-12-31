@@ -1,6 +1,7 @@
 import { DestroyRef, InjectionToken, computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import type { AssetDetails } from '@swarm-keeper/api-client';
+import { previewUrl } from '@swarm-keeper/web-core';
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
 import { PhotoChanges } from './photo-changes';
@@ -60,8 +61,6 @@ function retagged(tags: readonly string[], removed: string[], added: string[]): 
 /** Whether a photo in this cell of the map, or in none, is of the place a filter asks for. */
 const isOf = (place: string | undefined, cell: string | null): boolean =>
   !place || (place === 'none' ? cell === null : cell !== null && overlaps(place, cell));
-
-const previewUrl = (id: string) => `/api/v1/assets/${id}/preview`;
 
 /** The asset the viewer shows: its details, its neighbours, and whether the panel is open. */
 export const ViewerStore = signalStore(
@@ -138,8 +137,10 @@ export const ViewerStore = signalStore(
     function prefetch(neighbors: ViewerNeighbors): void {
       for (const id of [neighbors.previous, neighbors.next]) {
         if (id === null) continue;
-        preload(previewUrl(id));
-        void fetchDetails(id).catch(() => undefined);
+        void fetchDetails(id).then(
+          ({ edits }) => preload(previewUrl(id, edits.pictureVersion)),
+          () => undefined,
+        );
         void fetchNeighbors(id).catch(() => undefined);
       }
     }

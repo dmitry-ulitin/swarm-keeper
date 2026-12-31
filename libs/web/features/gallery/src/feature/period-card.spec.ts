@@ -5,7 +5,7 @@ import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { describe, expect, it } from 'vitest';
-import { PeriodCard, monthOnly } from '../ui';
+import { PeriodCard, type PeriodCover, monthOnly } from '../ui';
 import { UI, fileLoader, literalText } from './testing';
 
 @Component({
@@ -25,7 +25,7 @@ class Host {
   readonly year = signal<string | null>('2021');
   readonly photos = signal(160);
   readonly videos = signal(0);
-  readonly cover = signal<string | null>('a1');
+  readonly cover = signal<PeriodCover | null>({ assetId: 'a1', pictureVersion: 3 });
 }
 
 async function render(lang: 'en' | 'ru' = 'en') {
@@ -52,7 +52,7 @@ describe('PeriodCard', () => {
     expect(text()).toBe('August 2021 160 photos');
     expect(el.querySelector('a')!.getAttribute('href')).toBe('/?at=2021-08');
     const img = el.querySelector('img')!;
-    expect(img.getAttribute('src')).toBe('/api/v1/assets/a1/thumb?size=512');
+    expect(img.getAttribute('src')).toBe('/api/v1/assets/a1/thumb?size=512&v=3');
     expect(img.getAttribute('alt')).toBe('');
     expect(img.getAttribute('loading')).toBe('lazy');
   });
@@ -82,7 +82,7 @@ describe('PeriodCard', () => {
     await fixture.whenStable();
     expect(shows()).toEqual([false, true]);
     // Another cover gets its own chance.
-    host.cover.set('a2');
+    host.cover.set({ assetId: 'a2', pictureVersion: 0 });
     await fixture.whenStable();
     expect(shows()).toEqual([true, false]);
     host.cover.set(null);

@@ -1,6 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
-import { sql } from 'kysely';
+import { type Transaction, sql } from 'kysely';
+import type { DB } from '../../database/index.js';
 import type { Box } from './face-place.js';
+import { anyOf } from './ids.js';
 
 /*
  * Corrections of a picture (A8c). An asset's `blob_id` is the file the archive shows. While that is
@@ -68,6 +70,20 @@ export const toEdits = (row: {
   width: row.width,
   height: row.height,
 });
+
+/** The versions of the pictures these assets show, for the URLs of their previews. */
+export async function pictureVersions(
+  trx: Transaction<DB>,
+  assetIds: readonly string[],
+): Promise<Map<string, number>> {
+  if (assetIds.length === 0) return new Map();
+  const rows = await trx
+    .selectFrom('asset')
+    .select(['id', 'pictureVersion'])
+    .where('id', '=', anyOf(assetIds))
+    .execute();
+  return new Map(rows.map((row) => [row.id, row.pictureVersion]));
+}
 
 /** Whether these stored edits ask for the same picture. */
 export const sameEdits = (stored: unknown, edits: PictureEdits | null): boolean =>

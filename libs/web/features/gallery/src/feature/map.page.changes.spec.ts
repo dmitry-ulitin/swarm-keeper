@@ -53,7 +53,16 @@ class Server {
     circles: async (_: unknown, __: number, query: FilterQuery) => {
       const count = this.found({ ...query, place: HERE }).length;
       return count
-        ? [{ place: HERE, count, latitude: 46, longitude: 9, assetId: this.photos[0]!.id }]
+        ? [
+            {
+              place: HERE,
+              count,
+              latitude: 46,
+              longitude: 9,
+              assetId: this.photos[0]!.id,
+              pictureVersion: 0,
+            },
+          ]
         : [];
     },
     place: async (place: string, query: FilterQuery): Promise<MapPlace> => ({

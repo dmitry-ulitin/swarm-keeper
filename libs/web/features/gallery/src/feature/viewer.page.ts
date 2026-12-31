@@ -243,6 +243,7 @@ export class ViewerPage implements MayLeave {
       kind: details.kind,
       video: details.video,
       label: date ? `${details.originalName}, ${date}` : details.originalName,
+      pictureVersion: details.edits.pictureVersion,
     };
   });
   /** Where it was taken. The map opens there, whatever is searched for or filtered here. */

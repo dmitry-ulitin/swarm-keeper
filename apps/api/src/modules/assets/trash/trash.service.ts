@@ -123,6 +123,7 @@ export class TrashService {
           'asset.originalName',
           'asset.ownerId',
           'asset.visibility',
+          'asset.pictureVersion',
           'asset.deletedAt',
           'deleter.name as deleter',
           sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),

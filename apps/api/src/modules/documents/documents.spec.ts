@@ -180,6 +180,11 @@ describe('GET /documents/:id', () => {
     expect((await a.get(`/documents/${image.id}`).expect(200)).body.edits).toMatchObject({
       ...{ turn: 270, wanted: null, pictureVersion: 1 },
     });
+    const versions = (await list(a)).items.map((d) => [d.title, d.pictureVersion]);
+    expect(versions).toEqual([
+      ['Passport', 1],
+      ['Contract', 0],
+    ]);
   });
 
   it('tells the text state', async () => {

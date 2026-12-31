@@ -352,3 +352,11 @@ describe('the trash', () => {
     await member.get(`/assets/${x.id}/preview`).expect(404);
   });
 });
+
+it('an item in the trash tells the version of its picture (A8c)', async () => {
+  const member = await newFamily().person();
+  const x = await seed(member, { deleted: true });
+  await withCopy(app, member.ctx, x.id);
+  const { items } = (await member.get('/trash').expect(200)).body;
+  expect(items).toMatchObject([{ id: x.id, pictureVersion: 1 }]);
+});

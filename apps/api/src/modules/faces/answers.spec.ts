@@ -564,7 +564,7 @@ describe('drawing', () => {
     const { actionId, ...face } = await mark(a, assetId, { ...box, name: 'Анна' });
     const [anna] = await people(a);
     expect(face).toEqual({
-      ...{ id: expect.any(String), assetId, ...box, state: 'named' },
+      ...{ id: expect.any(String), assetId, pictureVersion: 0, ...box, state: 'named' },
       ...{ person: { id: anna.id, name: 'Анна' }, canName: true, canDelete: true },
     });
     expect(((await a.get(`/assets/${assetId}/faces`)).body as PhotoFaces).faces).toEqual([face]);

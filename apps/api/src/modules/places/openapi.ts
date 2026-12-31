@@ -1,5 +1,5 @@
 import type { SchemaObject } from '@nestjs/swagger';
-import { ref } from '../assets/index.js';
+import { ref, PICTURE_VERSION } from '../assets/index.js';
 
 const count: SchemaObject = { type: 'integer', minimum: 0 };
 const degrees: SchemaObject = { type: 'number' };
@@ -34,7 +34,7 @@ export const PLACES_SCHEMAS: Record<string, SchemaObject> = {
   },
   MapCircle: {
     type: 'object',
-    required: ['place', 'latitude', 'longitude', 'count', 'assetId'],
+    required: ['place', 'latitude', 'longitude', 'count', 'assetId', 'pictureVersion'],
     properties: {
       place: {
         type: 'string',
@@ -50,6 +50,7 @@ export const PLACES_SCHEMAS: Record<string, SchemaObject> = {
         nullable: true,
         description: 'The newest one with a preview; null: none is ready yet',
       },
+      pictureVersion: { type: 'integer', description: PICTURE_VERSION },
     },
   },
   MapCircles: {

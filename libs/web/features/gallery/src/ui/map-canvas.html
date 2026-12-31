@@ -21,13 +21,9 @@
       (pointerdown)="down = $event"
       (click)="press(circle, $event)"
     >
-      @if (circle.assetId && !broken().has(circle.assetId)) {
-        <img
-          [src]="'/api/v1/assets/' + circle.assetId + '/thumb?size=256'"
-          alt=""
-          draggable="false"
-          (error)="missing(circle.assetId)"
-        />
+      @let src = picture(circle);
+      @if (src && !broken().has(src)) {
+        <img [src]="src" alt="" draggable="false" (error)="missing(src)" />
       } @else {
         <mat-icon svgIcon="image" aria-hidden="true" />
       }

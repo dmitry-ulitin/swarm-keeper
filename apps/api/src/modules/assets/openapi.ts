@@ -16,6 +16,9 @@ export function ApiErrors(...statuses: number[]) {
 const nullable = (type: SchemaObject['type']): SchemaObject => ({ type, nullable: true });
 const LOCAL_TIME = { type: 'string', example: '2024-03-01T10:00:00.000' } satisfies SchemaObject;
 
+export const PICTURE_VERSION =
+  'Changes with the picture shown: add it to the URLs of its previews as `v`';
+
 /** Schemas of the archive routes, merged into the document's components. */
 export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
   IdsInput: {
@@ -178,6 +181,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       'visibility',
       'canChangeVisibility',
       'favorite',
+      'pictureVersion',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -213,6 +217,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         description: 'Whether the caller may change who sees it',
       },
       favorite: { type: 'boolean', description: 'The caller’s own favorite; never in the trash' },
+      pictureVersion: { type: 'integer', description: PICTURE_VERSION },
     },
   },
   TimelinePage: {
@@ -251,10 +256,11 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         type: 'array',
         items: {
           type: 'object',
-          required: ['year', 'assetId'],
+          required: ['year', 'assetId', 'pictureVersion'],
           properties: {
             year: { type: 'string', example: '2024' },
             assetId: { type: 'string', format: 'uuid' },
+            pictureVersion: { type: 'integer', description: PICTURE_VERSION },
           },
         },
       },
@@ -262,10 +268,11 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         type: 'array',
         items: {
           type: 'object',
-          required: ['month', 'assetId'],
+          required: ['month', 'assetId', 'pictureVersion'],
           properties: {
             month: { type: 'string', example: '2024-03' },
             assetId: { type: 'string', format: 'uuid' },
+            pictureVersion: { type: 'integer', description: PICTURE_VERSION },
           },
         },
       },
@@ -317,10 +324,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         description: 'The turn a copy is being made for',
       },
       failed: { type: 'boolean', description: 'The last copy asked for could not be made' },
-      pictureVersion: {
-        type: 'integer',
-        description: 'Changes with the picture shown: add it to the URLs of previews as `v`',
-      },
+      pictureVersion: { type: 'integer', description: PICTURE_VERSION },
       width: nullable('integer'),
       height: nullable('integer'),
     },

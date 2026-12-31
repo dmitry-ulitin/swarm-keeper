@@ -1,12 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { type FamilyContext, FamilyDb } from '../../database/index.js';
+import { pictureVersions } from './picture-edits.js';
 import { type FilterQuery, matchingAssets, parseFilter, resolveFilter } from './timeline-filter.js';
+
+interface Cover {
+  assetId: string;
+  pictureVersion: number;
+}
 
 /** The asset whose preview stands for each year and month; periods without one are left out. */
 export interface TimelineCovers {
-  years: { year: string; assetId: string }[];
-  months: { month: string; assetId: string }[];
+  years: ({ year: string } & Cover)[];
+  months: ({ month: string } & Cover)[];
 }
 
 /**
@@ -21,7 +27,7 @@ export class TimelineCoversService {
 
   async covers(ctx: FamilyContext, query: FilterQuery = {}): Promise<TimelineCovers> {
     const filter = parseFilter(query);
-    const rows = await this.familyDb.run(ctx, async (trx) => {
+    const { rows, versions } = await this.familyDb.run(ctx, async (trx) => {
       // Compiling the plan would take longer than running it: 0.4 s of 0.6 s for 50,000 photos.
       await sql`select set_config('jit', 'off', true)`.execute(trx);
       // Stars and previews are joined, one row at most for a photo, and periods compared as bytes: a
@@ -73,12 +79,14 @@ export class TimelineCoversService {
           from ranked where place = 1
         )
         select period, id from middle where n = (total + 1) / 2 order by period desc`.execute(trx);
-      return rows;
+      const ids = rows.map(({ id }) => id);
+      return { rows, versions: await pictureVersions(trx, ids) };
     });
     const covers: TimelineCovers = { years: [], months: [] };
     for (const { period, id } of rows) {
-      if (period.includes('-')) covers.months.push({ month: period, assetId: id });
-      else covers.years.push({ year: period, assetId: id });
+      const cover = { assetId: id, pictureVersion: versions.get(id) ?? 0 };
+      if (period.includes('-')) covers.months.push({ month: period, ...cover });
+      else covers.years.push({ year: period, ...cover });
     }
     return covers;
   }

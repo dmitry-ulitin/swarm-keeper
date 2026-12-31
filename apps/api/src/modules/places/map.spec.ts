@@ -8,7 +8,7 @@ import type { Database } from '../../database/index.js';
 // Test helpers of other modules: tests only.
 /* eslint-disable @sheriff-arch/sheriff/encapsulation */
 import type { Person, Seed } from '../assets/people.testing.js';
-import { fixture } from '../assets/testing.js';
+import { fixture, withCopy } from '../assets/testing.js';
 import type { Auth } from '../identity/create-auth.js';
 import { ownerDatabase } from '../identity/testing.js';
 /* eslint-enable @sheriff-arch/sheriff/encapsulation */
@@ -29,6 +29,7 @@ interface Circle {
   longitude: number;
   count: number;
   assetId: string | null;
+  pictureVersion: number;
 }
 
 const owner = ownerDatabase();
@@ -342,4 +343,24 @@ describe('the map itself', () => {
       await rm(dir, { recursive: true });
     }
   });
+});
+
+it('a circle tells the version of its picture (A8c)', async () => {
+  const who = await kit.newFamily().person();
+  const id = await taken(who, SUVA);
+  expect(await circles(who, WORLD, 2)).toMatchObject([{ assetId: id, pictureVersion: 0 }]);
+  await withCopy(app, who.ctx, id);
+  // The place comes from the copy's own row, as the job makes it.
+  await kit.inFamily(who, async (trx) => {
+    const { blobId } = await trx
+      .selectFrom('asset')
+      .select('blobId')
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    await trx
+      .insertInto('photoMeta')
+      .values({ familyId: who.ctx.familyId, blobId, latitude: SUVA[0], longitude: SUVA[1] })
+      .execute();
+  });
+  expect(await circles(who, WORLD, 2)).toMatchObject([{ assetId: id, pictureVersion: 1 }]);
 });

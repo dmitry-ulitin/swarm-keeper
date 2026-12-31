@@ -14,5 +14,6 @@ export const doc = (id: string, change: Partial<DocumentSummary> = {}): Document
   pageCount: 1,
   mime: 'application/pdf',
   createdAt: '2026-12-15T12:00:00.000Z',
+  pictureVersion: 0,
   ...change,
 });

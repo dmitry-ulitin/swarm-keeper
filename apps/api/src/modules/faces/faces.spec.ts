@@ -42,7 +42,7 @@ describe('GET /assets/:id/faces', () => {
     const suggested = await seedFace(a, id, { box: box(0.1), suggested: boris });
     const again = await seedFace(a, id, { box: box(0.5), person: anna, drawn: true });
     await seedFace(a, id, { box: box(0.2), person: anna, state: 'deleted' });
-    const may = { assetId: id, canName: true, canDelete: true };
+    const may = { assetId: id, pictureVersion: 0, canName: true, canDelete: true };
     expect(await ofPhoto(a, id)).toEqual({
       status: 'ready',
       faces: [

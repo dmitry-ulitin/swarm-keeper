@@ -38,6 +38,7 @@ export class FacesService {
       const photo = await visibleAssets(trx, ctx)
         .innerJoin('blob', 'blob.id', 'asset.blobId')
         .select(['asset.ownerId', 'asset.visibility', 'asset.status', 'blob.facesStatus'])
+        .select('asset.pictureVersion')
         .where('asset.id', '=', assetId)
         .where('asset.kind', '=', 'photo')
         .executeTakeFirst();
@@ -67,6 +68,7 @@ export class FacesService {
         faces: faces.map(
           ({ createdBy, namedId, namedName, suggestedId, suggestedName, ...face }): PhotoFace => ({
             ...face,
+            pictureVersion: photo.pictureVersion,
             ...(namedId !== null
               ? { state: 'named', person: { id: namedId, name: namedName! } }
               : suggestedId !== null

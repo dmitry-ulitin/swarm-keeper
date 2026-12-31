@@ -1,5 +1,5 @@
 import type { SchemaObject } from '@nestjs/swagger';
-import { ref } from '../assets/index.js';
+import { ref, PICTURE_VERSION } from '../assets/index.js';
 
 const uuid: SchemaObject = { type: 'string', format: 'uuid' };
 const PERSON_REF: SchemaObject = {
@@ -24,6 +24,7 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
       'pageCount',
       'mime',
       'createdAt',
+      'pictureVersion',
     ],
     properties: {
       id: uuid,
@@ -42,6 +43,7 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
       pageCount: { type: 'integer', nullable: true, description: 'PDFs only' },
       mime: { type: 'string' },
       createdAt: { type: 'string', format: 'date-time' },
+      pictureVersion: { type: 'integer', description: PICTURE_VERSION },
       match: {
         ...ref('DocumentMatch'),
         description:

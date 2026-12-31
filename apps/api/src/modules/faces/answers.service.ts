@@ -224,7 +224,7 @@ export class AnswersService {
     if (!isUuid(assetId)) throw notFound();
     return this.write(ctx, async (trx) => {
       const photo = await visibleAssets(trx, ctx)
-        .select(['asset.id', 'asset.ownerId', 'asset.visibility'])
+        .select(['asset.id', 'asset.ownerId', 'asset.visibility', 'asset.pictureVersion'])
         .where('asset.id', '=', assetId)
         .where('asset.kind', '=', 'photo')
         .forNoKeyUpdate()
@@ -263,7 +263,8 @@ export class AnswersService {
         ],
       });
       return {
-        ...{ ...face, state: 'named', person, canName: true, canDelete: true },
+        ...{ ...face, pictureVersion: photo.pictureVersion },
+        ...{ state: 'named', person, canName: true, canDelete: true },
         actionId,
       };
     });

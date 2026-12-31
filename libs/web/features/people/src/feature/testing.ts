@@ -78,6 +78,7 @@ export const faces = (name: string, from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => ({
     id: `${name}-${from + i}`,
     assetId: `photo-${name}-${from + i}`,
+    pictureVersion: 3,
     ...{ x: 0.1, y: 0.2, w: 0.3, h: 0.4 },
   }));
 
