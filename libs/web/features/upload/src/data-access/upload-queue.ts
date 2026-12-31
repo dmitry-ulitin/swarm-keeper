@@ -31,6 +31,8 @@ export const RETRY_DELAYS = [1000, 4000, 16000];
 /** How often a completed upload's verification is checked, and for how long. */
 export const POLL_MS = 2000;
 export const POLL_LIMIT_MS = 10 * 60 * 1000;
+/** How often a page is asked about after that: it still has to go into its document. */
+const LONG_POLL_MS = 30_000;
 
 export type UploadStep =
   'waiting' | 'hashing' | 'uploading' | 'verifying' | 'duplicate' | 'done' | 'failed';
@@ -132,6 +134,8 @@ interface Entry {
   sha256: string | null;
   document: boolean;
   page: boolean;
+  /** Hears of a page that is through only after its drop was told of. */
+  late?: (assetId: string) => void;
 }
 
 /** What one `add` came to, over its plain files and its ZIPs. */
@@ -302,11 +306,13 @@ export class UploadQueue {
         takeUntilDestroyed(),
       )
       .subscribe();
-    this.hub.requests.pipe(takeUntilDestroyed()).subscribe(({ files, kind, taken, assets }) => {
-      const queued = this.join(files, kind, !!assets);
-      taken?.(queued.then((ids) => ids.length));
-      assets?.(queued.then((ids) => Promise.all(ids.map((id) => this.became(id)))));
-    });
+    this.hub.requests
+      .pipe(takeUntilDestroyed())
+      .subscribe(({ files, kind, taken, assets, late }) => {
+        const queued = this.join(files, kind, !!assets);
+        taken?.(queued.then((ids) => ids.length));
+        assets?.(queued.then((ids) => Promise.all(ids.map((id) => this.became(id, late)))));
+      });
     // Files belong to the account and family that picked them: another session never uploads
     // them. Sign-out or a switch drops the queue; work in flight stops at its next step.
     onAccountChange(() => this.reset());
@@ -495,15 +501,22 @@ export class UploadQueue {
   }
 
   /** What an item became, once it is through; null when it failed, was dropped, or is not known. */
-  private became(id: string): Promise<string | null> {
+  private became(id: string, late?: (assetId: string) => void): Promise<string | null> {
     const item = this.state().find((candidate) => candidate.id === id);
-    if (!item || !ACTIVE.has(item.step)) return Promise.resolve(item?.assetId ?? null);
+    if (item?.assetId) return Promise.resolve(item.assetId);
+    const entry = this.entries.get(id);
+    if (entry) entry.late = late;
+    if (!item || !ACTIVE.has(item.step)) return Promise.resolve(null);
     return new Promise((resolve) => this.waiting.set(id, resolve));
   }
 
   private tell(id: string, assetId: string | null): void {
-    this.waiting.get(id)?.(assetId);
+    const waiting = this.waiting.get(id);
+    const entry = this.entries.get(id);
+    if (waiting) waiting(assetId);
+    else if (assetId) entry?.late?.(assetId);
     this.waiting.delete(id);
+    if (assetId && entry) entry.late = undefined;
   }
 
   private patch(id: string, change: Partial<UploadItemState>): void {
@@ -568,30 +581,39 @@ export class UploadQueue {
     }
   }
 
-  /** Polls a completed upload until the server has verified it, or the limit runs out. */
+  /**
+   * Polls a completed upload until the server has verified it, or the limit runs out. A page is
+   * asked about after that too, now and then: its document waits for it.
+   */
   private async verify(id: string, uploadId: string, first: UploadStatus): Promise<void> {
     try {
       let status = first;
       const deadline = Date.now() + POLL_LIMIT_MS;
+      let late = false;
       while (status.status === 'pending' || status.status === 'verifying') {
-        if (Date.now() >= deadline) {
+        if (!late && Date.now() >= deadline) {
           this.patch(id, { step: 'done', stillProcessing: true });
           this.hub.notifyChanged();
-          return;
+          if (!this.entries.get(id)?.page) return;
+          late = true;
         }
-        await sleep(POLL_MS);
+        await sleep(late ? LONG_POLL_MS : POLL_MS);
         if (this.dropped(id)) return;
         status = await this.api.status(uploadId);
       }
       if (this.dropped(id)) return;
       if (status.status === 'failed') {
-        this.patch(id, { step: 'failed', error: failureKey(status.errorCode) });
+        this.patch(id, {
+          step: 'failed',
+          error: failureKey(status.errorCode),
+          stillProcessing: false,
+        });
         return;
       }
-      this.patch(id, { step: 'done', assetId: status.assetId ?? null });
+      this.patch(id, { step: 'done', assetId: status.assetId ?? null, stillProcessing: false });
       this.hub.notifyChanged();
     } catch (error) {
-      this.patch(id, { step: 'failed', error: errorKey(error) });
+      this.patch(id, { step: 'failed', error: errorKey(error), stillProcessing: false });
     }
   }
 

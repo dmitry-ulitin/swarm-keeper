@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, AuthService, UploadHub, provideWebCore } from '@swarm-keeper/web-core';
-import { Subject } from 'rxjs';
+import { NEVER, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PageUploads } from './page-uploads';
 import { englishStrings } from './testing';
@@ -15,7 +15,7 @@ const refused = { status: 409, statusText: 'Conflict' };
 
 function setup() {
   const action = new Subject<void>();
-  const snack = { open: vi.fn(() => ({ onAction: () => action })) };
+  const snack = { open: vi.fn(() => ({ onAction: () => action, afterDismissed: () => NEVER })) };
   const family = signal<{ id: string } | null>({ id: 'f1' });
   TestBed.configureTestingModule({
     providers: [
@@ -27,9 +27,11 @@ function setup() {
   });
   TestBed.inject(AppearanceService).setLang('en');
   const answers: ((ids: (string | null)[]) => void)[] = [];
-  TestBed.inject(UploadHub).requests.subscribe((request) =>
-    request.assets?.(new Promise((resolve) => answers.push(resolve))),
-  );
+  const late: ((id: string) => void)[] = [];
+  TestBed.inject(UploadHub).requests.subscribe((request) => {
+    request.assets?.(new Promise((resolve) => answers.push(resolve)));
+    if (request.late) late.push(request.late);
+  });
   const uploads = TestBed.inject(PageUploads);
   TestBed.tick();
   const http = TestBed.inject(HttpTestingController);
@@ -44,7 +46,7 @@ function setup() {
   };
   const added = (document: string) =>
     http.expectOne({ method: 'POST', url: `/api/v1/documents/${document}/pages` });
-  return { uploads, answers, http, snack, action, family, settle, read, added };
+  return { uploads, answers, late, http, snack, action, family, settle, read, added };
 }
 const FAST = { duration: 6000 };
 const UNDO = { duration: 8000 };
@@ -111,13 +113,72 @@ describe('PageUploads', () => {
     await settle();
 
     // And when the page itself has learned of another id, back to the first too.
-    uploads.moved('whole', 'one');
     uploads.add('whole', [file('c.jpg')]);
     await settle();
+    uploads.moved('whole', 'one');
     answers[2]!(['c']);
     await settle();
     await read('c', 'ready');
     added('one');
+  });
+
+  it('adds to the document it is asked for, whatever that one was part of before', async () => {
+    const { uploads, answers, settle, read, added } = setup();
+    // `one` is made a document with a page more, and then taken out of it: `other` is what is left.
+    const first = uploads.put('one', ['other']);
+    await settle();
+    added('one').flush({ id: 'whole' });
+    await first;
+    uploads.moved('whole', 'other');
+
+    const second = uploads.put('one', ['b']);
+    await settle();
+    added('one').flush({ id: 'new' });
+    await second;
+    uploads.add('one', [file('c.jpg')]);
+    expect([...uploads.adding()]).toEqual(['one']);
+    await settle();
+    answers[0]!(['c']);
+    await settle();
+    await read('c', 'ready');
+    added('one');
+  });
+
+  it('adds a page that went through later, to the document as it is then', async () => {
+    const { uploads, answers, late, settle, read, added, snack } = setup();
+    uploads.add('one', [file('a.jpg'), file('b.jpg')]);
+    await settle();
+    answers[0]!(['a', null]);
+    await settle();
+    await read('a', 'ready');
+    added('one').flush({ id: 'whole' });
+    await settle();
+    expect(uploads.adding().size).toBe(0);
+
+    late[0]!('b');
+    expect([...uploads.adding()]).toEqual(['whole']);
+    await settle();
+    await read('b', 'ready');
+    const req = added('whole');
+    expect(req.request.body).toEqual({ assetIds: ['b'] });
+    req.flush({ id: 'whole' });
+    await settle();
+    expect(uploads.adding().size).toBe(0);
+    expect(snack.open).toHaveBeenLastCalledWith('Page added', 'Undo', UNDO);
+  });
+
+  it('adds nothing later to a document of another account', async () => {
+    const { uploads, answers, late, http, settle, family } = setup();
+    uploads.add('one', [file('a.jpg')]);
+    await settle();
+    answers[0]!([null]);
+    await settle();
+    family.set({ id: 'f2' });
+    TestBed.tick();
+    late[0]!('a');
+    await settle();
+    http.expectNone(() => true);
+    expect(uploads.adding().size).toBe(0);
   });
 
   it('says when a picture is in a document already', async () => {

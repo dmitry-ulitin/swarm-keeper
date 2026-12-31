@@ -143,6 +143,40 @@ describe('UploadQueue', () => {
     expect(queue.lastRun()).toMatchObject({ done: 1, assetIds: [], convertible: 0 });
   });
 
+  it('tells of a page that goes through once it is tried again', async () => {
+    const { queue, hub } = setup();
+    const late = vi.fn();
+    api.init.mockRejectedValueOnce(httpError(500, 'INTERNAL'));
+    const ids = hub.uploadPages([file('a.jpg'), file('b.jpg')], late);
+    await finish();
+    expect(await ids).toEqual([null, 'x']);
+    expect(late).not.toHaveBeenCalled();
+    api.init.mockRejectedValueOnce(httpError(500, 'INTERNAL'));
+    queue.retryFailed();
+    await finish();
+    expect(late).not.toHaveBeenCalled();
+    queue.retryFailed();
+    await finish();
+    expect(late).toHaveBeenCalledExactlyOnceWith('x');
+  });
+
+  it('tells of a page whose check takes longer than one waits', async () => {
+    api.status.mockResolvedValue({ status: 'verifying' });
+    const { queue, hub } = setup();
+    const late = vi.fn();
+    const ids = hub.uploadPages([file('a.jpg', 3)], late);
+    await settle();
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    await settle();
+    expect(await ids).toEqual([null]);
+    expect(queue.items()[0]).toMatchObject({ step: 'done', stillProcessing: true });
+    api.status.mockResolvedValue({ status: 'done', assetId: 'x' });
+    await vi.advanceTimersByTimeAsync(60 * 1000);
+    await settle();
+    expect(late).toHaveBeenCalledExactlyOnceWith('x');
+    expect(queue.items()[0]).toMatchObject({ stillProcessing: false, assetId: 'x' });
+  });
+
   it('knows nothing of pages still uploading when the account changes', async () => {
     const { hub } = setup();
     TestBed.tick();

@@ -15,6 +15,8 @@ export interface UploadRequest {
    * once all are through; null for one that failed, was dropped, or is not known yet.
    */
   assets?: (ids: Promise<(string | null)[]>) => void;
+  /** And what one of them became later: it was tried again, or its check took long. */
+  late?: (assetId: string) => void;
 }
 
 /**
@@ -52,11 +54,17 @@ export class UploadHub {
     return taken;
   }
 
-  /** Uploads pictures as documents, to be pages of one; answers their ids (see `assets`). */
-  uploadPages(files: readonly File[]): Promise<(string | null)[]> {
+  /**
+   * Uploads pictures as documents, to be pages of one; answers their ids (see `assets`), and tells
+   * `late` of those it said null for that are through after all.
+   */
+  uploadPages(
+    files: readonly File[],
+    late?: (assetId: string) => void,
+  ): Promise<(string | null)[]> {
     let ids: Promise<(string | null)[]> = Promise.resolve(files.map(() => null));
     if (files.length === 0) return ids;
-    this.requests$.next({ files, kind: 'document', assets: (told) => (ids = told) });
+    this.requests$.next({ files, kind: 'document', assets: (told) => (ids = told), late });
     return ids;
   }
 

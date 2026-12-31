@@ -1,5 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  type Signal,
+  type WritableSignal,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { TranslocoService } from '@jsverse/transloco';
 import type { DocumentDetail } from '@swarm-keeper/api-client';
@@ -26,6 +34,9 @@ export interface PagesAdded {
   error?: string;
 }
 
+/** A document's id, which may become another. */
+type Target = WritableSignal<string>;
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -41,10 +52,14 @@ export class PageUploads {
   private readonly transloco = inject(TranslocoService);
 
   private readonly listeners = new Set<(result: PagesAdded) => void>();
-  /** The document each batch is for, by the id it had then. */
-  private readonly waiting = signal<readonly { document: string }[]>([]);
-  /** Documents whose id is another now. */
-  private readonly renamed = signal<ReadonlyMap<string, string>>(new Map());
+  /** The document each batch on its way is for. */
+  private readonly waiting = signal<readonly Signal<string>[]>([]);
+  /**
+   * The documents of all batches, whose files may still come later, and of the last Undo. Each is
+   * followed when its id changes; an id that a page asks for is the one it shows, and is taken as
+   * it is.
+   */
+  private readonly targets = new Set<Target>();
   /** Batches are added one after another, in the order they were chosen. */
   private last: Promise<unknown> = Promise.resolve();
   /** Grows when another person or family is here: what waited is not theirs. */
@@ -52,14 +67,14 @@ export class PageUploads {
 
   /** Documents that files are on their way into. */
   readonly adding = computed<ReadonlySet<string>>(
-    () => new Set(this.waiting().map(({ document }) => this.now(document))),
+    () => new Set(this.waiting().map((target) => target())),
   );
 
   constructor() {
     onAccountChange(() => {
       this.session++;
       this.waiting.set([]);
-      this.renamed.set(new Map());
+      this.targets.clear();
       this.last = Promise.resolve();
     });
   }
@@ -70,42 +85,50 @@ export class PageUploads {
     inject(DestroyRef).onDestroy(() => this.listeners.delete(listener));
   }
 
-  /** The document `from` has the id `to` from now on. */
+  /** The document `from` has the id `to` from now on: what is on its way to it follows. */
   moved(from: string, to: string): void {
-    if (from === to) return;
-    this.renamed.update((all) => {
-      const next = new Map(all);
-      // It may go back to an id it had.
-      next.delete(to);
-      return next.set(from, to);
-    });
+    for (const target of this.targets) if (target() === from) target.set(to);
   }
 
   /** Uploads `files` and puts them at the end of the document. */
   add(documentId: string, files: readonly File[]): void {
     if (files.length === 0) return;
     const { session } = this;
-    const batch = { document: documentId };
+    const target = this.follow(documentId);
+    // What failed to upload the upload queue tells itself, and it can be tried again there.
+    const uploaded = this.hub.uploadPages(files, (id) => {
+      if (session === this.session) this.queue(target, Promise.resolve([id]));
+    });
+    this.queue(target, uploaded);
+  }
+
+  /** Puts what was uploaded into the document, after the batches before it. */
+  private queue(target: Target, uploaded: Promise<(string | null)[]>): void {
+    const { session } = this;
+    const batch = computed(() => target());
     this.waiting.update((all) => [...all, batch]);
-    const uploaded = this.hub.uploadPages(files);
     this.last = this.last
       .then(async () => {
         const ids = new Set((await uploaded).filter((id) => id !== null));
         for (const id of ids) await this.preview(id, session);
-        // What failed to upload the upload queue tells itself.
-        if (ids.size > 0 && session === this.session) await this.put(documentId, [...ids]);
+        if (ids.size > 0 && session === this.session) await this.put(target(), [...ids]);
       })
       .catch(() => undefined)
       .then(() => this.waiting.update((all) => all.filter((one) => one !== batch)));
+  }
+
+  private follow(documentId: string): Target {
+    const target = signal(documentId);
+    this.targets.add(target);
+    return target;
   }
 
   /**
    * Puts pictures there already at the end of the document and says so, with an Undo. One that
    * cannot be a page does not hold up the others.
    */
-  async put(documentId: string, assetIds: readonly string[]): Promise<void> {
+  async put(asked: string, assetIds: readonly string[]): Promise<void> {
     const { session } = this;
-    const asked = this.now(documentId);
     let left = [...assetIds];
     let refusal: unknown = null;
     while (left.length > 0) {
@@ -128,8 +151,7 @@ export class PageUploads {
     await this.sayError(refusal);
   }
 
-  private async takeOut(documentId: string, pageIds: readonly string[]): Promise<void> {
-    const asked = this.now(documentId);
+  private async takeOut(asked: string, pageIds: readonly string[]): Promise<void> {
     try {
       this.done(asked, await this.api.takeOutPages(asked, pageIds));
     } catch (error) {
@@ -148,13 +170,6 @@ export class PageUploads {
     for (const listener of [...this.listeners]) listener(result);
   }
 
-  private now(documentId: string): string {
-    const renamed = this.renamed();
-    let id = documentId;
-    for (let next = renamed.get(id); next; next = renamed.get(id)) id = next;
-    return id;
-  }
-
   /** Waits for a picture's preview. A photo is no document: the server tells if it is not ready. */
   private async preview(id: string, session: number): Promise<void> {
     const since = Date.now();
@@ -169,12 +184,14 @@ export class PageUploads {
   }
 
   private async sayAdded(id: string, added: readonly string[], left: number): Promise<void> {
+    const target = this.follow(id);
     const key = left > 0 ? 'documents.pages.addedSome' : 'documents.pages.added';
     const message = await this.text(key, { count: added.length, left });
-    this.snackBar
-      .open(message, await this.text('documents.page.undo'), { duration: UNDO_MS })
-      .onAction()
-      .subscribe(() => void this.takeOut(id, added));
+    const shown = this.snackBar.open(message, await this.text('documents.page.undo'), {
+      duration: UNDO_MS,
+    });
+    shown.afterDismissed().subscribe(() => this.targets.delete(target));
+    shown.onAction().subscribe(() => void this.takeOut(target(), added));
   }
 
   private async sayError(error: unknown): Promise<void> {
