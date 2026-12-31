@@ -126,6 +126,14 @@ function fakeStore(items: TimelineItem[], given: Partial<MonthView>[]) {
       return ids;
     }),
     undoDocuments: vi.fn<(ids: readonly string[]) => Promise<void>>(async () => undefined),
+    canJoinSelection: computed(() => selected().size > 1),
+    joinSelection: vi.fn(async () => {
+      const ids = [...selected()];
+      list.set(list().filter((item) => !ids.includes(item.id)));
+      selected.set(new Set());
+      return 'doc';
+    }),
+    undoJoin: vi.fn<(id: string) => Promise<void>>(async () => undefined),
     selectedItems: computed(() => list().filter((item) => selected().has(item.id))),
     allFavoriteSelection: computed(() => {
       const chosen = list().filter((item) => selected().has(item.id));
@@ -2420,6 +2428,81 @@ describe('TimelinePage', () => {
       await new Promise((resolve) => setTimeout(resolve));
       expect(snack).toHaveBeenCalledWith("Couldn't make it a document", undefined, {
         duration: 8000,
+      });
+    });
+
+    describe('joining', () => {
+      type View = Awaited<ReturnType<typeof render>>;
+      const join = async ({ el, fixture }: View) => {
+        await fixture.whenStable();
+        await openMore(el, fixture);
+        (document.querySelector('[data-test="selection-join"]') as HTMLElement).click();
+        await new Promise((resolve) => setTimeout(resolve));
+        await fixture.whenStable();
+      };
+
+      it('joins them and offers Undo and Open', async () => {
+        const undone = await render({ choose: 0 });
+        undone.store.toggle('a');
+        undone.store.toggle('c');
+        await join(undone);
+        expect(undone.actions).toHaveBeenCalledWith('Joined into a document', ['Undo', 'Open'], {
+          duration: 8000,
+        });
+        expect(undone.store.undoJoin).toHaveBeenCalledExactlyOnceWith('doc');
+        expect(undone.el.querySelectorAll('[data-test="photo-tile"]')).toHaveLength(1);
+        await closeMore(undone.fixture);
+        TestBed.resetTestingModule();
+
+        const opened = await render({ choose: 1, lang: 'ru' });
+        const navigate = vi.spyOn(opened.router, 'navigateByUrl').mockResolvedValue(true);
+        opened.store.toggle('a');
+        opened.store.toggle('c');
+        await join(opened);
+        expect(opened.actions).toHaveBeenCalledWith(
+          'Объединено в документ',
+          ['Отменить', 'Открыть'],
+          { duration: 8000 },
+        );
+        expect(navigate).toHaveBeenCalledWith('/documents/doc');
+        expect(opened.store.undoJoin).not.toHaveBeenCalled();
+      });
+
+      it('says that there may be 100 pages at most', async () => {
+        const view = await render({
+          items: Array.from({ length: 101 }, (_, i) => tile(`p${i}`, '2023-12-20T10:00:00.000')),
+        });
+        for (let i = 0; i < 101; i++) view.store.toggle(`p${i}`);
+        await join(view);
+        expect(view.snack).toHaveBeenCalledWith('A document has 100 pages at most', undefined, {
+          duration: 8000,
+        });
+        expect(view.store.joinSelection).not.toHaveBeenCalled();
+        expect(view.store.selectedCount()).toBe(101);
+      });
+
+      it.each([
+        ['PAGE_NOT_READY', 'One of the pictures is still being prepared. Try again in a minute'],
+        ['PAGE_NOT_SUPPORTED', "Couldn't join them into a document"],
+      ])('says when it could not: %s', async (code, message) => {
+        const view = await render();
+        view.store.joinSelection.mockRejectedValueOnce({ error: { code, params: { id: 'a' } } });
+        view.store.toggle('a');
+        view.store.toggle('c');
+        await join(view);
+        expect(view.snack).toHaveBeenCalledWith(message, undefined, { duration: 8000 });
+        expect(view.store.selectedCount()).toBe(2);
+      });
+
+      it('says when they could not be taken apart again', async () => {
+        const view = await render({ choose: 0 });
+        view.store.undoJoin.mockRejectedValueOnce({ status: 500 });
+        view.store.toggle('a');
+        view.store.toggle('c');
+        await join(view);
+        expect(view.snack).toHaveBeenCalledWith("Couldn't move it back to photos", undefined, {
+          duration: 8000,
+        });
       });
     });
 

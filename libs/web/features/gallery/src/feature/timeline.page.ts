@@ -77,11 +77,14 @@ import { TimelineView } from './timeline-view';
  * t(gallery.trash.restoreFailed, gallery.visibility.shared, gallery.visibility.hidden)
  * t(gallery.visibility.failed, gallery.selection.failed)
  * t(gallery.documents.moved, gallery.documents.open, gallery.documents.failed, gallery.documents.undoFailed)
+ * t(gallery.documents.joined, gallery.documents.joinFailed, gallery.documents.notReady, gallery.documents.tooMany)
  */
 
 export { LONG_PRESS_MS } from './tile-press';
 /** The trash snack-bar, with its Undo, stays this long. */
 const UNDO_MS = 8000;
+/** The most pages a document has (as the API). */
+const MAX_PAGES = 100;
 
 /** Until the container is measured (and in tests), rows are laid out for this width. */
 const FALLBACK_WIDTH = 960;
@@ -719,6 +722,43 @@ export class TimelinePage {
         if (index === 0) void this.undoDocuments(ids);
         else
           void this.router.navigateByUrl(ids.length === 1 ? `/documents/${ids[0]}` : '/documents');
+      });
+  }
+
+  /** A joining is under way: the same photos cannot be joined twice. */
+  private joining = false;
+
+  /** Joins the selected photos into one document, with Undo and Open. */
+  protected async joinSelection(): Promise<void> {
+    if (this.joining) return;
+    const say = (key: string) =>
+      this.snackBar.open(this.text(key, { max: MAX_PAGES }), undefined, { duration: UNDO_MS });
+    if (this.store.selectedCount() > MAX_PAGES) {
+      say('gallery.documents.tooMany');
+      return;
+    }
+    this.joining = true;
+    let id: string;
+    try {
+      id = await this.store.joinSelection();
+    } catch (error) {
+      const { code } = (error as { error?: { code?: unknown } | null }).error ?? {};
+      say(
+        code === 'PAGE_NOT_READY' ? 'gallery.documents.notReady' : 'gallery.documents.joinFailed',
+      );
+      return;
+    } finally {
+      this.joining = false;
+    }
+    this.actions
+      .open(
+        this.text('gallery.documents.joined'),
+        [this.text('gallery.trash.undo'), this.text('gallery.documents.open')],
+        { duration: UNDO_MS },
+      )
+      .subscribe((index) => {
+        if (index === 0) this.store.undoJoin(id).catch(() => say('gallery.documents.undoFailed'));
+        else void this.router.navigateByUrl(`/documents/${id}`);
       });
   }
 

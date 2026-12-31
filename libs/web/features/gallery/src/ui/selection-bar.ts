@@ -43,6 +43,8 @@ export class SelectionBar {
   readonly canAddToAlbum = input(false);
   /** Every selected item is the caller's own photo: offer Make a document. */
   readonly canMakeDocument = input(false);
+  /** There are several, all of them the caller's own photos: offer Join into a document. */
+  readonly canJoin = input(false);
   /** Offer Download (whoever sees the items: viewers too). */
   readonly canDownload = input(false);
   /** Photos are being read for a range or a group: Cancel stands in place of the actions. */
@@ -65,6 +67,7 @@ export class SelectionBar {
   readonly remove = output<void>();
   readonly addToAlbum = output<void>();
   readonly makeDocument = output<void>();
+  readonly join = output<void>();
   readonly download = output<void>();
   /** Whether the selected items are to be favorites. */
   readonly favorite = output<boolean>();
@@ -92,7 +95,8 @@ export class SelectionBar {
       this.canPlace() ||
       this.canShare() ||
       this.canHide() ||
-      this.canMakeDocument(),
+      this.canMakeDocument() ||
+      this.canJoin(),
   );
 
   /**

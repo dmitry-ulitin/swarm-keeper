@@ -283,6 +283,7 @@
     "remove": "Remove from album",
     "more": "More actions",
     "makeDocument": "Make a document",
+    "join": "Join into a document",
     "download": "Download",
     "gathering": "Adding the rest…",
     "stop": "Cancel",
@@ -382,6 +383,10 @@
     "moved": "{count, plural, one {# photo moved to documents} other {# photos moved to documents}}",
     "open": "Open",
     "failed": "Couldn't make it a document",
-    "undoFailed": "Couldn't move it back to photos"
+    "undoFailed": "Couldn't move it back to photos",
+    "joined": "Joined into a document",
+    "joinFailed": "Couldn't join them into a document",
+    "notReady": "One of the pictures is still being prepared. Try again in a minute",
+    "tooMany": "A document has {max} pages at most"
   }
 }

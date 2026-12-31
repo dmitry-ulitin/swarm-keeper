@@ -49,6 +49,11 @@ class FakeApi {
     return { deleted: ids };
   });
   restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
+  join = vi.fn<(ids: string[]) => Promise<{ id: string }>>(async (ids) => {
+    this.remove(ids);
+    return { id: 'doc' };
+  });
+  split = vi.fn<(id: string) => Promise<unknown>>(async () => ({ assetIds: [] }));
   setKind = vi.fn<(ids: string[], kind: 'photo' | 'document') => Promise<{ changed: string[] }>>(
     async (ids, kind) => {
       if (kind === 'document') this.remove(ids);
@@ -1055,6 +1060,66 @@ describe('TimelineStore', () => {
       expect(api.summary).toHaveBeenCalledTimes(1);
       await settle();
       expect(asked()).toEqual(['2024-03']);
+    });
+
+    it('offers joining for two or more own photos', async () => {
+      api.data = {
+        '2024-03': [
+          [
+            tile('a', '2024-03-02T10:00:00.000'),
+            tile('b', '2024-03-02T09:30:00.000'),
+            tile('v', '2024-03-02T09:00:00.000', { kind: 'video' }),
+            tile('o', '2024-03-02T08:00:00.000', { canChangeVisibility: false }),
+          ],
+        ],
+      };
+      const { store } = await opened('2024-03');
+      const offered = (...ids: string[]) => {
+        store.clearSelection();
+        for (const id of ids) store.toggle(id);
+        return store.canJoinSelection();
+      };
+      expect(offered()).toBe(false);
+      expect(offered('a')).toBe(false);
+      expect(offered('a', 'b')).toBe(true);
+      expect(offered('a', 'b', 'v')).toBe(false);
+      expect(offered('a', 'b', 'o')).toBe(false);
+    });
+
+    it('joinSelection takes the tiles away; undoJoin brings them back', async () => {
+      const { store } = await opened('2024-03');
+      store.toggle('a');
+      store.toggle('b');
+      expect(await store.joinSelection()).toBe('doc');
+      expect(api.join).toHaveBeenCalledExactlyOnceWith(['a', 'b']);
+      expect(store.items()).toEqual([]);
+      expect(store.selectedCount()).toBe(0);
+      api.summary.mockClear();
+      await store.undoJoin('doc');
+      expect(api.split).toHaveBeenCalledExactlyOnceWith('doc');
+      expect(api.summary).toHaveBeenCalledTimes(1);
+    });
+
+    it('joins the others when a photo is there no more', async () => {
+      api.data = {
+        '2024-03': [['a', 'b', 'x'].map((id) => tile(id, '2024-03-02T10:00:00.000'))],
+      };
+      const { store } = await opened('2024-03');
+      for (const id of ['a', 'x', 'b']) store.toggle(id);
+      api.join.mockRejectedValueOnce({ error: { code: 'NOT_FOUND', params: { id: 'x' } } });
+      expect(await store.joinSelection()).toBe('doc');
+      expect(api.join).toHaveBeenLastCalledWith(['a', 'b']);
+      expect(store.selectedCount()).toBe(0);
+    });
+
+    it('keeps the selection and the tiles when they cannot be joined', async () => {
+      const { store } = await opened('2024-03');
+      store.toggle('a');
+      store.toggle('b');
+      api.join.mockRejectedValueOnce({ status: 409 });
+      await expect(store.joinSelection()).rejects.toEqual({ status: 409 });
+      expect(store.items().map((i) => i.id)).toEqual(['a', 'b']);
+      expect(store.selectedCount()).toBe(2);
     });
 
     it('keeps the selection and the tiles when the server refuses', async () => {

@@ -126,6 +126,11 @@
             }}</span>
           </button>
         }
+        @if (canJoin()) {
+          <button mat-menu-item type="button" data-test="selection-join" (click)="join.emit()">
+            <mat-icon svgIcon="call_merge" /><span>{{ 'gallery.selection.join' | transloco }}</span>
+          </button>
+        }
         @if (canDelete()) {
           @if (rest()) {
             <mat-divider />
