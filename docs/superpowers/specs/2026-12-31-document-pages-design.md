@@ -1,6 +1,6 @@
 # Documents of several pages (A8d)
 
-**Status:** waiting for the owner's approval. Items marked *(call)* are Claude's own decisions, made while writing this down.
+**Status:** approved by the owner on December 31, 2026. Plan: `docs/superpowers/plans/2026-12-31-document-pages.md`. Items marked *(call)* are Claude's own decisions, made while writing this down.
 
 ## Why
 
@@ -33,7 +33,7 @@ In Photos, select two or more photos, More → **Join into a document** («Об�
 The photos leave the timeline. The message says "Joined into a document" with **Undo** and **Open**, as Make a document does.
 
 - The order is by the time of shooting, then by file name *(the order by time is agreed; the name is a call)*.
-- The title comes from the first page's file name, as for any document. The date is empty. Tags are those of all the photos together *(call)*.
+- The title comes from the first page's file name, as for any document (or is its title, if it was a document). The date is empty. Tags are those of all the photos together *(call)*, at most 20, as on any document.
 - If one photo is private and another is seen by the family, the document is private.
 
 ### The page of a document with pages
@@ -85,7 +85,7 @@ A document with pages is an asset of its own, `kind = 'document'`, and its file 
 
 - **Locks:** the document first, then its pages by id, then blobs, then faces. Whoever changes a page (a turn, a corrected copy that is ready) reads `page_of`, locks the document, then the page, and checks `page_of` again.
 - **Joining** takes live photos and one-picture documents of the caller, `ready`, whose file is an image. The new document gets the union of tags; the people of those that were documents; the first date among them. The faces are let go as for Make a document.
-- **Adding to a one-picture document** makes a document with pages out of it: that picture becomes page 1, and title, date, tags and people move to the new document. Its id is new; `GET /documents/:id` with the id of a page answers with the page's document, and the web puts the right address in place.
+- **Adding to a one-picture document** makes a document with pages out of it: that picture becomes page 1, and title, date, tags and people move to the new document. Its id is new; every `/documents/:id` route takes the id of a page for its document, and the web puts the right address in place.
 - **The last but one page taken out:** the page that stays becomes the document (`kind = 'document'`) and gets the title, date, tags, people and visibility; the record with pages goes for good with its PDF, leaving a tombstone.
 - **What a page gets back:** its kind before, and its visibility before unless the document's was changed since: changing the document's visibility writes the new one into `page_before` too. If the owner has the same uploaded file live by then (restored from the trash meanwhile), the page is dropped, as restoring does.
 - Every change bumps the document's `updated_at` and `pages_version` and asks for a new PDF.
@@ -125,7 +125,8 @@ A document with pages is an asset of its own, `kind = 'document'`, and its file 
 - `DELETE /documents/:id/pages/:pageId` takes one out. `POST /documents/:id/split` takes it apart, also as the Undo of joining → `{ assetIds }`.
 - `POST /documents/:id/pdf` asks again after a failure.
 - The routes that change pages answer with `DocumentDetail`, whose `id` may be another (above).
-- `DocumentDetail` gets `pages` (`{ id, number, originalName, size, pictureVersion, edits }[]`, null for a one-file document), `pdf` (`making`, `ready`, `failed`, null) and `canArrange`. `pageCount` is the number of pages, `mime` is `application/pdf`, also before the first PDF; `size` is the PDF's.
+- Every document gets `pdf` (`making`, `ready`, `failed`; null for a one-file document), in lists too: a card must not open a PDF that is not there. `DocumentDetail` gets `pages` (`{ id, number, originalName, size, pictureVersion, edits }[]`, null for a one-file document) and `canArrange`.
+- `GET /documents?joinable=true` lists the caller's own documents that can become pages. `pageCount` is the number of pages, `mime` is `application/pdf`, also before the first PDF; `size` is the PDF's, or that of the pages together before the first one.
 - Pages use the routes of assets by their id: `/thumb`, `/preview`, `/file`, `/original`, `/edits`. `/original` of a document whose PDF is not ready is `404 PDF_NOT_READY`; its file name is the title with `.pdf`.
 - Errors: `403 FORBIDDEN`; `404 DOCUMENT_NOT_FOUND`, `NOT_FOUND { id }`; `409 PAGE_NOT_SUPPORTED { id }` (a video, a PDF, a document with pages, a page of another document), `PAGE_NOT_READY { id }`, `TOO_MANY_PAGES { max }`. All or nothing.
 - Making a document with pages a photo is `409 KIND_NOT_CONVERTIBLE`. A route that takes any asset by id takes no page except those named above: `NOT_FOUND`.
