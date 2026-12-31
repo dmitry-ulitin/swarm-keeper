@@ -10,6 +10,7 @@ import { recordAuditEvent } from '../audit/index.js';
 import { JobsService } from '../jobs/index.js';
 import { titleFromName } from './document-title.js';
 import { releaseFaces, requestFaces } from './face-request.js';
+import { anyOf } from './ids.js';
 import { requestText } from './text-request.js';
 import { parseIds } from './trash/ids-input.js';
 import { mayChangeVisibility, visibleAssets } from './visibility.js';
@@ -45,20 +46,23 @@ export class KindService {
 
   async set(ctx: FamilyContext, ids: string[], kind: SwitchKind): Promise<KindResult> {
     const changed = await this.familyDb.run(ctx, async (trx) => {
+      // Alone: joined to its blob, an asset whose picture changes while it is waited for is not found.
       const rows = await visibleAssets(trx, ctx)
-        .innerJoin('blob', 'blob.id', 'asset.blobId')
         .where('asset.familyId', '=', ctx.familyId)
         .where('asset.id', 'in', ids)
-        .select([
-          'asset.id',
-          'asset.ownerId',
-          'asset.kind',
-          'asset.originalName',
-          'asset.blobId',
-          'blob.mime',
-        ])
-        .forUpdate('asset')
+        .select(['asset.id', 'asset.ownerId', 'asset.kind', 'asset.originalName', 'asset.blobId'])
+        .forUpdate()
         .execute();
+      const pdfs = new Set(
+        (
+          await trx
+            .selectFrom('blob')
+            .select('id')
+            .where('id', '=', anyOf(rows.map((r) => r.blobId)))
+            .where('mime', '=', 'application/pdf')
+            .execute()
+        ).map((blob) => blob.id),
+      );
       const found = new Map(rows.map((r) => [r.id, r]));
       for (const id of ids) {
         const row = found.get(id);
@@ -66,7 +70,7 @@ export class KindService {
         if (!mayChangeVisibility(ctx, row)) {
           throw new ForbiddenException({ code: 'FORBIDDEN', params: { id } });
         }
-        const stuck = row.kind === 'video' || (kind === 'photo' && row.mime === 'application/pdf');
+        const stuck = row.kind === 'video' || (kind === 'photo' && pdfs.has(row.blobId));
         if (stuck && row.kind !== kind) {
           throw new ConflictException({ code: 'KIND_NOT_CONVERTIBLE', params: { id } });
         }

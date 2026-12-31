@@ -1,15 +1,18 @@
+import { setTimeout } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
+import { JobsService } from '../jobs/index.js';
 import { type Person, peopleKit } from './people.testing.js';
-import { startArchiveApp } from './testing.js';
+import { showPicture } from './show-picture.js';
+import { startArchiveApp, withCopy } from './testing.js';
 
 let app: INestApplication;
 let db: Database;
 let auth: Auth;
-const { newFamily, seed } = peopleKit(() => ({ app, db, auth }));
+const { newFamily, seed, inFamily } = peopleKit(() => ({ app, db, auth }));
 
 beforeAll(async () => {
   ({ app, db, auth } = await startArchiveApp());
@@ -125,6 +128,21 @@ describe('POST /assets/kind', () => {
     expect(
       (await member.post('/assets/kind', { ids: [pdf.id], kind: 'photo' }).expect(409)).body,
     ).toEqual({ code: 'KIND_NOT_CONVERTIBLE', params: { id: pdf.id } });
+  });
+
+  it('takes a photo whose turned picture is being put in place at that moment', async () => {
+    const who = await newFamily().person();
+    const { id } = await seed(who);
+    await withCopy(app, who.ctx, id, 90);
+    let res!: Promise<{ status: number; body: unknown }>;
+    await inFamily(who, async (trx) => {
+      await showPicture(trx, app.get(JobsService), who.ctx.familyId, id, null);
+      res = who.post('/assets/kind', { ids: [id], kind: 'document' }).then((r) => r);
+      // The request waits for the asset by now.
+      await setTimeout(300);
+    });
+    const { status, body } = await res;
+    expect([status, body]).toMatchObject([200, { changed: [id] }]);
   });
 
   it('refuses a viewer and bad input', async () => {

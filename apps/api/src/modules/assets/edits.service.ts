@@ -46,20 +46,25 @@ export class EditsService {
     id: string,
     turn: Turn,
   ): Promise<void> {
+    // Alone: joined to its blob, an asset whose picture changes while it is waited for is not found.
     const asset = isUuid(id)
       ? await visibleAssets(trx, ctx)
-          .innerJoin('blob', 'blob.id', 'asset.blobId')
           .where('asset.id', '=', id)
           .select(['asset.ownerId', 'asset.visibility', 'asset.kind', 'asset.status'])
-          .select(['asset.edits', 'asset.editsWanted', 'blob.mime'])
-          .forUpdate('asset')
+          .select(['asset.edits', 'asset.editsWanted', 'asset.blobId'])
+          .forUpdate()
           .executeTakeFirst()
       : undefined;
     if (!asset) throw notFound(id);
     if (!mayDescribe(ctx, await describeRights(trx, ctx), asset)) {
       throw new ForbiddenException({ code: 'FORBIDDEN', params: { id } });
     }
-    const picture = asset.kind !== 'video' && asset.mime.startsWith('image/');
+    const { mime } = await trx
+      .selectFrom('blob')
+      .select('mime')
+      .where('id', '=', asset.blobId)
+      .executeTakeFirstOrThrow();
+    const picture = asset.kind !== 'video' && mime.startsWith('image/');
     if (!picture || asset.status !== 'ready') {
       throw new ConflictException({ code: 'EDIT_NOT_SUPPORTED', params: { id } });
     }

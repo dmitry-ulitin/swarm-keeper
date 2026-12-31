@@ -1,14 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Database } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
+import { JobsService } from '../jobs/index.js';
 import { RENDER_EDITS, type RenderEditsJob } from './jobs.js';
 import { type Person, peopleKit } from './people.testing.js';
 import { ProcessBlob } from './process-blob.js';
 import { RenderEdits } from './render-edits.js';
+import { showPicture } from './show-picture.js';
 import { startArchiveApp, uploadAs, withCopy } from './testing.js';
 
 let app: INestApplication;
@@ -77,6 +80,21 @@ describe('PUT /assets/:id/edits', () => {
     const [job] = await jobsFor(p.id);
     await app.get(RenderEdits).run(job!);
     expect((await who.get(`/assets/${p.id}/edits`)).body).toEqual(NONE);
+  });
+
+  it('takes a turn that comes while another picture is being put in place', async () => {
+    const who = await newFamily().person();
+    const p = await photo(who);
+    await withCopy(app, who.ctx, p.id, 90);
+    let res!: Promise<{ status: number; body: unknown }>;
+    await inFamily(who, async (trx) => {
+      await showPicture(trx, app.get(JobsService), who.ctx.familyId, p.id, null);
+      res = put(who, p.id, 180).then((r) => r);
+      // The request waits for the asset by now.
+      await setTimeout(300);
+    });
+    const { status, body } = await res;
+    expect([status, body]).toEqual([200, { ...NONE, wanted: 180, pictureVersion: 2 }]);
   });
 
   it('does a repeated request once, and says who asked', async () => {
