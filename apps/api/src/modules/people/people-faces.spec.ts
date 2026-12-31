@@ -51,7 +51,7 @@ async function faceOf(who: Person, id: string) {
 describe('faces and photos of a person', () => {
   it('nobody has a new person’s photos', async () => {
     const a = await newFamily().person();
-    const none = { photoCount: 0, faceId: null };
+    const none = { photoCount: 0, faceId: null, faceVersion: 0 };
     expect((await a.post('/people', { name: 'Анна' }).expect(201)).body).toMatchObject({
       ...none,
       suggestedCount: 0,
@@ -156,6 +156,23 @@ describe('faces and photos of a person', () => {
         .execute(),
     );
     expect(await faceOf(a, person)).toBe(largest.id);
+  });
+
+  it('says which version of its photo the face is on, chosen or not', async () => {
+    const a = await newFamily().person();
+    const person = await seedPerson(a, 'Анна');
+    const large = await face(a, { person, box: box(0.5) });
+    const small = await face(a, { person, box: box(0.1) });
+    const turned = (assetId: string, pictureVersion: number) =>
+      inFamily(a, (trx) =>
+        trx.updateTable('asset').set({ pictureVersion }).where('id', '=', assetId).execute(),
+      );
+    await turned(large.assetId, 3);
+    await turned(small.assetId, 5);
+    expect(await inList(a, person)).toMatchObject({ faceId: large.id, faceVersion: 3 });
+    await choose(a, person, small.id);
+    expect(await inList(a, person)).toMatchObject({ faceId: small.id, faceVersion: 5 });
+    expect(await card(a, person)).toMatchObject({ faceId: small.id, faceVersion: 5 });
   });
 
   it('falls back when the chosen face names somebody else now', async () => {

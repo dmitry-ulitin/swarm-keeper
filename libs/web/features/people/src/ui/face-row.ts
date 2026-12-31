@@ -16,7 +16,13 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { PersonPick, type PickPerson, type PickedPerson, loadNearEnd } from '@swarm-keeper/web-ui';
+import {
+  PersonPick,
+  type PickPerson,
+  type PickedPerson,
+  faceUrl,
+  loadNearEnd,
+} from '@swarm-keeper/web-ui';
 
 /** A face and its place on the photo, in fractions of its sides. */
 export interface FaceView {
@@ -60,6 +66,7 @@ export interface FaceRowView {
   host: { '[class.open]': 'row().open', '(keydown)': 'held($event)' },
 })
 export class FaceRow {
+  protected readonly faceUrl = faceUrl;
   readonly row = input.required<FaceRowView>();
   readonly people = input.required<readonly PickPerson[]>();
   readonly canDelete = input(false);

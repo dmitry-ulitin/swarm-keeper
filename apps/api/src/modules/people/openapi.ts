@@ -35,6 +35,10 @@ const SUMMARY: Record<string, SchemaObject> = {
     nullable: true,
     description: 'The face to show for them, on a photo the caller sees: `/faces/:id/picture`',
   },
+  faceVersion: {
+    type: 'integer',
+    description: 'The `pictureVersion` of the photo that face is on; 0 without one',
+  },
   userId: { ...uuid, nullable: true, description: 'The account, while it is a member' },
 };
 

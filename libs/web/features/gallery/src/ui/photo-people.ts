@@ -17,6 +17,8 @@ import type { FrameFace } from './face-frames';
 
 /** A face as its row shows it; the API's `PhotoFace` fits it. */
 export interface RowFace extends FrameFace {
+  /** Changes with the photo's picture. */
+  pictureVersion: number;
   person: { id: string; name: string } | null;
   canName: boolean;
   canDelete: boolean;

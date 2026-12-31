@@ -2196,6 +2196,8 @@ export interface components {
        * @description The face to show for them, on a photo the caller sees: `/faces/:id/picture`
        */
       faceId: string | null;
+      /** @description The `pictureVersion` of the photo that face is on; 0 without one */
+      faceVersion: number;
       firstName: string | null;
       /** Format: uuid */
       id: string;
@@ -2236,6 +2238,8 @@ export interface components {
        * @description The face to show for them, on a photo the caller sees: `/faces/:id/picture`
        */
       faceId: string | null;
+      /** @description The `pictureVersion` of the photo that face is on; 0 without one */
+      faceVersion: number;
       firstName: string | null;
       /** Format: uuid */
       id: string;

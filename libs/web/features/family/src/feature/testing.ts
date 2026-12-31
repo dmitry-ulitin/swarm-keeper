@@ -104,6 +104,7 @@ const person = (id: string, name: string, more: object = {}) => ({
   documentCount: 0,
   photoCount: 0,
   faceId: null,
+  faceVersion: 0,
   userId: null,
   ...more,
 });

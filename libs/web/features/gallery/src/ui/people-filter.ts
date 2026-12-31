@@ -23,9 +23,13 @@ export interface FilterPerson {
   id: string;
   name: string;
   faceId: string | null;
+  faceVersion: number;
   /** Photos the caller sees them on. */
   photoCount: number;
 }
+
+type Face = Pick<FilterPerson, 'faceId' | 'faceVersion'>;
+const NO_FACE: Face = { faceId: null, faceVersion: 0 };
 
 /** Whom the filter offers. */
 export interface PeopleChoice {
@@ -74,18 +78,20 @@ export class PeopleFilter {
     this.chosen,
     computed(() => this.people().max),
   );
-  private readonly faces = linkedSignal<PeopleChoice['list'], ReadonlyMap<string, string | null>>({
+  private readonly faces = linkedSignal<PeopleChoice['list'], ReadonlyMap<string, Face>>({
     source: this.list,
     // Those the last list had not keep the face they are shown with.
     computation: (list, before) =>
       new Map([
         ...(before?.value ?? []),
-        ...(list ?? []).map(({ id, faceId }) => [id, faceId] as const),
+        ...(list ?? []).map(
+          ({ id, faceId, faceVersion }) => [id, { faceId, faceVersion }] as const,
+        ),
       ]),
   });
   /** `name` null: nobody the family has, or not known yet. */
   protected readonly rows = computed(() =>
-    this.pick.rows().map((row) => ({ ...row, faceId: this.faces().get(row.id) ?? null })),
+    this.pick.rows().map((row) => ({ ...row, ...(this.faces().get(row.id) ?? NO_FACE) })),
   );
 
   constructor() {

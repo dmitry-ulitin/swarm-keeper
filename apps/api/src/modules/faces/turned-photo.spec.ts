@@ -79,6 +79,11 @@ describe('the faces of a turned photo', () => {
   const expectAt = (at: Box, box: Box) => {
     for (const side of ['x', 'y', 'w', 'h'] as const) expect(at[side]).toBeCloseTo(box[side], 5);
   };
+  /** Objects that the next sweep erases. */
+  const parked = async (who: Person) =>
+    (
+      await inFamily(who, (trx) => trx.selectFrom('orphanObject').select('storageKey').execute())
+    ).map((o) => o.storageKey);
   const blobOfFace = (who: Person, blobFaceId: string | null) =>
     inFamily(who, (trx) =>
       trx.selectFrom('blobFace').select('blobId').where('id', '=', blobFaceId!).executeTakeFirst(),
@@ -158,7 +163,7 @@ describe('the faces of a turned photo', () => {
     expect(stale).toBe(true);
   });
 
-  it('drawn by hand get a picture of their new place', async () => {
+  it('drawn by hand get a picture of their new place, under a key of its own', async () => {
     const who = await newFamily().person();
     const p = await photo(who);
     const id = await seedFace(who, p.id, { box: LEFT, drawn: true });
@@ -172,8 +177,11 @@ describe('the faces of a turned photo', () => {
     expectAt(turned, turnBox(LEFT, 90));
     expect((await jobsOf(who, CROP_FACE)).slice(crops)).toEqual([job]);
     await app.get(CropFace).run(job);
-    expect((await face(who, p.id, id)).pictureKey).toBe(pictureKey);
-    expect(await app.get<BlobStorage>(BLOB_STORAGE).head(pictureKey!)).not.toBeNull();
+    // Browsers keep what a key gave them: the new picture has another, and the former is erased.
+    const after = (await face(who, p.id, id)).pictureKey;
+    expect(after).not.toBe(pictureKey);
+    expect(await app.get<BlobStorage>(BLOB_STORAGE).head(after!)).not.toBeNull();
+    expect(await parked(who)).toEqual([pictureKey]);
   });
 
   it('are not given a picture that was being cut out before the turn', async () => {
@@ -190,11 +198,12 @@ describe('the faces of a turned photo', () => {
     };
     await app.get(CropFace).run(job);
     expect((await face(who, p.id, id)).pictureKey).toBeNull();
-    expect(
-      await inFamily(who, (trx) => trx.selectFrom('orphanObject').select('id').execute()),
-    ).toEqual([]);
+    const [wrong, ...others] = await parked(who);
+    expect([wrong, others]).toEqual([expect.stringContaining(id), []]);
     await app.get(CropFace).run(job);
-    expect((await face(who, p.id, id)).pictureKey).not.toBeNull();
+    const { pictureKey } = await face(who, p.id, id);
+    expect(pictureKey).not.toBeNull();
+    expect(pictureKey).not.toBe(wrong);
   });
 
   it('of a document wait turned, and are not looked for', async () => {

@@ -18,12 +18,7 @@
         (focus)="current.set(face.id)"
         (click)="toggled.emit(face.id)"
       >
-        <img
-          alt=""
-          loading="lazy"
-          decoding="async"
-          [src]="'/api/v1/faces/' + face.id + '/picture'"
-        />
+        <img alt="" loading="lazy" decoding="async" [src]="faceUrl(face.id, face.pictureVersion)" />
         @if (out) {
           <mat-icon svgIcon="close" aria-hidden="true" />
         }

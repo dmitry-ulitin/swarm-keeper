@@ -15,7 +15,6 @@ const VIDEO_URL_SECONDS = 6 * 60 * 60;
 
 const notFound = (code: string) => new NotFoundException({ code, params: {} });
 
-/** A copy of a HEIC or a RAW is a JPEG, and is called one. */
 /**
  * Where the bytes of an asset the caller can see live, as short-lived presigned URLs: previews,
  * the video rendition, and the original as a download.

@@ -215,7 +215,7 @@ describe('NewFacesPage', () => {
       expect(all('faces-face', lyosha)).toHaveLength(4);
       expect(q('faces-more', lyosha)).toBeNull();
       const picture = valya!.querySelector('img')!;
-      expect(picture.getAttribute('src')).toBe('/api/v1/faces/valya-1/picture');
+      expect(picture.getAttribute('src')).toBe('/api/v1/faces/valya-1/picture?v=3');
       expect(picture.getAttribute('loading')).toBe('lazy');
     });
 

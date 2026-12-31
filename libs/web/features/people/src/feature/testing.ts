@@ -51,6 +51,7 @@ export const person = (id: string, name: string, change: Partial<Person> = {}): 
   documentCount: 0,
   photoCount: 0,
   faceId: null,
+  faceVersion: 0,
   userId: null,
   ...change,
 });

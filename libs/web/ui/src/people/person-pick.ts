@@ -25,6 +25,7 @@ export interface PickPerson {
   id: string;
   name: string;
   faceId: string | null;
+  faceVersion: number;
 }
 
 /** The one picked, or a name nobody has yet, trimmed; the API's `PersonChoice`. */

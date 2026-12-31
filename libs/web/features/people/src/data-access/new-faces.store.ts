@@ -46,7 +46,7 @@ export interface FaceRow {
 }
 
 /** Somebody to pick from. */
-export type KnownPerson = Pick<Person, 'id' | 'name' | 'faceId'>;
+export type KnownPerson = Pick<Person, 'id' | 'name' | 'faceId' | 'faceVersion'>;
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -279,7 +279,7 @@ export const NewFacesStore = signalStore(
     function meet({ id, name }: { id: string; name: string }): boolean {
       const people = store.people();
       if (people.some((person) => person.id === id)) return false;
-      patchState(store, { people: [{ id, name, faceId: null }, ...people] });
+      patchState(store, { people: [{ id, name, faceId: null, faceVersion: 0 }, ...people] });
       return true;
     }
 

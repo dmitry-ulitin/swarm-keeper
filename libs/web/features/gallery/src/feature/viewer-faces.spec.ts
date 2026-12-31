@@ -93,7 +93,7 @@ class FakeFaces {
   people: Person[] = [VALYA, KOLYA].map((who) => ({
     ...who,
     ...{ surname: null, firstName: null, middleName: null, birthDate: null, deathDate: null },
-    ...{ documentCount: 0, photoCount: 0, faceId: null, userId: null },
+    ...{ documentCount: 0, photoCount: 0, faceId: null, faceVersion: 0, userId: null },
   }));
   private actions = 0;
   private readonly before = new Map<string, Record<string, PhotoFaces>>();
@@ -863,13 +863,20 @@ describe('who is on the photo', () => {
     await v.settle();
     expect(v.all('face-frame')).toEqual([]);
     const { faces } = v.server.photos['a']!;
-    v.server.photos['a'] = { status: 'ready', faces: faces.slice(0, 2) };
+    v.server.photos['a'] = {
+      status: 'ready',
+      faces: faces.slice(0, 2).map((face) => ({ ...face, pictureVersion: 1 })),
+    };
     v.turns.turn('a', 0);
     const edits = { ...details('a').edits, turn: 90, pictureVersion: 1 } as const;
     TestBed.inject(PictureChanges).tell({ id: 'a', edits });
     await v.settle();
     expect(v.server.ofPhoto).toHaveBeenCalledTimes(2);
     expect(v.all('face-frame')).toHaveLength(2);
+    // Those beside the photo are upright too, not what the browser keeps of them.
+    const pictures = v.all('photo-person').map((who) => who.querySelector('img')?.src ?? '');
+    expect(pictures).toHaveLength(2);
+    for (const src of pictures) expect(src).toMatch(/\/picture\?v=1$/);
   });
 
   it('turning drops a frame being drawn', async () => {

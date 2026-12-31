@@ -81,7 +81,7 @@ export const aPerson = (id: string, change: Partial<Person> = {}): Person => ({
   id,
   name: id,
   ...{ surname: null, firstName: null, middleName: null, birthDate: null, deathDate: null },
-  ...{ documentCount: 0, photoCount: 0, faceId: null, userId: null },
+  ...{ documentCount: 0, photoCount: 0, faceId: null, faceVersion: 0, userId: null },
   ...change,
 });
 

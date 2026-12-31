@@ -62,7 +62,12 @@
       @for (row of rows(); track row.id) {
         <li>
           <a class="row" [routerLink]="['/people', row.id]" data-test="person-row">
-            <sk-person-avatar [personId]="row.id" [name]="row.name" [faceId]="row.faceId" />
+            <sk-person-avatar
+              [personId]="row.id"
+              [name]="row.name"
+              [faceId]="row.faceId"
+              [faceVersion]="row.faceVersion"
+            />
             <span class="who">
               <span class="name">{{ row.name }}</span>
               @if (row.about) {

@@ -22,7 +22,12 @@
     @for (person of matches(); track person.id) {
       <mat-option data-test="pick-option" [value]="person">
         <span class="person">
-          <sk-person-avatar [personId]="person.id" [name]="person.name" [faceId]="person.faceId" />
+          <sk-person-avatar
+            [personId]="person.id"
+            [name]="person.name"
+            [faceId]="person.faceId"
+            [faceVersion]="person.faceVersion"
+          />
           <span class="name">{{ person.name }}</span>
         </span>
       </mat-option>

@@ -170,10 +170,10 @@ describe('CardPage', () => {
   });
 
   it('shows their face, large', async () => {
-    const { el } = await render({ ...FULL, faceId: 'f1' });
+    const { el } = await render({ ...FULL, faceId: 'f1', faceVersion: 2 });
     const avatar = el.querySelector('sk-person-avatar')!;
     expect(avatar.classList.contains('large')).toBe(true);
-    expect(avatar.querySelector('img')?.getAttribute('src')).toBe('/api/v1/faces/f1/picture');
+    expect(avatar.querySelector('img')?.getAttribute('src')).toBe('/api/v1/faces/f1/picture?v=2');
   });
 
   it('Photos leads to all of theirs, and shows the latest four', async () => {

@@ -207,6 +207,8 @@ export const PhotoFacesStore = signalStore(
         if (id !== store.assetId()) return;
         patchState(store, { found: [], selected: null, draft: null, drawing: false });
         void read(false);
+        // Whom one can pick may be shown by a face on it.
+        peopleChanged();
       });
 
       return {
@@ -295,10 +297,13 @@ export const PhotoFacesStore = signalStore(
 
         /** Shows the face on the card of the person it is named as. */
         async useOnCard(id: string): Promise<void> {
-          const { id: personId } = byId(id)!.person!;
+          const { person, pictureVersion: faceVersion } = byId(id)!;
+          const personId = person!.id;
           await api.useOnCard(personId, id);
           patchState(store, ({ people }) => ({
-            people: people.map((one) => (one.id === personId ? { ...one, faceId: id } : one)),
+            people: people.map((one) =>
+              one.id === personId ? { ...one, faceId: id, faceVersion } : one,
+            ),
           }));
           peopleChanged();
         },

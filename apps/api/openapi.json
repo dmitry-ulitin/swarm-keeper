@@ -2289,6 +2289,10 @@
             "nullable": true,
             "type": "string"
           },
+          "faceVersion": {
+            "description": "The `pictureVersion` of the photo that face is on; 0 without one",
+            "type": "integer"
+          },
           "firstName": {
             "nullable": true,
             "type": "string"
@@ -2331,6 +2335,7 @@
           "documentCount",
           "photoCount",
           "faceId",
+          "faceVersion",
           "userId"
         ],
         "type": "object"
@@ -2408,6 +2413,10 @@
             "nullable": true,
             "type": "string"
           },
+          "faceVersion": {
+            "description": "The `pictureVersion` of the photo that face is on; 0 without one",
+            "type": "integer"
+          },
           "firstName": {
             "nullable": true,
             "type": "string"
@@ -2462,6 +2471,7 @@
           "documentCount",
           "photoCount",
           "faceId",
+          "faceVersion",
           "userId",
           "suggestedCount",
           "birthSurname",

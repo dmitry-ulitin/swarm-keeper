@@ -196,9 +196,12 @@ describe('PeoplePage', () => {
 
   it('shows faces in the rows, and initials to those without one', async () => {
     const { answer, rows } = await render();
-    await answer([person('p1', 'Бабушка Валя', { faceId: 'f1' }), person('p2', 'Иван')]);
+    await answer([
+      person('p1', 'Бабушка Валя', { faceId: 'f1', faceVersion: 2 }),
+      person('p2', 'Иван'),
+    ]);
     expect(rows().map((row) => row.querySelector('img')?.getAttribute('src'))).toEqual([
-      '/api/v1/faces/f1/picture',
+      '/api/v1/faces/f1/picture?v=2',
       undefined,
     ]);
   });

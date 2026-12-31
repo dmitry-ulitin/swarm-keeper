@@ -65,7 +65,8 @@ export async function pixelsOf(picture: Uint8Array): Promise<RgbImage> {
 
 /**
  * The picture of a face drawn by hand; a found one has its own from the start. Idempotent: the
- * key is the face's, so a retry overwrites. Runs as the system actor.
+ * key is the face's on this version of its photo, so a retry overwrites, and a picture cut out
+ * after a turn never has the key of the one before it. Runs as the system actor.
  */
 @Injectable()
 export class CropFace {
@@ -82,7 +83,7 @@ export class CropFace {
       const row = await trx
         .selectFrom('face')
         .innerJoin('asset', 'asset.id', 'face.assetId')
-        .select(['asset.blobId', 'face.x', 'face.y', 'face.w', 'face.h'])
+        .select(['asset.blobId', 'asset.pictureVersion', 'face.x', 'face.y', 'face.w', 'face.h'])
         .where('face.id', '=', faceId)
         .where('face.source', '=', 'drawn')
         .where('face.pictureKey', 'is', null)
@@ -91,7 +92,7 @@ export class CropFace {
     });
     if (!face) return;
     if (!face.preview) throw new Error(`Face ${faceId}: its photo has no preview`);
-    const key = faceKey(familyId, faceId);
+    const key = faceKey(familyId, `${faceId}-${face.pictureVersion}`);
     const preview = await buffer(await this.storage.read(face.preview));
     const picture = await facePicture(await pixelsOf(preview), face);
     await this.storage.put(key, picture, DERIVATIVE_MIME);
@@ -108,17 +109,17 @@ export class CropFace {
       const current = await trx
         .selectFrom('face')
         .innerJoin('asset', 'asset.id', 'face.assetId')
-        .select(['asset.blobId', 'face.x', 'face.y', 'face.w', 'face.h'])
+        .select('asset.pictureVersion')
         .where('face.id', '=', faceId)
         .forUpdate('face')
         .executeTakeFirst();
-      if (!current) {
-        this.logger.log(`Face ${faceId}: deleted while its picture was made`);
+      // Turned meanwhile, the photo has it elsewhere: another job makes its picture.
+      if (current?.pictureVersion !== face.pictureVersion) {
+        const why = current ? 'its photo was turned' : 'deleted';
+        this.logger.log(`Face ${faceId}: ${why} while its picture was made`);
         await orphanKeys(trx, familyId, [key]);
         return;
       }
-      // Its photo was turned meanwhile: another job writes over this picture, of a wrong place.
-      if ((['blobId', 'x', 'y', 'w', 'h'] as const).some((of) => current[of] !== face[of])) return;
       await trx
         .updateTable('face')
         .set({ pictureKey: key, updatedAt: now })
