@@ -1,6 +1,9 @@
-import type { Transaction } from 'kysely';
+import { type Transaction, sql } from 'kysely';
 import type { DB } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
+
+/** The file an asset was uploaded as; `blob_id` may show a corrected copy of it (assets module). */
+const uploadedBlob = sql<string>`coalesce(asset.original_blob_id, asset.blob_id)`;
 
 /**
  * A member who leaves or is removed: their live private assets go to the trash, marked so that
@@ -99,7 +102,7 @@ export async function restoreMemberFiles(
     .execute();
   const rows = await trx
     .selectFrom('asset')
-    .select(['id', 'blobId'])
+    .select(['id', uploadedBlob.as('uploaded')])
     .where('familyId', '=', familyId)
     .where('ownerId', '=', memberUserId)
     .where('trashedWithMember', '=', true)
@@ -113,7 +116,7 @@ export async function restoreMemberFiles(
       .select('id')
       .where('familyId', '=', familyId)
       .where('ownerId', '=', memberUserId)
-      .where('blobId', '=', row.blobId)
+      .where(uploadedBlob, '=', row.uploaded)
       .where('deletedAt', 'is', null)
       .executeTakeFirst();
     const now = new Date();

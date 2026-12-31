@@ -5,7 +5,7 @@ import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { type Person, peopleKit } from '../assets/people.testing.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
-import { startArchiveApp } from '../assets/testing.js';
+import { startArchiveApp, withCopy } from '../assets/testing.js';
 import type { Auth } from './create-auth.js';
 import {
   countPrivateFiles,
@@ -112,6 +112,30 @@ describe('member files', () => {
     const after = await row(member, a.id);
     expect(after.deletedAt).not.toBeNull();
     expect(after.trashedWithMember).toBe(false);
+  });
+
+  it('does the same when the live one is turned, or the marked one was', async () => {
+    for (const turned of ['live', 'marked'] as const) {
+      const member = await newFamily().person();
+      const a = await seed(member, { visibility: 'private' });
+      await run(member, (trx) =>
+        trashPrivateFiles(
+          trx,
+          member.ctx.familyId,
+          member.ctx.userId,
+          member.ctx.userId,
+          new Date(),
+        ),
+      );
+      const live = await seed(member, { visibility: 'private', blobId: a.blobId });
+      await withCopy(app, member.ctx, turned === 'live' ? live.id : a.id);
+      expect(
+        await run<string[]>(member, (trx) =>
+          restoreMemberFiles(trx, member.ctx.familyId, member.ctx.userId),
+        ),
+      ).toEqual([]);
+      expect((await row(member, a.id)).deletedAt).not.toBeNull();
+    }
   });
 
   it('does nothing in another family', async () => {

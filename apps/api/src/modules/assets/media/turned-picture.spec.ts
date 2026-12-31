@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ExifTool } from 'exiftool-vendored';
-import sharp from 'sharp';
+import sharp, { type Sharp } from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixture } from '../testing.js';
 import { MediaError, renderDerivatives } from './derivatives.js';
@@ -35,7 +35,7 @@ async function shown(path: string, mime: string) {
 }
 
 const SMALL = 32;
-const small = (image: sharp.Sharp) =>
+const small = (image: Sharp) =>
   image
     .flatten({ background: '#ffffff' })
     .resize(SMALL, SMALL, { fit: 'fill' })
@@ -44,7 +44,7 @@ const small = (image: sharp.Sharp) =>
     .toBuffer();
 
 /** The mean difference of two pictures of the same proportions, 0 to 255. */
-async function difference(a: sharp.Sharp, b: sharp.Sharp): Promise<number> {
+async function difference(a: Sharp, b: Sharp): Promise<number> {
   const [one, other] = [await small(a), await small(b)];
   return one.reduce((sum, value, i) => sum + Math.abs(value - other[i]!), 0) / one.length;
 }

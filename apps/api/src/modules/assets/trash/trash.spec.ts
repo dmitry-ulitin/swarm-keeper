@@ -6,7 +6,7 @@ import { type Database, FamilyDb } from '../../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../../identity/create-auth.js';
 import { type Person, peopleKit } from '../people.testing.js';
-import { startArchiveApp } from '../testing.js';
+import { startArchiveApp, withCopy } from '../testing.js';
 
 let app: INestApplication;
 let db: Database;
@@ -153,6 +153,25 @@ describe('delete and restore', () => {
         trx.selectFrom('tombstone').select('entityId').where('entityId', '=', x.id).execute(),
       );
     expect(tomb).toHaveLength(1);
+  });
+
+  it('restore of a turned photo drops it when its uploaded file is live again', async () => {
+    const member = await newFamily().person();
+    const x = await seed(member, { deleted: true });
+    await withCopy(app, member.ctx, x.id);
+    const live = await seed(member, { blobId: x.blobId });
+    const res = await member.post('/assets/restore', { ids: [x.id] }).expect(200);
+    expect(res.body).toEqual({ restored: [], alreadyLive: [x.id] });
+    expect(await timelineIds(member)).toEqual([live.id]);
+  });
+
+  it('restore of a photo drops it when it is live and turned', async () => {
+    const member = await newFamily().person();
+    const x = await seed(member, { deleted: true });
+    const live = await seed(member, { blobId: x.blobId });
+    await withCopy(app, member.ctx, live.id);
+    const res = await member.post('/assets/restore', { ids: [x.id] }).expect(200);
+    expect(res.body).toEqual({ restored: [], alreadyLive: [x.id] });
   });
 
   it('canDelete follows ownership and role', async () => {

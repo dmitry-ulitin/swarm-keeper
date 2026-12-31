@@ -10,6 +10,7 @@ import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
 import { titleFromName } from './document-title.js';
 import { requestFaces } from './face-request.js';
 import { PROCESS_BLOB, PROCESS_RETRY, type VerifyUploadJob } from './jobs.js';
+import { uploadedBlob } from './picture-edits.js';
 import { requestText } from './text-request.js';
 
 type Failure = 'HASH_MISMATCH' | 'FORBIDDEN' | 'UPLOAD_MISSING';
@@ -148,7 +149,8 @@ export class VerifyUpload {
       trx
         .selectFrom('asset')
         .select('id')
-        .where('blobId', '=', blob.id)
+        // As their upload, or as the corrected copy shown instead of it (A8c).
+        .where((eb) => eb.or([eb('blobId', '=', blob.id), eb('originalBlobId', '=', blob.id)]))
         .where('ownerId', '=', job.userId)
         .where('deletedAt', 'is', null)
         .executeTakeFirst();
@@ -198,7 +200,7 @@ export class VerifyUpload {
         const trashed = await trx
           .selectFrom('asset')
           .select('id')
-          .where('blobId', '=', blob.id)
+          .where(uploadedBlob, '=', blob.id)
           .where('ownerId', '=', job.userId)
           .where('deletedAt', 'is not', null)
           .execute();

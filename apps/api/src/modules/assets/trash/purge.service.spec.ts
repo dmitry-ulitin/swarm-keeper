@@ -10,7 +10,7 @@ import { createMember } from '../../identity/testing.js';
 import { JobsService } from '../../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../../storage/index.js';
 import { ProcessBlob } from '../process-blob.js';
-import { startArchiveApp, storedFixture } from '../testing.js';
+import { startArchiveApp, storedFixture, withCopy } from '../testing.js';
 import { TranscodeVideo } from '../transcode-video.js';
 import { PurgeService, purgeAssets } from './purge.service.js';
 
@@ -136,6 +136,61 @@ describe('purge', () => {
     r = await rows(s.ctx, s.blobId, live.id);
     expect([r.asset.length, r.blob.length, r.derivatives.length, r.orphans]).toEqual([1, 1, 3, []]);
     for (const key of keys) expect(await storage.head(key)).not.toBeNull();
+  });
+
+  describe('of a turned photo (A8c)', () => {
+    async function turned() {
+      const s = await storedFixture(app, db, auth, 'exif-orient6.jpg', 'image/jpeg');
+      await app.get(ProcessBlob).run(s.job);
+      const keys = await keysOf(s.ctx, s.blobId);
+      return { ...s, keys, copy: await withCopy(app, s.ctx, s.assetId) };
+    }
+    const purged = async (ctx: FamilyContext, assetId: string) => {
+      await trash(ctx, assetId);
+      await familyDb.run(ctx, (trx) =>
+        purgeAssets(trx, ctx.familyId, null, [assetId], app.get(JobsService)),
+      );
+      await purge.sweep(ctx.familyId);
+    };
+    const twin = async (ctx: FamilyContext, blobId: string) => {
+      const other = await createMember(db, ctx.familyId, 'member');
+      return familyDb.run(ctx, (trx) =>
+        trx
+          .insertInto('asset')
+          .values({
+            ...{ familyId: ctx.familyId, ownerId: other.id, blobId, kind: 'photo' },
+            ...{ originalName: 'b.jpg', status: 'ready' },
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow(),
+      );
+    };
+
+    it('erases the uploaded file and the copy, with their previews', async () => {
+      const s = await turned();
+      expect(s.keys).toHaveLength(4);
+      await purged(s.ctx, s.assetId);
+      for (const blobId of [s.blobId, s.copy.copyId]) {
+        const r = await rows(s.ctx, blobId, s.assetId);
+        expect([r.asset, r.blob, r.derivatives, r.meta, r.orphans]).toEqual([[], [], [], [], []]);
+      }
+      for (const key of [...s.keys, ...s.copy.keys]) expect(await storage.head(key)).toBeNull();
+    });
+
+    it('erases the copy alone when somebody else has the uploaded file', async () => {
+      const s = await turned();
+      await twin(s.ctx, s.blobId);
+      await purged(s.ctx, s.assetId);
+      for (const key of s.keys) expect(await storage.head(key)).not.toBeNull();
+      for (const key of s.copy.keys) expect(await storage.head(key)).toBeNull();
+    });
+
+    it('keeps the uploaded file of a turned photo when an unturned twin goes', async () => {
+      const s = await turned();
+      const other = await twin(s.ctx, s.blobId);
+      await purged(s.ctx, other.id);
+      for (const key of [...s.keys, ...s.copy.keys]) expect(await storage.head(key)).not.toBeNull();
+    });
   });
 
   it('purge parks the pictures of faces: a drawn one with its photo, found ones with the bytes', async () => {
