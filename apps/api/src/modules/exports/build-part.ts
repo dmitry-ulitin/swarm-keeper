@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
 import { type DB, FamilyDb, type FamilyContext } from '../../database/index.js';
-import { orphanKeys, uploadedBlob, visibleAssets } from '../assets/index.js';
+import { orphanKeys, uploadedBlob, visibleWithPages } from '../assets/index.js';
 import { memberCan } from '../identity/index.js';
 import { type JobAttempt, JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
@@ -303,11 +303,13 @@ async function readable(
   ctx: FamilyContext,
   start: Start,
 ): Promise<Map<string, Source>> {
-  const base = start.kind === 'departed' ? departedAssets(trx, ctx) : visibleAssets(trx, ctx);
+  const base = start.kind === 'departed' ? departedAssets(trx, ctx) : visibleWithPages(trx, ctx);
   let q = base
     .innerJoin('blob', (join) => join.on('blob.id', '=', uploadedBlob))
     .select(['asset.id', 'asset.sortAt', 'asset.createdAt', 'blob.storageKey'])
     .where('asset.familyId', '=', ctx.familyId)
+    // A picture that became a page meanwhile is still theirs; a PDF made of pages never goes.
+    .where('asset.pagesVersion', 'is', null)
     .where(sql<boolean>`asset.id = any(${start.assetIds}::uuid[])`);
   if (start.kind === 'mine') q = q.where('asset.ownerId', '=', ctx.userId);
   return new Map((await q.execute()).map((row) => [row.id, row]));

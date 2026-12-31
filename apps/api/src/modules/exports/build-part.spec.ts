@@ -137,6 +137,46 @@ describe('BuildPart', () => {
     expect(JSON.parse(got[1]!.bytes.toString('utf8'))).toMatchObject({ edits: { turn: 90 } });
   });
 
+  it('packs the pages of a document into its folder, and no made PDF (A8d)', async () => {
+    const f = newFamily();
+    const [owner, me] = [await f.person('owner'), await f.person()];
+    const jpeg = { mime: 'image/jpeg' };
+    const back = await stored(me, 'ocr-photo.jpg', { ...jpeg, name: 'back.jpg' });
+    const front = await stored(me, 'no-exif.jpg', { ...jpeg, name: 'front.jpg' });
+    const { id } = await kit.joined(me, [front, back], { title: 'ID card' });
+    const pdf = await stored(me, 'text.pdf', { mime: 'application/pdf', name: 'made.pdf' });
+    await kit.inFamily(me, async (trx) => {
+      await trx
+        .updateTable('asset')
+        .set({ blobId: pdf.blobId, pdfVersion: 1 })
+        .where('id', '=', id)
+        .execute();
+      await trx.deleteFrom('asset').where('id', '=', pdf.id).execute();
+    });
+    const expected = [
+      'Documents/ID card/01 front.jpg',
+      'Documents/ID card/01 front.jpg.json',
+      'Documents/ID card/02 back.jpg',
+      'Documents/ID card/02 back.jpg.json',
+    ];
+    for (const [who, kind] of [
+      [me, 'mine'],
+      [owner, 'family'],
+    ] as const) {
+      const asked = await who.post(`/exports/${kind}/estimate`).expect(200);
+      expect(asked.body).toMatchObject({
+        ...{ items: 2, bytes: front.bytes.length + back.bytes.length },
+      });
+      const made = await ask(who, kind);
+      await run(who, made.id, 1);
+      const [part] = await parts(who, made.id);
+      const got = await zipEntries(storage, part!.storageKey!);
+      expect(got.map((e) => e.name)).toEqual(expected);
+      expect(got[0]!.bytes.equals(front.bytes)).toBe(true);
+      expect(got[2]!.bytes.equals(back.bytes)).toBe(true);
+    }
+  });
+
   it('finishing a part queues the next; the last makes the export ready and announces it', async () => {
     const me = await newFamily().person();
     await twoParts(me);

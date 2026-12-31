@@ -183,9 +183,15 @@ describe('migrations', () => {
   });
 
   it('shows uploaded files again, faces in their places, as an owner that row security holds back', async () => {
-    const { down } = (await import(
-      new URL('../../migrations/1798718669047_asset_edits.ts', import.meta.url).href
-    )) as { down: (db: unknown) => Promise<void> };
+    const downOf = async (name: string) =>
+      (
+        (await import(new URL(`../../migrations/${name}.ts`, import.meta.url).href)) as {
+          down: (db: unknown) => Promise<void>;
+        }
+      ).down;
+    // The later one is undone first, as the migrator does.
+    const later = await downOf('1798732401397_document_pages');
+    const down = await downOf('1798718669047_asset_edits');
     const [familyId, userId] = [randomUUID(), randomUUID()];
     const undo = new Error('undo');
     // All of it, the role included, is rolled back.
@@ -221,12 +227,21 @@ describe('migrations', () => {
           values (${familyId}, ${id}, ${x}, ${y}, ${w}, ${h}, 'drawn')`.execute(trx);
         seeded.push({ id, uploaded, turn });
       }
+      // A document made of pages (A8d) shows its first page's file until it has a PDF.
+      const [joined, first] = [randomUUID(), await blob()];
+      await sql`insert into asset (id, family_id, owner_id, blob_id, kind, original_name, pages_version)
+        values (${joined}, ${familyId}, ${userId}, ${first}, 'document', 'x', 1)`.execute(trx);
+      await sql`insert into asset (family_id, owner_id, blob_id, kind, original_name, page_of,
+          page_number, page_before)
+        values (${familyId}, ${userId}, ${first}, 'page', 'x', ${joined}, 1,
+          '{"kind":"photo","visibility":"private"}')`.execute(trx);
       await sql`create role plain_owner`.execute(trx);
       await sql`grant usage, create on schema public to plain_owner`.execute(trx);
       for (const table of ['blob', 'asset', 'face']) {
         await sql.raw(`alter table ${table} owner to plain_owner`).execute(trx);
       }
       await sql`set local role plain_owner`.execute(trx);
+      await later(trx);
       await down(trx);
       await sql`reset role`.execute(trx);
       for (const { id, uploaded, turn } of seeded) {
@@ -243,6 +258,67 @@ describe('migrations', () => {
         select relname as name from pg_class
         where relname in ('asset', 'face') and relforcerowsecurity order by relname`.execute(trx);
       expect(forced.rows).toEqual([{ name: 'asset' }, { name: 'face' }]);
+      throw undo;
+    });
+    await expect(run).rejects.toBe(undo);
+  });
+
+  it('makes pages what they were, as an owner that row security holds back', async () => {
+    const { down } = (await import(
+      new URL('../../migrations/1798732401397_document_pages.ts', import.meta.url).href
+    )) as { down: (db: unknown) => Promise<void> };
+    const [familyId, userId] = [randomUUID(), randomUUID()];
+    const undo = new Error('undo');
+    const run = db.transaction().execute(async (trx) => {
+      await sql`insert into organization (id, name, slug, created_at)
+        values (${familyId}, 'x', ${familyId}, now())`.execute(trx);
+      await sql`insert into "user" (id, name, email, email_verified, locale, ui_size)
+        values (${userId}, 'x', ${`${userId}@example.test`}, true, 'en', 'compact')`.execute(trx);
+      const blobs = [randomUUID(), randomUUID(), randomUUID()];
+      for (const id of blobs) {
+        await sql`insert into blob (id, family_id, sha256, size, mime, storage_key)
+          values (${id}, ${familyId}, ${id.replaceAll('-', '').repeat(2)}, 1, 'image/jpeg', ${id})`.execute(
+          trx,
+        );
+      }
+      const joined = randomUUID();
+      await sql`insert into asset (id, family_id, owner_id, blob_id, kind, original_name, pages_version)
+        values (${joined}, ${familyId}, ${userId}, ${blobs[0]}, 'document', 'x', 1)`.execute(trx);
+      const page = async (n: number, before: object) => {
+        const id = randomUUID();
+        await sql`insert into asset (id, family_id, owner_id, blob_id, kind, original_name,
+            visibility, page_of, page_number, page_before)
+          values (${id}, ${familyId}, ${userId}, ${blobs[n - 1]}, 'page', 'x', 'private',
+            ${joined}, ${n}, ${JSON.stringify(before)}::jsonb)`.execute(trx);
+        return id;
+      };
+      const front = await page(1, { kind: 'photo', visibility: 'family' });
+      const back = await page(2, { kind: 'document', visibility: 'private' });
+      const doubled = await page(3, { kind: 'photo', visibility: 'private' });
+      const twin = randomUUID();
+      await sql`insert into asset (id, family_id, owner_id, blob_id, kind, original_name, visibility)
+        values (${twin}, ${familyId}, ${userId}, ${blobs[2]}, 'photo', 'x', 'private')`.execute(
+        trx,
+      );
+      await sql`create role plain_owner`.execute(trx);
+      await sql`grant usage, create on schema public to plain_owner`.execute(trx);
+      await sql`alter table asset owner to plain_owner`.execute(trx);
+      await sql`set local role plain_owner`.execute(trx);
+      await down(trx);
+      await sql`reset role`.execute(trx);
+      const { rows } = await sql<{ id: string; kind: string; visibility: string }>`
+        select id, kind, visibility from asset where family_id = ${familyId}`.execute(trx);
+      expect(doubled).not.toBe(twin);
+      expect(new Map(rows.map((r) => [r.id, `${r.kind} ${r.visibility}`]))).toEqual(
+        new Map([
+          [front, 'photo family'],
+          [back, 'document private'],
+          [twin, 'photo private'],
+        ]),
+      );
+      const forced = await sql`select from pg_class
+        where relname = 'asset' and relforcerowsecurity`.execute(trx);
+      expect(forced.rows).toHaveLength(1);
       throw undo;
     });
     await expect(run).rejects.toBe(undo);

@@ -4,6 +4,7 @@ import { type DB, FamilyDb, SYSTEM_ACTOR } from '../../../database/index.js';
 import { recordAuditEvent } from '../../audit/index.js';
 import type { JobsService } from '../../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../../storage/index.js';
+import { anyOf } from '../ids.js';
 import { lockFaces, markStale, requestGrouping } from '../face-request.js';
 
 /**
@@ -13,7 +14,8 @@ import { lockFaces, markStale, requestGrouping } from '../face-request.js';
  * keys it frees, and those of faces drawn on the assets, wait in `orphan_object`;
  * `PurgeService.sweep` deletes the objects after the commit. Averages made of the assets' faces
  * are made again without them.
- * Only assets still in the trash go: one restored or purged meanwhile is left alone.
+ * Only assets still in the trash go: one restored or purged meanwhile is left alone. Pages go with
+ * their document (A8d), never alone.
  */
 export async function purgeAssets(
   trx: Transaction<DB>,
@@ -25,16 +27,17 @@ export async function purgeAssets(
   if (assetIds.length === 0) return;
   // Asset rows first, then blobs: the order delete and restore lock in, so they never deadlock.
   // A row restored or purged by a transaction that commits first is re-checked and skipped.
-  const assets = await trx
+  const lock = trx
     .selectFrom('asset')
     .select(['id', 'blobId', 'originalBlobId'])
     .where('familyId', '=', familyId)
-    .where('id', 'in', assetIds)
     .where('deletedAt', 'is not', null)
     .orderBy('id')
-    .forUpdate()
-    .execute();
-  if (assets.length === 0) return;
+    .forUpdate();
+  const asked = await lock.where('id', 'in', assetIds).where('pageOf', 'is', null).execute();
+  if (asked.length === 0) return;
+  const askedIds = asked.map((a) => a.id);
+  const assets = [...asked, ...(await lock.where('pageOf', '=', anyOf(askedIds)).execute())];
   // A corrected picture has two files: the copy shown and the uploaded one.
   const blobIds = [
     ...new Set(assets.flatMap((a) => [a.blobId, ...(a.originalBlobId ? [a.originalBlobId] : [])])),
@@ -87,7 +90,7 @@ export async function purgeAssets(
     .insertInto('tombstone')
     .values(assets.map((a) => ({ familyId, entityType: 'asset', entityId: a.id })))
     .execute();
-  for (const a of assets) {
+  for (const a of asked) {
     await recordAuditEvent(trx, {
       familyId,
       actorId,

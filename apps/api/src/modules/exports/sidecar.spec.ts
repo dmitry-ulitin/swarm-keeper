@@ -16,7 +16,7 @@ let app: INestApplication;
 let db: Database;
 let auth: Auth;
 const { newFamily, seed, album, link } = albumKit(() => ({ app, db, auth }));
-const { seedPerson, seedFace } = peopleKit(() => ({ app, db, auth }));
+const { seedPerson, seedFace, joined } = peopleKit(() => ({ app, db, auth }));
 
 beforeAll(async () => {
   ({ app, db, auth } = await startExportsApp());
@@ -206,6 +206,36 @@ describe('sidecars', () => {
           .execute(),
       );
     expect((await read(me, id))?.document).toEqual({ title: 'Паспорт', date: '1985-03-12' });
+  });
+
+  it('a page is described as its document (A8d)', async () => {
+    const me = await newFamily().person();
+    const front = await seed(me, { name: 'front.jpg', takenAtLocal: '2024-05-01 10:20:30' });
+    const { id, pages } = await joined(me, [front, { kind: 'document', title: 'Mine' }], {
+      title: 'ID card',
+      visibility: 'private',
+    });
+    await describeAsset(me, id, ['id'], ['Anna']);
+    await describeAsset(me, front.id, ['trip'], []);
+    await app
+      .get(FamilyDb)
+      .run(me.ctx, (trx) =>
+        trx
+          .updateTable('documentMeta')
+          .set({ documentDate: '1985-03-12' })
+          .where('assetId', '=', id)
+          .execute(),
+      );
+    await withCopy(app, me.ctx, front.id);
+    expect(await read(me, front.id, 'mine')).toMatchObject({
+      ...{ originalName: 'front.jpg', kind: 'document', visibility: 'private' },
+      ...{ takenAt: { local: '2024-05-01T10:20:30.000' }, edits: { turn: 90 } },
+      ...{ tags: ['id'], people: ['Anna'], faces: [] },
+      document: { title: 'ID card', date: '1985-03-12', page: 1, pages: 2 },
+    });
+    expect((await read(me, pages[1]!.id, 'mine'))?.document).toEqual({
+      ...{ title: 'ID card', date: '1985-03-12', page: 2, pages: 2 },
+    });
   });
 
   it("names a family album and the requester's own private one, never another member's", async () => {

@@ -488,6 +488,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/documents/join': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Make one document of the caller’s own pictures, ordered by when they were taken */
+    post: operations['joinDocuments'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/documents/tags': {
     parameters: {
       query?: never;
@@ -532,7 +549,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** One document as the caller sees it */
+    /** One document as the caller sees it; a page’s id finds its document */
     get: operations['getDocument'];
     put?: never;
     post?: never;
@@ -541,6 +558,75 @@ export interface paths {
     head?: never;
     /** Change a document’s title, date, tags or people */
     patch: operations['updateDocument'];
+    trace?: never;
+  };
+  '/api/v1/documents/{id}/pages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Put the pages of the caller’s own document in another order: exactly its pages */
+    put: operations['orderDocumentPages'];
+    /** Add the caller’s own pictures to their document; one of a single picture becomes the first page of a new document, whose id is in the answer */
+    post: operations['addDocumentPages'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/documents/{id}/pages/{pageId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Return a page to where it was before; when one is left, that picture becomes the document, and its id is in the answer */
+    delete: operations['takeOutDocumentPage'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/documents/{id}/pdf': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask again for the PDF of a document made of pages, when it could not be made */
+    post: operations['retryDocumentPdf'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/documents/{id}/split': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Take the caller’s own document apart: every page is what it was before */
+    post: operations['splitDocument'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/api/v1/exports': {
@@ -1494,6 +1580,11 @@ export interface components {
       /** @description Ids that became visible to the family */
       shared: string[];
     };
+    AddPagesInput: {
+      assetIds: string[];
+      /** @description The number the first of them gets; after the last page when left out */
+      at?: number;
+    };
     Album: {
       /** Format: uuid */
       authorId: string | null;
@@ -1704,6 +1795,8 @@ export interface components {
       parts: number;
     };
     Document: components['schemas']['DocumentSummary'] & {
+      /** @description Its owner may add pages; also move and take them out, if it has any */
+      canArrange: boolean;
       canChangeVisibility: boolean;
       canDelete: boolean;
       /** @description Title, date, tags and people */
@@ -1713,6 +1806,9 @@ export interface components {
       /** @description How its picture is turned; null for a PDF */
       edits: components['schemas']['Edits'] | null;
       originalName: string;
+      /** @description The pictures it is made of, in order; null for a document of one file */
+      pages: components['schemas']['DocumentPageItem'][] | null;
+      /** @description Of the pages together, until their first PDF is made */
       size: number;
       text: components['schemas']['DocumentText'];
     };
@@ -1729,6 +1825,19 @@ export interface components {
     DocumentPage: {
       items: components['schemas']['DocumentSummary'][];
       nextCursor: string | null;
+    };
+    DocumentPageItem: {
+      edits: components['schemas']['Edits'];
+      /**
+       * Format: uuid
+       * @description Its picture and file: /assets/{id}/…
+       */
+      id: string;
+      number: number;
+      originalName: string;
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      pictureVersion: number;
+      size: number;
     };
     DocumentPatch: {
       /** Format: date */
@@ -1754,8 +1863,13 @@ export interface components {
       mime: string;
       /** @description The caller owns it */
       mine: boolean;
-      /** @description PDFs only */
+      /** @description PDFs only, and those made of pages */
       pageCount: number | null;
+      /**
+       * @description Whether the PDF of a document made of pages is there; null for others
+       * @enum {string|null}
+       */
+      pdf: 'making' | 'ready' | 'failed' | null;
       people: {
         /** Format: uuid */
         id: string;
@@ -2033,6 +2147,9 @@ export interface components {
       locale: 'en' | 'ru';
       role: string;
     };
+    JoinInput: {
+      assetIds: string[];
+    };
     KindInput: {
       ids: string[];
       /** @enum {string} */
@@ -2178,6 +2295,9 @@ export interface components {
       name: string;
       note?: string | null;
       surname?: string | null;
+    };
+    PageOrderInput: {
+      assetIds: string[];
     };
     PartUrl: {
       partNumber: number;
@@ -2421,6 +2541,10 @@ export interface components {
       photos: number;
       /** @description The caller's own in the trash that the family saw; whoever manages the archive sees them there */
       trash: number;
+    };
+    SplitResult: {
+      /** @description The pictures, in their order */
+      assetIds: string[];
     };
     /** @description At least one name, and none in both lists */
     TagChangeInput: {
@@ -4084,6 +4208,8 @@ export interface operations {
   listDocuments: {
     parameters: {
       query?: {
+        /** @description Only the caller’s own pictures that can become pages of a document */
+        joinable?: 'true' | 'false';
         /** @description Part of a title, tag or person name, any case */
         q?: string;
         person?: string;
@@ -4108,6 +4234,65 @@ export interface operations {
       };
       /** @description An error code with params */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  joinDocuments: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['JoinInput'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Document'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -4259,6 +4444,264 @@ export interface operations {
       };
       /** @description An error code with params */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  orderDocumentPages: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PageOrderInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Document'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  addDocumentPages: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AddPagesInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Document'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  takeOutDocumentPage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        pageId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Document'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  retryDocumentPdf: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Document'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  splitDocument: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SplitResult'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
         headers: {
           [name: string]: unknown;
         };

@@ -71,6 +71,52 @@ describe('planParts', () => {
     }
   });
 
+  describe('pages of a document (A8d)', () => {
+    const page = (document: string, title: string, number: number, pages = 2, name = 'a.jpg') =>
+      file({ originalName: name, kind: 'page', page: { document, title, number, pages } });
+
+    it('go into its folder, numbered', () => {
+      const files = [
+        page('d', 'ID card', 1, 2, 'front.jpg'),
+        page('d', 'ID card', 2, 2, 'back.jpg'),
+        file({ originalName: 'p.pdf', kind: 'document' }),
+      ];
+      expect(names(files)).toEqual([
+        'Documents/ID card/01 front.jpg',
+        'Documents/ID card/02 back.jpg',
+        'Documents/p.pdf',
+      ]);
+      expect(names([page('e', 'Book', 7, 100)])).toEqual(['Documents/Book/007 a.jpg']);
+    });
+
+    it('never share a folder with those of another, or its name with a file', () => {
+      const files = [
+        file({ originalName: 'Lease 12.05', kind: 'document' }),
+        page('a', 'Lease 12.05', 1),
+        page('a', 'Lease 12.05', 2),
+        page('b', 'lease 12.05', 1),
+        page('c', '../..', 1),
+        page('d', 'End.', 1),
+      ];
+      expect(names(files)).toEqual([
+        'Documents/Lease 12.05',
+        'Documents/Lease 12.05 (2)/01 a.jpg',
+        'Documents/Lease 12.05 (2)/02 a.jpg',
+        'Documents/lease 12.05 (3)/01 a.jpg',
+        'Documents/file/01 a.jpg',
+        'Documents/End/01 a.jpg',
+      ]);
+    });
+
+    it('keep their folder in the next part', () => {
+      const files = [1, 2].map((n) => ({ ...page('d', 'ID card', n), bytes: 6 * GiB }));
+      expect(planParts(files).map((p) => p.entryNames)).toEqual([
+        ['Documents/ID card/01 a.jpg'],
+        ['Documents/ID card/02 a.jpg'],
+      ]);
+    });
+  });
+
   it('plans nothing for no files', () => {
     expect(planParts([])).toEqual([]);
   });

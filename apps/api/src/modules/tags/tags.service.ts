@@ -33,7 +33,7 @@ export class TagsService {
         .groupBy('assetTag.tagId')
         .select([
           spelling.as('name'),
-          sql<number>`(count(*) filter (where asset.kind <> 'document'))::int`.as('photos'),
+          sql<number>`(count(*) filter (where asset.kind in ('photo', 'video')))::int`.as('photos'),
           sql<number>`(count(*) filter (where asset.kind = 'document'))::int`.as('documents'),
         ])
         .orderBy(sql`count(*)`, 'desc')

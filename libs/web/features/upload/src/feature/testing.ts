@@ -34,6 +34,7 @@ export function item(change: Partial<UploadItemState> = {}): UploadItemState {
     stillProcessing: false,
     assetId: null,
     convertible: false,
+    page: false,
     ...change,
   };
 }

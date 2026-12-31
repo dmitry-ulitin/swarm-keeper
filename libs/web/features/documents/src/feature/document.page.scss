@@ -14,6 +14,28 @@
   align-items: start;
 }
 
+// Several pages: beside them while both have room, the pages wider; otherwise below, after the last.
+.layout.paged {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.paged > .sheets {
+  flex: 3 1 calc(var(--fa-document-card) * 1.4);
+}
+
+.paged > .panel {
+  flex: 1 1 calc(var(--fa-document-card) * 1.4);
+}
+
+.sheets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
 .page {
   margin: 0;
   overflow: hidden;
@@ -153,6 +175,11 @@
   font-size: var(--fa-fs-title);
 }
 
+.waiting {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
 .note {
   margin: 0;
   padding: var(--space-2) var(--space-3);
@@ -163,4 +190,16 @@
 .danger-note {
   background: var(--danger-container);
   color: var(--on-danger-container);
+}
+
+// The button beside the text, or under it with their edges in line.
+.with-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+
+.with-action button {
+  margin-inline-start: calc(-1 * var(--space-3));
 }

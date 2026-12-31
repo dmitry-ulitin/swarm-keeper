@@ -58,6 +58,8 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Document | Документ | A scan or file with a title, a date, tags and people. |
 | Description | Описание | What is on a photo or video, in the family's own words. |
 | Tag | Тег | A free-text label on a photo, a video or a document, shown as typed. |
+| Page | Страница | One picture of a document made of several. It is stapled, not melted in: it can be turned, moved and taken out. |
+| Join into a document · Take apart | Объединить в документ · Разобрать документ | Several photos become the pages of one document, or go back to what they were. |
 | Make a document · Move to photos | Сделать документом · Перенести в фото | A photo moves from the timeline to Documents, or back. |
 | Trash | Корзина | Deleted items; kept for 30 days, then deleted forever. |
 | Favorites | Избранное | A member's personal picks: each member has their own. |

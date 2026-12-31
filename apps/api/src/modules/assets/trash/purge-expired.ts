@@ -71,6 +71,8 @@ export class PurgeExpired {
               .select('id')
               .where('familyId', '=', familyId)
               .where('deletedAt', '<', before)
+              // A page goes with its document.
+              .where('pageOf', 'is', null)
               .orderBy('id')
               .limit(BATCH)
               .execute()

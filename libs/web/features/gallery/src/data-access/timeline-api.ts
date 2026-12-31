@@ -2,9 +2,11 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type {
   DeleteResult,
+  DocumentDetail,
   FavoriteResult,
   KindResult,
   RestoreResult,
+  SplitResult,
   TimelineCovers,
   TimelineItem,
   TimelinePage,
@@ -67,6 +69,16 @@ export class TimelineApi {
   /** Brings assets back from the trash (at most 500 ids). */
   restoreAssets(ids: string[]): Promise<RestoreResult> {
     return firstValueFrom(this.http.post<RestoreResult>('/api/v1/assets/restore', { ids }));
+  }
+
+  /** Joins the caller's own photos into one document of several pages, in the order of shooting. */
+  join(assetIds: string[]): Promise<DocumentDetail> {
+    return firstValueFrom(this.http.post<DocumentDetail>('/api/v1/documents/join', { assetIds }));
+  }
+
+  /** Takes a document of several pages apart: every page is again what it was. */
+  split(id: string): Promise<SplitResult> {
+    return firstValueFrom(this.http.post<SplitResult>(`/api/v1/documents/${id}/split`, {}));
   }
 
   /** Makes the caller's own photos documents, or documents photos: all of them, or none. */

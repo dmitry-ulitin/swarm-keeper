@@ -22,34 +22,54 @@
       </button>
     </p>
   } @else if (doc(); as doc) {
-    <div class="layout">
-      <figure class="page">
-        @if (doc.status === 'ready') {
-          <!-- A picture just turned is loaded already: decoded in step, it comes without a blink. -->
-          <img
-            data-test="doc-preview"
-            alt=""
-            [class.turning]="turned()"
-            [style.transform]="turned()"
-            [attr.decoding]="doc.pictureVersion ? 'sync' : 'async'"
-            [src]="preview()"
+    <div class="layout" [class.paged]="doc.pages">
+      <div class="sheets">
+        @if (doc.pages) {
+          <sk-document-pages
+            [doc]="doc"
+            [busy]="busy()"
+            (move)="movePage($event)"
+            (takeOut)="takeOutPage($event)"
           />
         } @else {
-          <div class="placeholder">
-            <span class="format">
-              <mat-icon [svgIcon]="isPdf() ? 'picture_as_pdf' : 'image'" aria-hidden="true" />
-            </span>
-            <p data-test="doc-status">
-              {{
-                (doc.status === 'processing'
-                  ? 'documents.page.processing'
-                  : 'documents.page.noPreview'
-                ) | transloco
-              }}
-            </p>
-          </div>
+          <figure class="page">
+            @if (doc.status === 'ready') {
+              <!-- A picture just turned is loaded already: decoded in step, it comes without a blink. -->
+              <img
+                data-test="doc-preview"
+                alt=""
+                [class.turning]="turned()"
+                [style.transform]="turned()"
+                [attr.decoding]="doc.pictureVersion ? 'sync' : 'async'"
+                [src]="preview()"
+              />
+            } @else {
+              <div class="placeholder">
+                <span class="format">
+                  <mat-icon [svgIcon]="isPdf() ? 'picture_as_pdf' : 'image'" aria-hidden="true" />
+                </span>
+                <p data-test="doc-status">
+                  {{
+                    (doc.status === 'processing'
+                      ? 'documents.page.processing'
+                      : 'documents.page.noPreview'
+                    ) | transloco
+                  }}
+                </p>
+              </div>
+            }
+          </figure>
         }
-      </figure>
+        @if (doc.canArrange) {
+          <sk-add-pages
+            [busy]="busy()"
+            [adding]="adding()"
+            (upload)="uploadPages()"
+            (choose)="choosePages()"
+            (files)="addFiles($event)"
+          />
+        }
+      </div>
 
       <div class="panel">
         @if (editing()) {
@@ -133,10 +153,15 @@
             }
             <dt>{{ 'documents.page.file' | transloco }}</dt>
             <dd class="file">
-              <span>{{ doc.originalName }}</span>
-              <span>{{ doc.size | fileSize: lang() }}</span>
-              @if (doc.pageCount !== null) {
-                <span>{{ 'documents.page.pages' | transloco: { count: doc.pageCount } }}</span>
+              @if (doc.pages) {
+                <span>{{ 'documents.page.pages' | transloco: { count: doc.pages.length } }}</span>
+                <span>{{ doc.size | fileSize: lang() }}</span>
+              } @else {
+                <span>{{ doc.originalName }}</span>
+                <span>{{ doc.size | fileSize: lang() }}</span>
+                @if (doc.pageCount !== null) {
+                  <span>{{ 'documents.page.pages' | transloco: { count: doc.pageCount } }}</span>
+                }
               }
             </dd>
             @if (textLine(); as line) {
@@ -166,15 +191,37 @@
             }
           </dl>
 
+          @if (pdf() === 'making') {
+            <p class="waiting" role="status" data-test="doc-pdf-state">
+              {{ 'documents.pages.making' | transloco }}
+            </p>
+          } @else if (pdf() === 'failed') {
+            <p class="note danger-note with-action" role="alert" data-test="doc-pdf-state">
+              {{ 'documents.pages.failed' | transloco }}
+              @if (doc.canEdit) {
+                <button
+                  matButton="text"
+                  type="button"
+                  data-test="doc-pdf-retry"
+                  [disabled]="busy()"
+                  (click)="retryPdf()"
+                >
+                  {{ 'documents.pages.again' | transloco }}
+                </button>
+              }
+            </p>
+          }
           <div class="actions">
             <a
               matButton="filled"
               data-test="doc-download"
               download
-              [disabled]="turning()"
+              [disabled]="!fileReady()"
               [href]="file()"
             >
-              <mat-icon svgIcon="download" />{{ 'documents.page.download' | transloco }}
+              <mat-icon svgIcon="download" />{{
+                (doc.pages ? 'documents.pages.download' : 'documents.page.download') | transloco
+              }}
             </a>
             @if (isPdf()) {
               <a
@@ -182,6 +229,7 @@
                 data-test="doc-open"
                 target="_blank"
                 rel="noopener"
+                [disabled]="!fileReady()"
                 [href]="original() + '?inline=1'"
               >
                 <mat-icon svgIcon="open_in_new" />{{ 'documents.page.open' | transloco }}
@@ -233,7 +281,18 @@
                 </button>
               }
             }
-            @if (doc.canMoveToPhotos) {
+            @if (doc.pages && doc.canArrange) {
+              <button
+                matButton="outlined"
+                type="button"
+                data-test="doc-split"
+                [disabled]="busy()"
+                (click)="split()"
+              >
+                <mat-icon svgIcon="call_split" />{{ 'documents.pages.split' | transloco }}
+              </button>
+            }
+            @if (doc.canMoveToPhotos && !doc.pages) {
               <button
                 matButton="outlined"
                 type="button"

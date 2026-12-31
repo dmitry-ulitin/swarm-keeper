@@ -10,6 +10,13 @@ export interface UploadRequest {
    * The rest were skipped.
    */
   taken?: (count: Promise<number>) => void;
+  /**
+   * For pictures that go into a document: the queue says what each file it took became, in order,
+   * once all are through; null for one that failed, was dropped, or is not known yet.
+   */
+  assets?: (ids: Promise<(string | null)[]>) => void;
+  /** And what one of them became later: it was tried again, or its check took long. */
+  late?: (assetId: string) => void;
 }
 
 /**
@@ -45,6 +52,20 @@ export class UploadHub {
     if (files.length === 0) return taken;
     this.requests$.next({ files, ...options, taken: (count) => (taken = count) });
     return taken;
+  }
+
+  /**
+   * Uploads pictures as documents, to be pages of one; answers their ids (see `assets`), and tells
+   * `late` of those it said null for that are through after all.
+   */
+  uploadPages(
+    files: readonly File[],
+    late?: (assetId: string) => void,
+  ): Promise<(string | null)[]> {
+    let ids: Promise<(string | null)[]> = Promise.resolve(files.map(() => null));
+    if (files.length === 0) return ids;
+    this.requests$.next({ files, kind: 'document', assets: (told) => (ids = told), late });
+    return ids;
   }
 
   notifyChanged(): void {

@@ -14,8 +14,14 @@ export function mayChangeVisibility(
 /**
  * The assets `ctx`'s user may see: not deleted, and shared with the family or their own.
  * Private assets are their owner's alone, whatever the role. Use inside `FamilyDb.run`.
+ * The pages of a document (A8d) are left out: to the archive they are parts of it, no assets.
  */
 export function visibleAssets(trx: Transaction<DB>, ctx: FamilyContext) {
+  return visibleWithPages(trx, ctx).where('asset.pageOf', 'is', null);
+}
+
+/** `visibleAssets` with the pages of documents, for what works on one picture or one file. */
+export function visibleWithPages(trx: Transaction<DB>, ctx: FamilyContext) {
   return trx
     .selectFrom('asset')
     .where('asset.deletedAt', 'is', null)

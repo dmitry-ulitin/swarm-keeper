@@ -123,6 +123,71 @@ describe('UploadQueue', () => {
     expect(queue.summary().skipped).toBe(1);
   });
 
+  it('tells the ids of what it uploaded, in order', async () => {
+    const { queue, hub } = setup();
+    api.init.mockImplementation(async (body) => {
+      if (body.originalName === 'there.jpg') {
+        return { status: 'exists', assetId: 'old', kind: 'photo' } as UploadInitResult;
+      }
+      if (body.originalName === 'bad.jpg') throw httpError(400, 'INVALID_REQUEST');
+      return { status: 'upload', uploadId: 'u', partSize: PART, parts: urls(3) };
+    });
+    const names = ['new.jpg', 'there.jpg', 'notes.txt', 'bad.jpg'];
+    const ids = hub.uploadPages(
+      names.map((n) => file(n, 10, n.endsWith('txt') ? 'text/plain' : undefined)),
+    );
+    await finish();
+    // One for each file taken: the text file was not.
+    expect(await ids).toEqual(['x', 'old', null]);
+    // They go into a document: neither shown to the family by themselves, nor made documents.
+    expect(queue.lastRun()).toMatchObject({ done: 1, assetIds: [], convertible: 0 });
+  });
+
+  it('tells of a page that goes through once it is tried again', async () => {
+    const { queue, hub } = setup();
+    const late = vi.fn();
+    api.init.mockRejectedValueOnce(httpError(500, 'INTERNAL'));
+    const ids = hub.uploadPages([file('a.jpg'), file('b.jpg')], late);
+    await finish();
+    expect(await ids).toEqual([null, 'x']);
+    expect(late).not.toHaveBeenCalled();
+    api.init.mockRejectedValueOnce(httpError(500, 'INTERNAL'));
+    queue.retryFailed();
+    await finish();
+    expect(late).not.toHaveBeenCalled();
+    queue.retryFailed();
+    await finish();
+    expect(late).toHaveBeenCalledExactlyOnceWith('x');
+  });
+
+  it('tells of a page whose check takes longer than one waits', async () => {
+    api.status.mockResolvedValue({ status: 'verifying' });
+    const { queue, hub } = setup();
+    const late = vi.fn();
+    const ids = hub.uploadPages([file('a.jpg', 3)], late);
+    await settle();
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    await settle();
+    expect(await ids).toEqual([null]);
+    expect(queue.items()[0]).toMatchObject({ step: 'done', stillProcessing: true });
+    api.status.mockResolvedValue({ status: 'done', assetId: 'x' });
+    await vi.advanceTimersByTimeAsync(60 * 1000);
+    await settle();
+    expect(late).toHaveBeenCalledExactlyOnceWith('x');
+    expect(queue.items()[0]).toMatchObject({ stillProcessing: false, assetId: 'x' });
+  });
+
+  it('knows nothing of pages still uploading when the account changes', async () => {
+    const { hub } = setup();
+    TestBed.tick();
+    api.init.mockImplementation(() => new Promise(() => undefined));
+    const ids = hub.uploadPages([file('a.jpg')]);
+    await settle();
+    family.set({ id: 'family-2' });
+    TestBed.tick();
+    expect(await ids).toEqual([null]);
+  });
+
   it('queues a PDF dropped without a kind as a document', async () => {
     const { queue } = setup();
     queue.add([file('a.jpg'), file('scan.pdf', 10, 'application/pdf')]);

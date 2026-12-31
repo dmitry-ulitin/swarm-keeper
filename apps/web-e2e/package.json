@@ -13,6 +13,7 @@
     "@types/pg": "catalog:",
     "@types/yauzl": "3.4.0",
     "@types/yazl": "3.3.1",
+    "pdfjs-dist": "catalog:",
     "pg": "catalog:",
     "typescript": "catalog:",
     "yauzl": "3.4.0",

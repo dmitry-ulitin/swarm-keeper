@@ -142,6 +142,12 @@ export const TimelineStore = signalStore(
         selectedItems().length > 0 &&
         selectedItems().every((item) => item.kind === 'photo' && item.canChangeVisibility),
     ),
+    /** Several are selected, all of them the caller's own photos: they may become one document. */
+    canJoinSelection: computed(
+      () =>
+        selectedItems().length > 1 &&
+        selectedItems().every((item) => item.kind === 'photo' && item.canChangeVisibility),
+    ),
     processingIds: computed(() =>
       items()
         .filter((item) => item.status === 'processing')
@@ -727,6 +733,30 @@ export const TimelineStore = signalStore(
       /** Makes documents photos again, then reads the timeline again. */
       async undoDocuments(ids: readonly string[]): Promise<void> {
         for (const part of chunks(ids, MAX_IDS)) await api.setKind(part, 'photo');
+        await load();
+      },
+
+      /**
+       * Joins the selected photos (MAX_IDS at most) into one document and takes them out of the
+       * timeline; one that is there no more is left out, and with none left it fails. Answers the document's id.
+       */
+      async joinSelection(): Promise<string> {
+        let id = '';
+        try {
+          await sendAll([...store.selected()], async (part) => {
+            ({ id } = await api.join(part));
+            removeLocally(part);
+          });
+        } finally {
+          await refreshSummary();
+        }
+        if (!id) throw new Error('None of the photos is there any more');
+        return id;
+      },
+
+      /** Takes the document apart: its pages are photos again, and the timeline is read again. */
+      async undoJoin(id: string): Promise<void> {
+        await api.split(id);
         await load();
       },
 

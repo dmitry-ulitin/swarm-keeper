@@ -16,6 +16,8 @@ export interface DocumentCardData {
   visibility: 'private' | 'family';
   status: 'processing' | 'ready' | 'failed';
   mime: string;
+  /** How its PDF is doing, when it is made of pages; null for a document of one file. */
+  pdf: 'making' | 'ready' | 'failed' | null;
   /** Changes with its picture. */
   pictureVersion: number;
   /** Where a search's words were found in the text. */
@@ -26,8 +28,8 @@ export interface DocumentCardData {
  * One document in the documents grid (docs/design/components/DocumentCard): its first page or a
  * format icon, the title, a caption of tags then people (as typed), the date on the paper, a
  * lock when private, and after a search a fragment of its text with the words marked. A PDF's
- * fragment is a link of its own to the original at that page (a new tab); an image's is part of
- * the card's link, since only PDFs open in the browser.
+ * fragment is a link of its own to the original at that page (a new tab); an image's, or that of a
+ * PDF not made yet, is part of the card's link: there is nothing to open in the browser.
  */
 @Component({
   selector: 'sk-document-card',
@@ -62,7 +64,11 @@ export class DocumentCard {
       .filter(Boolean)
       .join(' · '),
   );
-  protected readonly isPdf = computed(() => this.doc().mime === 'application/pdf');
+  /** A PDF the browser can open now: one being made of pages is not there yet. */
+  protected readonly opens = computed(() => {
+    const { mime, pdf } = this.doc();
+    return mime === 'application/pdf' && (pdf === null || pdf === 'ready');
+  });
   protected readonly parts = computed(() => {
     const match = this.doc().match;
     return match ? snippetParts(match.text, match.highlights) : null;

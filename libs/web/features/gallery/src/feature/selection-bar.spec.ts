@@ -128,6 +128,21 @@ describe('SelectionBar', () => {
     ).toBe('Сделать документом');
   });
 
+  it('offers Join into a document after Make a document', async () => {
+    const el = await render(true, { canMakeDocument: true, canJoin: true });
+    (el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    const items = [...document.querySelectorAll('.mat-mdc-menu-panel [data-test]')].map((i) =>
+      i.getAttribute('data-test'),
+    );
+    expect(items).toEqual([
+      ...['selection-share', 'selection-make-document', 'selection-join', 'selection-delete'],
+    ]);
+    expect(document.querySelector('[data-test="selection-join"]')?.textContent?.trim()).toBe(
+      'Объединить в документ',
+    );
+  });
+
   it('opens More for Make a document alone', async () => {
     TestBed.configureTestingModule({
       providers: [

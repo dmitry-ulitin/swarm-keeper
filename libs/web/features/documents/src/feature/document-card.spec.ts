@@ -108,6 +108,18 @@ describe('DocumentCard', () => {
     expect(snippet.querySelector('mark')?.textContent).toBe('Справка');
   });
 
+  it('does not open a PDF that is not ready', async () => {
+    const match = { page: 2, morePages: 0, text: 'ОВД', highlights: [[0, 3]] };
+    for (const pdf of ['making', 'failed'] as const) {
+      const el = await render(doc('d1', { match, pdf }));
+      const snippet = el.querySelector('[data-test="document-snippet"]')!;
+      expect(snippet.closest('a')?.getAttribute('href')).toBe('/documents/d1');
+      expect(el.querySelectorAll('a')).toHaveLength(1);
+    }
+    const ready = await render(doc('d1', { match, pdf: 'ready' }));
+    expect(ready.querySelectorAll('a')).toHaveLength(2);
+  });
+
   it('without locks a private card shows its date alone, and nothing when it has none', async () => {
     const dated = await render(
       doc('d', { visibility: 'private', date: '1931-03-02' }),

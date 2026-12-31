@@ -1,0 +1,12 @@
+<h2 mat-dialog-title>{{ 'documents.pages.showDialog.title' | transloco }}</h2>
+<mat-dialog-content>
+  <p>{{ 'documents.pages.showDialog.text' | transloco }}</p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" cdkFocusInitial [mat-dialog-close]="false">
+    {{ 'documents.page.cancel' | transloco }}
+  </button>
+  <button matButton="filled" type="button" data-test="show-confirm" [mat-dialog-close]="true">
+    {{ 'documents.pages.showDialog.confirm' | transloco }}
+  </button>
+</mat-dialog-actions>

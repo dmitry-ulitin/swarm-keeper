@@ -13,12 +13,18 @@ export {
 } from './describe-rights.js';
 export { tagNames } from './tag-names.js';
 export { contentDisposition, copyName, jpegName } from './content-disposition.js';
-export { PurgeService, orphanKeys } from './trash/purge.service.js';
+export { PurgeService, orphanKeys, purgeAssets } from './trash/purge.service.js';
 export { HEIF_DECODER, type HeifDecoder } from './media/heif-decoder.js';
 export { ExifToolHost } from './media/exiftool.provider.js';
 export { printJpeg } from './media/print-jpeg.js';
 export { type HeaderResponse, presignPicture, redirect } from './preview-redirect.js';
-export { type Visibility, mayChangeVisibility, visibleAssets } from './visibility.js';
+export {
+  type Visibility,
+  mayChangeVisibility,
+  visibleAssets,
+  visibleWithPages,
+} from './visibility.js';
+export { MAX_PAGES, type PageBefore, lockWithDocument, standsAlone, withPages } from './pages.js';
 export { hideOwnTrashedIn, ownTrashedFamily, setVisibilityIn } from './visibility.service.js';
 export { MAX_IDS, parseIds } from './trash/ids-input.js';
 export { type DeleteRights, deleteRights, mayDelete } from './trash/rights.js';
@@ -70,6 +76,8 @@ export {
   turnOf,
   uploadedBlob,
 } from './picture-edits.js';
+export { type PdfState, pagesChanged, pdfState, requestPdf } from './pdf-request.js';
+export { requestText } from './text-request.js';
 export { requestPlaces } from './place-request.js';
 export { dataDir } from './data-dir.js';
 export { MAX_LEVEL, cellsText } from './place-cells.js';

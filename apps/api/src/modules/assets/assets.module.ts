@@ -3,6 +3,7 @@ import { FILES_ARE_BACK, type FilesAreBack } from '../identity/index.js';
 import { JobsService } from '../jobs/index.js';
 import { AssetsController } from './assets.controller.js';
 import { StorageModule } from '../storage/index.js';
+import { BuildPdf } from './build-pdf.js';
 import { CleanupUploads } from './cleanup-uploads.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
 import { EditsController } from './edits.controller.js';
@@ -78,6 +79,7 @@ class ForIdentityModule {}
     TextSafetyNet,
     TranscodeVideo,
     RenderEdits,
+    BuildPdf,
     PreviewsService,
     TimelineService,
     TimelineCoversService,

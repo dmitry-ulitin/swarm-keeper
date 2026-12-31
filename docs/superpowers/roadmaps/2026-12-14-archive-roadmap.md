@@ -25,6 +25,7 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A8a+ | Documents polish | A8a | PDFs go to Documents from any upload, skipped files explained, Show to family kept, viewer Undo stays put, a Tags page that renames and merges tags |
 | A8b | OCR and full-text search | A8a+ | Text from PDFs and scans (rus+eng), per page; the Documents search finds words inside, with a marked fragment and its page |
 | A8c | Turning pictures | A8b | A photo or a scanned paper that lies the wrong way is turned, for everyone and everywhere it is shown; the uploaded file stays and can be downloaded |
+| A8d | Documents of several pages | A8c | Pictures are joined into one document, which downloads as one PDF with each on its own sheet; its pages are turned, moved, added and taken out |
 | A9 | Native sync | A6a | `/sync` with cursor and tombstones, batch hash check |
 | A10a | ZIP downloads | A8b | Chosen photos or a whole album download as a ZIP, originals or JPEG for printing, built by the worker; Settings → Downloads lists them |
 | A10b | Archive export | A10a | A member's whole archive ("all mine") with metadata sidecars, split into parts, announced by email; a removed or leaving member downloads their private files from the email |
@@ -140,7 +141,7 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - Design `docs/superpowers/specs/2026-12-18-documents-design.md`, plan `docs/superpowers/plans/2026-12-18-documents.md`.
 - A document is an asset with `kind = 'document'` and a `document_meta` row (title, optional date). **Tags replace the fixed list of types** (the owner's call): free text, matched case-insensitively per family, generic on any asset; a tag is listed only while it is on a live document the caller sees. People are a family list of names, not accounts.
 - PDFs upload as documents; images do when uploaded in Documents; the owner's photos become documents (and back) with Undo. The worker renders a PDF's first page with pdf.js on `@napi-rs/canvas` in a worker thread (no OS packages). Documents list with tag, person and text filters; document page with edit; People page; the trash lists documents.
-- **Deferred:** tags on photos and a tag filter in the timeline; number, issuer, expiry and reminders (not needed); gluing several photos into one multi-page document; linking a person to an account, people on photos, a family tree; documents in albums; renaming or merging tags (done in A8a+).
+- **Deferred:** tags on photos and a tag filter in the timeline; number, issuer, expiry and reminders (not needed); gluing several photos into one multi-page document (done in A8d); linking a person to an account, people on photos, a family tree; documents in albums; renaming or merging tags (done in A8a+).
 
 #### A8a+. Documents polish
 
@@ -161,7 +162,13 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 
 - Asked for by the owner on 2026-12-31: one side of an ID card, photographed with a phone, lay the wrong way. Design `docs/superpowers/specs/2026-12-31-turn-pictures-design.md`, plan `docs/superpowers/plans/2026-12-31-turn-pictures.md`.
 - **Settled:** 90° steps, in the viewer and on a document's page, by whoever may describe the file. The archive keeps the list of corrections and a finished corrected copy (the owner's pick), so other corrections can follow; the copy is always made from the uploaded file, which Download original file gives. Faces keep their names, and a document's text is read again. A full turn brings the uploaded file back. An update needs `pnpm db:migrate`.
-- **Deferred:** joining two photos into one document (the ID's two sides; probably the next step); turning PDFs, videos and a whole selection; cropping and free angles; guessing which way is up; turned pictures in the archive export.
+- **Deferred:** joining two photos into one document (done in A8d); turning PDFs, videos and a whole selection; cropping and free angles; guessing which way is up; turned pictures in the archive export.
+
+#### A8d. Documents of several pages
+
+- Asked for by the owner on 2026-12-31: the two sides of an ID card are one document. Design `docs/superpowers/specs/2026-12-31-document-pages-design.md`, plan `docs/superpowers/plans/2026-12-31-document-pages.md`.
+- **Settled:** pages are stapled, not melted together (the owner's pick): each stays the uploaded picture, and the document's PDF, a sheet for each, is made again after every change. Joining is in Photos, adding on the document's page, both for the owner only; a document can be taken apart. The search finds words on any page. The archive export has the uploaded pictures in a folder of the document's. An update needs `pnpm db:migrate`.
+- **Deferred:** PDFs as pages and splitting a PDF; cropping; both sides on one sheet; joining documents that already have pages; dragging pages; joining from the open photo.
 
 #### A10a. ZIP downloads
 

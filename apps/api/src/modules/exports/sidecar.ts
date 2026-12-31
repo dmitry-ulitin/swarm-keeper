@@ -48,12 +48,17 @@ export interface Sidecar {
   faces: { name: string; x: number; y: number; w: number; h: number }[];
   /** What the archive shows differently from the file: turned so many degrees clockwise (A8c). */
   edits: PictureEdits | null;
-  document: { title: string; date: string | null } | null;
+  /** `page` and `pages` when the file is one page of a document of several (A8d). */
+  document: { title: string; date: string | null; page?: number; pages?: number } | null;
 }
+
+/** Whose title, tags and people describe the file: its own or, of a page, its document's. */
+const DESCRIBED = sql<string>`coalesce(asset.page_of, asset.id)`;
 
 /**
  * The sidecars of `assetIds`, which the caller has already checked. Albums are those the requester
- * sees; someone who left sees only their own private ones, hidden since.
+ * sees; someone who left sees only their own private ones, hidden since. A page is described as its
+ * document: called, tagged and about whom that is.
  */
 export async function sidecars(
   trx: Transaction<DB>,
@@ -66,14 +71,19 @@ export async function sidecars(
     .selectFrom('asset')
     .leftJoin('photoMeta', (join) => join.on('photoMeta.blobId', '=', uploadedBlob))
     .leftJoin('assetPlace', 'assetPlace.assetId', 'asset.id')
-    .leftJoin('documentMeta', 'documentMeta.assetId', 'asset.id')
+    .leftJoin('documentMeta', (join) => join.on('documentMeta.assetId', '=', DESCRIBED))
     .leftJoin('user', 'user.id', 'asset.ownerId')
     .where('asset.familyId', '=', ctx.familyId)
     .where(among('asset.id'))
     .select([
       'asset.id',
       'asset.originalName',
-      'asset.kind',
+      sql<string>`case asset.kind when 'page' then 'document' else asset.kind end`.as('kind'),
+      DESCRIBED.as('described'),
+      'asset.pageNumber',
+      sql<number>`(select count(*) from asset other where other.page_of = asset.page_of)::int`.as(
+        'pages',
+      ),
       'asset.takenAtOffset',
       'asset.fileModifiedAt',
       'asset.createdAt',
@@ -107,17 +117,20 @@ export async function sidecars(
     .where(among('albumAsset.assetId'))
     .select(['albumAsset.assetId', 'album.title as name'])
     .execute();
+  const described = rows.map((row) => row.described);
+  const amongDescribed = (column: string) =>
+    sql<boolean>`${sql.ref(column)} = any(${described}::uuid[])`;
   const tags = await trx
     .selectFrom('assetTag')
     .where('familyId', '=', ctx.familyId)
-    .where(among('assetId'))
+    .where(amongDescribed('assetId'))
     .select(['assetId', 'name'])
     .execute();
   const people = await trx
     .selectFrom('assetPerson')
     .innerJoin('person', 'person.id', 'assetPerson.personId')
     .where('assetPerson.familyId', '=', ctx.familyId)
-    .where(among('assetPerson.assetId'))
+    .where(amongDescribed('assetPerson.assetId'))
     .select(['assetPerson.assetId', 'person.name'])
     .execute();
   // Only confirmed names, and only on photos: a document that was one does not show its faces.
@@ -173,11 +186,17 @@ export async function sidecars(
             : null,
         albums: albumsOf.get(row.id) ?? [],
         description: row.description,
-        tags: tagsOf.get(row.id) ?? [],
-        people: [...new Set(peopleOf.get(row.id))],
+        tags: tagsOf.get(row.described) ?? [],
+        people: [...new Set(peopleOf.get(row.described))],
         faces: facesOf.get(row.id) ?? [],
         edits: editsOf(turnOf(row.edits)),
-        document: row.title === null ? null : { title: row.title, date: row.documentDate },
+        document:
+          row.title === null
+            ? null
+            : {
+                ...{ title: row.title, date: row.documentDate },
+                ...(row.pageNumber !== null && { page: row.pageNumber, pages: row.pages }),
+              },
       },
     ]),
   );

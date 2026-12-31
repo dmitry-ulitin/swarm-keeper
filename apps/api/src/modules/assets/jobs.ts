@@ -43,6 +43,16 @@ export interface RenderEditsJob {
   edits: PictureEdits;
 }
 
+export const BUILD_PDF = 'document.build-pdf';
+
+/** The PDF of a document made of pages (A8d), for one version of them, as the blob `blobId`. */
+export interface BuildPdfJob {
+  familyId: string;
+  assetId: string;
+  version: number;
+  blobId: string;
+}
+
 export const EXTRACT_TEXT = 'asset.extract-text';
 /** A 100-page scan is read page by page for many minutes: an attempt may run for an hour or two. */
 export const EXTRACT_RETRY = { retryLimit: 3, retryBackoff: true, expireInSeconds: 2 * 60 * 60 };

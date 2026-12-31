@@ -4,12 +4,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Transaction } from 'kysely';
+import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb, unlessDeadlocked } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { JobsService } from '../jobs/index.js';
 import { releaseFaces } from './face-request.js';
+import { anyOf } from './ids.js';
 import { MAX_IDS, parseIds } from './trash/ids-input.js';
+import { withPages } from './pages.js';
 import { type Visibility, mayChangeVisibility, visibleAssets } from './visibility.js';
 
 export interface VisibilityResult {
@@ -84,7 +86,8 @@ export const ownTrashedFamily = (trx: Transaction<DB>, ctx: FamilyContext) =>
     .where('asset.familyId', '=', ctx.familyId)
     .where('asset.ownerId', '=', ctx.userId)
     .where('asset.visibility', '=', 'family')
-    .where('asset.deletedAt', 'is not', null);
+    .where('asset.deletedAt', 'is not', null)
+    .where('asset.pageOf', 'is', null);
 
 /**
  * Makes the caller's own assets in the trash private. One by one that takes a restore first; this
@@ -108,7 +111,7 @@ export async function hideOwnTrashedIn(
 
 /**
  * Changes assets that are at the other visibility now, with an audit event for each; what their
- * faces told goes with them.
+ * faces told goes with them. A document's pages change with it, and stay so when taken out.
  */
 async function write(
   trx: Transaction<DB>,
@@ -118,10 +121,16 @@ async function write(
   jobs: JobsService,
 ): Promise<void> {
   if (ids.length === 0) return;
+  const all = await withPages(trx, ids);
   await trx
     .updateTable('asset')
-    .set({ visibility, updatedAt: new Date() })
-    .where('id', 'in', ids)
+    .set({
+      visibility,
+      // Null, as it is, for those that are no pages.
+      pageBefore: sql`jsonb_set(page_before, '{visibility}', to_jsonb(${visibility}::text))`,
+      updatedAt: new Date(),
+    })
+    .where('id', '=', anyOf(all))
     .execute();
   for (const id of ids) {
     await recordAuditEvent(trx, {
@@ -133,5 +142,5 @@ async function write(
       params: { from: visibility === 'private' ? 'family' : 'private', to: visibility },
     });
   }
-  await releaseFaces(trx, jobs, ctx.familyId, ids);
+  await releaseFaces(trx, jobs, ctx.familyId, all);
 }

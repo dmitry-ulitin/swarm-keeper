@@ -51,6 +51,7 @@ export class KindService {
         .where('asset.familyId', '=', ctx.familyId)
         .where('asset.id', 'in', ids)
         .select(['asset.id', 'asset.ownerId', 'asset.kind', 'asset.originalName', 'asset.blobId'])
+        .select('asset.pagesVersion')
         .forUpdate()
         .execute();
       const pdfs = new Set(
@@ -70,7 +71,9 @@ export class KindService {
         if (!mayChangeVisibility(ctx, row)) {
           throw new ForbiddenException({ code: 'FORBIDDEN', params: { id } });
         }
-        const stuck = row.kind === 'video' || (kind === 'photo' && pdfs.has(row.blobId));
+        // One made of pages is a PDF too, though it shows a picture until that is there.
+        const pdf = row.pagesVersion !== null || pdfs.has(row.blobId);
+        const stuck = row.kind === 'video' || (kind === 'photo' && pdf);
         if (stuck && row.kind !== kind) {
           throw new ConflictException({ code: 'KIND_NOT_CONVERTIBLE', params: { id } });
         }

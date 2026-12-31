@@ -10,9 +10,10 @@ import { recordAuditEvent } from '../audit/index.js';
 import { JobsService } from '../jobs/index.js';
 import { describeRights, mayDescribe } from './describe-rights.js';
 import { isUuid } from './ids.js';
+import { lockWithDocument } from './pages.js';
 import { type Edits, type Turn, editsOf, toEdits, turnOf } from './picture-edits.js';
 import { requestCopy, showPicture } from './show-picture.js';
-import { visibleAssets } from './visibility.js';
+import { visibleWithPages } from './visibility.js';
 
 /** Corrections of one picture (A8c): whoever may describe it turns it, for everyone who sees it. */
 @Injectable()
@@ -46,12 +47,13 @@ export class EditsService {
     id: string,
     turn: Turn,
   ): Promise<void> {
+    if (isUuid(id)) await lockWithDocument(trx, id);
     // Alone: joined to its blob, an asset whose picture changes while it is waited for is not found.
     const asset = isUuid(id)
-      ? await visibleAssets(trx, ctx)
+      ? await visibleWithPages(trx, ctx)
           .where('asset.id', '=', id)
           .select(['asset.ownerId', 'asset.visibility', 'asset.kind', 'asset.status'])
-          .select(['asset.edits', 'asset.editsWanted', 'asset.blobId'])
+          .select(['asset.edits', 'asset.editsWanted', 'asset.blobId', 'asset.pagesVersion'])
           .forUpdate()
           .executeTakeFirst()
       : undefined;
@@ -64,7 +66,9 @@ export class EditsService {
       .select('mime')
       .where('id', '=', asset.blobId)
       .executeTakeFirstOrThrow();
-    const picture = asset.kind !== 'video' && mime.startsWith('image/');
+    // Of a document made of pages each page is turned; before its first PDF it shows one of them.
+    const picture =
+      asset.kind !== 'video' && asset.pagesVersion === null && mime.startsWith('image/');
     if (!picture || asset.status !== 'ready') {
       throw new ConflictException({ code: 'EDIT_NOT_SUPPORTED', params: { id } });
     }
@@ -95,7 +99,7 @@ export class EditsService {
 
   private async read(trx: Transaction<DB>, ctx: FamilyContext, id: string): Promise<Edits> {
     const row = isUuid(id)
-      ? await visibleAssets(trx, ctx)
+      ? await visibleWithPages(trx, ctx)
           .innerJoin('blob', 'blob.id', 'asset.blobId')
           .where('asset.id', '=', id)
           .select(['asset.edits', 'asset.editsWanted', 'asset.editsError', 'asset.pictureVersion'])

@@ -2,6 +2,13 @@ import { type Transaction, sql } from 'kysely';
 import type { DB } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 
+/**
+ * These assets and the pages of the documents made of them (A8d): a page goes where its document
+ * goes, and is never counted apart.
+ */
+const withPages = (ids: string[]) =>
+  sql<boolean>`(asset.id = any(${ids}::uuid[]) or asset.page_of = any(${ids}::uuid[]))`;
+
 /** The file an asset was uploaded as; `blob_id` may show a corrected copy of it (assets module). */
 const uploadedBlob = sql<string>`coalesce(asset.original_blob_id, asset.blob_id)`;
 
@@ -25,6 +32,7 @@ export async function trashPrivateFiles(
       .where('ownerId', '=', memberUserId)
       .where('visibility', '=', 'private')
       .where('deletedAt', 'is', null)
+      .where('pageOf', 'is', null)
       .orderBy('id')
       .forUpdate()
       .execute()
@@ -33,7 +41,7 @@ export async function trashPrivateFiles(
   await trx
     .updateTable('asset')
     .set({ deletedAt: now, deletedBy: actorId, updatedAt: now, trashedWithMember: true })
-    .where('id', 'in', ids)
+    .where(withPages(ids))
     .execute();
   for (const id of ids) {
     await recordAuditEvent(trx, {
@@ -84,7 +92,8 @@ export type FilesAreBack = (
 /**
  * A member is back: their hidden albums return, and the private assets that went to the trash with
  * them come back; a download of those files asked for meanwhile goes. One whose
- * owner already has the same bytes live stays in the trash, unmarked, and expires as usual.
+ * owner already has the same bytes live stays in the trash, unmarked, and expires as usual; a
+ * document made of pages always comes back whole.
  * Returns the restored ids: the caller tells the archive (`FilesAreBack`).
  */
 export async function restoreMemberFiles(
@@ -102,23 +111,28 @@ export async function restoreMemberFiles(
     .execute();
   const rows = await trx
     .selectFrom('asset')
-    .select(['id', uploadedBlob.as('uploaded')])
+    .select(['id', 'pagesVersion', uploadedBlob.as('uploaded')])
     .where('familyId', '=', familyId)
     .where('ownerId', '=', memberUserId)
     .where('trashedWithMember', '=', true)
+    .where('pageOf', 'is', null)
     .orderBy('id')
     .forUpdate()
     .execute();
   const restored: string[] = [];
   for (const row of rows) {
-    const live = await trx
-      .selectFrom('asset')
-      .select('id')
-      .where('familyId', '=', familyId)
-      .where('ownerId', '=', memberUserId)
-      .where(uploadedBlob, '=', row.uploaded)
-      .where('deletedAt', 'is', null)
-      .executeTakeFirst();
+    const live =
+      row.pagesVersion === null &&
+      (await trx
+        .selectFrom('asset')
+        .select('id')
+        .where('familyId', '=', familyId)
+        .where('ownerId', '=', memberUserId)
+        .where(uploadedBlob, '=', row.uploaded)
+        .where('deletedAt', 'is', null)
+        .where('pageOf', 'is', null)
+        .where('pagesVersion', 'is', null)
+        .executeTakeFirst());
     const now = new Date();
     if (live) {
       await trx
@@ -131,7 +145,7 @@ export async function restoreMemberFiles(
     await trx
       .updateTable('asset')
       .set({ deletedAt: null, deletedBy: null, trashedWithMember: false, updatedAt: now })
-      .where('id', '=', row.id)
+      .where(withPages([row.id]))
       .execute();
     await recordAuditEvent(trx, {
       familyId,
@@ -158,6 +172,7 @@ export async function countPrivateFiles(
     .where('ownerId', '=', userId)
     .where('visibility', '=', 'private')
     .where('deletedAt', 'is', null)
+    .where('pageOf', 'is', null)
     .executeTakeFirstOrThrow();
   return Number(n);
 }

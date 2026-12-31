@@ -18,7 +18,8 @@ beforeAll(async () => {
 });
 afterAll(() => app.close());
 
-describe('PurgeExpired', () => {
+// It goes through every family that other specs have left in the database.
+describe('PurgeExpired', { timeout: 60_000 }, () => {
   const MIN = 60 * 1000;
   const DAY = 24 * 60 * MIN;
 

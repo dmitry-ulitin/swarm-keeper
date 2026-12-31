@@ -111,6 +111,29 @@ describe('a departed member', () => {
     expect(got[0]!.bytes.equals(file.bytes)).toBe(true);
   });
 
+  it('gets the pages of a document, not the PDF made of them (A8d)', async () => {
+    const f = newFamily();
+    const [owner, me] = [await f.person('owner'), await f.person()];
+    const hidden = { mime: 'image/jpeg', visibility: 'private' } as const;
+    const pages = [
+      await stored(me, 'no-exif.jpg', { ...hidden, name: 'front.jpg' }),
+      await stored(me, 'ocr-photo.jpg', { ...hidden, name: 'back.jpg' }),
+    ];
+    await kit.joined(me, pages, { title: 'ID card', visibility: 'private' });
+    await remove(owner, me);
+    const bytes = pages.reduce((sum, page) => sum + page.bytes.length, 0);
+    expect((await me.get(url(me)).expect(200)).body).toMatchObject({ items: 2, bytes });
+    const made = (await me.post(url(me, '/export')).expect(201)).body as ExportBody;
+    await app.get(BuildPart).run({ ...me.ctx, exportId: made.id, part: 1 }, FIRST);
+    const got = await zipEntries(storage, (await partKeyOf(me, made.id))!);
+    expect(got.map((e) => e.name)).toEqual([
+      'Documents/ID card/01 front.jpg',
+      'Documents/ID card/01 front.jpg.json',
+      'Documents/ID card/02 back.jpg',
+      'Documents/ID card/02 back.jpg.json',
+    ]);
+  });
+
   it('says the same while the archive is prepared, without reading every file again', async () => {
     const { me } = await departed();
     const { body: before } = await me.get(url(me)).expect(200);

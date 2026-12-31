@@ -12,7 +12,7 @@ import { requestText } from './text-request.js';
 export const TEXT_GIVE_UP = 3 * 24 * 60 * 60 * 1000;
 
 /**
- * The text safety net, nightly and at worker start (A8b): ready blobs of live documents whose
+ * The text safety net, nightly and at worker start (A8b): ready blobs of live documents and pages whose
  * text nobody asked for (documents from before A8b, or a lost request) are asked for; pending
  * ones with no job waiting or running are queued again, or, when asked for over 3 days ago, fail
  * with `TEXT_FAILED` instead. Runs family by family, as no one in particular.
@@ -60,7 +60,9 @@ export class TextSafetyNet {
               selectFrom('asset')
                 .select('asset.id')
                 .whereRef('asset.blobId', '=', 'blob.id')
-                .where('asset.kind', '=', 'document')
+                // Pages (A8d) are read, the PDF made of them is not.
+                .where('asset.kind', 'in', ['document', 'page'])
+                .where('asset.pagesVersion', 'is', null)
                 .where('asset.deletedAt', 'is', null),
             ),
           )

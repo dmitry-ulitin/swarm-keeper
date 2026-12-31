@@ -4,10 +4,11 @@ import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import { contentDisposition, copyName } from './content-disposition.js';
 import { isUuid } from './ids.js';
 import { IMMUTABLE, URL_SECONDS, presignPicture } from './preview-redirect.js';
+import { pdfState } from './pdf-request.js';
 import { uploadedBlob } from './picture-edits.js';
 import { deleteRights } from './trash/rights.js';
 import { inTrash } from './trash/trash.service.js';
-import { visibleAssets } from './visibility.js';
+import { visibleWithPages } from './visibility.js';
 import type { DerivativeKind } from './media/derivatives.js';
 
 /** A video's URL outlives a long film watched with pauses. */
@@ -31,7 +32,7 @@ export class PreviewsService {
       throw notFound('NOT_FOUND');
     }
     const row = await this.familyDb.run(ctx, async (trx) => {
-      const withDerivative = <Q extends ReturnType<typeof visibleAssets>>(q: Q) =>
+      const withDerivative = <Q extends ReturnType<typeof visibleWithPages>>(q: Q) =>
         q
           .leftJoin('blobDerivative', (join) =>
             join
@@ -41,7 +42,7 @@ export class PreviewsService {
           .select(['asset.status', 'blobDerivative.storageKey'])
           .where('asset.id', '=', assetId)
           .executeTakeFirst();
-      const live = await withDerivative(visibleAssets(trx, ctx));
+      const live = await withDerivative(visibleWithPages(trx, ctx));
       if (live || !kind.startsWith('thumb_')) return live;
       // The Trash screen shows thumbnails of what the caller may restore.
       const { others } = await deleteRights(trx, ctx);
@@ -79,26 +80,34 @@ export class PreviewsService {
       throw notFound('NOT_FOUND');
     }
     const row = await this.familyDb.run(ctx, (trx) =>
-      visibleAssets(trx, ctx)
+      visibleWithPages(trx, ctx)
         .innerJoin('blob', (join) =>
           which === 'shown'
             ? join.onRef('blob.id', '=', 'asset.blobId')
             : join.on('blob.id', '=', uploadedBlob),
         )
+        .leftJoin('documentMeta', 'documentMeta.assetId', 'asset.id')
         .select(['blob.storageKey', 'blob.mime', 'asset.originalName', 'asset.originalBlobId'])
+        .select([pdfState.as('pdf'), 'documentMeta.title'])
         .where('asset.id', '=', assetId)
         .executeTakeFirst(),
     );
     if (!row) {
       throw notFound('NOT_FOUND');
     }
+    if (row.pdf !== null && row.pdf !== 'ready') {
+      throw notFound('PDF_NOT_READY');
+    }
+    const uploaded =
+      which === 'shown' && row.originalBlobId !== null
+        ? copyName(row.originalName, row.mime)
+        : row.originalName;
     return this.storage.presignGet(row.storageKey, {
       expiresIn: URL_SECONDS,
       contentType: row.mime,
       contentDisposition: contentDisposition(
-        which === 'shown' && row.originalBlobId !== null
-          ? copyName(row.originalName, row.mime)
-          : row.originalName,
+        // Nobody uploaded a PDF made of pages: it is called what the document is.
+        row.pdf === null ? uploaded : `${row.title}.pdf`,
         inline && row.mime === 'application/pdf' ? 'inline' : 'attachment',
       ),
     });
@@ -110,7 +119,7 @@ export class PreviewsService {
       throw notFound('NOT_FOUND');
     }
     const row = await this.familyDb.run(ctx, (trx) =>
-      visibleAssets(trx, ctx)
+      visibleWithPages(trx, ctx)
         .innerJoin('blob', 'blob.id', 'asset.blobId')
         .leftJoin('blobDerivative', (join) =>
           join

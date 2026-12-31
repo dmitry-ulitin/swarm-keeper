@@ -14,7 +14,10 @@ import {
   mayDelete,
   mayDescribe,
   tagNames,
+  type PdfState,
+  pdfState,
   visibleAssets,
+  visibleWithPages,
   type Edits,
   toEdits,
 } from '../assets/index.js';
@@ -49,6 +52,8 @@ export interface DocumentSummary {
   createdAt: string;
   /** Changes with the picture shown: goes into the URLs of its previews. */
   pictureVersion: number;
+  /** Of a document made of pages (A8d): whether its PDF is there; null for others. */
+  pdf: PdfState | null;
   /** Where a search's words were found in the text (searches only). */
   match?: DocumentMatch;
 }
@@ -58,6 +63,15 @@ export interface DocumentText {
   status: 'pending' | 'ready' | 'failed' | null;
   pagesRead: number | null;
   pagesWithText: number | null;
+}
+
+export interface DocumentPageItem {
+  id: string;
+  number: number;
+  originalName: string;
+  size: number;
+  pictureVersion: number;
+  edits: Edits;
 }
 
 export interface DocumentDetail extends DocumentSummary {
@@ -70,8 +84,13 @@ export interface DocumentDetail extends DocumentSummary {
   canMoveToPhotos: boolean;
   /** How its picture is turned; null for a PDF. */
   edits: Edits | null;
+  /** The pictures it is made of, in order; null for a document of one file. */
+  pages: DocumentPageItem[] | null;
+  /** The owner's: adding pages, and moving and taking out those it has. */
+  canArrange: boolean;
 }
 
+const PDF = 'application/pdf';
 const CURSOR_TEXT = 'YYYY-MM-DD"T"HH24:MI:SS.US';
 const notFound = () => new NotFoundException({ code: 'DOCUMENT_NOT_FOUND', params: {} });
 
@@ -98,6 +117,10 @@ function documents(trx: Transaction<DB>, ctx: FamilyContext) {
       'asset.editsWanted',
       'asset.editsError',
       'asset.pictureVersion',
+      'asset.pagesVersion',
+      'asset.pdfVersion',
+      pdfState.as('pdf'),
+      sql<number>`(select count(*) from asset page where page.page_of = asset.id)::int`.as('pages'),
       sql<string | null>`to_char(document_meta.document_date, 'YYYY-MM-DD')`.as('date'),
       sql<string>`to_char(asset.created_at at time zone 'UTC', ${CURSOR_TEXT})`.as('cursorAt'),
       tagNames.as('tags'),
@@ -110,6 +133,8 @@ function documents(trx: Transaction<DB>, ctx: FamilyContext) {
 
 type Row = Awaited<ReturnType<ReturnType<typeof documents>['executeTakeFirstOrThrow']>>;
 
+const mimeOf = (row: Row) => (row.pagesVersion === null ? row.mime : PDF);
+
 function toSummary(row: Row, ctx: FamilyContext): DocumentSummary {
   return {
     id: row.id,
@@ -120,10 +145,12 @@ function toSummary(row: Row, ctx: FamilyContext): DocumentSummary {
     visibility: row.visibility as DocumentSummary['visibility'],
     mine: row.ownerId === ctx.userId,
     status: row.status as DocumentSummary['status'],
-    pageCount: row.pageCount,
-    mime: row.mime,
+    // Until its first PDF is made, one made of pages shows its first page's file.
+    pageCount: row.pagesVersion === null ? row.pageCount : row.pages,
+    mime: mimeOf(row),
     createdAt: new Date(row.createdAt).toISOString(),
     pictureVersion: row.pictureVersion,
+    pdf: row.pdf,
   };
 }
 
@@ -155,6 +182,13 @@ export class DocumentsService {
             where ap.asset_id = asset.id and ap.person_id = ${query.person}::uuid)`,
         );
       }
+      if (query.joinable) {
+        q = q
+          .where('asset.ownerId', '=', ctx.userId)
+          .where('asset.status', '=', 'ready')
+          .where('asset.pagesVersion', 'is', null)
+          .where('blob.mime', 'like', 'image/%');
+      }
       if (search === null) {
         const cursor = query.cursor as { at: string; id: string } | null;
         if (cursor) {
@@ -182,9 +216,10 @@ export class DocumentsService {
         .where(documentHasAll(search))
         .leftJoin(bestPage(search).as('best'), (join) => join.onTrue())
         .select([
-          'asset.blobId',
           metadataHasAll(search).as('metadataHasAll'),
           sql<number | null>`best.page`.as('matchPage'),
+          sql<string | null>`best.blob_id`.as('matchBlobId'),
+          sql<number | null>`best.text_page`.as('matchTextPage'),
           sql<number | null>`best.more_pages`.as('morePages'),
         ])
         .orderBy(metadataHasAll(search), 'desc')
@@ -196,14 +231,16 @@ export class DocumentsService {
         .execute();
       const page = rows.slice(0, query.limit);
       const matched = page.flatMap((r) =>
-        r.matchPage === null ? [] : [{ blobId: r.blobId, page: r.matchPage }],
+        r.matchPage === null ? [] : [{ blobId: r.matchBlobId!, page: r.matchTextPage! }],
       );
       const found = await fragments(trx, search, matched);
       return {
         items: page.map((row) => {
           const summary = toSummary(row, ctx);
           const fragment =
-            row.matchPage === null ? undefined : found.get(`${row.blobId}:${row.matchPage}`);
+            row.matchPage === null
+              ? undefined
+              : found.get(`${row.matchBlobId}:${row.matchTextPage}`);
           return fragment
             ? {
                 ...summary,
@@ -249,12 +286,13 @@ export class DocumentsService {
   }
 
   async get(ctx: FamilyContext, id: string): Promise<DocumentDetail> {
-    return this.familyDb.run(ctx, (trx) => this.read(trx, ctx, id));
+    return this.familyDb.run(ctx, (trx) => this.readIn(trx, ctx, id));
   }
 
-  async update(ctx: FamilyContext, id: string, patch: DocumentPatch): Promise<DocumentDetail> {
+  async update(ctx: FamilyContext, asked: string, patch: DocumentPatch): Promise<DocumentDetail> {
     return this.familyDb.run(ctx, async (trx) => {
-      const asset = await this.find(trx, ctx, id);
+      const asset = await this.lock(trx, ctx, asked);
+      const { id } = asset;
       if (!mayDescribe(ctx, await describeRights(trx, ctx), asset)) {
         throw new ForbiddenException({ code: 'FORBIDDEN', params: { id } });
       }
@@ -281,60 +319,109 @@ export class DocumentsService {
         targetId: id,
         params: { fields: Object.keys(patch) },
       });
-      return this.read(trx, ctx, id);
+      return this.readIn(trx, ctx, id);
     });
   }
 
+  /** What was read of its file or, of a document made of pages, of all theirs together. */
   private async text(trx: Transaction<DB>, id: string): Promise<DocumentText> {
-    const row = await trx
+    const files = await trx
       .selectFrom('asset')
       .innerJoin('blob', 'blob.id', 'asset.blobId')
-      .select(['blob.textStatus', 'blob.textPages'])
+      .select(['blob.textStatus as status', 'blob.textPages as pages'])
       .select(
         sql<number>`(select count(*) from blob_page_text t
           where t.blob_id = blob.id and btrim(t.text, E' \t\n\r\f') <> '')::int`.as('withText'),
       )
-      .where('asset.id', '=', id)
-      .executeTakeFirstOrThrow();
-    const status = row.textStatus as DocumentText['status'];
-    return status === 'ready'
-      ? { status, pagesRead: row.textPages, pagesWithText: row.withText }
-      : { status, pagesRead: null, pagesWithText: null };
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('asset.id', '=', id), eb('asset.pagesVersion', 'is', null)]),
+          eb('asset.pageOf', '=', id),
+        ]),
+      )
+      .execute();
+    const read = files.filter((file) => file.status === 'ready');
+    if (read.length > 0 && !files.some((file) => file.status === 'pending')) {
+      return {
+        status: 'ready',
+        pagesRead: read.reduce((sum, file) => sum + (file.pages ?? 0), 0),
+        pagesWithText: read.reduce((sum, file) => sum + file.withText, 0),
+      };
+    }
+    const status = files.some((file) => file.status === 'pending')
+      ? 'pending'
+      : files.every((file) => file.status === 'failed')
+        ? 'failed'
+        : null;
+    return { status, pagesRead: null, pagesWithText: null };
   }
 
-  /** A live document the caller sees, locked for the rest of the transaction. */
-  private async find(trx: Transaction<DB>, ctx: FamilyContext, id: string) {
-    if (!isUuid(id)) throw notFound();
+  /** A live document the caller sees, or the one whose page `id` is, locked by this transaction. */
+  async lock(trx: Transaction<DB>, ctx: FamilyContext, id: string) {
     const row = await visibleAssets(trx, ctx)
-      .where('asset.id', '=', id)
+      .where('asset.id', '=', await documentOf(trx, ctx, id))
       .where('asset.kind', '=', 'document')
-      .select(['asset.id', 'asset.ownerId', 'asset.visibility'])
+      .select(['asset.id', 'asset.ownerId', 'asset.visibility', 'asset.pagesVersion'])
       .forUpdate()
       .executeTakeFirst();
     if (!row) throw notFound();
     return row;
   }
 
-  private async read(
-    trx: Transaction<DB>,
-    ctx: FamilyContext,
-    id: string,
-  ): Promise<DocumentDetail> {
-    if (!isUuid(id)) throw notFound();
+  /** A live document the caller sees, or the one whose page `asked` is, as a client gets it. */
+  async readIn(trx: Transaction<DB>, ctx: FamilyContext, asked: string): Promise<DocumentDetail> {
+    const id = await documentOf(trx, ctx, asked);
     const row = await documents(trx, ctx).where('asset.id', '=', id).executeTakeFirst();
     if (!row) throw notFound();
     const rights = await describeRights(trx, ctx);
-    const mine = row.ownerId === ctx.userId;
+    const mayArrange = row.ownerId === ctx.userId && rights.updateOwn;
+    const picture = mimeOf(row) !== PDF;
+    const pages = row.pagesVersion === null ? null : await this.pages(trx, id);
+    const together = () => pages!.reduce((sum, page) => sum + page.size, 0);
     return {
       ...toSummary(row, ctx),
       text: await this.text(trx, id),
       originalName: row.originalName,
-      size: Number(row.size),
+      size: pages && row.pdfVersion === null ? together() : Number(row.size),
       canEdit: mayDescribe(ctx, rights, row),
-      canChangeVisibility: mine,
+      canChangeVisibility: row.ownerId === ctx.userId,
       canDelete: mayDelete(await deleteRights(trx, ctx), ctx, row),
-      canMoveToPhotos: mine && rights.updateOwn && row.mime !== 'application/pdf',
-      edits: row.mime === 'application/pdf' ? null : toEdits(row),
+      canMoveToPhotos: mayArrange && picture,
+      edits: picture ? toEdits(row) : null,
+      pages,
+      canArrange: mayArrange && row.status !== 'failed' && (picture || pages !== null),
     };
   }
+
+  /** The pages of a document the caller sees: they are seen with it. */
+  private async pages(trx: Transaction<DB>, documentId: string): Promise<DocumentPageItem[]> {
+    const rows = await trx
+      .selectFrom('asset')
+      .innerJoin('blob', 'blob.id', 'asset.blobId')
+      .where('asset.pageOf', '=', documentId)
+      .select(['asset.id', 'asset.pageNumber', 'asset.originalName', 'asset.pictureVersion'])
+      .select(['asset.edits', 'asset.editsWanted', 'asset.editsError'])
+      .select(['blob.size', 'blob.width', 'blob.height'])
+      .orderBy('asset.pageNumber')
+      .execute();
+    return rows.map((row) => ({
+      id: row.id,
+      number: row.pageNumber!,
+      originalName: row.originalName,
+      size: Number(row.size),
+      pictureVersion: row.pictureVersion,
+      edits: toEdits(row),
+    }));
+  }
+}
+
+/** The id of the document whose page `id` is, or `id` itself: an old link to a page still works. */
+async function documentOf(trx: Transaction<DB>, ctx: FamilyContext, id: string): Promise<string> {
+  if (!isUuid(id)) throw notFound();
+  const row = await visibleWithPages(trx, ctx)
+    .where('asset.id', '=', id)
+    .select(['asset.id', 'asset.pageOf'])
+    .executeTakeFirst();
+  if (!row) throw notFound();
+  return row.pageOf ?? row.id;
 }

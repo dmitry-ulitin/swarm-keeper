@@ -1,0 +1,47 @@
+// Tokens only: the pages one under another, as wide as the column they are given.
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+.pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame {
+  overflow: hidden;
+  border: thin solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-000);
+}
+
+img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+// Only on the way there: the turned picture takes its place at once.
+.turning {
+  transition: transform 0.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turning {
+    transition: none;
+  }
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-1);
+  color: var(--ink-muted);
+}

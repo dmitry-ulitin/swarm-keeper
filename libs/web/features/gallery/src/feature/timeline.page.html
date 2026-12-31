@@ -42,6 +42,8 @@
             "
             [canMakeDocument]="store.canMakeDocumentSelection()"
             (makeDocument)="makeDocumentSelection()"
+            [canJoin]="store.canJoinSelection()"
+            (join)="joinSelection()"
             [canFavorite]="true"
             [allFavorite]="store.allFavoriteSelection()"
             (favorite)="starSelection($event)"

@@ -264,6 +264,7 @@ async function refuseOthersPhotos(trx: Transaction<DB>, ctx: FamilyContext, albu
   if (others.any) throw new ConflictException({ code: 'ALBUM_HAS_OTHERS_PHOTOS', params: {} });
 }
 
+/** The caller's own private photos and videos in the album: what `ownPrivateCount` counts. */
 async function shareOwnPrivate(
   trx: Transaction<DB>,
   ctx: FamilyContext,
@@ -278,6 +279,7 @@ async function shareOwnPrivate(
       .where('albumAsset.albumId', '=', albumId)
       .where('asset.ownerId', '=', ctx.userId)
       .where('asset.visibility', '=', 'private')
+      .where('asset.kind', 'in', ['photo', 'video'])
       .where('asset.deletedAt', 'is', null)
       .orderBy('asset.id')
       .execute()

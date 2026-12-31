@@ -75,11 +75,28 @@ export function metadataHas(word: string): RawBuilder<boolean> {
       where ap.asset_id = asset.id and translate(lower(p.name), 'ё', 'е') like ${like}))`;
 }
 
-/** A page of the document's text matches the `tsquery`. */
+/**
+ * A page of the document's text matches the `tsquery`: a page of its file or, of a document made
+ * of pages (A8d), the file of one of them. Two `exists`, so that each can go by the text's index.
+ */
 export function textHas(query: string): RawBuilder<boolean> {
-  return sql<boolean>`exists (select 1 from blob_page_text t
-    where t.blob_id = asset.blob_id and t.tsv @@ ${tsquery(query)})`;
+  return sql<boolean>`((asset.pages_version is null and exists (select 1 from blob_page_text t
+      where t.blob_id = asset.blob_id and t.tsv @@ ${tsquery(query)}))
+    or exists (select 1 from asset page join blob_page_text t on t.blob_id = page.blob_id
+      where page.page_of = asset.id and t.tsv @@ ${tsquery(query)}))`;
 }
+
+/**
+ * The text of the document's pages under its own page numbers. A document made of pages has the
+ * text of each one's file, never that of its PDF.
+ */
+const pagesOfText = sql`(
+  select t.page, t.blob_id, t.page as text_page, t.tsv from blob_page_text t
+    where t.blob_id = asset.blob_id and asset.pages_version is null
+  union all
+  select page.page_number, t.blob_id, t.page, t.tsv
+    from asset page join blob_page_text t on t.blob_id = page.blob_id
+    where page.page_of = asset.id)`;
 
 /** Every word in the title, tags or people. */
 export function metadataHasAll(search: TextSearch): RawBuilder<boolean> {
@@ -98,24 +115,24 @@ export function documentHasAll(search: TextSearch): RawBuilder<boolean> {
 }
 
 /**
- * The best page (most words, then rank, then the first) as `best`: its `page`, `rank`, and how
- * many other pages match any word (`more_pages`). For a lateral join on `asset`.
+ * The best page (most words, then rank, then the first) as `best`: its `page` in the document, the
+ * file and page its text is on (`blob_id`, `text_page`), its `rank`, and how many other pages match
+ * any word (`more_pages`). For a lateral join on `asset`.
  */
 export function bestPage(search: TextSearch): RawBuilder<unknown> {
   if (search.any === null) {
-    return sql`lateral (select null::int as page, null::real as rank, null::int as more_pages
-      where false)`;
+    return sql`lateral (select null::int as page, null::uuid as blob_id, null::int as text_page,
+      null::real as rank, null::int as more_pages where false)`;
   }
   const any = tsquery(search.any);
   const hits = sql.join(
     search.queries.map((q) => sql`(t.tsv @@ ${tsquery(q)})::int`),
     sql` + `,
   );
-  return sql`lateral (select t.page, ts_rank(t.tsv, ${any}) as rank,
-      (select count(*) from blob_page_text o
-        where o.blob_id = asset.blob_id and o.tsv @@ ${any})::int - 1 as more_pages
-    from blob_page_text t
-    where t.blob_id = asset.blob_id and t.tsv @@ ${any}
+  return sql`lateral (select t.page, t.blob_id, t.text_page, ts_rank(t.tsv, ${any}) as rank,
+      count(*) over ()::int - 1 as more_pages
+    from ${pagesOfText} t
+    where t.tsv @@ ${any}
     order by ${hits} desc, rank desc, t.page
     limit 1)`;
 }
