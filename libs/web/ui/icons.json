@@ -47,6 +47,7 @@
   "refresh",
   "remove",
   "restore_from_trash",
+  "rotate_right",
   "schedule",
   "search",
   "send",

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { MarkedFace, Person, PhotoFace, PhotoFaces } from '@swarm-keeper/api-client';
-import { FacesApi, PeopleApi } from '@swarm-keeper/web-core';
+import { PictureChanges, FacesApi, PeopleApi } from '@swarm-keeper/web-core';
 import { describe, expect, it, vi } from 'vitest';
 import { FaceChanges } from './face-changes';
 import { DRAFT, PhotoFacesStore } from './photo-faces.store';
@@ -111,6 +111,31 @@ describe('PhotoFacesStore', () => {
     expect(store.status()).toBe('error');
     await store.retry();
     expect(ids()).toHaveLength(3);
+  });
+
+  it('a photo turned: its faces are elsewhere on it, so they are read again', async () => {
+    const { store, faces, ids, photos } = setup();
+    await store.show('a');
+    store.select('maybe');
+    const moved = { ...NAMED, x: 0.6 };
+    photos['a'] = { status: 'ready', faces: [moved] };
+    const edits = {
+      turn: 90,
+      wanted: null,
+      failed: false,
+      pictureVersion: 1,
+      width: 200,
+      height: 300,
+    } as const;
+    const changes = TestBed.inject(PictureChanges);
+    changes.tell({ id: 'b', edits });
+    expect(ids()).toHaveLength(3);
+    changes.tell({ id: 'a', edits });
+    // Not for a moment where they were.
+    expect([ids(), store.selected()]).toEqual([[], null]);
+    await settle();
+    expect(store.faces()).toEqual([moved]);
+    expect(faces.ofPhoto).toHaveBeenCalledTimes(2);
   });
 
   it('a naming, a refusal and a deletion change the face when the server has taken them', async () => {

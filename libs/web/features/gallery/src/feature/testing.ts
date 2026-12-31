@@ -2,7 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
 import type { Album, Person, TimelineItem } from '../data-access';
+import { signal } from '@angular/core';
 import { of } from 'rxjs';
+import { vi } from 'vitest';
 import { type Bounds, MAP_ENGINE, type MapEngine, type MapEvents, type MapView } from '../ui';
 
 // ng test runs from apps/web.
@@ -82,6 +84,26 @@ export const aPerson = (id: string, change: Partial<Person> = {}): Person => ({
   ...{ documentCount: 0, photoCount: 0, faceId: null, userId: null },
   ...change,
 });
+
+/** `PictureTurns` as the viewer finds it: the test says how far each photo is turned. */
+export class FakeTurns {
+  private readonly turning = signal<Record<string, { angle: number; busy: boolean }>>({});
+  private failed: (id: string) => void = () => undefined;
+  readonly press = vi.fn();
+  readonly follow = vi.fn();
+  readonly flush = vi.fn();
+  readonly retry = vi.fn();
+  angle = (id: string) => this.turning()[id]?.angle ?? 0;
+  busy = (id: string) => this.turning()[id]?.busy ?? false;
+  onFailed = (listener: (id: string) => void) => (this.failed = listener);
+  turn(id: string, angle: number, busy = angle > 0): void {
+    this.turning.update((all) => ({ ...all, [id]: { angle, busy } }));
+  }
+  fail(id: string): void {
+    this.turn(id, 0);
+    this.failed(id);
+  }
+}
 
 type Style = Parameters<MapEngine['restyle']>[0];
 

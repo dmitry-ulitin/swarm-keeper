@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { UploadHub } from '@swarm-keeper/web-core';
+import { PictureChanges, UploadHub } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapApi, type MapBounds, type MapCircle, type MapSummary } from './map-api';
 import { MapStore } from './map.store';
@@ -254,5 +254,24 @@ describe('MapStore', () => {
       await vi.advanceTimersByTimeAsync(after);
       expect(api.circles).toHaveBeenCalledTimes(times);
     }
+  });
+
+  it('a turned photo: the circles that may show it are read again', async () => {
+    const store = open();
+    store.apply(NO_FILTER);
+    store.look(HERE, 5);
+    await settle();
+    api.circles.mockClear();
+    const edits = {
+      turn: 90,
+      wanted: null,
+      failed: false,
+      pictureVersion: 1,
+      width: 200,
+      height: 300,
+    } as const;
+    TestBed.inject(PictureChanges).tell({ id: 'a', edits });
+    await settle();
+    expect(api.circles).toHaveBeenCalledOnce();
   });
 });

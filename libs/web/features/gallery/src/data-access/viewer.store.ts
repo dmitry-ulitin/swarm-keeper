@@ -1,7 +1,7 @@
 import { DestroyRef, InjectionToken, computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import type { AssetDetails } from '@swarm-keeper/api-client';
-import { previewUrl } from '@swarm-keeper/web-core';
+import { PictureChanges, previewUrl } from '@swarm-keeper/web-core';
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
 import { PhotoChanges } from './photo-changes';
@@ -263,6 +263,18 @@ export const ViewerStore = signalStore(
         patchDetails(id, () => ({ place: answer.place }));
       } else cache.delete(id);
     }
+
+    // Its copy may be of another type and size, which the change does not say.
+    inject(PictureChanges).listen(async ({ id, edits }) => {
+      const { width, height } = edits;
+      patchDetails(id, () => ({ edits, width, height }));
+      if (store.details()?.id !== id) return;
+      const mine = generation;
+      const answer = await api.details(id).catch(() => null);
+      if (mine !== generation || !answer) return;
+      if (answer.edits.pictureVersion !== store.details()?.edits.pictureVersion) return;
+      patchDetails(id, () => ({ mime: answer.mime, size: answer.size }));
+    });
 
     inject(PlaceEdits).listen(({ changed, gone }) => {
       for (const id of changed.flatMap(({ ids }) => ids)) void readPlace(id);

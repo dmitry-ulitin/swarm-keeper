@@ -9,7 +9,8 @@ import { TestBed } from '@angular/core/testing';
 import type { Edits } from '@swarm-keeper/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../auth/auth.service';
-import { PICTURE_LOADER, type PictureChange, PictureTurns } from './picture-turns';
+import { type PictureChange, PictureChanges } from './picture-changes';
+import { PICTURE_LOADER, PictureTurns } from './picture-turns';
 
 const edits = (change: Partial<Edits> = {}): Edits => ({
   ...{ turn: 0, wanted: null, failed: false, pictureVersion: 0, width: 300, height: 200 },
@@ -41,7 +42,10 @@ function setup() {
   const page = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
   const changed = vi.fn<(change: PictureChange) => void>();
   const failed = vi.fn<(id: string) => void>();
-  page.runInContext(() => turns.listen({ changed, failed }));
+  page.runInContext(() => {
+    TestBed.inject(PictureChanges).listen(changed);
+    turns.onFailed(failed);
+  });
   TestBed.tick();
   const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
   const answer = async (request: TestRequest, body: Edits) => {

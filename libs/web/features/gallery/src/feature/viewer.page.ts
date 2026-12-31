@@ -19,13 +19,14 @@ import { MAT_TOOLTIP_DEFAULT_OPTIONS, MatTooltipModule } from '@angular/material
 import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ActionSnackBar, sameTag } from '@swarm-keeper/web-ui';
+import { ActionSnackBar, pictureUrl, sameTag } from '@swarm-keeper/web-ui';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import {
   AppearanceService,
   AuthService,
   type MayLeave,
+  PictureTurns,
   TagsApi,
   UnsavedChanges,
 } from '@swarm-keeper/web-core';
@@ -59,7 +60,7 @@ import { PhotoPlacing } from './photo-placing';
 import { PhotoTagging } from './photo-tagging';
 import { PhotoZoom } from './photo-zoom';
 
-/** Keys the viewer answers to, besides F on any keyboard layout, unless a field or a playing video has focus. */
+/** Keys the viewer answers to, besides F and R on any keyboard layout, unless a field or a playing video has focus. */
 const KEYS = new Set([
   ...['ArrowLeft', 'ArrowRight', 'Escape', 'i', 'I', 'Delete'],
   // + is over = on many keyboards.
@@ -78,7 +79,7 @@ const NO_QUERY: FilterQuery = {};
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
  * t(gallery.trash.moved, gallery.trash.undo, gallery.trash.failed, gallery.trash.restoreFailed)
  * t(gallery.visibility.shared, gallery.visibility.hidden, gallery.visibility.failed)
- * t(gallery.viewer.description.failed)
+ * t(gallery.viewer.description.failed, gallery.viewer.turnFailed, gallery.retry)
  * t(gallery.album.removed, gallery.album.failed, gallery.album.coverChanged)
  * t(gallery.documents.moved, gallery.documents.open, gallery.documents.failed, gallery.documents.undoFailed)
  */
@@ -192,7 +193,7 @@ export class ViewerPage implements MayLeave {
   });
   /** The picture their frames lie on: as shown, and not before it is. */
   protected readonly picture = computed(() =>
-    this.peopled() ? (this.mediaView()?.shown() ?? null) : null,
+    this.peopled() && !this.turning() ? (this.mediaView()?.shown() ?? null) : null,
   );
   protected readonly canMark = computed(() => this.auth.permissions().includes('face:name'));
   /** The selected face can go on its person's card: the caller may edit it, and it has another. */
@@ -257,7 +258,23 @@ export class ViewerPage implements MayLeave {
       byHand: place.byHand,
     };
   });
-  protected readonly original = computed(() => `/api/v1/assets/${this.id()}/original`);
+  /** What Download gives: the picture as shown, at full size. */
+  protected readonly file = computed(() =>
+    pictureUrl(this.id(), 'file', this.store.details()?.edits.pictureVersion ?? 0),
+  );
+  /** The uploaded file, when that is another one. */
+  protected readonly original = computed(() =>
+    this.store.details()?.edits.turn ? `/api/v1/assets/${this.id()}/original` : null,
+  );
+  private readonly turns = inject(PictureTurns);
+  /** A photo with its preview, for whoever may describe it. */
+  protected readonly canTurn = computed(() => {
+    const details = this.store.details();
+    return details?.kind === 'photo' && details.canDescribe && details.width !== null;
+  });
+  /** Degrees the photo is turned by on the screen, until its turned copy is there. */
+  protected readonly angle = computed(() => this.turns.angle(this.id()));
+  protected readonly turning = computed(() => this.angle() > 0 || this.turns.busy(this.id()));
 
   constructor() {
     this.answers.list = this.people;
@@ -281,6 +298,27 @@ export class ViewerPage implements MayLeave {
       this.zoom.photo.set(details?.kind === 'photo' ? details : null);
     });
     effect(() => this.zoom.picture.set(this.mediaView()?.shown() ?? null));
+    effect(() => this.zoom.turning.set(this.turning()));
+    // Asked for earlier, or by somebody else.
+    effect(() => {
+      const details = this.store.details();
+      if (details?.kind === 'photo') {
+        untracked(() => this.turns.follow(details.id, details.edits));
+      }
+    });
+    // The turn of a photo that is left is not lost.
+    effect((onCleanup) => {
+      const id = this.id();
+      onCleanup(() => this.turns.flush(id));
+    });
+    this.turns.onFailed((id) => {
+      this.snackBar
+        .open(this.text('gallery.viewer.turnFailed'), this.text('gallery.retry'), {
+          duration: UNDO_MS,
+        })
+        .onAction()
+        .subscribe(() => this.turns.retry(id));
+    });
     // Chosen in Information, a face may be out of sight.
     effect(() => {
       const id = this.faces.selected();
@@ -333,6 +371,15 @@ export class ViewerPage implements MayLeave {
 
   protected zoomOut(): void {
     this.zoom.scaleBy(1 / ZOOM_STEP);
+  }
+
+  /** 90° clockwise, for everyone who sees the photo. */
+  protected turn(): void {
+    const details = this.store.details();
+    if (!details || details.id !== this.id() || !this.canTurn()) return;
+    this.faces.cancel();
+    this.zoom.reset();
+    this.turns.press(details.id, details.edits);
   }
 
   protected previous(): void {
@@ -446,7 +493,9 @@ export class ViewerPage implements MayLeave {
 
   protected key(event: KeyboardEvent): void {
     const star = event.code === 'KeyF';
-    if (!(star || KEYS.has(event.key)) || event.altKey || event.ctrlKey || event.metaKey) return;
+    const turn = event.code === 'KeyR';
+    if (!(star || turn || KEYS.has(event.key)) || event.altKey || event.ctrlKey || event.metaKey)
+      return;
     const target = event.target instanceof Element ? event.target : null;
     // An open list has taken Escape before it gets here.
     if (event.key === 'Escape' && this.answers.leaveOff()) {
@@ -466,6 +515,8 @@ export class ViewerPage implements MayLeave {
     event.preventDefault();
     if (star) {
       if (!event.repeat) this.star();
+    } else if (turn) {
+      if (!event.repeat) this.turn();
     } else if (event.key === 'ArrowLeft') this.previous();
     else if (event.key === 'ArrowRight') this.next();
     else if (event.key === '+' || event.key === '=') this.zoomIn();

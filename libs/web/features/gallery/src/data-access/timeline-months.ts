@@ -1,4 +1,5 @@
 import type { TimelineItem, TimelineMonth, TimelinePage } from '@swarm-keeper/api-client';
+import type { PictureChange } from '@swarm-keeper/web-core';
 
 /** One month of the timeline: its size from the summary, and what of it is loaded. */
 export interface MonthView {
@@ -168,6 +169,20 @@ export function placeItem(months: readonly MonthView[], item: TimelineItem): Mon
     items.splice(at === -1 ? items.length : at, 0, item);
     return { ...grown, items };
   });
+}
+
+/** An item with the turned picture; the same one when it has it already. */
+export function withPicture<T extends TimelineItem>(item: T, { id, edits }: PictureChange): T {
+  const { pictureVersion, width, height } = edits;
+  if (item.id !== id || item.pictureVersion >= pictureVersion) return item;
+  return { ...item, pictureVersion, width, height };
+}
+
+/** Shows a turned picture in place of the one before, in a row laid out again. */
+export function patchPicture(months: readonly MonthView[], change: PictureChange): MonthView[] {
+  const old = months.flatMap(({ items }) => items).find(({ id }) => id === change.id);
+  const item = old && withPicture(old, change);
+  return item && item !== old ? placeItem(months, item) : [...months];
 }
 
 /**

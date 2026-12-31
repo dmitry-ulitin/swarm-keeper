@@ -24,7 +24,9 @@
   color: var(--on-viewer);
 }
 
-.top button[aria-disabled='true'] {
+.top button:disabled,
+.top button[aria-disabled='true'],
+.top a[aria-disabled='true'] {
   color: color-mix(in srgb, var(--on-viewer) 40%, transparent);
 }
 
@@ -51,6 +53,11 @@
 .labelled {
   --mat-button-outlined-outline-color: color-mix(in srgb, var(--on-viewer) 40%, transparent);
   --mat-button-outlined-label-text-color: var(--on-viewer);
+  --mat-button-outlined-disabled-outline-color: color-mix(
+    in srgb,
+    var(--on-viewer) 16%,
+    transparent
+  );
 }
 
 .date {

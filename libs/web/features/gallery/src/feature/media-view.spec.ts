@@ -19,6 +19,8 @@ const PLACE = { left: -400, top: -300, width: 1800, height: 1200 };
     [item]="item()"
     [place]="place()"
     [original]="original()"
+    [stage]="{ width: 1000, height: 500 }"
+    [angle]="angle()"
     (originalFailed)="failed($event)"
   />`,
 })
@@ -26,6 +28,7 @@ class Host {
   readonly item = signal(photo('a'));
   readonly place = signal<typeof PLACE | null>(null);
   readonly original = signal<string | null>(null);
+  readonly angle = signal(0);
   readonly failed = vi.fn();
 }
 
@@ -64,6 +67,23 @@ describe('MediaView', () => {
     expect(v.image('original')).toBeNull();
     expect(v.image('photo')!.getAttribute('style') ?? '').toBe('');
     expect(v.image('photo')!.draggable).toBe(false);
+  });
+
+  it('is turned on the screen, fitted as it will be', async () => {
+    const v = await setup();
+    const img = v.image('photo')!;
+    Object.defineProperty(img, 'naturalWidth', { value: 1440 });
+    Object.defineProperty(img, 'naturalHeight', { value: 720 });
+    img.dispatchEvent(new Event('load'));
+    v.host.angle.set(90);
+    await v.settle();
+    expect(img.style.transform).toBe('rotate(90deg) scale(0.5)');
+    expect(img.classList).toContain('turning');
+    v.host.angle.set(0);
+    await v.settle();
+    expect(img.style.transform).toBe('');
+    // No way back is shown: the turned picture has just come instead.
+    expect(img.classList).not.toContain('turning');
   });
 
   it('at a place, both images lie there', async () => {

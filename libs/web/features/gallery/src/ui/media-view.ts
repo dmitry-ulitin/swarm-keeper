@@ -11,6 +11,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { pictureUrl } from '@swarm-keeper/web-ui';
 import type { Place, Size } from './face-geometry';
+import { turnScale } from './zoom-geometry';
 
 /** What the viewer shows for one asset: a photo, or a video in its rendition's state. */
 export interface MediaItem {
@@ -41,6 +42,10 @@ export class MediaView {
   readonly item = input.required<MediaItem>();
   /** Where the photo lies in the stage; null: whole. */
   readonly place = input<Place | null>(null);
+  /** The room it is fitted into. */
+  readonly stage = input<Size>({ width: 0, height: 0 });
+  /** Degrees it is turned by on the screen, until the turned picture is there. */
+  readonly angle = input(0);
   /** The URL of the original, once it is wanted. */
   readonly original = input<string | null>(null);
   /** It does not load, or the browser cannot show it. */
@@ -77,6 +82,12 @@ export class MediaView {
   protected readonly preview = computed(() =>
     pictureUrl(this.item().id, 'preview', this.item().pictureVersion),
   );
+  protected readonly turned = computed(() => {
+    const [angle, picture] = [this.angle(), this.shown()];
+    if (angle === 0) return null;
+    const scale = picture ? turnScale(this.stage(), picture, angle) : 1;
+    return `rotate(${angle}deg) scale(${scale})`;
+  });
   protected readonly video = computed(() => `/api/v1/assets/${this.item().id}/video`);
   protected readonly videoStatus = computed(() => this.item().video?.status ?? 'processing');
 

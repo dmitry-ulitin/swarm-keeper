@@ -1,7 +1,7 @@
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import type { FaceAnswer, Person, PhotoFace, PhotoFaces } from '@swarm-keeper/api-client';
-import { type Box, FacesApi, PeopleApi, type Who } from '@swarm-keeper/web-core';
+import { type Box, FacesApi, PeopleApi, PictureChanges, type Who } from '@swarm-keeper/web-core';
 import { FaceChanges } from './face-changes';
 
 /** The id of a frame just drawn: it has no name yet, and the server knows nothing of it. */
@@ -201,6 +201,13 @@ export const PhotoFacesStore = signalStore(
         if (!assetId) return;
         await Promise.all([read(false), met ? null : readPeople()]);
       }
+
+      // Turned, the photo has them elsewhere; none is shown where it was.
+      inject(PictureChanges).listen(({ id }) => {
+        if (id !== store.assetId()) return;
+        patchState(store, { found: [], selected: null, draft: null, drawing: false });
+        void read(false);
+      });
 
       return {
         show,

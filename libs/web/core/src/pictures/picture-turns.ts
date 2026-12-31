@@ -3,6 +3,7 @@ import { DestroyRef, Injectable, InjectionToken, inject, signal } from '@angular
 import type { Edits } from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
 import { onAccountChange } from '../auth/on-account-change';
+import { PictureChanges } from './picture-changes';
 import { previewUrl } from './preview-url';
 
 /** Presses this close to each other are one turn. */
@@ -23,17 +24,6 @@ export const PICTURE_LOADER = new InjectionToken<(url: string) => Promise<void>>
     return image.decode();
   },
 });
-
-/** An asset shows another picture. */
-export interface PictureChange {
-  id: string;
-  edits: Edits;
-}
-
-interface Listener {
-  changed: (change: PictureChange) => void;
-  failed?: (id: string) => void;
-}
 
 type Turn = Edits['turn'];
 
@@ -71,14 +61,15 @@ const settled = ({ turn, wanted }: Edits) => wanted ?? turn;
 /**
  * Turns pictures (A8c) for the gallery and the documents. Presses in a row are one request; until
  * the turned copy is made, whoever shows the picture turns it on the screen by `angle`. Then the
- * new preview is loaded, and only after that the listeners are told, so nothing blinks. Lives in
+ * new preview is loaded, and only after that `PictureChanges` tells of it, so nothing blinks. Lives in
  * root: a page may close at once, and the turn is still saved and waited for.
  */
 @Injectable({ providedIn: 'root' })
 export class PictureTurns {
   private readonly http = inject(HttpClient);
   private readonly load = inject(PICTURE_LOADER);
-  private readonly listeners = new Set<Listener>();
+  private readonly changes = inject(PictureChanges);
+  private readonly listeners = new Set<(id: string) => void>();
   private readonly turning = new Map<string, Turning>();
   private readonly lost = new Map<string, Lost>();
   /** What the screen needs of `turning`. */
@@ -91,8 +82,8 @@ export class PictureTurns {
     });
   }
 
-  /** Until the caller's injection context is destroyed. */
-  listen(listener: Listener): void {
+  /** Hears of turns that failed, until the caller's injection context is destroyed. */
+  onFailed(listener: (id: string) => void): void {
     this.listeners.add(listener);
     inject(DestroyRef).onDestroy(() => this.listeners.delete(listener));
   }
@@ -264,7 +255,7 @@ export class PictureTurns {
     if (edits.pictureVersion > one.server.pictureVersion) one.server = edits;
     one.angle = between(edits.turn, wanted);
     this.show(id, one);
-    for (const { changed } of [...this.listeners]) changed({ id, edits });
+    this.changes.tell({ id, edits });
   }
 
   private fail(id: string, one: Turning): void {
@@ -272,7 +263,7 @@ export class PictureTurns {
     // An earlier turn may have been made meanwhile.
     if (one.server.pictureVersion > one.shown.pictureVersion) this.replace(id, one, one.server);
     this.forget(id);
-    for (const { failed } of [...this.listeners]) failed?.(id);
+    for (const failed of [...this.listeners]) failed(id);
   }
 
   private forget(id: string): void {

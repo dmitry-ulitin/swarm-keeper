@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { AssetDetails, AssetNeighbors } from '@swarm-keeper/api-client';
-import { TagsApi } from '@swarm-keeper/web-core';
+import { PictureChanges, TagsApi } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
@@ -983,6 +983,43 @@ describe('ViewerStore', () => {
       await change(['b'], ['Дача']);
       expect(store.status()).toBe('missing');
       expect(store.details()).toBeNull();
+    });
+  });
+
+  describe('a turned photo', () => {
+    const edits = {
+      turn: 90,
+      wanted: null,
+      failed: false,
+      pictureVersion: 1,
+      width: 200,
+      height: 300,
+    } as const;
+    const turned = { edits, width: 200, height: 300 };
+
+    it('has another picture at once, and then what is known of its file', async () => {
+      const store = setup();
+      store.show('b');
+      await settle();
+      api.overrides['b'] = async () =>
+        details('b', { ...turned, mime: 'image/png', size: 7, description: 'old' });
+      TestBed.inject(PictureChanges).tell({ id: 'b', edits });
+      expect(store.details()).toMatchObject(turned);
+      await settle();
+      expect(store.details()).toMatchObject({ ...turned, mime: 'image/png', size: 7 });
+      // The rest is as it is on the screen: it may be newer than the answer.
+      expect(store.details()?.description).toBeNull();
+    });
+
+    it('that is not on the screen is read anew when it is shown', async () => {
+      const store = setup();
+      store.show('b');
+      await settle();
+      api.overrides['c'] = async () => details('c', turned);
+      TestBed.inject(PictureChanges).tell({ id: 'c', edits });
+      store.show('c');
+      await settle();
+      expect(store.details()).toMatchObject(turned);
     });
   });
 });

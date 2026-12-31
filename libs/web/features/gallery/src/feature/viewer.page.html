@@ -96,6 +96,18 @@
       }
       <!-- Wide screens: every action in the bar. Narrow ones: the same actions in More. -->
       <div class="wide">
+        @if (canTurn()) {
+          <button
+            matIconButton
+            type="button"
+            data-test="viewer-turn"
+            [attr.aria-label]="'gallery.viewer.turn' | transloco"
+            [matTooltip]="'gallery.viewer.turn' | transloco"
+            (click)="turn()"
+          >
+            <mat-icon svgIcon="rotate_right" />
+          </button>
+        }
         @if (canAddToAlbum()) {
           <button
             matIconButton
@@ -171,17 +183,41 @@
             </button>
           }
         }
-        <a
-          class="download"
-          matButton="outlined"
-          data-test="viewer-download"
-          download
-          [href]="original()"
-          [attr.aria-label]="'gallery.viewer.download' | transloco"
-        >
-          <mat-icon svgIcon="download" />
-          <span class="label">{{ 'gallery.viewer.download' | transloco }}</span>
-        </a>
+        @if (original(); as uploaded) {
+          <button
+            class="download"
+            matButton="outlined"
+            type="button"
+            data-test="viewer-download"
+            [disabled]="turning()"
+            [attr.aria-label]="'gallery.viewer.download' | transloco"
+            [matMenuTriggerFor]="files"
+          >
+            <mat-icon svgIcon="download" />
+            <span class="label">{{ 'gallery.viewer.download' | transloco }}</span>
+          </button>
+          <mat-menu #files="matMenu" xPosition="before">
+            <a mat-menu-item download [href]="file()">
+              {{ 'gallery.viewer.download' | transloco }}
+            </a>
+            <a mat-menu-item download [href]="uploaded">
+              {{ 'gallery.viewer.downloadOriginal' | transloco }}
+            </a>
+          </mat-menu>
+        } @else {
+          <a
+            class="download"
+            matButton="outlined"
+            data-test="viewer-download"
+            download
+            [disabled]="turning()"
+            [href]="file()"
+            [attr.aria-label]="'gallery.viewer.download' | transloco"
+          >
+            <mat-icon svgIcon="download" />
+            <span class="label">{{ 'gallery.viewer.download' | transloco }}</span>
+          </a>
+        }
       </div>
       <button
         class="more"
@@ -195,6 +231,17 @@
         <mat-icon svgIcon="more_vert" />
       </button>
       <mat-menu #more="matMenu" xPosition="before">
+        @if (canTurn()) {
+          <!-- Stays open: upside down is two presses. -->
+          <button
+            mat-menu-item
+            type="button"
+            data-test="more-turn"
+            (click)="turn(); $event.stopPropagation()"
+          >
+            <mat-icon svgIcon="rotate_right" />{{ 'gallery.viewer.turn' | transloco }}
+          </button>
+        }
         @if (canAddToAlbum()) {
           <button mat-menu-item type="button" (click)="addToAlbum()">
             <mat-icon svgIcon="library_add" />{{ 'gallery.viewer.addToAlbum' | transloco }}
@@ -226,9 +273,20 @@
             <mat-icon svgIcon="description" />{{ 'gallery.viewer.makeDocument' | transloco }}
           </button>
         }
-        <a mat-menu-item download [href]="original()">
+        <a mat-menu-item download data-test="more-download" [disabled]="turning()" [href]="file()">
           <mat-icon svgIcon="download" />{{ 'gallery.viewer.download' | transloco }}
         </a>
+        @if (original(); as uploaded) {
+          <a
+            mat-menu-item
+            download
+            data-test="more-download-original"
+            [disabled]="turning()"
+            [href]="uploaded"
+          >
+            <mat-icon svgIcon="download" />{{ 'gallery.viewer.downloadOriginal' | transloco }}
+          </a>
+        }
       </mat-menu>
     }
   </header>
@@ -275,6 +333,8 @@
             <sk-media-view
               [item]="item"
               [place]="zoom.place()"
+              [stage]="zoom.stage()"
+              [angle]="angle()"
               [original]="zoom.original()"
               (originalFailed)="zoom.failed($event)"
             />

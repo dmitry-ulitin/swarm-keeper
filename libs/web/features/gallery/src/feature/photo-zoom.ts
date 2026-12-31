@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
+import { pictureUrl } from '@swarm-keeper/web-ui';
 import {
   type Fractions,
   type Place,
@@ -19,6 +20,7 @@ export interface Zoomed {
   mime: string;
   width: number | null;
   height: number | null;
+  edits: { pictureVersion: number };
 }
 
 /** Every browser shows these. */
@@ -28,7 +30,7 @@ const PERHAPS = new Set(['image/heic', 'image/heif']);
 /** Zoomed out to less than this, it looks whole and is. */
 const NEARLY_WHOLE = 1.02;
 
-const originalOf = (id: string) => `/api/v1/assets/${id}/original`;
+const fileOf = ({ id, edits }: Zoomed) => pictureUrl(id, 'file', edits.pictureVersion);
 
 /** Whether this browser failed to show a HEIC. It is not asked again until the page is reloaded. */
 @Injectable({ providedIn: 'root' })
@@ -48,15 +50,20 @@ export class PhotoZoom {
   /** The size of its preview, once that is shown. */
   readonly picture = signal<Size | null>(null);
   readonly stage = signal<Size>({ width: 0, height: 0 });
+  /** It is turned on the screen: until the turned picture is there, it is shown whole. */
+  readonly turning = signal(false);
 
   /** By itself, so that a star or a new description does not begin the state anew. */
-  private readonly id = computed(() => this.photo()?.id ?? null);
-  /** Of one photo, and gone with it. */
+  private readonly file = computed(() => {
+    const photo = this.photo();
+    return photo && fileOf(photo);
+  });
+  /** Of one picture, and gone with it. */
   private readonly state = linkedSignal<
     string | null,
     { zoom: Zoom; wanted: boolean; failed: boolean }
   >({
-    source: this.id,
+    source: this.file,
     computation: () => ({ zoom: WHOLE, wanted: false, failed: false }),
   });
 
@@ -68,13 +75,14 @@ export class PhotoZoom {
   });
   private readonly range = computed(() => {
     const [photo, picture] = [this.photo(), this.picture()];
-    if (!photo || !picture) return null;
+    if (!photo || !picture || this.turning()) return null;
     const { width, height } = photo;
     const source = this.sharp() && width && height ? { width, height } : picture;
     return rangeOf(this.stage(), picture, source, window.devicePixelRatio || 1);
   });
   /** The limit may have come down since: the original failed, or the stage has grown. */
   private readonly zoom = computed<Zoom>(() => {
+    if (this.turning()) return WHOLE;
     const [{ zoom }, range] = [this.state(), this.range()];
     return range && zoom.scale > range.max ? { ...zoom, scale: range.max } : zoom;
   });
@@ -90,11 +98,10 @@ export class PhotoZoom {
     const picture = this.picture();
     return picture && !this.whole() ? placeAt(this.stage(), picture, this.zoom()) : null;
   });
-  /** The URL of the original, from the first zoom on. */
-  readonly original = computed(() => {
-    const photo = this.photo();
-    return photo && this.state().wanted && this.sharp() ? originalOf(photo.id) : null;
-  });
+  /** The URL of the file at full size, from the first zoom on. */
+  readonly original = computed(() =>
+    this.state().wanted && this.sharp() && !this.turning() ? this.file() : null,
+  );
 
   /** Larger or smaller by a factor, around a point of the stage or its middle. */
   scaleBy(by: number, at?: Point): void {
@@ -130,7 +137,7 @@ export class PhotoZoom {
   /** The original at `url` did not load, or could not be shown. */
   failed(url: string): void {
     const photo = this.photo();
-    if (!photo || url !== originalOf(photo.id)) return;
+    if (!photo || url !== this.file()) return;
     if (PERHAPS.has(photo.mime)) this.heic.failed.set(true);
     this.state.update((state) => ({ ...state, failed: true }));
   }

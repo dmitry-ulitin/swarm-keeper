@@ -2,9 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PhotoZoom, type Zoomed } from './photo-zoom';
 
-const original = (id: string) => `/api/v1/assets/${id}/original`;
+const original = (id: string) => `/api/v1/assets/${id}/file`;
 const photo = (id: string, change: Partial<Zoomed> = {}): Zoomed => ({
-  ...{ id, mime: 'image/jpeg', width: 3000, height: 2000 },
+  ...{ id, mime: 'image/jpeg', width: 3000, height: 2000, edits: { pictureVersion: 0 } },
   ...change,
 });
 
@@ -63,6 +63,26 @@ describe('PhotoZoom', () => {
     show(photo('a'));
     expect(width()).toBe(1800);
     expect(zoom.original()).toBe(original('a'));
+  });
+
+  it('rests while the photo is turned on the screen', () => {
+    const { zoom } = setup();
+    zoom.scaleBy(2);
+    zoom.turning.set(true);
+    expect([zoom.zoomable(), zoom.whole(), zoom.original()]).toEqual([false, true, null]);
+    zoom.scaleBy(2);
+    expect(zoom.place()).toBeNull();
+  });
+
+  it('a turned photo is another picture: it begins whole, and has a file of its own', () => {
+    const { zoom, show } = setup(photo('a', { mime: 'image/heic' }));
+    zoom.scaleBy(2);
+    zoom.failed(original('a'));
+    // The copy of a HEIC is a JPEG, which this browser shows.
+    show(photo('a', { width: 2000, height: 3000, edits: { pictureVersion: 1 } }));
+    expect(zoom.whole()).toBe(true);
+    zoom.scaleBy(2);
+    expect(zoom.original()).toBe('/api/v1/assets/a/file?v=1');
   });
 
   it('goes to 100% and back, and no further than 200%', () => {

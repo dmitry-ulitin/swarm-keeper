@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { TimelineItem, TimelineMonth, TimelinePage } from '@swarm-keeper/api-client';
-import { TagsApi, UploadHub } from '@swarm-keeper/web-core';
+import { PictureChanges, TagsApi, UploadHub } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
@@ -1791,5 +1791,24 @@ describe('TimelineStore', () => {
       expect(ids(store)).toEqual(['a', 'b']);
       expect(store.items()[0]!.visibility).toBe('family');
     });
+  });
+
+  it('a turned photo changes in place, selected or not', async () => {
+    const { store } = await opened('2024-03');
+    const [first, second] = store.items();
+    store.toggle(first!.id);
+    const edits = {
+      turn: 90,
+      wanted: null,
+      failed: false,
+      pictureVersion: 1,
+      width: 200,
+      height: 300,
+    } as const;
+    TestBed.inject(PictureChanges).tell({ id: first!.id, edits });
+    const turned = { ...first, pictureVersion: 1, width: 200, height: 300 };
+    expect(store.items()[0]).toEqual(turned);
+    expect(store.items()[1]).toBe(second);
+    expect(store.selectedItems()).toEqual([turned]);
   });
 });

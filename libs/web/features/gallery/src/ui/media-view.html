@@ -13,17 +13,20 @@
     <mat-icon [svgIcon]="item().kind === 'video' ? 'movie' : 'image'" aria-hidden="true" />
   </div>
 } @else {
+  <!-- A picture just turned is loaded already: decoded in step, it takes the place without a blink. -->
   <img
     [attr.data-test]="item().kind === 'photo' ? 'viewer-photo' : 'viewer-poster'"
     [class.placed]="place()"
     [class.covered]="sharp()"
+    [class.turning]="turned()"
+    [style.transform]="turned()"
     [style.left.px]="place()?.left"
     [style.top.px]="place()?.top"
     [style.width.px]="place()?.width"
     [style.height.px]="place()?.height"
     [src]="preview()"
     [alt]="item().label"
-    decoding="async"
+    [attr.decoding]="item().pictureVersion ? 'sync' : 'async'"
     draggable="false"
     (load)="loaded($event)"
     (error)="broken.set(true)"
