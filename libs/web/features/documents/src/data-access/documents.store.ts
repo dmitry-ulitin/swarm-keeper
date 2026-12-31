@@ -8,7 +8,7 @@ import {
   withState,
 } from '@ngrx/signals';
 import type { DocumentSummary } from '@swarm-keeper/api-client';
-import { UploadHub, onAccountChange } from '@swarm-keeper/web-core';
+import { PictureChanges, UploadHub, onAccountChange } from '@swarm-keeper/web-core';
 import { DocumentsApi } from './documents-api';
 
 interface DocumentsState {
@@ -68,6 +68,19 @@ export const DocumentsStore = signalStore(
         if (mine === generation) patchState(store, { status: 'error' });
       }
     }
+
+    /** A document was turned: its card shows the new picture. */
+    inject(PictureChanges).listen(({ id, edits: { pictureVersion } }) => {
+      patchState(store, {
+        items: store
+          .items()
+          .map((item) =>
+            item.id === id && item.pictureVersion < pictureVersion
+              ? { ...item, pictureVersion }
+              : item,
+          ),
+      });
+    });
 
     return {
       load,

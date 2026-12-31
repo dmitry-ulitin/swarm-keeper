@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { DocumentPage } from '@swarm-keeper/api-client';
-import { AuthService, UploadHub } from '@swarm-keeper/web-core';
+import { AuthService, PictureChanges, UploadHub } from '@swarm-keeper/web-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentsApi, type DocumentQuery } from './documents-api';
 import { DocumentsStore } from './documents.store';
@@ -55,6 +55,20 @@ describe('DocumentsStore', () => {
     expect(store.items()).toEqual([]);
     expect(store.tags()).toEqual([]);
     expect([store.tag(), store.q(), store.status()]).toEqual([null, '', 'idle']);
+  });
+
+  it('a turned picture: that one card shows it', async () => {
+    const store = setup();
+    await store.load();
+    const [first, second] = store.items();
+    const picture = { pictureVersion: 2, width: 2, height: 3 };
+    const edits = { turn: 90, wanted: null, failed: false, ...picture } as const;
+    TestBed.inject(PictureChanges).tell({ id: 'b', edits });
+    expect(store.items()).toEqual([first, { ...second, pictureVersion: 2 }]);
+    expect(store.items()[0]).toBe(first);
+    // Told late, of a picture older than the one just read.
+    TestBed.inject(PictureChanges).tell({ id: 'b', edits: { ...edits, pictureVersion: 1 } });
+    expect(store.items()[1]!.pictureVersion).toBe(2);
   });
 
   it('appends the next page', async () => {

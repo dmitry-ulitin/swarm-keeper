@@ -28,6 +28,17 @@
   block-size: auto;
 }
 
+// Only on the way there: the turned picture takes its place at once.
+.page .turning {
+  transition: transform 0.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page .turning {
+    transition: none;
+  }
+}
+
 .placeholder {
   display: grid;
   place-items: center;

@@ -7,6 +7,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
   DestroyRef,
 } from '@angular/core';
 import { FormField, form, maxLength, required } from '@angular/forms/signals';
@@ -23,6 +24,9 @@ import {
   PeopleApi,
   AppearanceService,
   AuthService,
+  type PictureChange,
+  PictureChanges,
+  PictureTurns,
   TagsApi,
   UploadHub,
 } from '@swarm-keeper/web-core';
@@ -48,6 +52,7 @@ import { MAX_LINKS, type PersonRef, PersonInput, TagInput, addPerson } from '../
 /**
  * Keys passed to the snack-bar, listed for transloco-keys-manager:
  * t(documents.page.movedToPhotos, documents.page.trashed, documents.page.shared, documents.page.hidden, documents.page.undo, documents.page.failed, documents.page.saved)
+ * t(documents.page.turnFailed, documents.retry)
  */
 
 const UNDO_MS = 8000;
@@ -62,7 +67,7 @@ interface Draft {
 
 /**
  * `/documents/:id`: the first page large, what the document is (title, date, tags, people), and
- * what may be done with it: download, open a PDF in the browser, edit, show to the family or make
+ * what may be done with it: download, open a PDF in the browser, turn an image, edit, show to the family or make
  * private, move to photos, move to the trash.
  */
 @Component({
@@ -100,6 +105,7 @@ export class DocumentPage {
   private readonly snackBar = inject(MatSnackBar);
   private readonly transloco = inject(TranslocoService);
   private readonly dates = inject(DateAdapter<Date>);
+  private readonly turns = inject(PictureTurns);
   protected readonly lang = inject(AppearanceService).lang;
   /** Nobody else is in the family: nothing here speaks of private and family. */
   protected readonly personal = inject(AuthService).personal;
@@ -131,7 +137,29 @@ export class DocumentPage {
       partial: read < total ? { read, total } : null,
     };
   });
+  /** The uploaded file. */
   protected readonly original = computed(() => `/api/v1/assets/${this.id()}/original`);
+  /** What Download gives: a picture as shown, at full size. */
+  protected readonly file = computed(() => {
+    const doc = this.doc();
+    return doc?.edits ? pictureUrl(doc.id, 'file', doc.pictureVersion) : this.original();
+  });
+  /** An image with its preview, for whoever may edit the document. */
+  protected readonly canTurn = computed(() => {
+    const doc = this.doc();
+    return !!doc?.edits && doc.canEdit && doc.status === 'ready';
+  });
+  private readonly angle = computed(() => this.turns.angle(this.id()));
+  /** Until the turned copy is there, the picture is turned on the screen. */
+  protected readonly turning = computed(() => this.angle() > 0 || this.turns.busy(this.id()));
+  /** On its side it is made smaller, to stay inside the frame it has. */
+  protected readonly turned = computed(() => {
+    const [angle, edits] = [this.angle(), this.doc()?.edits];
+    if (angle === 0) return null;
+    const { width, height } = edits ?? {};
+    const scale = angle % 180 && width && height ? Math.min(width / height, height / width) : 1;
+    return `rotate(${angle}deg) scale(${scale})`;
+  });
   protected readonly preview = computed(() =>
     pictureUrl(this.id(), 'preview', this.doc()?.pictureVersion ?? 0),
   );
@@ -216,6 +244,45 @@ export class DocumentPage {
     // The header's Upload makes documents while this page is shown.
     this.hub.uploadDocumentsHere(inject(DestroyRef));
     effect(() => this.dates.setLocale(this.lang()));
+    // Asked for earlier, or by somebody else.
+    effect(() => {
+      const doc = this.doc();
+      const { id, edits } = doc ?? {};
+      if (id && edits) untracked(() => this.turns.follow(id, edits));
+    });
+    // The turn of a document that is left is not lost.
+    effect((onCleanup) => {
+      const id = this.id();
+      onCleanup(() => this.turns.flush(id));
+    });
+    inject(PictureChanges).listen((change) => void this.takePicture(change));
+    this.turns.onFailed((id) => {
+      this.snackBar
+        .open(this.text('documents.page.turnFailed'), this.text('documents.retry'), {
+          duration: UNDO_MS,
+        })
+        .onAction()
+        .subscribe(() => this.turns.retry(id));
+    });
+  }
+
+  /** 90° clockwise, for everyone who sees the document. */
+  protected turn(): void {
+    const doc = this.doc();
+    if (doc?.edits && this.canTurn()) this.turns.press(doc.id, doc.edits);
+  }
+
+  /** The turned picture at once; then what is known of its file, and of its text, read again. */
+  private async takePicture({ id, edits }: PictureChange): Promise<void> {
+    const { pictureVersion } = edits;
+    if (this.doc()?.id !== id) return;
+    this.patchDoc({ edits, pictureVersion });
+    const answer = await this.api.get(id).catch(() => null);
+    const doc = this.doc();
+    if (doc?.id !== id || doc.pictureVersion !== pictureVersion) return;
+    if (answer?.pictureVersion !== pictureVersion) return;
+    const { mime, size, text } = answer;
+    this.patchDoc({ mime, size, text });
   }
 
   protected onDateInput(event: Event): void {

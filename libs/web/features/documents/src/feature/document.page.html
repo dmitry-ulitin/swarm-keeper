@@ -25,7 +25,15 @@
     <div class="layout">
       <figure class="page">
         @if (doc.status === 'ready') {
-          <img data-test="doc-preview" alt="" [src]="preview()" />
+          <!-- A picture just turned is loaded already: decoded in step, it comes without a blink. -->
+          <img
+            data-test="doc-preview"
+            alt=""
+            [class.turning]="turned()"
+            [style.transform]="turned()"
+            [attr.decoding]="doc.pictureVersion ? 'sync' : 'async'"
+            [src]="preview()"
+          />
         } @else {
           <div class="placeholder">
             <span class="format">
@@ -159,7 +167,13 @@
           </dl>
 
           <div class="actions">
-            <a matButton="filled" data-test="doc-download" [href]="original()" download>
+            <a
+              matButton="filled"
+              data-test="doc-download"
+              download
+              [disabled]="turning()"
+              [href]="file()"
+            >
               <mat-icon svgIcon="download" />{{ 'documents.page.download' | transloco }}
             </a>
             @if (isPdf()) {
@@ -173,6 +187,11 @@
                 <mat-icon svgIcon="open_in_new" />{{ 'documents.page.open' | transloco }}
               </a>
             }
+            @if (canTurn()) {
+              <button matButton="tonal" type="button" data-test="doc-turn" (click)="turn()">
+                <mat-icon svgIcon="rotate_right" />{{ 'documents.page.turn' | transloco }}
+              </button>
+            }
             @if (doc.canEdit) {
               <button matButton="tonal" type="button" data-test="doc-edit" (click)="edit()">
                 <mat-icon svgIcon="edit" />{{ 'documents.page.edit' | transloco }}
@@ -180,6 +199,17 @@
             }
           </div>
           <div class="actions secondary">
+            @if (doc.edits?.turn) {
+              <a
+                matButton="outlined"
+                data-test="doc-download-original"
+                download
+                [disabled]="turning()"
+                [href]="original()"
+              >
+                <mat-icon svgIcon="download" />{{ 'documents.page.downloadOriginal' | transloco }}
+              </a>
+            }
             @if (doc.canChangeVisibility && !personal()) {
               @if (doc.visibility === 'private') {
                 <button
