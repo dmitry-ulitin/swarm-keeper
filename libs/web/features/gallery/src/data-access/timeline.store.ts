@@ -738,7 +738,7 @@ export const TimelineStore = signalStore(
 
       /**
        * Joins the selected photos (MAX_IDS at most) into one document and takes them out of the
-       * timeline; one that is there no more is left out. Answers the document's id.
+       * timeline; one that is there no more is left out, and with none left it fails. Answers the document's id.
        */
       async joinSelection(): Promise<string> {
         let id = '';
@@ -750,6 +750,7 @@ export const TimelineStore = signalStore(
         } finally {
           await refreshSummary();
         }
+        if (!id) throw new Error('None of the photos is there any more');
         return id;
       },
 

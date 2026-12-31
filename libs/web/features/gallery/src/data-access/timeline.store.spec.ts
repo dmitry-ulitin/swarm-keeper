@@ -1112,6 +1112,17 @@ describe('TimelineStore', () => {
       expect(store.selectedCount()).toBe(0);
     });
 
+    it('makes no document when none of them is there any more', async () => {
+      const { store } = await opened('2024-03');
+      store.toggle('a');
+      store.toggle('b');
+      for (const id of ['a', 'b']) {
+        api.join.mockRejectedValueOnce({ error: { code: 'NOT_FOUND', params: { id } } });
+      }
+      await expect(store.joinSelection()).rejects.toThrow();
+      expect(store.selectedCount()).toBe(0);
+    });
+
     it('keeps the selection and the tiles when they cannot be joined', async () => {
       const { store } = await opened('2024-03');
       store.toggle('a');
