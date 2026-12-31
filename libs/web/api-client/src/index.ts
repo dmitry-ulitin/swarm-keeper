@@ -8,6 +8,7 @@ type Schemas = components['schemas'];
 export type ApiError = Schemas['ApiError'];
 export type AssetDetails = Schemas['AssetDetails'];
 export type AssetNeighbors = Schemas['AssetNeighbors'];
+export type Edits = Schemas['Edits'];
 export type TimelineItem = Schemas['TimelineItem'];
 export type TimelinePage = Schemas['TimelinePage'];
 export type TimelineMonth = Schemas['TimelineMonth'];
