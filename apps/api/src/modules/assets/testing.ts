@@ -19,6 +19,7 @@ import {
   derivativeKey,
 } from '../storage/index.js';
 import { AssetsModule } from './assets.module.js';
+import type { Person } from './people.testing.js';
 import { VerifyUpload } from './verify-upload.js';
 
 export async function startArchiveApp(
@@ -79,6 +80,34 @@ export async function putParts(
     out.push({ partNumber: part.partNumber, etag: res.headers.get('etag') ?? '' });
   }
   return out;
+}
+
+/** Uploads a fixture as `who` and verifies it: an asset in `processing`. */
+export async function uploadAs(
+  app: INestApplication,
+  who: Pick<Person, 'ctx' | 'post'>,
+  name: string,
+  mime: string,
+): Promise<{ id: string; blobId: string; bytes: Buffer }> {
+  const bytes = await readFile(fixture(name));
+  const answer = (
+    await who
+      .post('/uploads', { size: bytes.length, mime, sha256: sha256(bytes), originalName: name })
+      .expect(201)
+  ).body as InitAnswer;
+  const parts = await putParts(bytes, answer);
+  await who.post(`/uploads/${answer.uploadId!}/complete`, { parts }).expect(202);
+  await app.get(VerifyUpload).run({ ...who.ctx, uploadId: answer.uploadId! });
+  const upload = await app
+    .get(FamilyDb)
+    .run(who.ctx, (trx) =>
+      trx
+        .selectFrom('upload')
+        .select(['blobId', 'assetId'])
+        .where('id', '=', answer.uploadId!)
+        .executeTakeFirstOrThrow(),
+    );
+  return { id: upload.assetId!, blobId: upload.blobId, bytes };
 }
 
 /** Absolute path of a committed media fixture (`apps/api/test/fixtures`). */

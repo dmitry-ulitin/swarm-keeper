@@ -12,7 +12,7 @@ export {
   mayDescribe,
 } from './describe-rights.js';
 export { tagNames } from './tag-names.js';
-export { contentDisposition } from './content-disposition.js';
+export { contentDisposition, jpegName } from './content-disposition.js';
 export { PurgeService, orphanKeys } from './trash/purge.service.js';
 export { HEIF_DECODER, type HeifDecoder } from './media/heif-decoder.js';
 export { ExifToolHost } from './media/exiftool.provider.js';
@@ -59,6 +59,7 @@ export {
   type NamePlacesJob,
   PLACES_SAFETY_NET,
 } from './jobs.js';
+export { type Edits, toEdits } from './picture-edits.js';
 export { requestPlaces } from './place-request.js';
 export { dataDir } from './data-dir.js';
 export { MAX_LEVEL, cellsText } from './place-cells.js';

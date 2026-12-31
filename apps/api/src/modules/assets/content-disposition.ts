@@ -18,3 +18,9 @@ export function contentDisposition(
   );
   return `${type}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
+
+/** A converted file's name: its extension becomes `.jpg`. */
+export function jpegName(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return `${dot > 0 ? name.slice(0, dot) : name}.jpg`;
+}

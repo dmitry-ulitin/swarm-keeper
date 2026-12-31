@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contentDisposition } from './content-disposition.js';
+import { contentDisposition, jpegName } from './content-disposition.js';
 
 /** The name a browser takes: RFC 6266 prefers `filename*` (RFC 5987) when present. */
 function parsed(header: string): { ascii: string; name: string } {
@@ -36,5 +36,13 @@ describe('contentDisposition', () => {
     expect(contentDisposition('IMG_4127.HEIC')).toBe(
       `attachment; filename="IMG_4127.HEIC"; filename*=UTF-8''IMG_4127.HEIC`,
     );
+  });
+});
+
+describe('jpegName', () => {
+  it('replaces the extension with .jpg, or adds one', () => {
+    expect(jpegName('IMG.HEIC')).toBe('IMG.jpg');
+    expect(jpegName('scan')).toBe('scan.jpg');
+    expect(jpegName('a.b.dng')).toBe('a.b.jpg');
   });
 });

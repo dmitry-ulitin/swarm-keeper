@@ -290,6 +290,41 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
     required: ['en', 'ru'],
     properties: { en: { type: 'string' }, ru: { type: 'string' } },
   },
+  EditsInput: {
+    type: 'object',
+    required: ['turn'],
+    properties: {
+      turn: {
+        type: 'integer',
+        enum: [0, 90, 180, 270],
+        description: 'The whole turn, clockwise from the uploaded file; 0 shows that file again',
+      },
+    },
+  },
+  Edits: {
+    type: 'object',
+    required: ['turn', 'wanted', 'failed', 'pictureVersion', 'width', 'height'],
+    properties: {
+      turn: {
+        type: 'integer',
+        enum: [0, 90, 180, 270],
+        description: 'Degrees clockwise from the uploaded file, of the picture shown',
+      },
+      wanted: {
+        type: 'integer',
+        enum: [0, 90, 180, 270],
+        nullable: true,
+        description: 'The turn a copy is being made for',
+      },
+      failed: { type: 'boolean', description: 'The last copy asked for could not be made' },
+      pictureVersion: {
+        type: 'integer',
+        description: 'Changes with the picture shown: add it to the URLs of previews as `v`',
+      },
+      width: nullable('integer'),
+      height: nullable('integer'),
+    },
+  },
   AssetDetails: {
     type: 'object',
     required: [
@@ -315,6 +350,7 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
       'description',
       'tags',
       'canDescribe',
+      'edits',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -337,10 +373,11 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         properties: { name: { type: 'string' } },
       },
       mime: { type: 'string' },
-      size: { type: 'integer', description: 'Bytes of the original' },
+      size: { type: 'integer', description: 'Bytes of the file shown' },
       width: nullable('integer'),
       height: nullable('integer'),
       durationMs: nullable('integer'),
+      edits: ref('Edits'),
       camera: {
         type: 'object',
         nullable: true,

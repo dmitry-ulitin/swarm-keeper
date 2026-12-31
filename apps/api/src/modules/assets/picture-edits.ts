@@ -38,6 +38,37 @@ export const turnOf = (edits: unknown): Turn => (edits as PictureEdits | null)?.
 
 export const editsOf = (turn: Turn): PictureEdits | null => (turn === 0 ? null : { turn });
 
+/** How a picture is corrected, as the API tells it. */
+export interface Edits {
+  /** The turn of the picture shown. */
+  turn: Turn;
+  /** The turn a copy is being made for; the picture shown changes once it is there. */
+  wanted: Turn | null;
+  /** The last copy asked for could not be made. */
+  failed: boolean;
+  /** Grows with every change of the picture shown: goes into the URLs of its previews. */
+  pictureVersion: number;
+  width: number | null;
+  height: number | null;
+}
+
+/** `Edits` of an asset's row and the blob it shows. */
+export const toEdits = (row: {
+  edits: unknown;
+  editsWanted: unknown;
+  editsError: string | null;
+  pictureVersion: number;
+  width: number | null;
+  height: number | null;
+}): Edits => ({
+  turn: turnOf(row.edits),
+  wanted: row.editsWanted === null ? null : turnOf(row.editsWanted),
+  failed: row.editsError !== null,
+  pictureVersion: row.pictureVersion,
+  width: row.width,
+  height: row.height,
+});
+
 /** Whether these stored edits ask for the same picture. */
 export const sameEdits = (stored: unknown, edits: PictureEdits | null): boolean =>
   turnOf(stored) === turnOf(edits);

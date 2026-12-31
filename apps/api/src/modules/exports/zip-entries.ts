@@ -85,12 +85,6 @@ export class EntryNames {
   }
 }
 
-/** A converted file's name: its extension becomes `.jpg`. */
-export function jpegName(name: string): string {
-  const dot = name.lastIndexOf('.');
-  return `${dot > 0 ? name.slice(0, dot) : name}.jpg`;
-}
-
 /**
  * An entry's modification time: `sort_at` (the capture time, else the file's, else the upload's)
  * read as local wall time, so unpacked files sort as the timeline does; without it, the upload.

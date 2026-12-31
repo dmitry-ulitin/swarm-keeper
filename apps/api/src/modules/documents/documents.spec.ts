@@ -2,6 +2,8 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { withCopy } from '../assets/testing.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 import { type DocumentBody, type Person, documentKit, startDocumentsApp } from './testing.js';
 
@@ -164,6 +166,19 @@ describe('GET /documents/:id', () => {
     });
     expect((await viewer.get(`/documents/${doc.id}`).expect(200)).body).toMatchObject({
       canEdit: false,
+    });
+  });
+
+  it('tells how an image is turned, and nothing of the kind for a PDF', async () => {
+    const a = await newFamily().person();
+    const pdf = await document(a, { title: 'Contract' });
+    expect((await a.get(`/documents/${pdf.id}`).expect(200)).body.edits).toBeNull();
+    const image = await document(a, { title: 'Passport', mime: 'image/jpeg' });
+    const edits = { turn: 0, wanted: null, failed: false, pictureVersion: 0 };
+    expect((await a.get(`/documents/${image.id}`).expect(200)).body.edits).toMatchObject(edits);
+    await withCopy(app, a.ctx, image.id, 270);
+    expect((await a.get(`/documents/${image.id}`).expect(200)).body.edits).toMatchObject({
+      ...{ turn: 270, wanted: null, pictureVersion: 1 },
     });
   });
 

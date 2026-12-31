@@ -91,6 +91,7 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
           'canChangeVisibility',
           'canDelete',
           'canMoveToPhotos',
+          'edits',
         ],
         properties: {
           text: ref('DocumentText'),
@@ -100,6 +101,11 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
           canChangeVisibility: { type: 'boolean' },
           canDelete: { type: 'boolean' },
           canMoveToPhotos: { type: 'boolean', description: 'The owner’s image documents' },
+          edits: {
+            allOf: [ref('Edits')],
+            nullable: true,
+            description: 'How its picture is turned; null for a PDF',
+          },
         },
       },
     ],

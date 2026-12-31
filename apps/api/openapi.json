@@ -333,6 +333,9 @@
             "nullable": true,
             "type": "integer"
           },
+          "edits": {
+            "$ref": "#/components/schemas/Edits"
+          },
           "favorite": {
             "description": "The caller’s own favorite",
             "type": "boolean"
@@ -419,7 +422,7 @@
             "type": "object"
           },
           "size": {
-            "description": "Bytes of the original",
+            "description": "Bytes of the file shown",
             "type": "integer"
           },
           "tags": {
@@ -518,7 +521,8 @@
           "favorite",
           "description",
           "tags",
-          "canDescribe"
+          "canDescribe",
+          "edits"
         ],
         "type": "object"
       },
@@ -711,6 +715,15 @@
                 "description": "The owner’s image documents",
                 "type": "boolean"
               },
+              "edits": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Edits"
+                  }
+                ],
+                "description": "How its picture is turned; null for a PDF",
+                "nullable": true
+              },
               "originalName": {
                 "type": "string"
               },
@@ -728,7 +741,8 @@
               "canEdit",
               "canChangeVisibility",
               "canDelete",
-              "canMoveToPhotos"
+              "canMoveToPhotos",
+              "edits"
             ],
             "type": "object"
           }
@@ -969,6 +983,74 @@
           "status",
           "pagesRead",
           "pagesWithText"
+        ],
+        "type": "object"
+      },
+      "Edits": {
+        "properties": {
+          "failed": {
+            "description": "The last copy asked for could not be made",
+            "type": "boolean"
+          },
+          "height": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "pictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of previews as `v`",
+            "type": "integer"
+          },
+          "turn": {
+            "description": "Degrees clockwise from the uploaded file, of the picture shown",
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ],
+            "type": "integer"
+          },
+          "wanted": {
+            "description": "The turn a copy is being made for",
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ],
+            "nullable": true,
+            "type": "integer"
+          },
+          "width": {
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn",
+          "wanted",
+          "failed",
+          "pictureVersion",
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "EditsInput": {
+        "properties": {
+          "turn": {
+            "description": "The whole turn, clockwise from the uploaded file; 0 shows that file again",
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ],
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn"
         ],
         "type": "object"
       },
@@ -4911,6 +4993,126 @@
         ]
       }
     },
+    "/api/v1/assets/{id}/edits": {
+      "get": {
+        "operationId": "getAssetEdits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edits"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "How a picture is turned; asked again while a turned copy is being made",
+        "tags": [
+          "assets"
+        ]
+      },
+      "put": {
+        "operationId": "setAssetEdits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edits"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Turn a photo or an image document for everyone who sees it",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
     "/api/v1/assets/{id}/faces": {
       "get": {
         "operationId": "listAssetFaces",
@@ -5025,6 +5227,40 @@
         "summary": "Mark a person on a photo by hand",
         "tags": [
           "faces"
+        ]
+      }
+    },
+    "/api/v1/assets/{id}/file": {
+      "get": {
+        "operationId": "getAssetFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned URL served as an attachment"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Redirects to a presigned download of the file shown: a corrected copy, if any",
+        "tags": [
+          "assets"
         ]
       }
     },
@@ -5233,7 +5469,7 @@
             "description": "An error code with params"
           }
         },
-        "summary": "Redirects to a presigned download of the original file",
+        "summary": "Redirects to a presigned download of the original file, as it was uploaded",
         "tags": [
           "assets"
         ]

@@ -13,11 +13,12 @@ import {
   type HeifDecoder,
   printJpeg,
   visibleAssets,
+  jpegName,
 } from '../assets/index.js';
 import type { JobAttempt } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import { type BuildExportJob, EXPORT_KEEP_DAYS, exportKey } from './export-limits.js';
-import { EntryNames, cleanName, entryTime, jpegName } from './zip-entries.js';
+import { EntryNames, cleanName, entryTime } from './zip-entries.js';
 import { Cancelled, Expired, StorageFailure, ZipUpload, openSource } from './zip-upload.js';
 
 /** Progress is written, and cancellation checked, every this many files. */

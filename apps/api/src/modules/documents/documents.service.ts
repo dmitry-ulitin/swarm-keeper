@@ -15,6 +15,8 @@ import {
   mayDescribe,
   tagNames,
   visibleAssets,
+  type Edits,
+  toEdits,
 } from '../assets/index.js';
 import { renameTag, setTags } from '../tags/index.js';
 import {
@@ -64,6 +66,8 @@ export interface DocumentDetail extends DocumentSummary {
   canChangeVisibility: boolean;
   canDelete: boolean;
   canMoveToPhotos: boolean;
+  /** How its picture is turned; null for a PDF. */
+  edits: Edits | null;
 }
 
 const CURSOR_TEXT = 'YYYY-MM-DD"T"HH24:MI:SS.US';
@@ -86,6 +90,12 @@ function documents(trx: Transaction<DB>, ctx: FamilyContext) {
       'blob.mime',
       'blob.size',
       'blob.pageCount',
+      'blob.width',
+      'blob.height',
+      'asset.edits',
+      'asset.editsWanted',
+      'asset.editsError',
+      'asset.pictureVersion',
       sql<string | null>`to_char(document_meta.document_date, 'YYYY-MM-DD')`.as('date'),
       sql<string>`to_char(asset.created_at at time zone 'UTC', ${CURSOR_TEXT})`.as('cursorAt'),
       tagNames.as('tags'),
@@ -321,6 +331,7 @@ export class DocumentsService {
       canChangeVisibility: mine,
       canDelete: mayDelete(await deleteRights(trx, ctx), ctx, row),
       canMoveToPhotos: mine && rights.updateOwn && row.mime !== 'application/pdf',
+      edits: row.mime === 'application/pdf' ? null : toEdits(row),
     };
   }
 }
