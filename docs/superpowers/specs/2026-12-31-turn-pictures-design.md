@@ -83,7 +83,7 @@ Turning is the first correction of a picture. The owner expects others later, so
 
 - The asset's `face` rows, also those a document has from when it was a photo, are turned with the picture by the difference between the shown and the new turn. The turn is exact, so nothing is guessed.
 - Found faces lose their `blob_face`, and the copy is looked at like a new photo. `spreadFaces` then ties each to the face found at its place, as after a change of the model: names, refusals and deletions stay. Faces missed while the photo lay on its side are found now.
-- Drawn faces get a new picture (`face.crop`); the old one is parked. Averages are made again (`markStale`), and grouping is asked for.
+- Drawn faces get a new picture (`face.crop`) under the same key. Averages are made again (`markStale`), and grouping is asked for.
 
 ### Where the uploaded file counts, not the shown one
 
@@ -96,7 +96,8 @@ Turning is the first correction of a picture. The owner expects others later, so
 ### API (additive)
 
 - `PUT /assets/:id/edits` `{ turn: 0 | 90 | 180 | 270 }`, `operationId: setAssetEdits`. Answers `200` with `Edits`. The value is the whole wanted turn, not a step, so a repeated request is harmless; the last one wins. Errors: `400 INVALID_REQUEST`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 EDIT_NOT_SUPPORTED` (a PDF, a video, or a file that is not `ready`).
-- `Edits`: `{ turn, wanted: number | null, failed: boolean }`. Asset details and `GET /documents/:id` get `edits`. The client asks for them every second while `wanted` is set and the picture is open.
+- `Edits`: `{ turn, wanted: number | null, failed: boolean, pictureVersion, width, height }`. Asset details and `GET /documents/:id` get `edits`.
+- `GET /assets/:id/edits`, `operationId: getAssetEdits`: the same `Edits`, for photos and documents alike. The client asks while `wanted` is set: every second at first, then every five *(added while planning)*.
 - `GET /assets/:id/file`: a 302 to the shown file at full size, as an attachment, `no-store`. For an uncorrected asset that is the uploaded file. A copy that became a JPEG is named `.jpg`. `GET /assets/:id/original` stays the uploaded file.
 - `pictureVersion` goes with every asset id the web makes a picture's URL from: timeline items, details, documents, the trash, covers of albums and periods, map circles, and photos of faces. The web adds `?v=` when it is above 0. Without it a browser shows the old picture for up to 50 minutes, since the redirect behind the stable URL is cached. A counter, and not the blob's id, which would tell that two records share a file.
 - Audit: `asset.update { fields: ['turn'] }`, in the transaction of the request.
