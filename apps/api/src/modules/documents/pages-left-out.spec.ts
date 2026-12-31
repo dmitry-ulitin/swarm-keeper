@@ -100,6 +100,43 @@ describe('pages of a document', () => {
     });
   });
 
+  it('stay private when their album is shown to the family with its photos', async () => {
+    const who = await kit.newFamily().person();
+    const { ctx } = who;
+    const photo = await kit.seed(who, { name: 'photo.jpg', visibility: 'private' });
+    const single = await kit.seed(who, { name: 'single.jpg', visibility: 'private' });
+    const seeds = ['front.jpg', 'back.jpg'].map((name) => ({
+      name,
+      visibility: 'private' as const,
+    }));
+    const { id, pages } = await kit.joined(who, seeds, { visibility: 'private' });
+    const album = (await who.post('/albums', { title: 'Mine', visibility: 'private' }).expect(201))
+      .body as { id: string };
+    const inAlbum = [photo.id, single.id, pages[0]!.id];
+    await kit.inFamily(who, async (trx) => {
+      for (const assetId of inAlbum) {
+        await sql`insert into album_asset (family_id, album_id, asset_id, added_by)
+          values (${ctx.familyId}, ${album.id}, ${assetId}, ${ctx.userId})`.execute(trx);
+      }
+    });
+    // A paper of one picture is not among the photos the question counts either.
+    await who.post('/assets/kind', { ids: [single.id], kind: 'document' }).expect(200);
+
+    await who.patch(`/albums/${album.id}`, { visibility: 'family', share: true }).expect(200);
+
+    const rows = await kit.inFamily(who, (trx) =>
+      trx
+        .selectFrom('asset')
+        .select(['id', 'visibility'])
+        .where('id', 'in', [...inAlbum, id])
+        .execute(),
+    );
+    const now = new Map(rows.map((row) => [row.id, row.visibility]));
+    expect([...inAlbum, id].map((one) => now.get(one))).toEqual([
+      ...['family', 'private', 'private', 'private'],
+    ]);
+  });
+
   it('are nothing one can tag, place or put into an album', async () => {
     const who = await kit.newFamily().person();
     const { pages } = await kit.joined(who, [{}, {}]);
