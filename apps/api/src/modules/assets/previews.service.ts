@@ -1,7 +1,7 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
-import { contentDisposition, jpegName } from './content-disposition.js';
+import { contentDisposition, copyName } from './content-disposition.js';
 import { isUuid } from './ids.js';
 import { IMMUTABLE, URL_SECONDS, presignPicture } from './preview-redirect.js';
 import { uploadedBlob } from './picture-edits.js';
@@ -16,11 +16,6 @@ const VIDEO_URL_SECONDS = 6 * 60 * 60;
 const notFound = (code: string) => new NotFoundException({ code, params: {} });
 
 /** A copy of a HEIC or a RAW is a JPEG, and is called one. */
-const copyName = (row: { originalName: string; mime: string }, copy: boolean) =>
-  copy && row.mime === 'image/jpeg' && !/\.jpe?g$/i.test(row.originalName)
-    ? jpegName(row.originalName)
-    : row.originalName;
-
 /**
  * Where the bytes of an asset the caller can see live, as short-lived presigned URLs: previews,
  * the video rendition, and the original as a download.
@@ -102,7 +97,9 @@ export class PreviewsService {
       expiresIn: URL_SECONDS,
       contentType: row.mime,
       contentDisposition: contentDisposition(
-        copyName(row, which === 'shown' && row.originalBlobId !== null),
+        which === 'shown' && row.originalBlobId !== null
+          ? copyName(row.originalName, row.mime)
+          : row.originalName,
         inline && row.mime === 'application/pdf' ? 'inline' : 'attachment',
       ),
     });

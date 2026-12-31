@@ -1,11 +1,15 @@
+import { readFile } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { type Person, peopleKit } from '../assets/people.testing.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { fixture, withCopy } from '../assets/testing.js';
 import { ExifToolHost, HEIF_DECODER, type HeifDecoder } from '../assets/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import { BuildExport } from './build-export.js';
@@ -111,6 +115,63 @@ describe('BuildExport', () => {
     expect(converted.bytes.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
     expect(got.find((e) => e.name === 'no-exif.jpg')!.bytes.equals(jpeg.bytes)).toBe(true);
     expect(got.find((e) => e.name === 'clip.mp4')!.bytes.equals(video.bytes)).toBe(true);
+  });
+
+  describe('a corrected picture (A8c)', () => {
+    /** A HEIC shown as its corrected copy, whose bytes are those of a JPEG. */
+    async function turned(who: Person) {
+      const heic = await stored(who, 'photo.heic', { mime: 'image/heic' });
+      const copy = await readFile(fixture('no-exif.jpg'));
+      const { keys } = await withCopy(app, who.ctx, heic.id);
+      await storage.put(keys[0]!, copy, 'image/jpeg');
+      return { ...heic, copy, copyKey: keys[0]! };
+    }
+
+    it('originals are what was uploaded, and are counted so', async () => {
+      const me = await newFamily().person();
+      const photo = await turned(me);
+      const asked = await me.post('/exports/estimate', { assetIds: [photo.id] }).expect(200);
+      expect(asked.body).toEqual({ items: 1, bytes: photo.bytes.length });
+      const made = await ask(me, [photo.id]);
+      expect(Number((await exportRow(app, me.ctx, made.id))!.bytes)).toBe(photo.bytes.length);
+      await app.get(BuildExport).run(jobOf(me, made.id), FIRST);
+      const got = await entries(me, made.id);
+      expect(got.map((e) => e.name)).toEqual(['photo.heic']);
+      expect(got[0]!.bytes.equals(photo.bytes)).toBe(true);
+    });
+
+    it('JPEG takes the corrected copy, under a name that says JPEG', async () => {
+      const me = await newFamily().person();
+      const photo = await turned(me);
+      const made = await ask(me, [photo.id], 'jpeg');
+      await app.get(BuildExport).run(jobOf(me, made.id), FIRST);
+      const got = await entries(me, made.id);
+      expect(got.map((e) => e.name)).toEqual(['photo.jpg']);
+      expect(got[0]!.bytes.equals(photo.copy)).toBe(true);
+    });
+
+    it('a copy replaced while the ZIP is built: the one shown now is packed', async () => {
+      const me = await newFamily().person();
+      const photo = await turned(me);
+      const made = await ask(me, [photo.id], 'jpeg');
+      await builder(async (key, n) => {
+        if (n > 1) return storage.read(key);
+        // Turned back meanwhile: the asset shows the uploaded file, and the copy is gone.
+        await app.get(FamilyDb).run(me.ctx, (trx) =>
+          trx
+            .updateTable('asset')
+            .set({ blobId: sql<string>`original_blob_id`, originalBlobId: null, edits: null })
+            .where('id', '=', photo.id)
+            .execute(),
+        );
+        await storage.delete(photo.copyKey);
+        return storage.read(key);
+      }).run(jobOf(me, made.id), FIRST);
+      expect(await exportRow(app, me.ctx, made.id)).toMatchObject({ status: 'ready', skipped: 0 });
+      const got = await entries(me, made.id);
+      expect(got.map((e) => e.name)).toEqual(['photo.jpg']);
+      expect(got[0]!.bytes.length).toBeGreaterThan(photo.copy.length);
+    });
   });
 
   it('a file that fails conversion goes as its original and is counted', async () => {

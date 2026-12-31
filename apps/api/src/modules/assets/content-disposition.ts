@@ -24,3 +24,7 @@ export function jpegName(name: string): string {
   const dot = name.lastIndexOf('.');
   return `${dot > 0 ? name.slice(0, dot) : name}.jpg`;
 }
+
+/** The name of a corrected copy (A8c): the uploaded file's, unless the copy is a JPEG and it was not. */
+export const copyName = (name: string, mime: string): string =>
+  mime === 'image/jpeg' && !/\.jpe?g$/i.test(name) ? jpegName(name) : name;

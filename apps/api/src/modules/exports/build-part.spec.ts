@@ -7,6 +7,8 @@ import { type Database, FamilyDb } from '../../database/index.js';
 import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { type Person, peopleKit } from '../assets/people.testing.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { withCopy } from '../assets/testing.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import { startArchiveExport } from './archive-exports.service.js';
@@ -115,6 +117,24 @@ describe('BuildPart', () => {
       originalName: 'clip.mp4',
       visibility: 'private',
     });
+  });
+
+  it('a corrected picture goes as it was uploaded, and its sidecar says what was done (A8c)', async () => {
+    const me = await newFamily().person();
+    const photo = await stored(me, 'photo.heic', {
+      mime: 'image/heic',
+      takenAtLocal: '2024-05-01T10:00:00',
+    });
+    await withCopy(app, me.ctx, photo.id);
+    const asked = await me.post('/exports/mine/estimate').expect(200);
+    expect(asked.body.bytes).toBe(photo.bytes.length);
+    const { id } = await ask(me);
+    await run(me, id, 1);
+    const [part] = await parts(me, id);
+    const got = await zipEntries(storage, part!.storageKey!);
+    expect(got.map((e) => e.name)).toEqual(['2024/photo.heic', '2024/photo.heic.json']);
+    expect(got[0]!.bytes.equals(photo.bytes)).toBe(true);
+    expect(JSON.parse(got[1]!.bytes.toString('utf8'))).toMatchObject({ edits: { turn: 90 } });
   });
 
   it('finishing a part queues the next; the last makes the export ready and announces it', async () => {

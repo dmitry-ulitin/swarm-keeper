@@ -11,7 +11,9 @@ import {
   ExifToolHost,
   HEIF_DECODER,
   type HeifDecoder,
+  copyName,
   printJpeg,
+  uploadedBlob,
   visibleAssets,
   jpegName,
 } from '../assets/index.js';
@@ -28,6 +30,8 @@ const DAY_MS = 86_400_000;
 interface Source {
   id: string;
   originalName: string;
+  /** Not null: the picture shown is a corrected copy of this file. */
+  originalBlobId: string | null;
   sortAt: string | null;
   createdAt: Date | string;
   storageKey: string;
@@ -102,23 +106,8 @@ export class BuildExport {
       return;
     }
 
-    const sources = await this.familyDb.run(ctx, (trx) =>
-      visibleAssets(trx, ctx)
-        .innerJoin('blob', 'blob.id', 'asset.blobId')
-        .select([
-          'asset.id',
-          'asset.originalName',
-          'asset.sortAt',
-          'asset.createdAt',
-          'blob.storageKey',
-          'blob.mime',
-        ])
-        .where('asset.familyId', '=', ctx.familyId)
-        .where(sql<boolean>`asset.id = any(${start.assetIds}::uuid[])`)
-        .orderBy('asset.sortAt', 'asc')
-        .orderBy('asset.id', 'asc')
-        .execute(),
-    );
+    const jpeg = start.format === 'jpeg';
+    const sources = await this.sources(ctx, start.assetIds, jpeg);
 
     const zip = new ZipUpload(this.storage, key);
     const names = new EntryNames();
@@ -129,7 +118,12 @@ export class BuildExport {
     try {
       for (const source of sources) {
         if (signal?.aborted) throw new Expired();
-        const added = await this.add(zip, names, source, start.format === 'jpeg', work);
+        let added = await this.add(zip, names, source, jpeg, work);
+        if (added === 'missing' && jpeg) {
+          // Its copy may have been replaced since the list was read: the one shown now, then.
+          const [now] = await this.sources(ctx, [source.id], jpeg);
+          if (now) added = await this.add(zip, names, now, jpeg, work);
+        }
         if (added === 'missing') skipped++;
         if (added === 'kept') keptOriginal++;
         done++;
@@ -167,6 +161,33 @@ export class BuildExport {
     }
   }
 
+  /**
+   * What is packed of these assets, in timeline order: the uploaded files, or for JPEG the pictures
+   * the archive shows, corrected copies among them (A8c).
+   */
+  private sources(ctx: FamilyContext, assetIds: string[], jpeg: boolean): Promise<Source[]> {
+    return this.familyDb.run(ctx, (trx) =>
+      visibleAssets(trx, ctx)
+        .innerJoin('blob', (join) =>
+          jpeg ? join.onRef('blob.id', '=', 'asset.blobId') : join.on('blob.id', '=', uploadedBlob),
+        )
+        .select([
+          'asset.id',
+          'asset.originalName',
+          'asset.originalBlobId',
+          'asset.sortAt',
+          'asset.createdAt',
+          'blob.storageKey',
+          'blob.mime',
+        ])
+        .where('asset.familyId', '=', ctx.familyId)
+        .where(sql<boolean>`asset.id = any(${assetIds}::uuid[])`)
+        .orderBy('asset.sortAt', 'asc')
+        .orderBy('asset.id', 'asc')
+        .execute(),
+    );
+  }
+
   /** Adds one asset; `missing` when its bytes are gone, `kept` when it could not be converted. */
   private async add(
     zip: ZipUpload,
@@ -177,7 +198,10 @@ export class BuildExport {
   ): Promise<'added' | 'missing' | 'kept'> {
     const body = await openSource(this.storage, source.storageKey);
     if (!body) return 'missing';
-    const name = cleanName(source.originalName);
+    const corrected = jpeg && source.originalBlobId !== null;
+    const name = cleanName(
+      corrected ? copyName(source.originalName, source.mime) : source.originalName,
+    );
     const mtime = entryTime(source.sortAt, new Date(source.createdAt));
     const convertible = jpeg && source.mime.startsWith('image/');
     if (!convertible) {

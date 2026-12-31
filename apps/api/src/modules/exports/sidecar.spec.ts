@@ -6,6 +6,8 @@ import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { type Person, peopleKit } from '../assets/people.testing.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { withCopy } from '../assets/testing.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { albumKit } from '../albums/testing.js';
 import { sidecars } from './sidecar.js';
 import { startExportsApp } from './testing.js';
@@ -98,6 +100,7 @@ describe('sidecars', () => {
       tags: ['дача', 'лето'],
       people: ['Бабушка'],
       faces: [],
+      edits: null,
       document: null,
     });
   });
@@ -160,6 +163,26 @@ describe('sidecars', () => {
       { name: 'Аня', x: 0.1, y: 0.2, ...size },
       { name: 'Аня', x: 0.4, y: 0.3, ...size },
       { name: 'Боря', x: 0.7, y: 0.1, ...size },
+    ]);
+  });
+
+  it('tells of the uploaded file: its camera, what was done to it, and faces where it has them (A8c)', async () => {
+    const me = await newFamily().person();
+    const camera = { make: 'Apple', model: 'iPhone 15', lens: null };
+    const { id } = await seed(me, { camera });
+    await seedFace(me, id, await seedPerson(me, 'Аня'), { x: 0.1, y: 0.25 });
+    await seedFace(me, id, await seedPerson(me, 'Боря'), { x: 0.5, y: 0.5 });
+    await withCopy(app, me.ctx, id, 90);
+    const meta = await read(me, id);
+    expect(meta).toMatchObject({ edits: { turn: 90 }, camera });
+    // Turned back, the lower of the two is the one farther left.
+    const rounded = meta!.faces.map(({ name, ...box }) => [
+      name,
+      ...[box.x, box.y, box.w, box.h].map((n) => +n.toFixed(6)),
+    ]);
+    expect(rounded).toEqual([
+      ['Аня', 0.25, 0.7, 0.25, 0.2],
+      ['Боря', 0.5, 0.3, 0.25, 0.2],
     ]);
   });
 

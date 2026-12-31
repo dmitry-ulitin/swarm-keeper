@@ -10,7 +10,7 @@ import type { Transaction } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
 import { FamilyDb } from '../../database/index.js';
 import { visibleAlbums } from '../albums/index.js';
-import { contentDisposition, visibleAssets } from '../assets/index.js';
+import { contentDisposition, uploadedBlob, visibleAssets } from '../assets/index.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import { type ExportFormat, type ExportTarget, exportTooLarge } from './export-input.js';
@@ -151,7 +151,8 @@ async function resolve(
 ): Promise<{ ids: string[]; bytes: number; album: { id: string; title: string } | null }> {
   let album: { id: string; title: string } | null = null;
   let q = visibleAssets(trx, ctx)
-    .innerJoin('blob', 'blob.id', 'asset.blobId')
+    // For JPEG too, where corrected copies are packed: nothing is converted yet, so it is a guess.
+    .innerJoin('blob', (join) => join.on('blob.id', '=', uploadedBlob))
     .select(['asset.id', 'blob.size'])
     .where('asset.familyId', '=', ctx.familyId);
   if ('albumId' in target) {
