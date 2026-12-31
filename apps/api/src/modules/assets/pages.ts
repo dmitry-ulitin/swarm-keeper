@@ -1,6 +1,7 @@
-import type { Transaction } from 'kysely';
+import { type Transaction, sql } from 'kysely';
 import type { DB } from '../../database/index.js';
 import { anyOf } from './ids.js';
+import type { AssetKind } from './upload-input.js';
 import type { Visibility } from './visibility.js';
 
 /** The most pages a document has: as many as are read for search. */
@@ -46,3 +47,16 @@ export async function withPages(trx: Transaction<DB>, ids: readonly string[]): P
     .execute();
   return [...ids, ...pages.map((page) => page.id)];
 }
+
+/**
+ * Which assets an owner holds a file once by, live: pages and documents made of them stand apart
+ * (as in `asset_owner_upload_live_unique`).
+ */
+export const standsAlone = sql<boolean>`(asset.page_of is null and asset.pages_version is null)`;
+
+/** The asset itself or, of a page, its document: what a client is told about a file. */
+export const documentOrSelf = sql<string>`coalesce(asset.page_of, asset.id)`;
+
+/** The kind of what `documentOrSelf` names: `page` never leaves the server. */
+export const kindShown = (kind: string): AssetKind =>
+  kind === 'page' ? 'document' : (kind as AssetKind);

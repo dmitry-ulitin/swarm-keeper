@@ -18,6 +18,7 @@ import {
 } from '../storage/index.js';
 import { isUuid } from './ids.js';
 import { VERIFY_UPLOAD, type VerifyUploadJob } from './jobs.js';
+import { documentOrSelf, kindShown } from './pages.js';
 import { partPlan } from './part-plan.js';
 import type { AssetKind, UploadInput } from './upload-input.js';
 
@@ -100,7 +101,8 @@ export class UploadsService {
             ]),
           ),
         )
-        .select(['asset.id', 'asset.kind'])
+        // A page (A8d) is no asset one can open: its document is.
+        .select([documentOrSelf.as('id'), 'asset.kind'])
         .where('blob.sha256', '=', input.sha256)
         .where('asset.deletedAt', 'is', null)
         .where((eb) =>
@@ -119,7 +121,7 @@ export class UploadsService {
         .executeTakeFirst(),
     );
     if (existing) {
-      return { status: 'exists', assetId: existing.id, kind: existing.kind as AssetKind };
+      return { status: 'exists', assetId: existing.id, kind: kindShown(existing.kind) };
     }
 
     const { rows } = await sql<{ id: string }>`select uuidv7() as id`.execute(this.db);

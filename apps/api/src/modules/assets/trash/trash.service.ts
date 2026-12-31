@@ -15,6 +15,8 @@ import { recordAuditEvent } from '../../audit/index.js';
 import { TRASH_DAYS } from '../../identity/index.js';
 import { JobsService } from '../../jobs/index.js';
 import { facesAreBack } from '../face-request.js';
+import { anyOf } from '../ids.js';
+import { standsAlone, withPages } from '../pages.js';
 import { uploadedBlob } from '../picture-edits.js';
 import { LOCAL_TEXT, type TimelineItem, parseLimit, toItem } from '../timeline.service.js';
 import { visibleAssets } from '../visibility.js';
@@ -225,7 +227,7 @@ export class TrashService {
       await trx
         .updateTable('asset')
         .set({ deletedAt: now, deletedBy: ctx.userId, updatedAt: now })
-        .where('id', 'in', ids)
+        .where('id', '=', anyOf(await withPages(trx, ids)))
         .execute();
       for (const id of ids) {
         await recordAuditEvent(trx, {
@@ -243,14 +245,15 @@ export class TrashService {
 
   /**
    * Brings assets back from the caller's trash. One whose owner already has the same bytes live
-   * (uploaded again after deleting) is dropped for good instead, so an owner never holds two.
+   * (uploaded again after deleting) is dropped for good instead, so an owner never holds two. A
+   * document made of pages always comes back, and all its pages with it.
    */
   async restore(ctx: FamilyContext, ids: string[]): Promise<RestoreResult> {
     const work = async (trx: Transaction<DB>) => {
       const { others } = await deleteRights(trx, ctx);
       const rows = await inTrash(trx, ctx, others)
         .where('asset.id', 'in', ids)
-        .select(['asset.id', 'asset.ownerId', uploadedBlob.as('uploaded')])
+        .select(['asset.id', 'asset.ownerId', 'asset.pagesVersion', uploadedBlob.as('uploaded')])
         .orderBy('asset.id')
         .forUpdate()
         .execute();
@@ -262,16 +265,19 @@ export class TrashService {
       const alreadyLive: string[] = [];
       for (const id of ids) {
         const row = found.get(id)!;
-        const live = await trx
-          .selectFrom('asset')
-          .select('id')
-          .where('familyId', '=', ctx.familyId)
-          .where(uploadedBlob, '=', row.uploaded)
-          .where((eb) =>
-            row.ownerId === null ? eb('ownerId', 'is', null) : eb('ownerId', '=', row.ownerId),
-          )
-          .where('deletedAt', 'is', null)
-          .executeTakeFirst();
+        const live =
+          row.pagesVersion === null &&
+          (await trx
+            .selectFrom('asset')
+            .select('id')
+            .where('familyId', '=', ctx.familyId)
+            .where(uploadedBlob, '=', row.uploaded)
+            .where((eb) =>
+              row.ownerId === null ? eb('ownerId', 'is', null) : eb('ownerId', '=', row.ownerId),
+            )
+            .where('deletedAt', 'is', null)
+            .where(standsAlone)
+            .executeTakeFirst());
         if (live) {
           await purgeAssets(trx, ctx.familyId, ctx.userId, [id], this.jobs);
           alreadyLive.push(id);
@@ -280,7 +286,7 @@ export class TrashService {
         await trx
           .updateTable('asset')
           .set({ deletedAt: null, deletedBy: null, updatedAt: new Date() })
-          .where('id', '=', id)
+          .where('id', '=', anyOf(await withPages(trx, [id])))
           .execute();
         await recordAuditEvent(trx, {
           familyId: ctx.familyId,

@@ -24,7 +24,7 @@ export {
   visibleAssets,
   visibleWithPages,
 } from './visibility.js';
-export { MAX_PAGES, type PageBefore, lockWithDocument, withPages } from './pages.js';
+export { MAX_PAGES, type PageBefore, lockWithDocument, standsAlone, withPages } from './pages.js';
 export { hideOwnTrashedIn, ownTrashedFamily, setVisibilityIn } from './visibility.service.js';
 export { MAX_IDS, parseIds } from './trash/ids-input.js';
 export { type DeleteRights, deleteRights, mayDelete } from './trash/rights.js';

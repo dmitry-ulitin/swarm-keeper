@@ -10,6 +10,7 @@ import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
 import { titleFromName } from './document-title.js';
 import { requestFaces } from './face-request.js';
 import { PROCESS_BLOB, PROCESS_RETRY, type VerifyUploadJob } from './jobs.js';
+import { documentOrSelf, standsAlone } from './pages.js';
 import { uploadedBlob } from './picture-edits.js';
 import { requestText } from './text-request.js';
 
@@ -148,7 +149,8 @@ export class VerifyUpload {
     const ownAsset = () =>
       trx
         .selectFrom('asset')
-        .select('id')
+        // A page's document stands for it.
+        .select(documentOrSelf.as('id'))
         // As their upload, or as the corrected copy shown instead of it (A8c).
         .where((eb) => eb.or([eb('blobId', '=', blob.id), eb('originalBlobId', '=', blob.id)]))
         .where('ownerId', '=', job.userId)
@@ -205,6 +207,7 @@ export class VerifyUpload {
           .where(uploadedBlob, '=', blob.id)
           .where('ownerId', '=', job.userId)
           .where('deletedAt', 'is not', null)
+          .where(standsAlone)
           .execute();
         await purgeAssets(
           trx,

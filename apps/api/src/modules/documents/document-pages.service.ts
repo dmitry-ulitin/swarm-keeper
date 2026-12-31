@@ -19,6 +19,7 @@ import {
   requestFaces,
   requestPdf,
   requestText,
+  standsAlone,
   titleFromName,
   uploadedBlob,
   visibleWithPages,
@@ -268,8 +269,7 @@ export class DocumentPagesService {
       .where('asset.ownerId', '=', ctx.userId)
       .where(uploadedBlob, '=', page.uploaded)
       .where('asset.deletedAt', 'is', null)
-      .where('asset.pageOf', 'is', null)
-      .where('asset.pagesVersion', 'is', null)
+      .where(standsAlone)
       .select(['asset.id', 'asset.blobId', 'asset.visibility'])
       .forUpdate()
       .executeTakeFirst();

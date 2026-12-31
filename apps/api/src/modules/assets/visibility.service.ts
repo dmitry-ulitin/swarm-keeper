@@ -86,7 +86,8 @@ export const ownTrashedFamily = (trx: Transaction<DB>, ctx: FamilyContext) =>
     .where('asset.familyId', '=', ctx.familyId)
     .where('asset.ownerId', '=', ctx.userId)
     .where('asset.visibility', '=', 'family')
-    .where('asset.deletedAt', 'is not', null);
+    .where('asset.deletedAt', 'is not', null)
+    .where('asset.pageOf', 'is', null);
 
 /**
  * Makes the caller's own assets in the trash private. One by one that takes a restore first; this
