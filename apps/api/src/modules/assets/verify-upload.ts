@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { Transaction } from 'kysely';
+import { type Transaction, sql } from 'kysely';
 import { type DB, FamilyDb } from '../../database/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { purgeAssets } from './trash/purge.service.js';
@@ -169,7 +169,11 @@ export class VerifyUpload {
           ...state,
         })
         .onConflict((oc) =>
-          oc.columns(['familyId', 'ownerId', 'blobId']).where('deletedAt', 'is', null).doNothing(),
+          // The index's own expression: an owner holds an uploaded file once, whatever is shown of it.
+          oc
+            .expression(sql`family_id, owner_id, (coalesce(original_blob_id, blob_id))`)
+            .where('deletedAt', 'is', null)
+            .doNothing(),
         )
         .returning('id')
         .executeTakeFirst();
