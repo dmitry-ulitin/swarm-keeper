@@ -67,7 +67,7 @@ test('a mouse enlarges a photo to the pixels of its original, moves it and goes 
   await openPhoto(page, lang, `${info.project.name}-${Date.now()}`);
   const asked: string[] = [];
   page.on('request', (request) => {
-    if (request.url().endsWith('/original')) asked.push(request.url());
+    if (request.url().endsWith('/file')) asked.push(request.url());
   });
   const stage = (await page.locator(hook('viewer-stage')).boundingBox())!;
   const middle = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 };
