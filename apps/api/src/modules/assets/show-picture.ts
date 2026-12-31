@@ -2,24 +2,27 @@ import { type Transaction, sql } from 'kysely';
 import type { DB } from '../../database/index.js';
 import type { JobsService } from '../jobs/index.js';
 import { RENDER_EDITS, RENDER_RETRY } from './jobs.js';
-import type { PictureEdits } from './picture-edits.js';
+import { requestFaces } from './face-request.js';
+import { type PictureEdits, between, turnOf } from './picture-edits.js';
+import { requestText } from './text-request.js';
 import { dropUnusedBlobs } from './trash/purge.service.js';
+import { turnFaces } from './turn-faces.js';
 
 /**
  * Makes an asset show a corrected copy (its blob is there, ready), or with `null` its uploaded
- * file again; what was asked for before is settled by it. A copy shown until now is erased. The
- * caller holds the asset's lock.
+ * file again; what was asked for before is settled by it. Faces and a document's text follow the
+ * picture. A copy shown until now is erased. The caller holds the asset's lock.
  */
 export async function showPicture(
   trx: Transaction<DB>,
-  _jobs: JobsService,
+  jobs: JobsService,
   familyId: string,
   assetId: string,
   next: { blobId: string; edits: PictureEdits } | null,
 ): Promise<void> {
   const was = await trx
     .selectFrom('asset')
-    .select(['blobId', 'originalBlobId'])
+    .select(['blobId', 'originalBlobId', 'edits', 'kind', 'deletedAt'])
     .where('id', '=', assetId)
     .executeTakeFirstOrThrow();
   const uploaded = was.originalBlobId ?? was.blobId;
@@ -48,6 +51,12 @@ export async function showPicture(
     })
     .where('id', '=', assetId)
     .execute();
+  await turnFaces(trx, jobs, familyId, assetId, between(turnOf(was.edits), turnOf(next?.edits)));
+  // One in the trash is asked about when it is back.
+  if (was.deletedAt === null) {
+    const ask = was.kind === 'document' ? requestText : requestFaces;
+    await ask(trx, jobs, familyId, [shown]);
+  }
   if (was.originalBlobId !== null) await dropUnusedBlobs(trx, familyId, [was.blobId]);
 }
 

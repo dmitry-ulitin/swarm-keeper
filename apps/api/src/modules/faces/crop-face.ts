@@ -105,16 +105,25 @@ export class CropFace {
           eb.selectFrom('face').select('assetId').where('id', '=', faceId).$asScalar().$notNull(),
         )
         .execute();
-      const kept = await trx
+      const current = await trx
+        .selectFrom('face')
+        .innerJoin('asset', 'asset.id', 'face.assetId')
+        .select(['asset.blobId', 'face.x', 'face.y', 'face.w', 'face.h'])
+        .where('face.id', '=', faceId)
+        .forUpdate('face')
+        .executeTakeFirst();
+      if (!current) {
+        this.logger.log(`Face ${faceId}: deleted while its picture was made`);
+        await orphanKeys(trx, familyId, [key]);
+        return;
+      }
+      // Its photo was turned meanwhile: another job writes over this picture, of a wrong place.
+      if ((['blobId', 'x', 'y', 'w', 'h'] as const).some((of) => current[of] !== face[of])) return;
+      await trx
         .updateTable('face')
         .set({ pictureKey: key, updatedAt: now })
         .where('id', '=', faceId)
-        .returning('id')
-        .executeTakeFirst();
-      if (!kept) {
-        this.logger.log(`Face ${faceId}: deleted while its picture was made`);
-        await orphanKeys(trx, familyId, [key]);
-      }
+        .execute();
     });
   }
 }

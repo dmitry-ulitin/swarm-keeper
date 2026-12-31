@@ -87,21 +87,22 @@ export function fixture(name: string): string {
 }
 
 /**
- * Uploads a fixture into a fresh family and verifies it: an asset in `processing`, with the job
+ * Uploads a fixture, or these bytes, into a fresh family and verifies it: an asset in `processing`, with the job
  * that processes its blob.
  */
 export async function storedFixture(
   app: INestApplication,
   db: Database,
   auth: Auth,
-  name: string,
+  file: string | Uint8Array,
   mime: string,
   extra: Record<string, unknown> = {},
 ) {
   const family = await createFamily(db);
   const ctx: FamilyContext = { familyId: family.familyId, userId: family.ownerId };
   const client = uploadClient(app, await sessionFor(auth, db, family.ownerId, family.familyId));
-  const bytes = await readFile(fixture(name));
+  const bytes = typeof file === 'string' ? await readFile(fixture(file)) : file;
+  const name = typeof file === 'string' ? file : 'file';
   const answer = (
     await client
       .init({ size: bytes.length, mime, sha256: sha256(bytes), originalName: name, ...extra })
