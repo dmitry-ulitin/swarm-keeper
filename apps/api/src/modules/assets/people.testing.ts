@@ -156,18 +156,21 @@ export function peopleKit(env: () => { app: INestApplication; db: Database; auth
     });
   }
 
+  const named = (page: object) => ('name' in page ? (page.name as string) : undefined);
+
   /**
    * A document made of pages (A8d) straight into the database: version 1, its PDF not made yet, so
-   * it shows its first page's file. The pages are photos, or documents, seeded as `seed` does.
+   * it shows its first page's file. The pages are photos, or documents, seeded as `seed` does, or
+   * assets there already.
    */
   async function joined(
     who: Person,
-    pages: Seed[],
+    pages: (Seed | { id: string; blobId: string })[],
     o: { title?: string; visibility?: 'private' | 'family'; deleted?: boolean | Date } = {},
   ): Promise<{ id: string; pages: { id: string; blobId: string }[] }> {
     const visibility = o.visibility ?? 'family';
     const seeded: { id: string; blobId: string }[] = [];
-    for (const page of pages) seeded.push(await seed(who, page));
+    for (const page of pages) seeded.push('id' in page ? page : await seed(who, page));
     return inFamily(who, async (trx) => {
       const { familyId, userId } = who.ctx;
       const deletedAt = o.deleted === true ? new Date() : o.deleted || null;
@@ -176,7 +179,7 @@ export function peopleKit(env: () => { app: INestApplication; db: Database; auth
         .insertInto('asset')
         .values({
           ...{ familyId, ownerId: userId, blobId: seeded[0]!.blobId, kind: 'document' },
-          ...{ originalName: pages[0]!.name ?? 'a.jpg', status: 'ready', visibility },
+          ...{ originalName: named(pages[0]!) ?? 'a.jpg', status: 'ready', visibility },
           ...{ pagesVersion: 1, ...trashed },
         })
         .returning('id')
@@ -186,7 +189,7 @@ export function peopleKit(env: () => { app: INestApplication; db: Database; auth
         .values({ assetId: id, familyId, title: o.title ?? 'Joined' })
         .execute();
       for (const [n, page] of seeded.entries()) {
-        const { kind = 'photo', visibility: before = 'family' } = pages[n]!;
+        const { kind = 'photo', visibility: before = 'family' } = pages[n] as Seed;
         await trx
           .updateTable('asset')
           .set({

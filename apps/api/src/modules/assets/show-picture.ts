@@ -4,6 +4,7 @@ import type { JobsService } from '../jobs/index.js';
 import { RENDER_EDITS, RENDER_RETRY } from './jobs.js';
 import { requestFaces } from './face-request.js';
 import { type PictureEdits, between, turnOf } from './picture-edits.js';
+import { pagesChanged } from './pdf-request.js';
 import { requestText } from './text-request.js';
 import { dropUnusedBlobs } from './trash/purge.service.js';
 import { turnFaces } from './turn-faces.js';
@@ -11,7 +12,8 @@ import { turnFaces } from './turn-faces.js';
 /**
  * Makes an asset show a corrected copy (its blob is there, ready), or with `null` its uploaded
  * file again; what was asked for before is settled by it. Faces and a document's text follow the
- * picture. A copy shown until now is erased. The caller holds the asset's lock.
+ * picture, and so does the PDF of the document whose page it is. A copy shown until now is erased.
+ * The caller holds the asset's lock, and its document's (`lockWithDocument`).
  */
 export async function showPicture(
   trx: Transaction<DB>,
@@ -22,7 +24,7 @@ export async function showPicture(
 ): Promise<void> {
   const was = await trx
     .selectFrom('asset')
-    .select(['blobId', 'originalBlobId', 'edits', 'kind', 'deletedAt'])
+    .select(['blobId', 'originalBlobId', 'edits', 'kind', 'deletedAt', 'pageOf'])
     .where('id', '=', assetId)
     .executeTakeFirstOrThrow();
   const uploaded = was.originalBlobId ?? was.blobId;
@@ -54,9 +56,10 @@ export async function showPicture(
   await turnFaces(trx, jobs, familyId, assetId, between(turnOf(was.edits), turnOf(next?.edits)));
   // One in the trash is asked about when it is back.
   if (was.deletedAt === null) {
-    const ask = was.kind === 'document' ? requestText : requestFaces;
+    const ask = was.kind === 'document' || was.kind === 'page' ? requestText : requestFaces;
     await ask(trx, jobs, familyId, [shown]);
   }
+  if (was.pageOf !== null) await pagesChanged(trx, jobs, familyId, was.pageOf);
   if (was.originalBlobId !== null) await dropUnusedBlobs(trx, familyId, [was.blobId]);
 }
 

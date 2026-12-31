@@ -4,12 +4,14 @@ import { DATABASE, type Database, FamilyDb, SYSTEM_ACTOR } from '../../database/
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
 import {
+  BUILD_PDF,
   PROCESS_BLOB,
   PROCESS_RETRY,
   RENDER_EDITS,
   TRANSCODE_RETRY,
   TRANSCODE_VIDEO,
 } from './jobs.js';
+import { requestPdf } from './pdf-request.js';
 import type { PictureEdits } from './picture-edits.js';
 import { requestCopy } from './show-picture.js';
 
@@ -178,6 +180,26 @@ export class CleanupUploads {
         for (const { id, editsWanted } of unmade) {
           await requestCopy(trx, this.jobs, familyId, id, editsWanted as unknown as PictureEdits);
         }
+        const unbuilt = await trx
+          .selectFrom('asset')
+          .select('id')
+          .where('pagesVersion', 'is not', null)
+          .where('pdfError', 'is', null)
+          .where(sql<boolean>`pdf_version is distinct from pages_version`)
+          .where(({ not, exists }) =>
+            not(
+              exists(
+                sql`(select 1 from pgboss.job where name = ${BUILD_PDF}
+                  and state in ('created', 'retry', 'active')
+                  and data->>'assetId' = asset.id::text)`,
+              ),
+            ),
+          )
+          .orderBy('id')
+          .forUpdate()
+          .skipLocked()
+          .execute();
+        for (const { id } of unbuilt) await requestPdf(trx, this.jobs, familyId, id);
         expired += gone.length;
         return [
           ...gone.map((u) => ({

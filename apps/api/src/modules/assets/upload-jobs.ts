@@ -1,7 +1,10 @@
 import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
 import { JobsService } from '../jobs/index.js';
 import { CleanupUploads } from './cleanup-uploads.js';
+import { BuildPdf } from './build-pdf.js';
 import {
+  BUILD_PDF,
+  type BuildPdfJob,
   CLEANUP_UPLOADS,
   EXTRACT_TEXT,
   type ExtractTextJob,
@@ -36,6 +39,7 @@ export class UploadJobs implements OnApplicationBootstrap {
     private readonly textSafetyNet: TextSafetyNet,
     private readonly transcode: TranscodeVideo,
     private readonly renderEdits: RenderEdits,
+    private readonly buildPdf: BuildPdf,
     private readonly purgeExpired: PurgeExpired,
   ) {}
 
@@ -71,6 +75,12 @@ export class UploadJobs implements OnApplicationBootstrap {
     await this.jobs.work<RenderEditsJob>(
       RENDER_EDITS,
       (job, attempt) => this.renderEdits.run(job, attempt),
+      { concurrency: 1 },
+    );
+    // Somebody waits for this one too; it holds one picture at a time.
+    await this.jobs.work<BuildPdfJob>(
+      BUILD_PDF,
+      (job, attempt) => this.buildPdf.run(job, attempt),
       { concurrency: 1 },
     );
     await this.jobs.work(CLEANUP_UPLOADS, async () => {

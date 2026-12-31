@@ -76,6 +76,8 @@ export {
   turnOf,
   uploadedBlob,
 } from './picture-edits.js';
+export { type PdfState, pagesChanged, pdfState, requestPdf } from './pdf-request.js';
+export { requestText } from './text-request.js';
 export { requestPlaces } from './place-request.js';
 export { dataDir } from './data-dir.js';
 export { MAX_LEVEL, cellsText } from './place-cells.js';

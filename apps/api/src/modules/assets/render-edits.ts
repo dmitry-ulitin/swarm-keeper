@@ -15,6 +15,7 @@ import { type Rendered, renderDerivatives } from './media/derivatives.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
 import { HEIF_DECODER, type HeifDecoder } from './media/heif-decoder.js';
 import { turnedPicture } from './media/turned-picture.js';
+import { lockWithDocument } from './pages.js';
 import { sameEdits, uploadedBlob } from './picture-edits.js';
 import { showPicture } from './show-picture.js';
 import { orphanKeys } from './trash/purge.service.js';
@@ -158,13 +159,13 @@ export class RenderEdits {
   }
 }
 
-/** Locks the asset; whether it still waits for what this job makes. */
+/** Locks the asset (a page after its document); whether it still waits for what this job makes. */
 async function wanted(trx: Transaction<DB>, job: RenderEditsJob): Promise<boolean> {
+  if (!(await lockWithDocument(trx, job.assetId))) return false;
   const asset = await trx
     .selectFrom('asset')
     .select('editsWanted')
     .where('id', '=', job.assetId)
-    .forUpdate()
     .executeTakeFirst();
   return asset !== undefined && sameEdits(asset.editsWanted, job.edits);
 }

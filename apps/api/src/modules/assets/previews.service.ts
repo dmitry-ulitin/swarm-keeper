@@ -4,6 +4,7 @@ import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import { contentDisposition, copyName } from './content-disposition.js';
 import { isUuid } from './ids.js';
 import { IMMUTABLE, URL_SECONDS, presignPicture } from './preview-redirect.js';
+import { pdfState } from './pdf-request.js';
 import { uploadedBlob } from './picture-edits.js';
 import { deleteRights } from './trash/rights.js';
 import { inTrash } from './trash/trash.service.js';
@@ -85,20 +86,28 @@ export class PreviewsService {
             ? join.onRef('blob.id', '=', 'asset.blobId')
             : join.on('blob.id', '=', uploadedBlob),
         )
+        .leftJoin('documentMeta', 'documentMeta.assetId', 'asset.id')
         .select(['blob.storageKey', 'blob.mime', 'asset.originalName', 'asset.originalBlobId'])
+        .select([pdfState.as('pdf'), 'documentMeta.title'])
         .where('asset.id', '=', assetId)
         .executeTakeFirst(),
     );
     if (!row) {
       throw notFound('NOT_FOUND');
     }
+    if (row.pdf !== null && row.pdf !== 'ready') {
+      throw notFound('PDF_NOT_READY');
+    }
+    const uploaded =
+      which === 'shown' && row.originalBlobId !== null
+        ? copyName(row.originalName, row.mime)
+        : row.originalName;
     return this.storage.presignGet(row.storageKey, {
       expiresIn: URL_SECONDS,
       contentType: row.mime,
       contentDisposition: contentDisposition(
-        which === 'shown' && row.originalBlobId !== null
-          ? copyName(row.originalName, row.mime)
-          : row.originalName,
+        // Nobody uploaded a PDF made of pages: it is called what the document is.
+        row.pdf === null ? uploaded : `${row.title}.pdf`,
         inline && row.mime === 'application/pdf' ? 'inline' : 'attachment',
       ),
     });
