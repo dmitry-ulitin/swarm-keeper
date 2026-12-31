@@ -8,7 +8,7 @@ import { type FilterPerson, FilterPanel, type PeopleChoice } from '../ui';
 import { UI, fileLoader, literalText } from './testing';
 
 const who = (id: string, name: string, photoCount: number, faceId: string | null = null) => ({
-  ...{ id, name, photoCount, faceId },
+  ...{ id, name, photoCount, faceId, faceVersion: faceId ? 2 : 0 },
 });
 const FAMILY = [
   who('anya', 'Аня', 3),
@@ -108,7 +108,7 @@ describe('the filter by people', () => {
     expect(v.names()).toEqual(['Бабушка Валя', 'Иван Петров', 'Аня', 'Пётр']);
     const faces = v.rows().map((row) => row.querySelector('sk-person-avatar img'));
     expect(faces.map((img) => img?.getAttribute('src') ?? null)).toEqual([
-      '/api/v1/faces/face-v/picture',
+      '/api/v1/faces/face-v/picture?v=2',
       ...[null, null, null],
     ]);
     const group = v.q('filter-people')!;

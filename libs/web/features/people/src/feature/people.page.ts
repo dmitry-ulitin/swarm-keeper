@@ -78,6 +78,7 @@ export class PeoplePage {
         id: person.id,
         name: person.name,
         faceId: person.faceId,
+        faceVersion: person.faceVersion,
         about: [full === person.name ? '' : full, lifeYears(person.birthDate, person.deathDate)]
           .filter(Boolean)
           .join(' · '),

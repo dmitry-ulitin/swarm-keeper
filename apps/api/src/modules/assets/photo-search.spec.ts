@@ -257,7 +257,7 @@ describe('photo search', () => {
         .execute();
     });
     const covers = await me.get(`/timeline/covers${ask('дача')}`).expect(200);
-    expect(covers.body.months).toEqual([{ month: '2024-03', assetId: first }]);
+    expect(covers.body.months).toEqual([{ month: '2024-03', assetId: first, pictureVersion: 0 }]);
     const next = await me.get(`/assets/${first}/neighbors${ask('дача')}`).expect(200);
     expect(next.body).toEqual({ previous: null, next: last });
     // One that does not fit still has its place among those that do.

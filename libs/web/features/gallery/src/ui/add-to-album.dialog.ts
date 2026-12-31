@@ -7,6 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { pictureUrl } from '@swarm-keeper/web-ui';
 import { ALBUM_TITLE_MAX } from './album-form.dialog';
 
 type Visibility = 'private' | 'family';
@@ -17,6 +18,7 @@ export interface AddToAlbumOption {
   title: string;
   visibility: Visibility;
   coverAssetId: string | null;
+  coverPictureVersion: number;
   count: number;
 }
 
@@ -68,7 +70,8 @@ export class AddToAlbumDialog {
   );
 
   protected thumb(album: AddToAlbumOption): string | null {
-    return album.coverAssetId ? `/api/v1/assets/${album.coverAssetId}/thumb?size=256` : null;
+    const { coverAssetId, coverPictureVersion } = album;
+    return coverAssetId && pictureUrl(coverAssetId, 'thumb', coverPictureVersion, 256);
   }
 
   protected pick(albumId: string): void {

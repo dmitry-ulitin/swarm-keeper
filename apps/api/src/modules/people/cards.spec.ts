@@ -79,6 +79,7 @@ describe('a person’s card', () => {
         documentCount: 0,
         photoCount: 0,
         faceId: null,
+        faceVersion: 0,
         userId: null,
       },
     ]);

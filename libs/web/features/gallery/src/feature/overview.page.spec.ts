@@ -32,9 +32,9 @@ const month = (name: string, photos: number, videos = 0): TimelineMonth => ({
 });
 const MONTHS = [month('2021-08', 160), month('2021-06', 70, 2), month('1978-05', 4)];
 const COVERS = new Map([
-  ['2021', 'y21'],
-  ['2021-08', 'm2108'],
-  ['1978', 'y78'],
+  ['2021', { assetId: 'y21', pictureVersion: 3 }],
+  ['2021-08', { assetId: 'm2108', pictureVersion: 0 }],
+  ['1978', { assetId: 'y78', pictureVersion: 0 }],
 ]);
 
 @Component({ selector: 'sk-timeline-stub', template: '' })
@@ -47,7 +47,7 @@ function fakeStore(given: TimelineMonth[]) {
     months,
     shown,
     years: computed(() => yearsOf(months())),
-    covers: signal<ReadonlyMap<string, string>>(COVERS),
+    covers: signal<typeof COVERS>(COVERS),
     loaded: signal(true),
     error: signal(false),
     coversError: signal(false),
@@ -148,7 +148,9 @@ describe('OverviewPage', () => {
       '/months?at=2021',
       '/months?at=1978',
     ]);
-    expect(cards('year')[0]!.querySelector('img')?.getAttribute('src')).toContain('/y21/');
+    expect(cards('year')[0]!.querySelector('img')?.getAttribute('src')).toBe(
+      '/api/v1/assets/y21/thumb?size=512&v=3',
+    );
     expect(cards('month')).toEqual([]);
   });
 

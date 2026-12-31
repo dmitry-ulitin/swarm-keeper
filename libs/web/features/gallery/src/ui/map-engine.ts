@@ -11,6 +11,8 @@ export interface MapCircle {
   count: number;
   /** Whose preview it shows; null: none has one yet. */
   assetId: string | null;
+  /** Changes with that asset's picture. */
+  pictureVersion: number;
 }
 
 /** A part of the map in degrees; it goes over the 180th meridian when `west` > `east`. */

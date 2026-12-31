@@ -32,6 +32,7 @@ const tile = (id: string, sortAt: string, change: Partial<TileView> = {}): TileV
   takenAt: null,
   sortAt,
   originalName: `${id}.jpg`,
+  pictureVersion: 0,
   ...change,
 });
 
@@ -115,12 +116,13 @@ describe('PhotoTile', () => {
       tile('id1', '2024-03-02T10:00:00.000', {
         originalName: 'IMG_1.HEIC',
         takenAt: { local: '2024-03-02T10:00:00.000', offset: null },
+        pictureVersion: 3,
       }),
     );
     const img = el.querySelector('img')!;
-    expect(img.getAttribute('src')).toBe('/api/v1/assets/id1/thumb?size=256');
+    expect(img.getAttribute('src')).toBe('/api/v1/assets/id1/thumb?size=256&v=3');
     expect(img.getAttribute('srcset')).toBe(
-      '/api/v1/assets/id1/thumb?size=256 1x, /api/v1/assets/id1/thumb?size=512 2x',
+      '/api/v1/assets/id1/thumb?size=256&v=3 1x, /api/v1/assets/id1/thumb?size=512&v=3 2x',
     );
     expect(img.getAttribute('loading')).toBe('lazy');
     expect(img.getAttribute('alt')).toBe('IMG_1.HEIC, Mar 2, 2024');
@@ -339,6 +341,13 @@ describe('PhotoTile', () => {
     expect(
       el.querySelector('mat-icon')?.getAttribute('data-mat-icon-name') ?? el.innerHTML,
     ).toContain('movie');
+    // Another picture gets its own chance.
+    fixture.componentRef.setInput(
+      'item',
+      tile('v', '2024-03-02T10:00:00.000', { kind: 'video', pictureVersion: 1 }),
+    );
+    await fixture.whenStable();
+    expect(el.querySelector('img')).not.toBeNull();
     const { el: failed } = await render(tile('f', '2024-03-02T10:00:00.000', { status: 'failed' }));
     expect(failed.querySelector('img')).toBeNull();
     expect(failed.querySelector('mat-icon')).not.toBeNull();

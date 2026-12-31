@@ -34,9 +34,11 @@ const icon = (el: HTMLElement) =>
 
 describe('DocumentCard', () => {
   it('links to the document and shows its first page when ready', async () => {
-    const el = await render(doc('d1', { title: 'Паспорт Ивана' }));
+    const el = await render(doc('d1', { title: 'Паспорт Ивана', pictureVersion: 3 }));
     expect(el.querySelector('a')?.getAttribute('href')).toBe('/documents/d1');
-    expect(el.querySelector('img')?.getAttribute('src')).toBe('/api/v1/assets/d1/thumb?size=256');
+    expect(el.querySelector('img')?.getAttribute('src')).toBe(
+      '/api/v1/assets/d1/thumb?size=256&v=3',
+    );
     expect(el.textContent).toContain('Паспорт Ивана');
   });
 

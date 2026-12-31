@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { buffer } from 'node:stream/consumers';
 import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,7 +9,14 @@ import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { createFamily, createMember, ownerDatabase, sessionFor } from '../identity/testing.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
-import { type InitAnswer, putParts, sha256, startArchiveApp, uploadClient } from './testing.js';
+import {
+  type InitAnswer,
+  putParts,
+  sha256,
+  startArchiveApp,
+  uploadClient,
+  withCopy,
+} from './testing.js';
 import { VerifyUpload } from './verify-upload.js';
 
 // The verification job against real Postgres and Garage; the handler is called directly.
@@ -452,6 +460,42 @@ describe('VerifyUpload', () => {
     expect(u2.assetId).toBe(u1.assetId);
     expect(await auditFor(who.ctx, u1.assetId!)).toHaveLength(1);
     expect(await storage.head(two.key)).toBeNull();
+  });
+
+  it('a file uploaded again after its photo was turned ends with that photo', async () => {
+    const who = await person();
+    const bytes = randomBytes(32);
+    const one = await uploaded(who, bytes);
+    const two = await uploaded(who, bytes);
+    await verify.run(one.job);
+    const { assetId } = await uploadOf(who.ctx, one.uploadId);
+    await withCopy(app, who.ctx, assetId!);
+    await verify.run(two.job);
+    expect(await uploadOf(who.ctx, two.uploadId)).toMatchObject({ status: 'done', assetId });
+    const own = await familyDb.run(who.ctx, (trx) =>
+      trx.selectFrom('asset').select('id').where('ownerId', '=', who.user.id).execute(),
+    );
+    expect(own).toEqual([{ id: assetId }]);
+  });
+
+  it('uploading the turned copy of a photo in the trash leaves that photo there', async () => {
+    const who = await person();
+    const original = await uploaded(who, randomBytes(32));
+    await verify.run(original.job);
+    const old = (await uploadOf(who.ctx, original.uploadId)).assetId!;
+    const copy = await withCopy(app, who.ctx, old);
+    await familyDb.run(who.ctx, (trx) =>
+      trx.updateTable('asset').set({ deletedAt: new Date() }).where('id', '=', old).execute(),
+    );
+    const bytes = await buffer(await storage.read(copy.keys[0]!));
+    const again = await uploaded(who, bytes);
+    await verify.run(again.job);
+    const { assetId } = await uploadOf(who.ctx, again.uploadId);
+    const own = await familyDb.run(who.ctx, (trx) =>
+      trx.selectFrom('asset').select('id').where('ownerId', '=', who.user.id).execute(),
+    );
+    // Its uploaded file is another one: only the caller may erase it.
+    expect(own.map(({ id }) => id).sort()).toEqual([old, assetId!].sort());
   });
 
   it('uploading a file that is in your trash purges the trashed copy', async () => {

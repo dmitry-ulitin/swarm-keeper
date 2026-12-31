@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { pictureUrl } from '@swarm-keeper/web-ui';
 import { snippetParts } from './snippet';
 
 /** What a card shows of a document (the API's `DocumentSummary` fits). */
@@ -15,6 +16,8 @@ export interface DocumentCardData {
   visibility: 'private' | 'family';
   status: 'processing' | 'ready' | 'failed';
   mime: string;
+  /** Changes with its picture. */
+  pictureVersion: number;
   /** Where a search's words were found in the text. */
   match?: { page: number; morePages: number; text: string; highlights: number[][] };
 }
@@ -42,7 +45,9 @@ export class DocumentCard {
   protected readonly locked = computed(() => this.locks() && this.doc().visibility === 'private');
 
   protected readonly thumb = computed(() =>
-    this.doc().status === 'ready' ? `/api/v1/assets/${this.doc().id}/thumb?size=256` : null,
+    this.doc().status === 'ready'
+      ? pictureUrl(this.doc().id, 'thumb', this.doc().pictureVersion, 256)
+      : null,
   );
   protected readonly icon = computed(() =>
     this.doc().mime === 'application/pdf' ? 'picture_as_pdf' : 'image',

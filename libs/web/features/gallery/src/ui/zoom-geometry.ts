@@ -37,6 +37,17 @@ export function rangeOf(stage: Size, picture: Size, source: Size, density: numbe
   return { full: Math.max(full, LEAST_FULL), max: Math.max(2 * full, LEAST_MAX) };
 }
 
+/**
+ * How large a picture is, against how it is fitted now, while it is turned on the screen by `angle`:
+ * as large as the turned one will be.
+ */
+export function turnScale(stage: Size, picture: Size, angle: number): number {
+  if (angle % 180 === 0) return 1;
+  const now = fitPicture(stage, picture).width;
+  const turned = { width: picture.height, height: picture.width };
+  return now > 0 ? fitPicture(stage, turned).height / now : 1;
+}
+
 /** Where a side lies: one larger than the stage covers it, a smaller one is centered. */
 const settle = (at: number, side: number, room: number) =>
   side > room ? Math.min(Math.max(at, room - side), 0) : (room - side) / 2;

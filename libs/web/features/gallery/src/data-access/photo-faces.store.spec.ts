@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { MarkedFace, Person, PhotoFace, PhotoFaces } from '@swarm-keeper/api-client';
-import { FacesApi, PeopleApi } from '@swarm-keeper/web-core';
+import { PictureChanges, FacesApi, PeopleApi } from '@swarm-keeper/web-core';
 import { describe, expect, it, vi } from 'vitest';
 import { FaceChanges } from './face-changes';
 import { DRAFT, PhotoFacesStore } from './photo-faces.store';
@@ -11,6 +11,7 @@ const KOLYA = { id: 'kolya', name: 'Uncle Kolya' };
 const face = (id: string, x: number, change: Partial<PhotoFace> = {}): PhotoFace => ({
   id,
   assetId: 'a',
+  pictureVersion: 0,
   ...{ x, y: 0.2, w: 0.1, h: 0.2 },
   state: 'open',
   person: null,
@@ -25,7 +26,7 @@ const NOBODY = face('nobody', 0.7);
 const someone = (who: { id: string; name: string }, faceId: string | null = null): Person => ({
   ...who,
   ...{ surname: null, firstName: null, middleName: null, birthDate: null, deathDate: null },
-  ...{ documentCount: 0, photoCount: 0, faceId, userId: null },
+  ...{ documentCount: 0, photoCount: 0, faceId, faceVersion: 0, userId: null },
 });
 
 /** A promise the test settles itself. */
@@ -110,6 +111,33 @@ describe('PhotoFacesStore', () => {
     expect(store.status()).toBe('error');
     await store.retry();
     expect(ids()).toHaveLength(3);
+  });
+
+  it('a photo turned: its faces are elsewhere on it, so they are read again', async () => {
+    const { store, faces, people, ids, photos } = setup();
+    await store.show('a');
+    store.select('maybe');
+    const moved = { ...NAMED, x: 0.6 };
+    photos['a'] = { status: 'ready', faces: [moved] };
+    const edits = {
+      turn: 90,
+      wanted: null,
+      failed: false,
+      pictureVersion: 1,
+      width: 200,
+      height: 300,
+    } as const;
+    const changes = TestBed.inject(PictureChanges);
+    changes.tell({ id: 'b', edits });
+    expect(ids()).toHaveLength(3);
+    changes.tell({ id: 'a', edits });
+    // Not for a moment where they were.
+    expect([ids(), store.selected()]).toEqual([[], null]);
+    await settle();
+    expect(store.faces()).toEqual([moved]);
+    expect(faces.ofPhoto).toHaveBeenCalledTimes(2);
+    // Somebody may be shown to pick by a face on this photo.
+    expect(people.list).toHaveBeenCalledTimes(2);
   });
 
   it('a naming, a refusal and a deletion change the face when the server has taken them', async () => {
@@ -438,11 +466,14 @@ describe('PhotoFacesStore', () => {
   });
 
   it('the card’s face is the chosen one at once', async () => {
-    const { store, faces, people } = setup();
+    const { store, faces, people, photos } = setup();
+    photos['a'] = { status: 'ready', faces: [{ ...NAMED, pictureVersion: 2 }] };
     await store.show('a');
     people.list.mockReturnValueOnce(later<{ people: Person[] }>().promise);
     await store.useOnCard('named');
     expect(faces.useOnCard).toHaveBeenCalledWith('valya', 'named');
-    expect(store.people().find((p) => p.id === 'valya')!.faceId).toBe('named');
+    expect(store.people().find((p) => p.id === 'valya')).toMatchObject({
+      ...{ faceId: 'named', faceVersion: 2 },
+    });
   });
 });

@@ -14,8 +14,8 @@ const summaryOf = (query: FilterQuery = {}): TimelineSummary => ({
   months: [{ month: '2021-08', photos: query.favorite ? 1 : 5, videos: 0, ratio: 1.5 }],
 });
 const coversOf = (query: FilterQuery = {}): TimelineCovers => {
-  const assetId = query.favorite ? 'starred' : 'any';
-  return { years: [{ year: '2021', assetId }], months: [{ month: '2021-08', assetId }] };
+  const cover = { assetId: query.favorite ? 'starred' : 'any', pictureVersion: 3 };
+  return { years: [{ year: '2021', ...cover }], months: [{ month: '2021-08', ...cover }] };
 };
 
 /** An answer given when the test says so. */
@@ -53,7 +53,8 @@ describe('OverviewStore', () => {
     return store;
   };
   const photos = (store: InstanceType<typeof OverviewStore>) => store.years()[0]?.photos;
-  const cover = (store: InstanceType<typeof OverviewStore>) => store.covers().get('2021-08');
+  const cover = (store: InstanceType<typeof OverviewStore>) =>
+    store.covers().get('2021-08')?.assetId;
 
   it('reads the counts and the covers of one filter', async () => {
     const store = open();
@@ -70,8 +71,8 @@ describe('OverviewStore', () => {
       },
     ]);
     expect([...store.covers()]).toEqual([
-      ['2021', 'starred'],
-      ['2021-08', 'starred'],
+      ['2021', { assetId: 'starred', pictureVersion: 3 }],
+      ['2021-08', { assetId: 'starred', pictureVersion: 3 }],
     ]);
     // The same moment for "the last 24 hours" in both.
     expect(api.covers.mock.calls[0]![0]).toEqual(api.summary.mock.calls[0]![0]);

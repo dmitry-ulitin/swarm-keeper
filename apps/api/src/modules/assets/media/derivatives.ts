@@ -80,7 +80,8 @@ export async function renderDerivatives(
   return { width, height, derivatives };
 }
 
-async function decode(input: { path: string } | { raw: RawImage }) {
+/** The pixels of a picture, upright by its EXIF orientation. */
+export async function decode(input: { path: string } | { raw: RawImage }) {
   let image: Sharp;
   if ('raw' in input) {
     const { width, height, data } = input.raw;

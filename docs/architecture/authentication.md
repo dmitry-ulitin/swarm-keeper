@@ -155,6 +155,8 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 
 **Descriptions and tags of photos** (A11g) go by the same rule as a document's: on a family photo or video whoever uploads (`asset:create`) writes them, on a private one its owner only. Everyone who sees the photo sees both; a viewer changes neither. The details say `canDescribe`, and what was written stays when the owner makes the photo private.
 
+**Turning a picture** (A8c) goes by the same rule, for photos and for documents that are images: whoever may describe it turns it, for everyone who sees it. A viewer sees the result and downloads both the picture as shown and the uploaded file. The turn belongs to one asset: another member's own record of the same file does not turn, and no answer tells that there is one.
+
 **Faces on photos** (A15) have a resource of their own, `face`:
 
 - Everyone who sees a photo sees the names on it. On a family photo everyone, viewers included, may name, confirm, refuse and correct, and mark a person by hand: older relatives know old photos best. A name nobody has makes a card with that name alone, for a viewer too; adding people anywhere else still takes `asset:create`.

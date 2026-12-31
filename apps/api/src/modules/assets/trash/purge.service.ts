@@ -27,7 +27,7 @@ export async function purgeAssets(
   // A row restored or purged by a transaction that commits first is re-checked and skipped.
   const assets = await trx
     .selectFrom('asset')
-    .select(['id', 'blobId'])
+    .select(['id', 'blobId', 'originalBlobId'])
     .where('familyId', '=', familyId)
     .where('id', 'in', assetIds)
     .where('deletedAt', 'is not', null)
@@ -35,7 +35,10 @@ export async function purgeAssets(
     .forUpdate()
     .execute();
   if (assets.length === 0) return;
-  const blobIds = [...new Set(assets.map((a) => a.blobId))].sort();
+  // A corrected picture has two files: the copy shown and the uploaded one.
+  const blobIds = [
+    ...new Set(assets.flatMap((a) => [a.blobId, ...(a.originalBlobId ? [a.originalBlobId] : [])])),
+  ].sort();
   // The same lock processing and verification take, in a stable order, so a purge never
   // interleaves with them on the same bytes.
   await trx
@@ -93,11 +96,25 @@ export async function purgeAssets(
       targetId: a.id,
     });
   }
-  const used = new Set(
-    (await trx.selectFrom('asset').select('blobId').where('blobId', 'in', blobIds).execute()).map(
-      (a) => a.blobId,
-    ),
-  );
+  await dropUnusedBlobs(trx, familyId, blobIds);
+}
+
+/**
+ * Deletes those of these blobs that no asset shows or keeps as its uploaded file, with everything
+ * computed from them; their objects wait for the sweep. The caller holds the blobs' locks.
+ */
+export async function dropUnusedBlobs(
+  trx: Transaction<DB>,
+  familyId: string,
+  blobIds: readonly string[],
+): Promise<void> {
+  if (blobIds.length === 0) return;
+  const users = await trx
+    .selectFrom('asset')
+    .select(['blobId', 'originalBlobId'])
+    .where((eb) => eb.or([eb('blobId', 'in', blobIds), eb('originalBlobId', 'in', blobIds)]))
+    .execute();
+  const used = new Set(users.flatMap((a) => [a.blobId, a.originalBlobId]));
   const unused = blobIds.filter((id) => !used.has(id));
   if (unused.length === 0) return;
   const keys = [

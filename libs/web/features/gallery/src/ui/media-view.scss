@@ -40,6 +40,17 @@ video {
   max-block-size: none;
 }
 
+// Only on the way there: the turned picture takes its place at once.
+.turning {
+  transition: transform 0.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turning {
+    transition: none;
+  }
+}
+
 .placeholder {
   display: flex;
   align-items: center;

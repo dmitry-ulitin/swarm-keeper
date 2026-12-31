@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EntryNames, cleanName, entryTime, exportFileName, jpegName } from './zip-entries.js';
+import { EntryNames, cleanName, entryTime, exportFileName } from './zip-entries.js';
 
 describe('cleanName', () => {
   it('turns separators into underscores and drops leading dots and control characters', () => {
@@ -77,14 +77,6 @@ describe('EntryNames', () => {
     expect(names.take('IMG (2).heic')).toBe('IMG (2) (2).heic');
     expect(names.take('README')).toBe('README');
     expect(names.take('readme')).toBe('readme (2)');
-  });
-});
-
-describe('jpegName', () => {
-  it('replaces the extension with .jpg, or adds one', () => {
-    expect(jpegName('IMG.HEIC')).toBe('IMG.jpg');
-    expect(jpegName('scan')).toBe('scan.jpg');
-    expect(jpegName('a.b.dng')).toBe('a.b.jpg');
   });
 });
 

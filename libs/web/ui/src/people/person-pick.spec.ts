@@ -25,9 +25,9 @@ class FileLoader implements TranslocoLoader {
 }
 
 const PEOPLE: PickPerson[] = [
-  { id: 'p1', name: 'Бабушка Валя', faceId: 'f1' },
-  { id: 'p2', name: 'Пётр', faceId: null },
-  { id: 'p3', name: 'Иван Петров', faceId: null },
+  { id: 'p1', name: 'Бабушка Валя', faceId: 'f1', faceVersion: 2 },
+  { id: 'p2', name: 'Пётр', faceId: null, faceVersion: 0 },
+  { id: 'p3', name: 'Иван Петров', faceId: null, faceVersion: 0 },
 ];
 
 @Component({
@@ -123,7 +123,7 @@ describe('PersonPick', () => {
     await type(' ВАЛ ');
     expect(names()).toEqual(['Бабушка Валя']);
     expect(options()[0]!.querySelector('img')?.getAttribute('src')).toBe(
-      '/api/v1/faces/f1/picture',
+      '/api/v1/faces/f1/picture?v=2',
     );
     await type('петр');
     expect(names()).toEqual(['Пётр', 'Иван Петров']);
@@ -133,8 +133,8 @@ describe('PersonPick', () => {
 
   it('puts names that begin with the text first', async () => {
     const { type, names } = await render([
-      { id: 'a', name: 'Татьяна', faceId: null },
-      { id: 'b', name: 'Ян', faceId: null },
+      { id: 'a', name: 'Татьяна', faceId: null, faceVersion: 0 },
+      { id: 'b', name: 'Ян', faceId: null, faceVersion: 0 },
     ]);
     await type('ян');
     expect(names()).toEqual(['Ян', 'Татьяна']);
@@ -199,8 +199,8 @@ describe('PersonPick', () => {
 
   it('two people of one name both show, and Enter does not choose between them', async () => {
     const { host, input, type, press, names, options, settle } = await render([
-      { id: 'a', name: 'Иван', faceId: null },
-      { id: 'b', name: 'Иван', faceId: null },
+      { id: 'a', name: 'Иван', faceId: null, faceVersion: 0 },
+      { id: 'b', name: 'Иван', faceId: null, faceVersion: 0 },
     ]);
     await type('иван');
     expect(names()).toEqual(['Иван', 'Иван']);

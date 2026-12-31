@@ -35,6 +35,7 @@
                 [personId]="face.person?.id ?? face.id"
                 [name]="face.state === 'named' ? (face.person?.name ?? '') : '?'"
                 [faceId]="face.id === draft() ? null : face.id"
+                [faceVersion]="face.pictureVersion"
               />
               <span class="name" [class.nobody]="!face.person">
                 @if (face.state === 'named') {

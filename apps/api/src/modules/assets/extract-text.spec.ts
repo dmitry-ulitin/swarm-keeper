@@ -1,16 +1,22 @@
 import type { INestApplication } from '@nestjs/common';
+import { sql } from 'kysely';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, type FamilyContext, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
+import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE } from '../storage/index.js';
 import { ExtractText } from './extract-text.js';
+import { EXTRACT_TEXT, RENDER_EDITS, type RenderEditsJob } from './jobs.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
 import { HEIF_DECODER } from './media/heif-decoder.js';
 import type { OcrEngine } from './media/ocr.js';
 import { PDF_RENDERER, PdfPageError, type PdfRenderer } from './media/pdf-renderer.js';
 import { ProcessBlob } from './process-blob.js';
-import { startArchiveApp, storedFixture } from './testing.js';
+import { RenderEdits } from './render-edits.js';
+import { requestCopy } from './show-picture.js';
+import { fixture, startArchiveApp, storedFixture } from './testing.js';
 
 /** A stand-in for tesseract: says which call it was, and may act first. */
 class FakeOcr implements OcrEngine {
@@ -36,7 +42,7 @@ describe('ExtractText', () => {
   });
   afterAll(() => app.close());
 
-  const extractor = (ocr: FakeOcr) =>
+  const extractor = (ocr: OcrEngine) =>
     new ExtractText(
       familyDb,
       app.get(BLOB_STORAGE),
@@ -239,5 +245,47 @@ describe('ExtractText', () => {
       ocr,
     ).run(s.job);
     expect((await pages(s.ctx, s.blobId))[0]?.text).toBe('Passport');
+  });
+
+  it('reads a document again once its picture is turned', async () => {
+    const lying = await sharp(fixture('ocr-photo.jpg')).rotate(270).jpeg().toBuffer();
+    const s = await storedFixture(app, db, auth, lying, 'image/jpeg', { kind: 'document' });
+    await app.get(ProcessBlob).run(s.job);
+    // Reads only what lies the right way.
+    const upright = await sharp(fixture('ocr-photo.jpg')).metadata();
+    const ocr: OcrEngine = {
+      recognize: async (image) => {
+        const { width, height } = await sharp((image as { path: string }).path).metadata();
+        return width > height === upright.width > upright.height ? 'passport' : '';
+      },
+    };
+    const read = async () => {
+      const { blobId } = await familyDb.run(s.ctx, (trx) =>
+        trx
+          .selectFrom('asset')
+          .select('blobId')
+          .where('id', '=', s.assetId)
+          .executeTakeFirstOrThrow(),
+      );
+      await extractor(ocr).run({ familyId: s.ctx.familyId, blobId });
+      return (await pages(s.ctx, blobId)).map((p) => p.text);
+    };
+    expect(await read()).not.toContain('passport');
+    const jobsOf = async <T>(name: string) =>
+      (
+        await sql<{ data: T }>`select data from pgboss.job
+          where name = ${name} and data->>'familyId' = ${s.ctx.familyId}
+          order by created_on`.execute(db)
+      ).rows.map((r) => r.data);
+    await familyDb.run(s.ctx, (trx) =>
+      requestCopy(trx, app.get(JobsService), s.ctx.familyId, s.assetId, { turn: 90 }),
+    );
+    const [job] = await jobsOf<RenderEditsJob>(RENDER_EDITS);
+    await app.get(RenderEdits).run(job!);
+    expect(await jobsOf(EXTRACT_TEXT)).toContainEqual({
+      familyId: s.ctx.familyId,
+      blobId: job!.blobId,
+    });
+    expect(await read()).toEqual(['passport']);
   });
 });

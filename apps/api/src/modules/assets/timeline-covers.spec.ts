@@ -6,7 +6,7 @@ import { type Database, FamilyDb } from '../../database/index.js';
 import type { Auth } from '../identity/create-auth.js';
 import { upsertDerivative } from './derivative-rows.js';
 import { type Person, type Seed, peopleKit } from './people.testing.js';
-import { startArchiveApp } from './testing.js';
+import { startArchiveApp, withCopy } from './testing.js';
 import type { TimelineCovers } from './timeline-covers.service.js';
 
 let app: INestApplication;
@@ -61,13 +61,13 @@ describe('GET /timeline/covers', () => {
     const august = await shot(member, '2021-08-02T10:00:00', { camera: CAMERA });
     expect(await covers(member)).toEqual({
       years: [
-        { year: '2021', assetId: august },
-        { year: '1978', assetId: old },
+        { year: '2021', assetId: august, pictureVersion: 0 },
+        { year: '1978', assetId: old, pictureVersion: 0 },
       ],
       months: [
-        { month: '2021-08', assetId: august },
-        { month: '2021-06', assetId: june },
-        { month: '1978-05', assetId: old },
+        { month: '2021-08', assetId: august, pictureVersion: 0 },
+        { month: '2021-06', assetId: june, pictureVersion: 0 },
+        { month: '1978-05', assetId: old, pictureVersion: 0 },
       ],
     });
   });
@@ -134,9 +134,13 @@ describe('GET /timeline/covers', () => {
     const march = await shot(member, '2024-03-05T10:00:00');
     const august = await shot(member, '2024-08-05T10:00:00');
     await shot(member, '2024-08-05T11:00:00');
-    expect((await covers(member)).years).toEqual([{ year: '2024', assetId: august }]);
+    expect((await covers(member)).years).toEqual([
+      { year: '2024', assetId: august, pictureVersion: 0 },
+    ]);
     await star(member, march);
-    expect((await covers(member)).years).toEqual([{ year: '2024', assetId: march }]);
+    expect((await covers(member)).years).toEqual([
+      { year: '2024', assetId: march, pictureVersion: 0 },
+    ]);
   });
 
   it('another member’s private photo and star change nothing', async () => {
@@ -151,8 +155,8 @@ describe('GET /timeline/covers', () => {
     await shot(other, '2023-01-01T09:00:00', { visibility: 'private' });
     await star(other, plain);
     expect(await covers(member)).toEqual({
-      years: [{ year: '2024', assetId: shared }],
-      months: [{ month: '2024-03', assetId: shared }],
+      years: [{ year: '2024', assetId: shared, pictureVersion: 0 }],
+      months: [{ month: '2024-03', assetId: shared, pictureVersion: 0 }],
     });
     // Theirs, to them.
     expect(await monthCover(other, '2024-03')).toBe(plain);
@@ -175,8 +179,8 @@ describe('GET /timeline/covers', () => {
     expect(await covers(member)).toEqual({ years: [], months: [] });
     const seen = await shot(member, '2024-03-01T11:00:00');
     expect(await covers(member)).toEqual({
-      years: [{ year: '2024', assetId: seen }],
-      months: [{ month: '2024-03', assetId: seen }],
+      years: [{ year: '2024', assetId: seen, pictureVersion: 0 }],
+      months: [{ month: '2024-03', assetId: seen, pictureVersion: 0 }],
     });
   });
 
@@ -214,8 +218,8 @@ describe('GET /timeline/covers', () => {
     const hidden = await shot(other, '2024-01-02T10:00:00', { visibility: 'private' });
     await seedTags(other, hidden, ['Дача']);
     expect(await covers(member, `?tag=${encodeURIComponent('дача')}`)).toEqual({
-      years: [{ year: '2024', assetId: tagged }],
-      months: [{ month: '2024-03', assetId: tagged }],
+      years: [{ year: '2024', assetId: tagged, pictureVersion: 0 }],
+      months: [{ month: '2024-03', assetId: tagged, pictureVersion: 0 }],
     });
   });
 
@@ -232,15 +236,15 @@ describe('GET /timeline/covers', () => {
     const hidden = await shot(other, '2024-01-02T10:00:00', { visibility: 'private' });
     await seedFace(other, hidden, anna);
     expect(await covers(member, `?person=${anna}`)).toEqual({
-      years: [{ year: '2024', assetId: hers }],
+      years: [{ year: '2024', assetId: hers, pictureVersion: 0 }],
       months: [
-        { month: '2024-03', assetId: hers },
-        { month: '2024-02', assetId: both },
+        { month: '2024-03', assetId: hers, pictureVersion: 0 },
+        { month: '2024-02', assetId: both, pictureVersion: 0 },
       ],
     });
     expect(await covers(member, `?person=${anna}&person=${boris}`)).toEqual({
-      years: [{ year: '2024', assetId: both }],
-      months: [{ month: '2024-02', assetId: both }],
+      years: [{ year: '2024', assetId: both, pictureVersion: 0 }],
+      months: [{ month: '2024-02', assetId: both, pictureVersion: 0 }],
     });
   });
 
@@ -259,5 +263,16 @@ describe('GET /timeline/covers', () => {
     const photo = await shot(await family.person(), '2024-03-01T10:00:00');
     expect(await monthCover(await family.person('viewer'), '2024-03')).toBe(photo);
     await request(app.getHttpServer()).get('/timeline/covers').expect(401);
+  });
+});
+
+it('covers tell the version of their picture (A8c)', async () => {
+  const member = await newFamily().person();
+  const id = await shot(member, '2021-06-02T10:00:00');
+  await withCopy(app, member.ctx, id);
+  const cover = { assetId: id, pictureVersion: 1 };
+  expect(await covers(member)).toEqual({
+    years: [{ year: '2021', ...cover }],
+    months: [{ month: '2021-06', ...cover }],
   });
 });

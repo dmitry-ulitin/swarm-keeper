@@ -8,9 +8,11 @@ import {
   AppearanceService,
   AuthService,
   type Box,
-  FacesApi,
   type FaceTarget,
+  FacesApi,
   PeopleApi,
+  PictureChanges,
+  PictureTurns,
   type Who,
   provideWebCore,
 } from '@swarm-keeper/web-core';
@@ -30,7 +32,7 @@ import {
   ViewerApi,
   ViewerStore,
 } from '../data-access';
-import { FEATURE, UI, fileLoader, literalText } from './testing';
+import { FEATURE, FakeTurns, UI, fileLoader, literalText } from './testing';
 import { ViewerPage } from './viewer.page';
 
 @Component({ template: '' })
@@ -42,6 +44,7 @@ const KOLYA = { id: 'kolya', name: 'Uncle Kolya' };
 const face = (id: string, x: number, change: Partial<PhotoFace> = {}): PhotoFace => ({
   id,
   assetId: 'a',
+  pictureVersion: 0,
   ...{ x, y: 0.2, w: 0.1, h: 0.2 },
   state: 'open',
   person: null,
@@ -64,6 +67,7 @@ const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails =
   description: null,
   tags: [],
   canDescribe: true,
+  edits: { turn: 0, wanted: null, failed: false, pictureVersion: 0, width: 300, height: 200 },
   takenAt: null,
   fileModifiedAt: null,
   uploadedAt: '2026-12-01T10:00:00.000Z',
@@ -89,7 +93,7 @@ class FakeFaces {
   people: Person[] = [VALYA, KOLYA].map((who) => ({
     ...who,
     ...{ surname: null, firstName: null, middleName: null, birthDate: null, deathDate: null },
-    ...{ documentCount: 0, photoCount: 0, faceId: null, userId: null },
+    ...{ documentCount: 0, photoCount: 0, faceId: null, faceVersion: 0, userId: null },
   }));
   private actions = 0;
   private readonly before = new Map<string, Record<string, PhotoFaces>>();
@@ -168,6 +172,7 @@ async function open(o: Options = {}, url = '/photos/a') {
   sessionStorage.setItem(PANEL_KEY, o.closed ? 'closed' : 'open');
   const server = o.faces ?? new FakeFaces();
   const order = ['a', 'b', 'c'];
+  const turns = new FakeTurns();
   const api = {
     details: vi.fn(async (id: string) => details(id, o.details?.[id])),
     neighbors: vi.fn(async (id: string, _album: string | null, query: FilterQuery = {}) => {
@@ -196,6 +201,7 @@ async function open(o: Options = {}, url = '/photos/a') {
         { path: '**', component: Elsewhere },
       ]),
       { provide: ViewerApi, useValue: api },
+      { provide: PictureTurns, useValue: turns },
       { provide: TimelineApi, useValue: api },
       { provide: PRELOAD, useValue: () => undefined },
       { provide: FacesApi, useValue: server },
@@ -332,6 +338,7 @@ async function open(o: Options = {}, url = '/photos/a') {
   const focused = () => (document.activeElement as HTMLElement | null)?.dataset?.['test'] ?? null;
   return {
     ...{ api, server, router, settle, q, all, text, press, key, field, type, names, selected },
+    turns,
     ...{ offers, select, draw, swipe, message, snack, says, undo, focused, pointer, comes, hold },
   };
 }
@@ -847,6 +854,38 @@ describe('who is on the photo', () => {
       await v.settle();
       expect(document.activeElement).toBe(activeElement);
     });
+  });
+
+  it('while the photo is turned there are no frames on it; then they are read again', async () => {
+    const v = await open();
+    expect(v.all('face-frame')).toHaveLength(3);
+    v.turns.turn('a', 90);
+    await v.settle();
+    expect(v.all('face-frame')).toEqual([]);
+    const { faces } = v.server.photos['a']!;
+    v.server.photos['a'] = {
+      status: 'ready',
+      faces: faces.slice(0, 2).map((face) => ({ ...face, pictureVersion: 1 })),
+    };
+    v.turns.turn('a', 0);
+    const edits = { ...details('a').edits, turn: 90, pictureVersion: 1 } as const;
+    TestBed.inject(PictureChanges).tell({ id: 'a', edits });
+    await v.settle();
+    expect(v.server.ofPhoto).toHaveBeenCalledTimes(2);
+    expect(v.all('face-frame')).toHaveLength(2);
+    // Those beside the photo are upright too, not what the browser keeps of them.
+    const pictures = v.all('photo-person').map((who) => who.querySelector('img')?.src ?? '');
+    expect(pictures).toHaveLength(2);
+    for (const src of pictures) expect(src).toMatch(/\/picture\?v=1$/);
+  });
+
+  it('turning drops a frame being drawn', async () => {
+    const v = await open();
+    await v.press(v.q('mark-person'));
+    expect(v.q('face-draw')).not.toBeNull();
+    await v.press(v.q('viewer-turn'));
+    expect(v.turns.press).toHaveBeenCalledOnce();
+    expect(v.text(v.q('mark-person'))).toBe('Mark a person');
   });
 
   describe('a preview of other proportions than the original, as a RAW may have', () => {

@@ -18,6 +18,7 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { pictureUrl } from '@swarm-keeper/web-ui';
 import {
   type Bounds,
   MAP_ENGINE,
@@ -181,8 +182,12 @@ export class MapCanvas {
     if (!dragged) this.picked.emit(circle);
   }
 
-  protected missing(assetId: string): void {
-    this.broken.update((known) => new Set([...known, assetId]));
+  protected picture({ assetId, pictureVersion }: MapCircle): string | null {
+    return assetId && pictureUrl(assetId, 'thumb', pictureVersion, 256);
+  }
+
+  protected missing(src: string): void {
+    this.broken.update((known) => new Set([...known, src]));
   }
 
   /** Circles are there for half a screen more on every side, where the focus must not go. */

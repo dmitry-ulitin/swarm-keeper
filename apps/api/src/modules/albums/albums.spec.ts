@@ -2,6 +2,8 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { withCopy } from '../assets/testing.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 import { type AlbumBody, type Person, albumKit, startAlbumsApp } from './testing.js';
 
@@ -246,4 +248,19 @@ describe('albums', () => {
       canChangeVisibility: false,
     });
   });
+});
+
+it('an album tells the version of the cover the caller sees (A8c)', async () => {
+  const f = newFamily();
+  const [author, other] = [await f.person(), await f.person()];
+  const trip = await album(author, { title: 'Trip' });
+  const seen = async (who: Person) => (await who.get(`/albums/${trip.id}`).expect(200)).body;
+  expect(await seen(author)).toMatchObject({ coverAssetId: null, coverPictureVersion: 0 });
+  const hidden = await seed(author, { visibility: 'private' });
+  const shared = await seed(author);
+  await link(author, trip.id, hidden.id);
+  await link(author, trip.id, shared.id);
+  await withCopy(app, author.ctx, hidden.id);
+  expect(await seen(author)).toMatchObject({ coverAssetId: hidden.id, coverPictureVersion: 1 });
+  expect(await seen(other)).toMatchObject({ coverAssetId: shared.id, coverPictureVersion: 0 });
 });

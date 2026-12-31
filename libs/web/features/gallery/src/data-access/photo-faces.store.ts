@@ -1,7 +1,7 @@
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import type { FaceAnswer, Person, PhotoFace, PhotoFaces } from '@swarm-keeper/api-client';
-import { type Box, FacesApi, PeopleApi, type Who } from '@swarm-keeper/web-core';
+import { type Box, FacesApi, PeopleApi, PictureChanges, type Who } from '@swarm-keeper/web-core';
 import { FaceChanges } from './face-changes';
 
 /** The id of a frame just drawn: it has no name yet, and the server knows nothing of it. */
@@ -66,7 +66,7 @@ export const PhotoFacesStore = signalStore(
       const [id, box] = [assetId(), draft()];
       if (!id || !box) return found();
       const drawn: PhotoFace = {
-        ...{ id: DRAFT, assetId: id, ...box },
+        ...{ id: DRAFT, assetId: id, pictureVersion: 0, ...box },
         ...{ state: 'open', person: null, canName: true, canDelete: true },
       };
       return leftToRight([...found(), drawn]);
@@ -202,6 +202,15 @@ export const PhotoFacesStore = signalStore(
         await Promise.all([read(false), met ? null : readPeople()]);
       }
 
+      // Turned, the photo has them elsewhere; none is shown where it was.
+      inject(PictureChanges).listen(({ id }) => {
+        if (id !== store.assetId()) return;
+        patchState(store, { found: [], selected: null, draft: null, drawing: false });
+        void read(false);
+        // Whom one can pick may be shown by a face on it.
+        peopleChanged();
+      });
+
       return {
         show,
         retry: () => read(false),
@@ -288,10 +297,13 @@ export const PhotoFacesStore = signalStore(
 
         /** Shows the face on the card of the person it is named as. */
         async useOnCard(id: string): Promise<void> {
-          const { id: personId } = byId(id)!.person!;
+          const { person, pictureVersion: faceVersion } = byId(id)!;
+          const personId = person!.id;
           await api.useOnCard(personId, id);
           patchState(store, ({ people }) => ({
-            people: people.map((one) => (one.id === personId ? { ...one, faceId: id } : one)),
+            people: people.map((one) =>
+              one.id === personId ? { ...one, faceId: id, faceVersion } : one,
+            ),
           }));
           peopleChanged();
         },

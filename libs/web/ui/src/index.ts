@@ -17,6 +17,7 @@ export {
   pageKey,
 } from './tiles/tile-keys';
 export { tokenPx } from './tiles/token-px';
+export { faceUrl, pictureUrl } from './tiles/picture-url';
 export { PhotoTile, type TileView, formatDuration } from './tiles/photo-tile';
 export { LocaleDateAdapter, fromIsoDate, toIsoDate } from './dates/locale-date';
 export { ActionSnackBar } from './snack/action-snack-bar';

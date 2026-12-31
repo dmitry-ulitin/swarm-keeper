@@ -99,7 +99,7 @@ describe('CropFace', () => {
     const { a, faceId, job } = await drawn();
     await app.get(CropFace).run(job);
     const key = await keyOf(a, faceId);
-    expect(key).toBe(`families/${a.ctx.familyId}/faces/${faceId}.webp`);
+    expect(key).toBe(`families/${a.ctx.familyId}/faces/${faceId}-0.webp`);
     const picture = await sharp(await buffer(await storage.read(key!))).metadata();
     expect(picture).toMatchObject({ format: 'webp', width: 256, height: 256 });
     await app.get(CropFace).run(job);

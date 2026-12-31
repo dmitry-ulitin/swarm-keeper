@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import { patchState, signalStore, withHooks, withMethods, withState } from '@ngrx/signals';
+import { PictureChanges } from '@swarm-keeper/web-core';
 import { MapApi, type MapBounds, type MapCircle } from './map-api';
 import { FaceChanges } from './face-changes';
 import { FavoriteMarks } from './favorite-marks';
@@ -143,6 +144,8 @@ export const MapStore = signalStore(
     }
 
     inject(PhotoChanges).listen(readAgain);
+    // It may be on a circle, and is in the open place.
+    inject(PictureChanges).listen(readAgain);
     // The rest matters only when it is searched for or filtered by. A star tells before it is
     // saved, too: the server does not have it yet.
     inject(FavoriteMarks).listen((_, __, step) => {

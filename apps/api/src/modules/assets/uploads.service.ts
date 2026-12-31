@@ -91,7 +91,15 @@ export class UploadsService {
     const existing = await this.familyDb.run(ctx, (trx) =>
       trx
         .selectFrom('asset')
-        .innerJoin('blob', 'blob.id', 'asset.blobId')
+        // Its uploaded file, or the corrected copy shown instead (A8c).
+        .innerJoin('blob', (join) =>
+          join.on((eb) =>
+            eb.or([
+              eb('blob.id', '=', eb.ref('asset.blobId')),
+              eb('blob.id', '=', eb.ref('asset.originalBlobId')),
+            ]),
+          ),
+        )
         .select(['asset.id', 'asset.kind'])
         .where('blob.sha256', '=', input.sha256)
         .where('asset.deletedAt', 'is', null)

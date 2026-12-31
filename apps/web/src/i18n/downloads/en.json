@@ -8,7 +8,7 @@
     "original": "Originals",
     "originalHint": "Every file exactly as it was uploaded",
     "jpeg": "JPEG (for printing)",
-    "jpegHint": "HEIC and RAW photos become JPEG and keep their date and place; videos stay as they are",
+    "jpegHint": "HEIC and RAW photos become JPEG and keep their date and place; turned photos stay turned; videos stay as they are",
     "start": "Download",
     "cancel": "Cancel"
   },

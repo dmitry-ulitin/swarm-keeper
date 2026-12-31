@@ -36,19 +36,32 @@ export async function printJpeg(
       : sharp(source.path, { limitInputPixels: MAX_PIXELS, pages: 1 }).rotate();
   const out = join(dir, 'print.jpg');
   await image.flatten({ background: '#ffffff' }).jpeg({ quality: QUALITY }).toFile(out);
-  // The pixels are upright already: the copied tags must not turn them again.
+  await copyTags(exif, input.path, out);
+  return { path: out, converted: true };
+}
+
+/**
+ * Copies the EXIF, GPS and XMP of `from` onto a file whose pixels are upright already: the copied
+ * tags must not turn them again. `more` are exiftool's arguments, applied after the copying.
+ */
+export async function copyTags(
+  exif: ExifTool,
+  from: string,
+  to: string,
+  more: readonly string[] = [],
+): Promise<void> {
   await exif.write(
-    out,
+    to,
     {},
     {
       writeArgs: [
         '-TagsFromFile',
-        input.path,
+        from,
         '-all:all',
         '-Orientation#=1',
+        ...more,
         '-overwrite_original',
       ],
     },
   );
-  return { path: out, converted: true };
 }

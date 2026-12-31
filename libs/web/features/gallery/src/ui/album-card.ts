@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { pictureUrl } from '@swarm-keeper/web-ui';
 
 /** What a card shows of an album (the API's `Album` fits). */
 export interface AlbumCardData {
@@ -9,6 +10,7 @@ export interface AlbumCardData {
   title: string;
   visibility: 'private' | 'family';
   coverAssetId: string | null;
+  coverPictureVersion: number;
   count: number;
 }
 
@@ -25,7 +27,7 @@ export class AlbumCard {
   /** A private album carries a lock: off where nobody else is in the family. */
   readonly locks = input(true);
   protected readonly cover = computed(() => {
-    const id = this.album().coverAssetId;
-    return id ? `/api/v1/assets/${id}/thumb?size=512` : null;
+    const { coverAssetId, coverPictureVersion } = this.album();
+    return coverAssetId && pictureUrl(coverAssetId, 'thumb', coverPictureVersion, 512);
   });
 }

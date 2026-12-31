@@ -24,6 +24,7 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A8a | Documents, people, tags | A5 | Documents with a title, date, tags and people; PDF previews; Documents and People pages; Make a document / Move to photos |
 | A8a+ | Documents polish | A8a | PDFs go to Documents from any upload, skipped files explained, Show to family kept, viewer Undo stays put, a Tags page that renames and merges tags |
 | A8b | OCR and full-text search | A8a+ | Text from PDFs and scans (rus+eng), per page; the Documents search finds words inside, with a marked fragment and its page |
+| A8c | Turning pictures | A8b | A photo or a scanned paper that lies the wrong way is turned, for everyone and everywhere it is shown; the uploaded file stays and can be downloaded |
 | A9 | Native sync | A6a | `/sync` with cursor and tombstones, batch hash check |
 | A10a | ZIP downloads | A8b | Chosen photos or a whole album download as a ZIP, originals or JPEG for printing, built by the worker; Settings → Downloads lists them |
 | A10b | Archive export | A10a | A member's whole archive ("all mine") with metadata sidecars, split into parts, announced by email; a removed or leaving member downloads their private files from the email |
@@ -155,6 +156,12 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - Design `docs/superpowers/specs/2026-12-21-text-search-design.md`, plan `docs/superpowers/plans/2026-12-21-text-search.md`.
 - **Settled:** text per page on the blob (`blob_page_text`, one `russian` tsvector that also stems English), read by a job of its own (`asset.extract-text`, one at a time): the pdf.js text layer, `tesseract.js` (rus+eng, WebAssembly, language data from npm) for pages without one and for image documents, at most 100 pages. Asked for when a document's bytes are processed, on a document upload of processed bytes and on Make a document; a nightly safety net (and one run at worker start) backfills older documents and gives up after 3 days. The Documents search field also searches the text: every word somewhere, stop words dropped, the last word a prefix, metadata matches first; a card shows a fragment with the words marked and the page (the owner's pick over an own viewer), and a PDF's fragment opens the PDF at that page. The document page tells whether the text was read.
 - **Deferred:** an own pdf.js viewer with highlights on the page (word boxes from OCR); showing or copying the text; a global `/search`; fuzzy matching of OCR errors; handwriting and pre-1918 spelling (tesseract reads them poorly); orientation detection for sideways scans.
+
+#### A8c. Turning pictures
+
+- Asked for by the owner on 2026-12-31: one side of an ID card, photographed with a phone, lay the wrong way. Design `docs/superpowers/specs/2026-12-31-turn-pictures-design.md`, plan `docs/superpowers/plans/2026-12-31-turn-pictures.md`.
+- **Settled:** 90° steps, in the viewer and on a document's page, by whoever may describe the file. The archive keeps the list of corrections and a finished corrected copy (the owner's pick), so other corrections can follow; the copy is always made from the uploaded file, which Download original file gives. Faces keep their names, and a document's text is read again. A full turn brings the uploaded file back. An update needs `pnpm db:migrate`.
+- **Deferred:** joining two photos into one document (the ID's two sides; probably the next step); turning PDFs, videos and a whole selection; cropping and free angles; guessing which way is up; turned pictures in the archive export.
 
 #### A10a. ZIP downloads
 

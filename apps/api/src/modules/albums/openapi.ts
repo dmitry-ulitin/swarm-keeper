@@ -1,5 +1,5 @@
 import type { SchemaObject } from '@nestjs/swagger';
-import { ref } from '../assets/index.js';
+import { ref, PICTURE_VERSION } from '../assets/index.js';
 
 const VISIBILITY = { type: 'string', enum: ['private', 'family'] } satisfies SchemaObject;
 const TITLE = { type: 'string', minLength: 1, maxLength: 200 } satisfies SchemaObject;
@@ -14,6 +14,7 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
       'visibility',
       'authorId',
       'coverAssetId',
+      'coverPictureVersion',
       'count',
       'ownPrivateCount',
       'createdAt',
@@ -34,6 +35,7 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
         description:
           'The chosen cover if the caller sees it, else the first photo added that they see',
       },
+      coverPictureVersion: { type: 'integer', description: PICTURE_VERSION },
       count: { type: 'integer', description: 'Photos and videos in it the caller sees' },
       ownPrivateCount: {
         type: 'integer',

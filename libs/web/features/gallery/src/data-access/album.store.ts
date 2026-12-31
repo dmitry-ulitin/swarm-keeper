@@ -5,6 +5,7 @@ import {
   type Gathered,
   NO_PICKS,
   type Picks,
+  PictureChanges,
   dropPicks,
   pickRange,
   pickStretch,
@@ -15,6 +16,7 @@ import { FavoriteMarks } from './favorite-marks';
 import { PlaceEdits } from './place-edits';
 import { TagEdits } from './tag-edits';
 import { TimelineApi } from './timeline-api';
+import { withPicture } from './timeline-months';
 import { MAX_IDS, chunks } from './requests';
 
 type Visibility = TimelineItem['visibility'];
@@ -200,6 +202,10 @@ export const AlbumStore = signalStore(
           items: store.items().map((item) => (set.has(item.id) ? { ...item, favorite } : item)),
         });
       }
+    });
+
+    inject(PictureChanges).listen((change) => {
+      patchState(store, { items: store.items().map((item) => withPicture(item, change)) });
     });
 
     const leave = ({ gone }: { gone: readonly string[] }) => {

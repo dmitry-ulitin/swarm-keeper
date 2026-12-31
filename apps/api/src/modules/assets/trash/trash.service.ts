@@ -15,6 +15,7 @@ import { recordAuditEvent } from '../../audit/index.js';
 import { TRASH_DAYS } from '../../identity/index.js';
 import { JobsService } from '../../jobs/index.js';
 import { facesAreBack } from '../face-request.js';
+import { uploadedBlob } from '../picture-edits.js';
 import { LOCAL_TEXT, type TimelineItem, parseLimit, toItem } from '../timeline.service.js';
 import { visibleAssets } from '../visibility.js';
 import { PurgeService, purgeAssets } from './purge.service.js';
@@ -122,6 +123,7 @@ export class TrashService {
           'asset.originalName',
           'asset.ownerId',
           'asset.visibility',
+          'asset.pictureVersion',
           'asset.deletedAt',
           'deleter.name as deleter',
           sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
@@ -247,7 +249,7 @@ export class TrashService {
       const { others } = await deleteRights(trx, ctx);
       const rows = await inTrash(trx, ctx, others)
         .where('asset.id', 'in', ids)
-        .select(['asset.id', 'asset.ownerId', 'asset.blobId'])
+        .select(['asset.id', 'asset.ownerId', uploadedBlob.as('uploaded')])
         .orderBy('asset.id')
         .forUpdate()
         .execute();
@@ -263,7 +265,7 @@ export class TrashService {
           .selectFrom('asset')
           .select('id')
           .where('familyId', '=', ctx.familyId)
-          .where('blobId', '=', row.blobId)
+          .where(uploadedBlob, '=', row.uploaded)
           .where((eb) =>
             row.ownerId === null ? eb('ownerId', 'is', null) : eb('ownerId', '=', row.ownerId),
           )

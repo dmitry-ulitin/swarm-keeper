@@ -82,12 +82,29 @@ export class PreviewsController {
     return redirect(res, await this.previews.video(ctx, id), VIDEO_REDIRECT_CACHE);
   }
 
+  /** Downloads the picture as it is shown: turned, when somebody turned it. */
+  @Get(':id/file')
+  @Redirect()
+  @ApiOperation({
+    operationId: 'getAssetFile',
+    summary: 'Redirects to a presigned download of the file shown: a corrected copy, if any',
+  })
+  @ApiResponse({ status: 302, description: 'Redirect to a presigned URL served as an attachment' })
+  @ApiErrors(404)
+  async file(
+    @Family() ctx: FamilyContext,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: HeaderResponse,
+  ): Promise<{ url: string; statusCode: number }> {
+    return redirect(res, await this.previews.file(ctx, id), NO_STORE);
+  }
+
   /** Downloads the original under its original name. */
   @Get(':id/original')
   @Redirect()
   @ApiOperation({
     operationId: 'getAssetOriginal',
-    summary: 'Redirects to a presigned download of the original file',
+    summary: 'Redirects to a presigned download of the original file, as it was uploaded',
   })
   @ApiResponse({ status: 302, description: 'Redirect to a presigned URL served as an attachment' })
   @ApiQuery({

@@ -78,6 +78,10 @@
             "nullable": true,
             "type": "string"
           },
+          "coverPictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -107,6 +111,7 @@
           "visibility",
           "authorId",
           "coverAssetId",
+          "coverPictureVersion",
           "count",
           "ownPrivateCount",
           "createdAt",
@@ -333,6 +338,9 @@
             "nullable": true,
             "type": "integer"
           },
+          "edits": {
+            "$ref": "#/components/schemas/Edits"
+          },
           "favorite": {
             "description": "The caller’s own favorite",
             "type": "boolean"
@@ -419,7 +427,7 @@
             "type": "object"
           },
           "size": {
-            "description": "Bytes of the original",
+            "description": "Bytes of the file shown",
             "type": "integer"
           },
           "tags": {
@@ -518,7 +526,8 @@
           "favorite",
           "description",
           "tags",
-          "canDescribe"
+          "canDescribe",
+          "edits"
         ],
         "type": "object"
       },
@@ -711,6 +720,15 @@
                 "description": "The owner’s image documents",
                 "type": "boolean"
               },
+              "edits": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Edits"
+                  }
+                ],
+                "description": "How its picture is turned; null for a PDF",
+                "nullable": true
+              },
               "originalName": {
                 "type": "string"
               },
@@ -728,7 +746,8 @@
               "canEdit",
               "canChangeVisibility",
               "canDelete",
-              "canMoveToPhotos"
+              "canMoveToPhotos",
+              "edits"
             ],
             "type": "object"
           }
@@ -874,6 +893,10 @@
             },
             "type": "array"
           },
+          "pictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
+          },
           "status": {
             "enum": [
               "processing",
@@ -911,7 +934,8 @@
           "status",
           "pageCount",
           "mime",
-          "createdAt"
+          "createdAt",
+          "pictureVersion"
         ],
         "type": "object"
       },
@@ -969,6 +993,74 @@
           "status",
           "pagesRead",
           "pagesWithText"
+        ],
+        "type": "object"
+      },
+      "Edits": {
+        "properties": {
+          "failed": {
+            "description": "The last copy asked for could not be made",
+            "type": "boolean"
+          },
+          "height": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "pictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
+          },
+          "turn": {
+            "description": "Degrees clockwise from the uploaded file, of the picture shown",
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ],
+            "type": "integer"
+          },
+          "wanted": {
+            "description": "The turn a copy is being made for",
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ],
+            "nullable": true,
+            "type": "integer"
+          },
+          "width": {
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn",
+          "wanted",
+          "failed",
+          "pictureVersion",
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "EditsInput": {
+        "properties": {
+          "turn": {
+            "description": "The whole turn, clockwise from the uploaded file; 0 shows that file again",
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ],
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn"
         ],
         "type": "object"
       },
@@ -1382,6 +1474,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "pictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
+          },
           "w": {
             "maximum": 1,
             "minimum": 0,
@@ -1401,6 +1497,7 @@
         "required": [
           "id",
           "assetId",
+          "pictureVersion",
           "x",
           "y",
           "w",
@@ -1761,6 +1858,10 @@
           "longitude": {
             "type": "number"
           },
+          "pictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
+          },
           "place": {
             "description": "Its photos are the timeline’s under this `place`",
             "example": "12.2048.1361_2049.1361",
@@ -1772,7 +1873,8 @@
           "latitude",
           "longitude",
           "count",
-          "assetId"
+          "assetId",
+          "pictureVersion"
         ],
         "type": "object"
       },
@@ -2187,6 +2289,10 @@
             "nullable": true,
             "type": "string"
           },
+          "faceVersion": {
+            "description": "The `pictureVersion` of the photo that face is on; 0 without one",
+            "type": "integer"
+          },
           "firstName": {
             "nullable": true,
             "type": "string"
@@ -2229,6 +2335,7 @@
           "documentCount",
           "photoCount",
           "faceId",
+          "faceVersion",
           "userId"
         ],
         "type": "object"
@@ -2306,6 +2413,10 @@
             "nullable": true,
             "type": "string"
           },
+          "faceVersion": {
+            "description": "The `pictureVersion` of the photo that face is on; 0 without one",
+            "type": "integer"
+          },
           "firstName": {
             "nullable": true,
             "type": "string"
@@ -2360,6 +2471,7 @@
           "documentCount",
           "photoCount",
           "faceId",
+          "faceVersion",
           "userId",
           "suggestedCount",
           "birthSurname",
@@ -3175,11 +3287,16 @@
                 "month": {
                   "example": "2024-03",
                   "type": "string"
+                },
+                "pictureVersion": {
+                  "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+                  "type": "integer"
                 }
               },
               "required": [
                 "month",
-                "assetId"
+                "assetId",
+                "pictureVersion"
               ],
               "type": "object"
             },
@@ -3192,6 +3309,10 @@
                   "format": "uuid",
                   "type": "string"
                 },
+                "pictureVersion": {
+                  "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+                  "type": "integer"
+                },
                 "year": {
                   "example": "2024",
                   "type": "string"
@@ -3199,7 +3320,8 @@
               },
               "required": [
                 "year",
-                "assetId"
+                "assetId",
+                "pictureVersion"
               ],
               "type": "object"
             },
@@ -3249,6 +3371,10 @@
           },
           "originalName": {
             "type": "string"
+          },
+          "pictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
           },
           "sortAt": {
             "description": "Capture time, else file date, else upload time (the last two at UTC)",
@@ -3308,7 +3434,8 @@
           "canDelete",
           "visibility",
           "canChangeVisibility",
-          "favorite"
+          "favorite",
+          "pictureVersion"
         ],
         "type": "object"
       },
@@ -4911,6 +5038,126 @@
         ]
       }
     },
+    "/api/v1/assets/{id}/edits": {
+      "get": {
+        "operationId": "getAssetEdits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edits"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "How a picture is turned; asked again while a turned copy is being made",
+        "tags": [
+          "assets"
+        ]
+      },
+      "put": {
+        "operationId": "setAssetEdits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edits"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Turn a photo or an image document for everyone who sees it",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
     "/api/v1/assets/{id}/faces": {
       "get": {
         "operationId": "listAssetFaces",
@@ -5025,6 +5272,40 @@
         "summary": "Mark a person on a photo by hand",
         "tags": [
           "faces"
+        ]
+      }
+    },
+    "/api/v1/assets/{id}/file": {
+      "get": {
+        "operationId": "getAssetFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned URL served as an attachment"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Redirects to a presigned download of the file shown: a corrected copy, if any",
+        "tags": [
+          "assets"
         ]
       }
     },
@@ -5233,7 +5514,7 @@
             "description": "An error code with params"
           }
         },
-        "summary": "Redirects to a presigned download of the original file",
+        "summary": "Redirects to a presigned download of the original file, as it was uploaded",
         "tags": [
           "assets"
         ]

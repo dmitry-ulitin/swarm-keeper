@@ -94,7 +94,7 @@ describe('GET /faces/groups', () => {
     expect(shown.count).toBe(7);
     expect(shown.faces.map((f) => f.id)).toEqual(best);
     expect(shown.faces[0]).toEqual({
-      ...{ id: ids[1], assetId: expect.any(String) },
+      ...{ id: ids[1], assetId: expect.any(String), pictureVersion: 0 },
       ...{ x: 0.1, y: 0.2, w: 0.4, h: 0.4 },
     });
     // Opened, the group begins with the same ones.
@@ -364,4 +364,17 @@ describe('GET /faces/groups/:key/faces', () => {
       );
     }
   });
+});
+
+it('faces tell the version of their photo’s picture (A8c)', async () => {
+  const a = await newFamily().person();
+  const group = await seedGroup(a);
+  await faces(a, 3, { group });
+  await inFamily(a, (trx) => trx.updateTable('asset').set({ pictureVersion: 4 }).execute());
+  const [first] = (await list(a)).groups;
+  expect(first!.faces.map((f) => f.pictureVersion)).toEqual([4, 4, 4]);
+  const { faces: all } = await ofGroup(a, `g:${group}`);
+  expect(all.map((f) => f.pictureVersion)).toEqual([4, 4, 4]);
+  const photo = (await a.get(`/assets/${all[0]!.assetId}/faces`).expect(200)).body;
+  expect(photo.faces).toMatchObject([{ pictureVersion: 4 }]);
 });

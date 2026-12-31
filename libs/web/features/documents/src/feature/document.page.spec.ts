@@ -3,14 +3,21 @@ import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { AppearanceService, AuthService, UploadHub, provideWebCore } from '@swarm-keeper/web-core';
+import {
+  AppearanceService,
+  AuthService,
+  PictureChanges,
+  PictureTurns,
+  UploadHub,
+  provideWebCore,
+} from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { DocumentDetail } from '../data-access';
 import { PersonInput, TagInput } from '../ui';
 import { DocumentPage } from './document.page';
-import { FEATURE, doc, fileLoader, literalText } from './testing';
+import { FEATURE, FakeTurns, doc, fileLoader, literalText } from './testing';
 
 const detail = (change: Partial<DocumentDetail> = {}): DocumentDetail => ({
   ...doc('d1', {
@@ -26,6 +33,7 @@ const detail = (change: Partial<DocumentDetail> = {}): DocumentDetail => ({
   canChangeVisibility: true,
   canDelete: true,
   canMoveToPhotos: false,
+  edits: null,
   ...change,
 });
 
@@ -37,6 +45,7 @@ async function render(
   TestBed.resetTestingModule();
   const action = new Subject<void>();
   const snack = { open: vi.fn(() => ({ onAction: () => action })) };
+  const turns = new FakeTurns();
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
@@ -46,6 +55,7 @@ async function render(
       fileLoader,
       provideTranslocoScope('documents'),
       { provide: MatSnackBar, useValue: snack },
+      { provide: PictureTurns, useValue: turns },
       { provide: AuthService, useValue: { personal: () => personal } },
     ],
   });
@@ -71,19 +81,19 @@ async function render(
   const el = fixture.nativeElement as HTMLElement;
   const q = <T extends HTMLElement = HTMLElement>(test: string) =>
     el.querySelector<T>(`[data-test="${test}"]`);
-  return { el, q, http, settle, fixture, snack, action, navigate };
+  return { el, q, http, settle, fixture, snack, action, navigate, turns };
 }
 
 describe('DocumentPage', () => {
   it('shows the document read-only for someone who may not edit it', async () => {
-    const { el, q } = await render(detail({ canEdit: false, canDelete: false }));
+    const { el, q } = await render(detail({ canEdit: false, canDelete: false, pictureVersion: 3 }));
     expect(q('doc-title')?.textContent).toContain('Паспорт Ивана');
     expect(el.textContent).toContain('March 2, 1931');
     expect(el.textContent).toContain('Иван');
     expect(q('doc-edit')).toBeNull();
     expect(q('doc-delete')).toBeNull();
     expect(q<HTMLImageElement>('doc-preview')?.getAttribute('src')).toBe(
-      '/api/v1/assets/d1/preview',
+      '/api/v1/assets/d1/preview?v=3',
     );
   });
 
@@ -323,6 +333,113 @@ describe('DocumentPage', () => {
     await settle();
     expect(snack.open).toHaveBeenCalledWith('The family sees it now', 'Undo', { duration: 8000 });
     expect(q('doc-make-private')).not.toBeNull();
+  });
+
+  describe('turning', () => {
+    type Edits = NonNullable<DocumentDetail['edits']>;
+    const still = { wanted: null, failed: false };
+    const upright: Edits = { ...still, turn: 0, pictureVersion: 0, width: 300, height: 200 };
+    const turned: Edits = { ...still, turn: 90, pictureVersion: 1, width: 200, height: 300 };
+    const image = (change: Partial<DocumentDetail> = {}) =>
+      detail({ mime: 'image/jpeg', pageCount: null, edits: upright, ...change });
+    const href = (el: Element | null) => el?.getAttribute('href');
+
+    it('an image one may edit is turned by the button', async () => {
+      const { q, turns, settle } = await render(image());
+      expect(q('doc-turn')?.textContent).toContain('Turn');
+      q('doc-turn')!.click();
+      expect(turns.press).toHaveBeenCalledExactlyOnceWith('d1', upright);
+      q('doc-edit')!.click();
+      await settle();
+      expect(q('doc-turn')).toBeNull();
+    });
+
+    it.each([
+      ['a PDF', { mime: 'application/pdf', edits: null }],
+      ['one of others, for a viewer', { canEdit: false }],
+      ['one still without its preview', { status: 'processing' }],
+    ] as const)('not %s', async (_, change) => {
+      const { q } = await render(image(change));
+      expect(q('doc-title')).not.toBeNull();
+      expect(q('doc-turn')).toBeNull();
+    });
+
+    it('meanwhile the picture is turned inside its frame, and cannot be downloaded', async () => {
+      const { q, turns, settle } = await render(image({ edits: turned, pictureVersion: 1 }));
+      turns.turn('d1', 90);
+      await settle();
+      const picture = q('doc-preview')!;
+      // On its side, 200 by 300 has to be 133 by 200.
+      expect(picture.style.transform).toMatch(/^rotate\(90deg\) scale\(0\.666/);
+      expect(picture.classList).toContain('turning');
+      expect(q('doc-download')?.getAttribute('aria-disabled')).toBe('true');
+      expect(q('doc-download-original')?.getAttribute('aria-disabled')).toBe('true');
+      turns.turn('d1', 180);
+      await settle();
+      expect(picture.style.transform).toBe('rotate(180deg) scale(1)');
+      turns.turn('d1', 0);
+      await settle();
+      expect(picture.style.transform).toBe('');
+      expect(picture.classList).not.toContain('turning');
+    });
+
+    it('then the new picture is there, and the document is read again', async () => {
+      const { q, http, settle } = await render(image({ canMoveToPhotos: true }));
+      TestBed.inject(PictureChanges).tell({ id: 'other', edits: turned });
+      TestBed.inject(PictureChanges).tell({ id: 'd1', edits: turned });
+      await settle();
+      const picture = () => q('doc-preview')?.getAttribute('src');
+      // At once, before the answer.
+      expect(picture()).toBe('/api/v1/assets/d1/preview?v=1');
+      const pending = { status: 'pending', pagesRead: null, pagesWithText: null } as const;
+      http
+        .expectOne('/api/v1/documents/d1')
+        .flush(image({ edits: turned, pictureVersion: 1, size: 5678, text: pending }));
+      await settle();
+      expect(picture()).toBe('/api/v1/assets/d1/preview?v=1');
+      expect(q('doc-text')?.textContent).toContain('Recognizing text…');
+    });
+
+    it('a document that could not be read again stays on the page', async () => {
+      const { q, http, settle } = await render(image());
+      TestBed.inject(PictureChanges).tell({ id: 'd1', edits: turned });
+      await settle();
+      http
+        .expectOne('/api/v1/documents/d1')
+        .flush(null, { status: 500, statusText: 'Internal Server Error' });
+      await settle();
+      expect(q('doc-error')).toBeNull();
+      expect(q('doc-title')?.textContent).toContain('Паспорт Ивана');
+    });
+
+    it('downloads the picture as shown, and the uploaded file when it is another', async () => {
+      const plain = await render(image());
+      expect(href(plain.q('doc-download'))).toBe('/api/v1/assets/d1/file');
+      expect(plain.q('doc-download-original')).toBeNull();
+      const { q } = await render(image({ edits: turned, pictureVersion: 1, canEdit: false }));
+      expect(href(q('doc-download'))).toBe('/api/v1/assets/d1/file?v=1');
+      expect(href(q('doc-download-original'))).toBe('/api/v1/assets/d1/original');
+      expect(q('doc-download-original')?.textContent).toContain('Download original file');
+    });
+
+    it('a copy still being made is waited for; leaving sends the turn at once', async () => {
+      const wanted: Edits = { ...upright, wanted: 90 };
+      const { turns, fixture } = await render(image({ edits: wanted }));
+      expect(turns.follow).toHaveBeenCalledWith('d1', wanted);
+      expect(turns.flush).not.toHaveBeenCalled();
+      fixture.destroy();
+      expect(turns.flush).toHaveBeenCalledExactlyOnceWith('d1');
+    });
+
+    it('says that it failed, and tries again', async () => {
+      const { turns, snack, action } = await render(image());
+      turns.fail('d1');
+      expect(snack.open).toHaveBeenCalledWith("Couldn't turn the picture", 'Retry', {
+        duration: 8000,
+      });
+      action.next();
+      expect(turns.retry).toHaveBeenCalledExactlyOnceWith('d1');
+    });
   });
 
   it('a document that is gone, or never was, says so', async () => {

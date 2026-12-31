@@ -37,6 +37,8 @@ export interface TimelineItem {
   canChangeVisibility: boolean;
   /** The caller's own favorite; never in the trash. */
   favorite: boolean;
+  /** Changes with the picture shown (A8c): goes into the URLs of its previews. */
+  pictureVersion: number;
 }
 
 export interface TimelinePage {
@@ -229,6 +231,7 @@ export function timelineItems(
       'asset.originalName',
       'asset.ownerId',
       'asset.visibility',
+      'asset.pictureVersion',
       sql<string | null>`to_char(asset.taken_at_local, ${LOCAL_TEXT})`.as('takenAtLocal'),
       sql<string>`to_char(asset.sort_at, ${LOCAL_TEXT})`.as('sortAt'),
       isFavorite(ctx).as('favorite'),
@@ -247,6 +250,7 @@ export interface ItemRow {
   sortAt: string;
   originalName: string;
   visibility: string;
+  pictureVersion: number;
   /** Left out where stars are not shown (the trash). */
   favorite?: boolean;
 }
@@ -270,5 +274,6 @@ export function toItem(
     visibility: row.visibility as Visibility,
     canChangeVisibility,
     favorite: row.favorite ?? false,
+    pictureVersion: row.pictureVersion,
   };
 }

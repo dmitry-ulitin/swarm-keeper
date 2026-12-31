@@ -40,7 +40,7 @@ async function render(albums: Album[], personal = false) {
 describe('AddToAlbumDialog', () => {
   it('lists the albums with their counts; picking one closes with it', async () => {
     const { el, close } = await render([
-      anAlbum('a', { title: 'Summer', count: 12, coverAssetId: 'p1' }),
+      anAlbum('a', { title: 'Summer', count: 12, coverAssetId: 'p1', coverPictureVersion: 3 }),
       anAlbum('b', { title: 'Mine', visibility: 'private', count: 1 }),
     ]);
     const options = [...el.querySelectorAll<HTMLElement>('[data-test="add-album-option"]')];
@@ -49,7 +49,7 @@ describe('AddToAlbumDialog', () => {
       'Mine 1 photo',
     ]);
     expect(options[0]?.querySelector('img')?.getAttribute('src')).toBe(
-      '/api/v1/assets/p1/thumb?size=256',
+      '/api/v1/assets/p1/thumb?size=256&v=3',
     );
     expect(options[1]?.querySelector('[data-test="album-private"]')).not.toBeNull();
     options[1]!.click();

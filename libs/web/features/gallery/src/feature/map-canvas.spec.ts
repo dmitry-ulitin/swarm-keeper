@@ -8,7 +8,7 @@ import { type Bounds, MapCanvas, type MapCircle, type MapSpot, type MapView } fr
 import { FakeMap, UI, fileLoader, literalText } from './testing';
 
 const circle = (place: string, change: Partial<MapCircle> = {}): MapCircle => ({
-  ...{ place, latitude: 46, longitude: 9, count: 48, assetId: 'a1' },
+  ...{ place, latitude: 46, longitude: 9, count: 48, assetId: 'a1', pictureVersion: 0 },
   ...change,
 });
 const START: MapView = { zoom: 5, latitude: 46, longitude: 9 };
@@ -91,7 +91,7 @@ describe('MapCanvas', () => {
   it('a circle is a button with a picture and a number, put where it belongs', async () => {
     const { map, all, get } = await render({
       circles: [
-        circle('3.1.1', { count: 1248 }),
+        circle('3.1.1', { count: 1248, pictureVersion: 3 }),
         circle('3.2.2', { assetId: null, longitude: 12 }),
       ],
     });
@@ -99,7 +99,7 @@ describe('MapCanvas', () => {
     expect(first.tagName).toBe('BUTTON');
     expect(first.getAttribute('aria-label')).toBe('1,248 photos and videos');
     expect(first.querySelector('img')?.getAttribute('src')).toBe(
-      '/api/v1/assets/a1/thumb?size=256',
+      '/api/v1/assets/a1/thumb?size=256&v=3',
     );
     expect(first.querySelector('img')?.alt).toBe('');
     expect(first.textContent?.trim()).toBe('1,248');

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { AlbumPage } from '@swarm-keeper/api-client';
-import { TagsApi } from '@swarm-keeper/web-core';
+import { PictureChanges, TagsApi } from '@swarm-keeper/web-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlbumsApi } from './albums-api';
 import { PlaceEdits } from './place-edits';
@@ -390,5 +390,24 @@ describe('AlbumStore', () => {
       store.stretch('a', 'b', false);
       expect(picked(store)).toEqual(new Set(['a', 'b']));
     });
+  });
+
+  it('a turned photo changes in place, and stays selected', async () => {
+    const store = setup();
+    await store.open('x');
+    const [first, second] = store.items();
+    store.toggle('a');
+    const edits = {
+      turn: 90,
+      wanted: null,
+      failed: false,
+      pictureVersion: 1,
+      width: 200,
+      height: 300,
+    } as const;
+    TestBed.inject(PictureChanges).tell({ id: 'a', edits });
+    expect(store.items()[0]).toEqual({ ...first, pictureVersion: 1, width: 200, height: 300 });
+    expect(store.items()[1]).toBe(second);
+    expect(store.selected()).toEqual(new Set(['a']));
   });
 });

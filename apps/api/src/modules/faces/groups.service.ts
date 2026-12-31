@@ -15,6 +15,8 @@ import {
 export interface FaceRef {
   id: string;
   assetId: string;
+  /** The version of the photo's picture. */
+  pictureVersion: number;
   x: number;
   y: number;
   w: number;
@@ -130,7 +132,7 @@ export class GroupsService {
       const rows = await group
         .innerJoin('blobFace', 'blobFace.id', 'face.blobFaceId')
         .select(['face.id', 'face.assetId', 'face.x', 'face.y', 'face.w', 'face.h'])
-        .select(GOODNESS.as('goodness'))
+        .select(['asset.pictureVersion', GOODNESS.as('goodness')])
         .$if(cursor !== null, (q) =>
           q.where(
             sql<boolean>`(-(${GOODNESS}), face.id) > (${-cursor!.goodness}::float8, ${cursor!.id}::uuid)`,
@@ -145,7 +147,9 @@ export class GroupsService {
       }
       const page = rows.slice(0, limit);
       return {
-        faces: page.map(({ id, assetId, x, y, w, h }) => ({ id, assetId, x, y, w, h })),
+        faces: page.map(({ id, assetId, pictureVersion, x, y, w, h }) => ({
+          ...{ id, assetId, pictureVersion, x, y, w, h },
+        })),
         nextCursor: rows.length > limit ? encodeFaceCursor(page[page.length - 1]!) : null,
       };
     });
@@ -224,7 +228,7 @@ export class GroupsService {
             groupedFaces(trx, ctx)
               .innerJoin('blobFace', 'blobFace.id', 'face.blobFaceId')
               .select(['face.id', 'face.assetId', 'face.x', 'face.y', 'face.w', 'face.h'])
-              .select([GROUP.as('groupId'), GOODNESS.as('goodness')])
+              .select(['asset.pictureVersion', GROUP.as('groupId'), GOODNESS.as('goodness')])
               .as('face'),
           )
           .innerJoin('page', 'page.id', 'face.groupId')
@@ -242,7 +246,9 @@ export class GroupsService {
           .select([
             'groupId',
             sql<FaceRef[]>`json_agg(json_build_object('id', id, 'assetId', asset_id,
-              'x', x, 'y', y, 'w', w, 'h', h) order by place)`.as('faces'),
+              'pictureVersion', picture_version, 'x', x, 'y', y, 'w', w, 'h', h) order by place)`.as(
+              'faces',
+            ),
           ]),
       )
       .selectFrom('totals')

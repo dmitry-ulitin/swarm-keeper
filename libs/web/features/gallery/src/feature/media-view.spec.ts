@@ -8,7 +8,7 @@ import { type MediaItem, MediaView } from '../ui';
 import { fileLoader } from './testing';
 
 const photo = (id: string, label = `${id}.jpg`): MediaItem => ({
-  ...{ id, kind: 'photo', video: null, label },
+  ...{ id, kind: 'photo', video: null, label, pictureVersion: 0 },
 });
 const original = (id: string) => `/api/v1/assets/${id}/original`;
 const PLACE = { left: -400, top: -300, width: 1800, height: 1200 };
@@ -19,6 +19,8 @@ const PLACE = { left: -400, top: -300, width: 1800, height: 1200 };
     [item]="item()"
     [place]="place()"
     [original]="original()"
+    [stage]="{ width: 1000, height: 500 }"
+    [angle]="angle()"
     (originalFailed)="failed($event)"
   />`,
 })
@@ -26,6 +28,7 @@ class Host {
   readonly item = signal(photo('a'));
   readonly place = signal<typeof PLACE | null>(null);
   readonly original = signal<string | null>(null);
+  readonly angle = signal(0);
   readonly failed = vi.fn();
 }
 
@@ -66,6 +69,23 @@ describe('MediaView', () => {
     expect(v.image('photo')!.draggable).toBe(false);
   });
 
+  it('is turned on the screen, fitted as it will be', async () => {
+    const v = await setup();
+    const img = v.image('photo')!;
+    Object.defineProperty(img, 'naturalWidth', { value: 1440 });
+    Object.defineProperty(img, 'naturalHeight', { value: 720 });
+    img.dispatchEvent(new Event('load'));
+    v.host.angle.set(90);
+    await v.settle();
+    expect(img.style.transform).toBe('rotate(90deg) scale(0.5)');
+    expect(img.classList).toContain('turning');
+    v.host.angle.set(0);
+    await v.settle();
+    expect(img.style.transform).toBe('');
+    // No way back is shown: the turned picture has just come instead.
+    expect(img.classList).not.toContain('turning');
+  });
+
   it('at a place, both images lie there', async () => {
     const v = await setup();
     v.host.place.set(PLACE);
@@ -76,6 +96,16 @@ describe('MediaView', () => {
       expect([left, top, width, height]).toEqual(['-400px', '-300px', '1800px', '1200px']);
       expect(image.draggable).toBe(false);
     }
+  });
+
+  it('shows the version of the preview it is told, and gives each its own chance', async () => {
+    const { host, image, settle } = await setup();
+    image('photo')!.dispatchEvent(new Event('error'));
+    await settle();
+    expect(image('photo')).toBeNull();
+    host.item.set({ ...photo('a'), pictureVersion: 3 });
+    await settle();
+    expect(image('photo')?.getAttribute('src')).toBe('/api/v1/assets/a/preview?v=3');
   });
 
   it('the original takes the place of the preview once decoded, and keeps it', async () => {

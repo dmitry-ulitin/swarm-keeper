@@ -15,7 +15,14 @@ import {
   sessionFor,
 } from '../identity/testing.js';
 import { peopleKit } from './people.testing.js';
-import { type InitAnswer, putParts, sha256, startArchiveApp, uploadClient } from './testing.js';
+import {
+  type InitAnswer,
+  putParts,
+  sha256,
+  startArchiveApp,
+  uploadClient,
+  withCopy,
+} from './testing.js';
 import { type TimelineItem, type TimelinePage, TimelineService } from './timeline.service.js';
 import { VerifyUpload } from './verify-upload.js';
 
@@ -188,6 +195,7 @@ describe('timeline routes', () => {
       visibility: 'family',
       canChangeVisibility: true,
       favorite: false,
+      pictureVersion: 0,
     });
   });
 
@@ -741,12 +749,13 @@ describe('timeline routes', () => {
 
   it('pages through the index without sorting the family', async () => {
     const { owner } = await setup();
+    // Many more than the other specs leave behind, or the plan would depend on which of them ran.
     await familyDb.run(owner.ctx, async (trx) => {
       await sql`
         with b as (
           insert into blob (family_id, sha256, size, mime, storage_key)
           select ${owner.ctx.familyId}, md5(g::text || random()::text) || md5(g::text), 1, 'image/jpeg', 'k' || g
-          from generate_series(1, 2000) g returning id
+          from generate_series(1, 10000) g returning id
         )
         insert into asset (family_id, owner_id, blob_id, kind, original_name, taken_at_local)
         select ${owner.ctx.familyId}, ${owner.ctx.userId}, id, 'photo', 'x.jpg',
@@ -780,5 +789,15 @@ describe('timeline routes', () => {
     const month = await explain(500, '2021-05');
     expect(month).toContain('asset_family_timeline_idx');
     expect(month).toMatch(/"Index Cond":"[^"]*sort_at >= [^"]*sort_at < /);
+  });
+
+  it('an item tells the version of its picture (A8c)', async () => {
+    const { owner } = await setup();
+    const [plain, turned] = [await seed(owner), await seed(owner)];
+    await withCopy(app, owner.ctx, turned);
+    const { items } = (await owner.get('/timeline').expect(200)).body as TimelinePage;
+    const versions = Object.fromEntries(items.map((i) => [i.id, i.pictureVersion]));
+    expect(versions).toEqual({ [plain]: 0, [turned]: 1 });
+    expect((await owner.get(`/assets/${turned}`).expect(200)).body.pictureVersion).toBe(1);
   });
 });

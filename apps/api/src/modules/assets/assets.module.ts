@@ -5,6 +5,8 @@ import { AssetsController } from './assets.controller.js';
 import { StorageModule } from '../storage/index.js';
 import { CleanupUploads } from './cleanup-uploads.js';
 import { ExifToolHost } from './media/exiftool.provider.js';
+import { EditsController } from './edits.controller.js';
+import { EditsService } from './edits.service.js';
 import { ExtractText } from './extract-text.js';
 import { facesAreBack } from './face-request.js';
 import { FavoriteController } from './favorite.controller.js';
@@ -16,6 +18,7 @@ import { PDF_RENDERER, PdfjsRenderer } from './media/pdf-renderer.js';
 import { PreviewsController } from './previews.controller.js';
 import { PreviewsService } from './previews.service.js';
 import { ProcessBlob } from './process-blob.js';
+import { RenderEdits } from './render-edits.js';
 import { PurgeExpired } from './trash/purge-expired.js';
 import { PurgeService } from './trash/purge.service.js';
 import { TrashController } from './trash/trash.controller.js';
@@ -63,6 +66,7 @@ class ForIdentityModule {}
     TrashController,
     VisibilityController,
     KindController,
+    EditsController,
     FavoriteController,
   ],
   providers: [
@@ -73,6 +77,7 @@ class ForIdentityModule {}
     ExtractText,
     TextSafetyNet,
     TranscodeVideo,
+    RenderEdits,
     PreviewsService,
     TimelineService,
     TimelineCoversService,
@@ -88,6 +93,7 @@ class ForIdentityModule {}
     PurgeExpired,
     VisibilityService,
     KindService,
+    EditsService,
     FavoriteService,
   ],
   // The exports module builds ZIPs with the same decoders, and parks objects for the sweep.

@@ -8,6 +8,7 @@ import {
   outside,
   placeAt,
   rangeOf,
+  turnScale,
   zoomAt,
 } from './zoom-geometry';
 
@@ -39,6 +40,25 @@ describe('how far a photo is enlarged', () => {
 
   it('a small photo is still enlarged', () => {
     expect(rangeOf(stage, picture, { width: 300, height: 200 }, 1)).toEqual({ full: 1.5, max: 3 });
+  });
+});
+
+describe('how large a photo is while it is turned on the screen', () => {
+  it('as large as it will be: one that fills the stage gets smaller on its side', () => {
+    const wide = { width: 1000, height: 500 };
+    expect(turnScale(wide, { width: 2000, height: 1000 }, 90)).toBe(0.5);
+    expect(turnScale(wide, { width: 2000, height: 1000 }, 270)).toBe(0.5);
+    expect(turnScale(wide, { width: 1000, height: 2000 }, 450)).toBe(2);
+  });
+
+  it('the same in a square stage, and upside down', () => {
+    expect(turnScale({ width: 1000, height: 1000 }, { width: 500, height: 250 }, 90)).toBe(1);
+    expect(turnScale(stage, picture, 180)).toBe(1);
+    expect(turnScale(stage, picture, 360)).toBe(1);
+  });
+
+  it('nothing is known of the stage or the picture yet', () => {
+    expect(turnScale({ width: 0, height: 0 }, picture, 90)).toBe(1);
   });
 });
 

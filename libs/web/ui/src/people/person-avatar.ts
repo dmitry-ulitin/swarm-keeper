@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
+import { faceUrl } from '../tiles/picture-url';
 
 /** The first letters of the first two words that start with a letter, or the first character. */
 export function initialsOf(name: string): string {
@@ -89,13 +90,17 @@ export class PersonAvatar {
   readonly name = input.required<string>();
   /** The face to show for them (`Person.faceId`). */
   readonly faceId = input<string | null>(null);
+  /** The version of the photo it is on (`Person.faceVersion`). */
+  readonly faceVersion = input(0);
   /** As tall as a control, or large for a page about them. */
   readonly size = input<'control' | 'large'>('control');
-  /** This face did not load. */
-  protected readonly broken = linkedSignal({ source: this.faceId, computation: () => false });
-  protected readonly picture = computed(() =>
-    this.faceId() && !this.broken() ? `/api/v1/faces/${this.faceId()}/picture` : null,
-  );
+  private readonly url = computed(() => {
+    const id = this.faceId();
+    return id ? faceUrl(id, this.faceVersion()) : null;
+  });
+  /** This picture did not load. */
+  protected readonly broken = linkedSignal({ source: this.url, computation: () => false });
+  protected readonly picture = computed(() => (this.broken() ? null : this.url()));
   protected readonly initials = computed(() => initialsOf(this.name()));
   protected readonly tone = computed(() => `tone-${backgroundOf(this.personId())}`);
 }

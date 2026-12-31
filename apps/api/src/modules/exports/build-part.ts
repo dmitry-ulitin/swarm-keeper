@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
 import { type DB, FamilyDb, type FamilyContext } from '../../database/index.js';
-import { orphanKeys, visibleAssets } from '../assets/index.js';
+import { orphanKeys, uploadedBlob, visibleAssets } from '../assets/index.js';
 import { memberCan } from '../identity/index.js';
 import { type JobAttempt, JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
@@ -305,7 +305,7 @@ async function readable(
 ): Promise<Map<string, Source>> {
   const base = start.kind === 'departed' ? departedAssets(trx, ctx) : visibleAssets(trx, ctx);
   let q = base
-    .innerJoin('blob', 'blob.id', 'asset.blobId')
+    .innerJoin('blob', (join) => join.on('blob.id', '=', uploadedBlob))
     .select(['asset.id', 'asset.sortAt', 'asset.createdAt', 'blob.storageKey'])
     .where('asset.familyId', '=', ctx.familyId)
     .where(sql<boolean>`asset.id = any(${start.assetIds}::uuid[])`);

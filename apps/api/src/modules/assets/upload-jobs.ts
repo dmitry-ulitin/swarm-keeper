@@ -8,6 +8,8 @@ import {
   PROCESS_BLOB,
   PURGE_TRASH,
   type ProcessBlobJob,
+  RENDER_EDITS,
+  type RenderEditsJob,
   TEXT_SAFETY_NET,
   TRANSCODE_VIDEO,
   type TranscodeVideoJob,
@@ -17,6 +19,7 @@ import {
 import { ExtractText } from './extract-text.js';
 import { TextSafetyNet } from './text-safety-net.js';
 import { ProcessBlob } from './process-blob.js';
+import { RenderEdits } from './render-edits.js';
 import { TranscodeVideo } from './transcode-video.js';
 import { PurgeExpired } from './trash/purge-expired.js';
 import { VerifyUpload } from './verify-upload.js';
@@ -32,6 +35,7 @@ export class UploadJobs implements OnApplicationBootstrap {
     private readonly extractText: ExtractText,
     private readonly textSafetyNet: TextSafetyNet,
     private readonly transcode: TranscodeVideo,
+    private readonly renderEdits: RenderEdits,
     private readonly purgeExpired: PurgeExpired,
   ) {}
 
@@ -60,6 +64,13 @@ export class UploadJobs implements OnApplicationBootstrap {
     await this.jobs.work<ExtractTextJob>(
       EXTRACT_TEXT,
       (job, attempt) => this.extractText.run(job, attempt),
+      { concurrency: 1 },
+    );
+    // A 48 MP photo is about 190 MB decoded: one at a time. On its own queue, as somebody waits for
+    // the turn they asked for, and an import of thousands of photos would hold it up.
+    await this.jobs.work<RenderEditsJob>(
+      RENDER_EDITS,
+      (job, attempt) => this.renderEdits.run(job, attempt),
       { concurrency: 1 },
     );
     await this.jobs.work(CLEANUP_UPLOADS, async () => {

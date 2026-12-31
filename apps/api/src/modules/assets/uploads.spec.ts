@@ -8,7 +8,14 @@ import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { createFamily, createMember, sessionFor } from '../identity/testing.js';
 import { VERIFY_UPLOAD } from './jobs.js';
-import { type InitAnswer, putParts, sha256, startArchiveApp, uploadClient } from './testing.js';
+import {
+  type InitAnswer,
+  putParts,
+  sha256,
+  startArchiveApp,
+  uploadClient,
+  withCopy,
+} from './testing.js';
 
 const MiB = 1024 * 1024;
 
@@ -216,6 +223,50 @@ describe('upload routes', () => {
       trx.selectFrom('upload').select('id').execute(),
     );
     expect(uploadsAfter).toHaveLength(uploadsBefore.length);
+  });
+
+  describe('of a photo turned since (A8c)', () => {
+    async function turned(owner: { id: string }, visibility: 'private' | 'family') {
+      const bytes = randomBytes(10);
+      const who = { familyId, userId: owner.id };
+      const id = await familyDb.run(who, async (trx) => {
+        const blob = await trx
+          .insertInto('blob')
+          .values({
+            ...{ familyId, sha256: sha256(bytes), size: 10, mime: 'image/jpeg' },
+            ...{ storageKey: `test/${sha256(bytes)}`, processingStatus: 'ready' },
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const asset = await trx
+          .insertInto('asset')
+          .values({
+            ...{ familyId, ownerId: owner.id, blobId: blob.id, kind: 'photo' },
+            ...{ originalName: 'x', status: 'ready', visibility },
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return asset.id;
+      });
+      const copy = await withCopy(app, who, id);
+      return { id, uploaded: photo(bytes), copy: { ...photo(bytes), sha256: copy.sha256 } };
+    }
+
+    it('answers "exists" for the uploaded file and for its turned copy', async () => {
+      const { id, uploaded, copy } = await turned(member, 'private');
+      for (const file of [uploaded, copy]) {
+        const res = await client.init(file).expect(200);
+        expect(res.body).toEqual({ status: 'exists', assetId: id, kind: 'photo' });
+      }
+    });
+
+    it('tells nobody else about a private one', async () => {
+      const other = await createMember(db, familyId, 'member');
+      const { uploaded, copy } = await turned(other, 'private');
+      for (const file of [uploaded, copy]) {
+        expect((await client.init(file).expect(201)).body.status).toBe('upload');
+      }
+    });
   });
 
   it('validates the request', async () => {

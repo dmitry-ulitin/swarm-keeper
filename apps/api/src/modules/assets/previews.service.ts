@@ -1,9 +1,10 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
-import { contentDisposition } from './content-disposition.js';
+import { contentDisposition, copyName } from './content-disposition.js';
 import { isUuid } from './ids.js';
 import { IMMUTABLE, URL_SECONDS, presignPicture } from './preview-redirect.js';
+import { uploadedBlob } from './picture-edits.js';
 import { deleteRights } from './trash/rights.js';
 import { inTrash } from './trash/trash.service.js';
 import { visibleAssets } from './visibility.js';
@@ -59,14 +60,32 @@ export class PreviewsService {
    * The original, saved under its original name. `inline` opens a PDF in the browser's own
    * viewer; anything else always downloads, so a mislabelled upload is never rendered.
    */
-  async original(ctx: FamilyContext, assetId: string, inline = false): Promise<string> {
+  original(ctx: FamilyContext, assetId: string, inline = false): Promise<string> {
+    return this.download(ctx, assetId, 'uploaded', inline);
+  }
+
+  /** The file the asset shows, at full size: its corrected copy, or else the original. */
+  file(ctx: FamilyContext, assetId: string): Promise<string> {
+    return this.download(ctx, assetId, 'shown');
+  }
+
+  private async download(
+    ctx: FamilyContext,
+    assetId: string,
+    which: 'uploaded' | 'shown',
+    inline = false,
+  ): Promise<string> {
     if (!isUuid(assetId)) {
       throw notFound('NOT_FOUND');
     }
     const row = await this.familyDb.run(ctx, (trx) =>
       visibleAssets(trx, ctx)
-        .innerJoin('blob', 'blob.id', 'asset.blobId')
-        .select(['blob.storageKey', 'blob.mime', 'asset.originalName'])
+        .innerJoin('blob', (join) =>
+          which === 'shown'
+            ? join.onRef('blob.id', '=', 'asset.blobId')
+            : join.on('blob.id', '=', uploadedBlob),
+        )
+        .select(['blob.storageKey', 'blob.mime', 'asset.originalName', 'asset.originalBlobId'])
         .where('asset.id', '=', assetId)
         .executeTakeFirst(),
     );
@@ -77,7 +96,9 @@ export class PreviewsService {
       expiresIn: URL_SECONDS,
       contentType: row.mime,
       contentDisposition: contentDisposition(
-        row.originalName,
+        which === 'shown' && row.originalBlobId !== null
+          ? copyName(row.originalName, row.mime)
+          : row.originalName,
         inline && row.mime === 'application/pdf' ? 'inline' : 'attachment',
       ),
     });

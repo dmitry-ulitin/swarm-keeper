@@ -12,6 +12,8 @@ import {
   AuthService,
   FacesApi,
   PeopleApi,
+  PictureChanges,
+  PictureTurns,
   TagsApi,
   UnsavedChanges,
   keepUnsaved,
@@ -38,7 +40,7 @@ import { FakePlacesApi, FakeTagsApi } from '../data-access/testing';
 import { LeaveDescriptionDialog } from '../ui';
 import { GALLERY_ROUTES } from './gallery.routes';
 import { PhotoPlacing } from './photo-placing';
-import { FEATURE, UI, anAlbum, fileLoader, literalText } from './testing';
+import { FEATURE, FakeTurns, UI, anAlbum, fileLoader, literalText } from './testing';
 import { ViewerPage } from './viewer.page';
 import { AddToAlbum } from './add-to-album';
 
@@ -59,6 +61,7 @@ const details = (id: string, change: Partial<AssetDetails> = {}): AssetDetails =
   description: null,
   tags: [],
   canDescribe: true,
+  edits: { turn: 0, wanted: null, failed: false, pictureVersion: 0, width: 300, height: 200 },
   takenAt: { local: '2023-07-15T14:32:00.000', offset: 180 },
   fileModifiedAt: null,
   uploadedAt: '2026-12-01T10:00:00.000Z',
@@ -140,10 +143,12 @@ async function open(
     query?: FilterQuery;
     /** The answer to whether to leave what is typed. */
     leave?: boolean;
+    turns?: FakeTurns;
   } = {},
 ) {
   TestBed.resetTestingModule();
   const api = o.api ?? new FakeApi();
+  const turns = o.turns ?? new FakeTurns();
   const undo = new Subject<void>();
   const snack = vi.fn(() => ({ onAction: () => undo, dismiss: vi.fn() }));
   const asked = vi.fn(() => ({ afterClosed: () => of(o.leave ?? false) }));
@@ -224,6 +229,7 @@ async function open(
         },
       ]),
       { provide: ViewerApi, useValue: api },
+      { provide: PictureTurns, useValue: turns },
       { provide: TimelineApi, useValue: api },
       { provide: PRELOAD, useValue: () => undefined },
       // Who is on the photo has tests of its own (viewer-faces.spec.ts).
@@ -277,6 +283,7 @@ async function open(
   };
   return {
     api,
+    turns,
     asked,
     harness,
     router,
@@ -478,7 +485,7 @@ describe('ViewerPage', () => {
       const v = await look();
       expect(v.q('viewer-original')).toBeNull();
       await v.key('+');
-      expect(v.q('viewer-original')?.getAttribute('src')).toBe('/api/v1/assets/b/original');
+      expect(v.q('viewer-original')?.getAttribute('src')).toBe('/api/v1/assets/b/file');
       v.q('viewer-original')!.dispatchEvent(new Event('error'));
       await v.settle();
       expect(v.q('viewer-original')).toBeNull();
@@ -571,7 +578,7 @@ describe('ViewerPage', () => {
   it('shows a photo from its preview and a download link to the original', async () => {
     const v = await open('/photos/b');
     expect(v.q('viewer-photo')?.getAttribute('src')).toBe('/api/v1/assets/b/preview');
-    expect(v.q('viewer-download')?.getAttribute('href')).toBe('/api/v1/assets/b/original');
+    expect(v.q('viewer-download')?.getAttribute('href')).toBe('/api/v1/assets/b/file');
     expect(v.q('viewer')?.getAttribute('role')).toBe('dialog');
     expect(v.q('viewer')?.getAttribute('aria-modal')).toBe('true');
   });
@@ -679,6 +686,145 @@ describe('ViewerPage', () => {
   it('no literal text in templates', () => {
     expect(literalText(`${FEATURE}/viewer.page.html`)).toBe('');
     expect(literalText(`${UI}/media-view.html`)).toBe('');
+  });
+
+  describe('turning', () => {
+    const edits = {
+      turn: 90,
+      wanted: null,
+      failed: false,
+      pictureVersion: 1,
+      width: 200,
+      height: 300,
+    } as const;
+    const turned = { edits, width: 200, height: 300 };
+    const click = async (v: Awaited<ReturnType<typeof open>>, test: string) => {
+      (v.q(test) as HTMLElement).click();
+      await v.settle();
+    };
+    const href = (el: Element | null) => el?.getAttribute('href');
+
+    it('the button and R turn a photo one may describe', async () => {
+      const v = await open('/photos/b');
+      expect(v.q('viewer-turn')?.getAttribute('aria-label')).toBe('Turn');
+      await click(v, 'viewer-turn');
+      expect(v.turns.press).toHaveBeenLastCalledWith('b', details('b').edits);
+      await v.key('r', { code: 'KeyR' });
+      // Wherever R is on the keyboard.
+      await v.key('к', { code: 'KeyR' });
+      expect(v.turns.press).toHaveBeenCalledTimes(3);
+      await v.key('r', { code: 'KeyR', ctrlKey: true });
+      await v.key('r', { code: 'KeyR', altKey: true });
+      await v.key('r', { code: 'KeyR', metaKey: true });
+      await v.key('r', { code: 'KeyR', repeat: true });
+      const field = document.body.appendChild(document.createElement('input'));
+      await v.key('r', { code: 'KeyR' }, field);
+      field.remove();
+      expect(v.turns.press).toHaveBeenCalledTimes(3);
+    });
+
+    it('in More it stays open for the next press', async () => {
+      const v = await open('/photos/b');
+      await v.more();
+      await click(v, 'more-turn');
+      await click(v, 'more-turn');
+      expect(v.turns.press).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['a video', { kind: 'video', video: { status: 'ready' } }],
+      ['one of others, for a viewer', { canDescribe: false }],
+      ['one still without its preview', { width: null, height: null }],
+    ] as const)('not %s', async (_, change) => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = async () => details('b', change);
+      const v = await open('/photos/b', { api });
+      expect(v.q('viewer-turn')).toBeNull();
+      await v.key('r', { code: 'KeyR' });
+      expect(v.turns.press).not.toHaveBeenCalled();
+    });
+
+    it('meanwhile the picture is turned on the screen, and cannot be zoomed or downloaded', async () => {
+      const v = await open('/photos/b');
+      await v.key('+');
+      v.turns.turn('b', 90);
+      await v.settle();
+      expect((v.q('viewer-photo') as HTMLElement).style.transform).toContain('rotate(90deg)');
+      expect(v.q('viewer-original')).toBeNull();
+      expect(v.q('viewer-zoom-in')?.getAttribute('aria-disabled')).toBe('true');
+      expect(v.q('viewer-download')?.getAttribute('aria-disabled')).toBe('true');
+      await v.more();
+      expect(v.q('more-download')?.getAttribute('aria-disabled')).toBe('true');
+    });
+
+    it('then the new picture is there as it is', async () => {
+      const api = new FakeApi();
+      const v = await open('/photos/b', { api });
+      v.turns.turn('b', 90);
+      await v.settle();
+      api.detailsOf['b'] = async () => details('b', turned);
+      v.turns.turn('b', 0);
+      TestBed.inject(PictureChanges).tell({ id: 'b', edits });
+      await v.settle();
+      const photo = v.q('viewer-photo') as HTMLElement;
+      expect(photo.getAttribute('src')).toBe('/api/v1/assets/b/preview?v=1');
+      expect(photo.style.transform).toBe('');
+    });
+
+    it('a turned photo has two files to download', async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = async () => details('b', turned);
+      const v = await open('/photos/b', { api });
+      await click(v, 'viewer-download');
+      const items = [...document.querySelectorAll('.mat-mdc-menu-panel a')];
+      expect(items.map((item) => item.textContent?.trim())).toEqual([
+        'Download',
+        'Download original file',
+      ]);
+      expect(items.map(href)).toEqual(['/api/v1/assets/b/file?v=1', '/api/v1/assets/b/original']);
+    });
+
+    it('More has both too; one nobody turned has a single one', async () => {
+      const api = new FakeApi();
+      api.detailsOf['b'] = async () => details('b', turned);
+      const v = await open('/photos/b', { api });
+      await v.more();
+      expect(href(v.q('more-download'))).toBe('/api/v1/assets/b/file?v=1');
+      expect(href(v.q('more-download-original'))).toBe('/api/v1/assets/b/original');
+      const plain = await open('/photos/c');
+      await plain.more();
+      expect(href(plain.q('more-download'))).toBe('/api/v1/assets/c/file');
+      expect(plain.q('more-download-original')).toBeNull();
+    });
+
+    it('paging on and closing send the turn at once', async () => {
+      const v = await open('/photos/b');
+      expect(v.turns.flush).not.toHaveBeenCalled();
+      await v.key('ArrowRight');
+      expect(v.turns.flush.mock.calls).toEqual([['b']]);
+      await v.key('Escape');
+      expect(v.turns.flush.mock.calls).toEqual([['b'], ['c']]);
+    });
+
+    it('a photo whose copy is still being made is waited for', async () => {
+      const api = new FakeApi();
+      const wanted = { ...details('b').edits, wanted: 90 } as const;
+      api.detailsOf['b'] = async () => details('b', { edits: wanted });
+      const v = await open('/photos/b', { api });
+      expect(v.turns.follow).toHaveBeenCalledWith('b', wanted);
+    });
+
+    it('says that it failed, and tries again', async () => {
+      const v = await open('/photos/b');
+      v.turns.turn('b', 90);
+      v.turns.fail('b');
+      await v.settle();
+      expect(v.snack).toHaveBeenCalledWith("Couldn't turn the picture", 'Try again', {
+        duration: 8000,
+      });
+      v.undo.next();
+      expect(v.turns.retry).toHaveBeenCalledExactlyOnceWith('b');
+    });
   });
 
   describe('visibility', () => {

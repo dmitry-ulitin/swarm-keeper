@@ -1,5 +1,5 @@
 import type { SchemaObject } from '@nestjs/swagger';
-import { ref } from '../assets/index.js';
+import { ref, PICTURE_VERSION } from '../assets/index.js';
 import { MAX_FACES, MIN_SIDE } from './target-input.js';
 
 const uuid: SchemaObject = { type: 'string', format: 'uuid' };
@@ -18,8 +18,16 @@ export const FACES_SCHEMAS: Record<string, SchemaObject> = {
   FaceRef: {
     type: 'object',
     description: 'A face and its place on the upright photo, in fractions of its sides',
-    required: ['id', 'assetId', 'x', 'y', 'w', 'h'],
-    properties: { id: uuid, assetId: uuid, x: side, y: side, w: side, h: side },
+    required: ['id', 'assetId', 'pictureVersion', 'x', 'y', 'w', 'h'],
+    properties: {
+      id: uuid,
+      assetId: uuid,
+      pictureVersion: { type: 'integer', description: PICTURE_VERSION },
+      x: side,
+      y: side,
+      w: side,
+      h: side,
+    },
   },
   FaceGroup: {
     type: 'object',

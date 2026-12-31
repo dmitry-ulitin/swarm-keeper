@@ -140,6 +140,7 @@ pnpm family:list                                                          famili
 - Bytes are stored only in S3-compatible storage, behind the `BlobStorage` interface.
 - A `blob` holds one file's bytes per family (unique on `family_id, sha256`); an `asset` is one owner's record pointing to it.
 - Originals are immutable; derivatives can always be regenerated.
+- `asset.blob_id` is the file shown. The uploaded one is `coalesce(original_blob_id, blob_id)`, read through `uploadedBlob` (`assets/picture-edits.ts`); a corrected copy is always made from it. A URL of a picture carries its `pictureVersion`: make it with `pictureUrl`/`previewUrl`.
 - Clients upload directly via presigned URLs and multipart.
 - The "already exists" answer may consider only the user's own assets and the family's shared assets. It must never reveal that someone else's private file has the same bytes.
 - Previews are served through stable URLs (`/assets/:id/thumb?size=256|512`) that answer with a 302 to a presigned URL.

@@ -1,7 +1,16 @@
 import { type Transaction, sql } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
 import { visibleAlbums } from '../albums/index.js';
-import { LOCAL_TEXT, placed } from '../assets/index.js';
+import {
+  LOCAL_TEXT,
+  type PictureEdits,
+  between,
+  editsOf,
+  placed,
+  turnBox,
+  turnOf,
+  uploadedBlob,
+} from '../assets/index.js';
 import type { ArchiveKind } from './export-view.js';
 
 /**
@@ -32,8 +41,13 @@ export interface Sidecar {
   tags: string[];
   /** Who the document is about, or whose names are confirmed on the photo. */
   people: string[];
-  /** The photo's confirmed faces, from left to right; places are fractions of the upright picture. */
+  /**
+   * The photo's confirmed faces, from left to right; places are fractions of the upright picture
+   * in the file beside this one, without `edits`.
+   */
   faces: { name: string; x: number; y: number; w: number; h: number }[];
+  /** What the archive shows differently from the file: turned so many degrees clockwise (A8c). */
+  edits: PictureEdits | null;
   document: { title: string; date: string | null } | null;
 }
 
@@ -50,7 +64,7 @@ export async function sidecars(
   const among = (column: string) => sql<boolean>`${sql.ref(column)} = any(${assetIds}::uuid[])`;
   const rows = await trx
     .selectFrom('asset')
-    .leftJoin('photoMeta', 'photoMeta.blobId', 'asset.blobId')
+    .leftJoin('photoMeta', (join) => join.on('photoMeta.blobId', '=', uploadedBlob))
     .leftJoin('assetPlace', 'assetPlace.assetId', 'asset.id')
     .leftJoin('documentMeta', 'documentMeta.assetId', 'asset.id')
     .leftJoin('user', 'user.id', 'asset.ownerId')
@@ -65,6 +79,7 @@ export async function sidecars(
       'asset.createdAt',
       'asset.visibility',
       'asset.description',
+      'asset.edits',
       'user.name as uploader',
       'assetPlace.assetId as placedByHand',
       'photoMeta.altitude',
@@ -115,14 +130,14 @@ export async function sidecars(
     .where(among('face.assetId'))
     .where('face.state', '=', 'named')
     .where('asset.kind', '=', 'photo')
-    .select(['face.assetId', 'person.name', 'face.x', 'face.y', 'face.w', 'face.h'])
-    .orderBy('face.x')
-    .orderBy('face.y')
+    .select(['face.assetId', 'person.name', 'face.x', 'face.y', 'face.w', 'face.h', 'asset.edits'])
     .execute();
   const facesOf = new Map<string, Sidecar['faces']>();
-  for (const { assetId, ...face } of faces) {
+  for (const { assetId, name, edits, ...box } of faces) {
+    const face = { name, ...turnBox(box, between(turnOf(edits), 0)) };
     facesOf.set(assetId, [...(facesOf.get(assetId) ?? []), face]);
   }
+  for (const found of facesOf.values()) found.sort((a, b) => a.x - b.x || a.y - b.y);
   const [albumsOf, tagsOf, peopleOf] = [
     grouped(albums),
     grouped(tags),
@@ -161,6 +176,7 @@ export async function sidecars(
         tags: tagsOf.get(row.id) ?? [],
         people: [...new Set(peopleOf.get(row.id))],
         faces: facesOf.get(row.id) ?? [],
+        edits: editsOf(turnOf(row.edits)),
         document: row.title === null ? null : { title: row.title, date: row.documentDate },
       },
     ]),

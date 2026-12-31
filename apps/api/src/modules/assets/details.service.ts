@@ -4,6 +4,7 @@ import { type FamilyContext, FamilyDb } from '../../database/index.js';
 import { placed } from './asset-place.js';
 import { describeRights, mayDescribe } from './describe-rights.js';
 import { isUuid } from './ids.js';
+import { type Edits, toEdits } from './picture-edits.js';
 import { MAX_LEVEL, cellsText } from './place-cells.js';
 import { type PlaceName, placeName } from './place-names.js';
 import { tagNames } from './tag-names.js';
@@ -64,8 +65,10 @@ export interface AssetDetails {
   description: string | null;
   /** By name, any case. */
   tags: string[];
-  /** Whether the caller may change the description and tags. */
+  /** Whether the caller may change the description and tags, and turn a photo. */
   canDescribe: boolean;
+  /** How its picture is turned. */
+  edits: Edits;
 }
 
 /** The assets just before (newer) and after (older) one, in timeline order. */
@@ -112,6 +115,10 @@ export class DetailsService {
           'asset.fileModifiedAt',
           'asset.createdAt',
           'asset.description',
+          'asset.edits',
+          'asset.editsWanted',
+          'asset.editsError',
+          'asset.pictureVersion',
           'user.name as uploader',
           'blob.mime',
           'blob.size',
@@ -188,6 +195,7 @@ export class DetailsService {
       description: row.description,
       tags: row.tags,
       canDescribe: mayDescribe(ctx, describing, row),
+      edits: toEdits(row),
     };
   }
 

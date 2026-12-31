@@ -47,6 +47,7 @@ export interface DocumentBody {
   pageCount: number | null;
   mime: string;
   createdAt: string;
+  pictureVersion: number;
   originalName?: string;
   size?: number;
   canEdit?: boolean;

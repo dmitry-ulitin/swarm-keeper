@@ -281,6 +281,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/assets/{id}/edits': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** How a picture is turned; asked again while a turned copy is being made */
+    get: operations['getAssetEdits'];
+    /** Turn a photo or an image document for everyone who sees it */
+    put: operations['setAssetEdits'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/{id}/faces': {
     parameters: {
       query?: never;
@@ -293,6 +311,23 @@ export interface paths {
     put?: never;
     /** Mark a person on a photo by hand */
     post: operations['markFace'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{id}/file': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Redirects to a presigned download of the file shown: a corrected copy, if any */
+    get: operations['getAssetFile'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -323,7 +358,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Redirects to a presigned download of the original file */
+    /** Redirects to a presigned download of the original file, as it was uploaded */
     get: operations['getAssetOriginal'];
     put?: never;
     post?: never;
@@ -1476,6 +1511,8 @@ export interface components {
        * @description The chosen cover if the caller sees it, else the first photo added that they see
        */
       coverAssetId: string | null;
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      coverPictureVersion: number;
       /** Format: date-time */
       createdAt: string;
       /** Format: uuid */
@@ -1561,6 +1598,7 @@ export interface components {
       /** @description What people wrote about it; plain text with line breaks */
       description: string | null;
       durationMs: number | null;
+      edits: components['schemas']['Edits'];
       /** @description The caller’s own favorite */
       favorite: boolean;
       /** Format: date-time */
@@ -1587,7 +1625,7 @@ export interface components {
         region: components['schemas']['PlaceName'] | null;
         town: components['schemas']['PlaceName'] | null;
       } | null;
-      /** @description Bytes of the original */
+      /** @description Bytes of the file shown */
       size: number;
       /** @description By name, any case */
       tags: string[];
@@ -1672,6 +1710,8 @@ export interface components {
       canEdit: boolean;
       /** @description The owner’s image documents */
       canMoveToPhotos: boolean;
+      /** @description How its picture is turned; null for a PDF */
+      edits: components['schemas']['Edits'] | null;
       originalName: string;
       size: number;
       text: components['schemas']['DocumentText'];
@@ -1721,6 +1761,8 @@ export interface components {
         id: string;
         name: string;
       }[];
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      pictureVersion: number;
       /** @enum {string} */
       status: 'processing' | 'ready' | 'failed';
       /** @description By name, any case */
@@ -1746,6 +1788,31 @@ export interface components {
        * @enum {string|null}
        */
       status: 'pending' | 'ready' | 'failed' | null;
+    };
+    Edits: {
+      /** @description The last copy asked for could not be made */
+      failed: boolean;
+      height: number | null;
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      pictureVersion: number;
+      /**
+       * @description Degrees clockwise from the uploaded file, of the picture shown
+       * @enum {integer}
+       */
+      turn: 0 | 90 | 180 | 270;
+      /**
+       * @description The turn a copy is being made for
+       * @enum {integer|null}
+       */
+      wanted: 0 | 90 | 180 | 270 | null;
+      width: number | null;
+    };
+    EditsInput: {
+      /**
+       * @description The whole turn, clockwise from the uploaded file; 0 shows that file again
+       * @enum {integer}
+       */
+      turn: 0 | 90 | 180 | 270;
     };
     EmptyResult: {
       /** @description How many items were deleted for good */
@@ -1897,6 +1964,8 @@ export interface components {
       h: number;
       /** Format: uuid */
       id: string;
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      pictureVersion: number;
       w: number;
       x: number;
       y: number;
@@ -2003,6 +2072,8 @@ export interface components {
       count: number;
       latitude: number;
       longitude: number;
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      pictureVersion: number;
       /**
        * @description Its photos are the timeline’s under this `place`
        * @example 12.2048.1361_2049.1361
@@ -2125,6 +2196,8 @@ export interface components {
        * @description The face to show for them, on a photo the caller sees: `/faces/:id/picture`
        */
       faceId: string | null;
+      /** @description The `pictureVersion` of the photo that face is on; 0 without one */
+      faceVersion: number;
       firstName: string | null;
       /** Format: uuid */
       id: string;
@@ -2165,6 +2238,8 @@ export interface components {
        * @description The face to show for them, on a photo the caller sees: `/faces/:id/picture`
        */
       faceId: string | null;
+      /** @description The `pictureVersion` of the photo that face is on; 0 without one */
+      faceVersion: number;
       firstName: string | null;
       /** Format: uuid */
       id: string;
@@ -2406,10 +2481,14 @@ export interface components {
         assetId: string;
         /** @example 2024-03 */
         month: string;
+        /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+        pictureVersion: number;
       }[];
       years: {
         /** Format: uuid */
         assetId: string;
+        /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+        pictureVersion: number;
         /** @example 2024 */
         year: string;
       }[];
@@ -2431,6 +2510,8 @@ export interface components {
        */
       kind: 'photo' | 'video' | 'document';
       originalName: string;
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      pictureVersion: number;
       /**
        * @description Capture time, else file date, else upload time (the last two at UTC)
        * @example 2024-03-01T10:00:00.000
@@ -3473,6 +3554,97 @@ export interface operations {
       };
     };
   };
+  getAssetEdits: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Edits'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  setAssetEdits: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditsInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Edits'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
   listAssetFaces: {
     parameters: {
       query?: never;
@@ -3544,6 +3716,35 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ApiError'];
         };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getAssetFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to a presigned URL served as an attachment */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description An error code with params */
       404: {

@@ -13,10 +13,15 @@ import { readAfterUploads } from './read-after-uploads';
 import { TimelineApi } from './timeline-api';
 import { type FilterQuery, type TimelineFilter, filterQuery } from './timeline-filter';
 
+interface Cover {
+  assetId: string;
+  pictureVersion: number;
+}
+
 interface OverviewState {
   months: TimelineMonth[];
   /** The asset whose preview stands for a year (`YYYY`) or a month (`YYYY-MM`). */
-  covers: ReadonlyMap<string, string>;
+  covers: ReadonlyMap<string, Cover>;
   /** The filter the counts belong to. */
   shown: TimelineFilter | null;
   /** The counts have been read. */
@@ -27,7 +32,7 @@ interface OverviewState {
   coversError: boolean;
 }
 
-const NO_COVERS: ReadonlyMap<string, string> = new Map();
+const NO_COVERS: ReadonlyMap<string, Cover> = new Map();
 
 const initial: OverviewState = {
   months: [],
@@ -38,10 +43,10 @@ const initial: OverviewState = {
   coversError: false,
 };
 
-const byKey = ({ years, months }: TimelineCovers): ReadonlyMap<string, string> =>
+const byKey = ({ years, months }: TimelineCovers): ReadonlyMap<string, Cover> =>
   new Map([
-    ...years.map(({ year, assetId }) => [year, assetId] as const),
-    ...months.map(({ month, assetId }) => [month, assetId] as const),
+    ...years.map(({ year, ...cover }) => [year, cover] as const),
+    ...months.map(({ month, ...cover }) => [month, cover] as const),
   ]);
 
 /** The years and months of the archive that match a filter, with their covers. */
@@ -82,7 +87,7 @@ export const OverviewStore = signalStore(
     }
 
     async function takeCovers(
-      asked: Promise<ReadonlyMap<string, string> | null>,
+      asked: Promise<ReadonlyMap<string, Cover> | null>,
       mine: number,
     ): Promise<void> {
       const covers = await asked;

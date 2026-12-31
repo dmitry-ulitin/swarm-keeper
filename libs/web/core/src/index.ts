@@ -35,6 +35,9 @@ export {
 } from './people/faces-api';
 export { PeopleApi, peopleResource } from './people/people-api';
 export { TagsApi, allTagsResource } from './tags/tags-api';
+export { type PictureChange, PictureChanges } from './pictures/picture-changes';
+export { PICTURE_LOADER, PictureTurns } from './pictures/picture-turns';
+export { previewUrl } from './pictures/preview-url';
 export { provideWebCore } from './provide-web-core';
 export { type MayLeave, UnsavedChanges, keepUnsaved } from './unsaved-changes';
 export { DownloadHub, type DownloadTarget } from './download-hub';

@@ -13,6 +13,7 @@ import {
   placeName,
   placed,
   resolveFilter,
+  pictureVersions,
 } from '../assets/index.js';
 import { type Bounds, latitudeOf, longitudeOf, tightest } from './bounds.js';
 import { type Cell, type Circle, toCircles } from './circles.js';
@@ -23,6 +24,11 @@ export interface MapSummary {
   placed: number;
   unplaced: number;
   bounds: Bounds | null;
+}
+
+/** A circle, and the version of the picture on it; 0 without one. */
+export interface MapCircle extends Circle {
+  pictureVersion: number;
 }
 
 export interface MapPlace {
@@ -64,7 +70,7 @@ export class MapService {
     });
   }
 
-  circles(ctx: FamilyContext, query: AreaQuery & FilterQuery): Promise<{ circles: Circle[] }> {
+  circles(ctx: FamilyContext, query: AreaQuery & FilterQuery): Promise<{ circles: MapCircle[] }> {
     const { zoom, level, columns, rows: across } = parseArea(query);
     const asked = parseFilter(query);
     return this.familyDb.run(ctx, async (trx) => {
@@ -81,7 +87,17 @@ export class MapService {
         where (${sql.join(inColumns, sql` or `)})
           and y24 between ${across.from}::int and ${across.to}::int
         group by 1, 2`.execute(trx);
-      return { circles: toCircles(rows, zoom) };
+      const circles = toCircles(rows, zoom);
+      const versions = await pictureVersions(
+        trx,
+        circles.flatMap(({ assetId }) => assetId ?? []),
+      );
+      return {
+        circles: circles.map((circle) => ({
+          ...circle,
+          pictureVersion: versions.get(circle.assetId ?? '') ?? 0,
+        })),
+      };
     });
   }
 

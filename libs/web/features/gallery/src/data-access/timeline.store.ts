@@ -12,6 +12,7 @@ import {
   type Gathered,
   NO_PICKS,
   type Picks,
+  PictureChanges,
   UploadHub,
   dropPicks,
   pickRange,
@@ -39,10 +40,12 @@ import {
   dropItems,
   mergeSummary,
   patchItems,
+  patchPicture,
   placeItem,
   reconcileSelection,
   replaceItems,
   monthOf,
+  withPicture,
 } from './timeline-months';
 import { WordChanges } from './word-changes';
 
@@ -437,6 +440,14 @@ export const TimelineStore = signalStore(
         ),
       });
     }
+
+    /** A photo was turned: it keeps its place, in the selection too. */
+    inject(PictureChanges).listen((change) => {
+      patchState(store, {
+        months: patchPicture(store.months(), change),
+        chosen: new Map([...store.chosen()].map(([id, item]) => [id, withPicture(item, change)])),
+      });
+    });
 
     /**
      * Sets `visibility` on the loaded items among `ids`; others are ignored. A timeline of private

@@ -29,6 +29,8 @@ export interface PersonSummary {
   photoCount: number;
   /** The face shown for them, always on a photo the caller sees and with a picture. */
   faceId: string | null;
+  /** The `pictureVersion` of the photo that face is on; 0 without one. */
+  faceVersion: number;
   /** The account the card belongs to, while it is a member of the family. */
   userId: string | null;
 }
@@ -304,6 +306,10 @@ export class PeopleService {
     const named = photoFaces(trx, ctx)
       .where('face.state', '=', 'named')
       .where('face.personId', 'is not', null);
+    /** Of the largest face with a picture. */
+    const largest = (of: string) =>
+      sql`(array_agg(${sql.ref(of)} order by face.w * face.h desc, face.id)
+        filter (where ${HAS_PICTURE}))[1]`;
     // Everybody's at once: person by person it took half a second in a family of 50,000 photos.
     // One photo may have somebody twice: a collage, a mirror.
     const photos = named
@@ -311,13 +317,12 @@ export class PeopleService {
       .select([
         'face.personId',
         sql<number>`count(distinct asset.id)::int`.as('count'),
-        sql<string | null>`(array_agg(face.id order by face.w * face.h desc, face.id)
-          filter (where ${HAS_PICTURE}))[1]`.as('largestFace'),
+        largest('face.id').$castTo<string | null>().as('largestFace'),
+        largest('asset.pictureVersion').$castTo<number | null>().as('largestVersion'),
       ])
       .as('photos');
     // Nothing when the caller does not see it, it has no picture, or it names somebody else now.
     const chosen = named
-      .select('face.id')
       .where('face.personId', '=', PERSON)
       .where('face.id', '=', sql.ref<string>('person.faceId'))
       .where(HAS_PICTURE);
@@ -341,7 +346,12 @@ export class PeopleService {
           where ap.person_id = person.id and a.kind = 'document' and a.deleted_at is null
           and (a.owner_id = ${ctx.userId}::uuid or a.visibility = 'family'))`.as('documentCount'),
         sql<number>`coalesce(photos.count, 0)`.as('photoCount'),
-        sql<string | null>`coalesce((${chosen}), photos.largest_face)`.as('faceId'),
+        sql<string | null>`coalesce((${chosen.select('face.id')}), photos.largest_face)`.as(
+          'faceId',
+        ),
+        sql<number>`coalesce((${chosen.select('asset.pictureVersion')}), photos.largest_version, 0)`.as(
+          'faceVersion',
+        ),
         'member.userId',
       ])
       .orderBy(sql`lower(person.name)`)

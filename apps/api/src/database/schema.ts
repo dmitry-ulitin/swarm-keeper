@@ -69,12 +69,17 @@ export interface Asset {
   deletedAt: Timestamp | null;
   deletedBy: string | null;
   description: string | null;
+  edits: Json | null;
+  editsError: string | null;
+  editsWanted: Json | null;
   familyId: string;
   fileModifiedAt: Timestamp | null;
   id: Generated<string>;
   kind: string;
+  originalBlobId: string | null;
   originalName: string;
   ownerId: string | null;
+  pictureVersion: Generated<number>;
   searchWords: Generated<string | null>;
   sortAt: Generated<string | null>;
   status: Generated<string>;

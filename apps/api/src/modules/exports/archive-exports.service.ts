@@ -8,7 +8,7 @@ import {
 import type { Transaction } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
 import { FamilyDb } from '../../database/index.js';
-import { contentDisposition, visibleAssets } from '../assets/index.js';
+import { contentDisposition, uploadedBlob, visibleAssets } from '../assets/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
@@ -185,7 +185,7 @@ async function files(
 /** The chosen assets as the plan takes them, oldest first. */
 export async function planFiles(assets: ReturnType<typeof visibleAssets>): Promise<PlanFile[]> {
   const rows = await assets
-    .innerJoin('blob', 'blob.id', 'asset.blobId')
+    .innerJoin('blob', (join) => join.on('blob.id', '=', uploadedBlob))
     .select([
       'asset.id',
       'asset.originalName',

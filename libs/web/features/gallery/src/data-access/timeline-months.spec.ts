@@ -6,6 +6,7 @@ import {
   dropItems,
   mergeSummary,
   patchItems,
+  patchPicture,
   placeItem,
   reconcileSelection,
   replaceItems,
@@ -25,6 +26,7 @@ const tile = (id: string, sortAt: string, change: Partial<TimelineItem> = {}): T
   visibility: 'family',
   canChangeVisibility: true,
   favorite: false,
+  pictureVersion: 0,
   ...change,
 });
 const at = (month: string, day: number) => `${month}-${String(day).padStart(2, '0')}T10:00:00.000`;
@@ -188,6 +190,20 @@ describe('items', () => {
     expect(month!.items).toEqual([a, wide]);
     // 3:2 became 3:1.
     expect(month!.ratio).toBeCloseTo(4.5);
+  });
+
+  it('patchPicture gives one item another picture, and its month another height', () => {
+    const [months, december] = [ready('2024-03', a, b), ready('2023-12', c)];
+    const turned = { turn: 90, wanted: null, failed: false } as const;
+    const change = { id: 'b', edits: { ...turned, pictureVersion: 1, width: 200, height: 300 } };
+    const after = patchPicture([months, december], change);
+    expect(after[0]!.items[0]).toBe(a);
+    expect(after[0]!.items[1]).toEqual({ ...b, pictureVersion: 1, width: 200, height: 300 });
+    // 3:2 became 2:3.
+    expect(after[0]!.ratio).toBeCloseTo(1.5 + 2 / 3);
+    expect(after[1]).toBe(december);
+    // A month read since knows it already.
+    expect(patchPicture(after, change)[0]).toBe(after[0]);
   });
 
   it('placeItem moves an item to its new date, within a month and across', () => {

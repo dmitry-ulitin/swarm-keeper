@@ -66,6 +66,13 @@ describe('PersonAvatar', () => {
     expect(img()?.getAttribute('src')).toBe('/api/v1/faces/f2/picture');
   });
 
+  it('asks for the face anew once its photo was turned, also when it had not loaded', async () => {
+    const { img, fail, set } = await render({ faceId: 'f1' });
+    await fail();
+    await set('faceVersion', 1);
+    expect(img()?.getAttribute('src')).toBe('/api/v1/faces/f1/picture?v=1');
+  });
+
   it('never shows the face of one person under the name of another', async () => {
     const { img, set } = await render({ faceId: 'f1' });
     const shown = img();
