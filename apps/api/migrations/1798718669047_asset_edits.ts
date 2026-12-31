@@ -26,11 +26,30 @@ export async function up(db: Kysely<any>): Promise<void> {
   await sql`drop index asset_owner_blob_live_unique`.execute(db);
 }
 
-/** Corrected pictures are shown as they were uploaded again; their copies stay as unused blobs. */
+/**
+ * Corrected pictures are shown as they were uploaded again, with their faces where they are there;
+ * the copies stay as unused blobs.
+ */
 export async function down(db: Kysely<any>): Promise<void> {
+  // The schema owner may be a plain role: forced row security would hide every family's rows, and
+  // which file was uploaded would be lost with the column.
+  await sql`alter table asset no force row level security`.execute(db);
+  await sql`alter table face no force row level security`.execute(db);
+  await sql`
+    update face set
+      x = case turn when 90 then y when 180 then greatest(0, 1 - x - w)
+        else greatest(0, 1 - y - h) end,
+      y = case turn when 90 then greatest(0, 1 - x - w) when 180 then greatest(0, 1 - y - h)
+        else x end,
+      w = case turn when 180 then w else h end,
+      h = case turn when 180 then h else w end
+    from (select id, (edits->>'turn')::int as turn from asset where edits is not null) turned
+    where turned.id = face.asset_id and turn in (90, 180, 270)`.execute(db);
+  await sql`alter table face force row level security`.execute(db);
   await sql`update asset set blob_id = original_blob_id where original_blob_id is not null`.execute(
     db,
   );
+  await sql`alter table asset force row level security`.execute(db);
   await sql`create unique index asset_owner_blob_live_unique on asset (family_id, owner_id, blob_id)
     where deleted_at is null`.execute(db);
   await sql`drop index asset_owner_upload_live_unique`.execute(db);

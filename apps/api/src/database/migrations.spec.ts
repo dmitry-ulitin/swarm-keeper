@@ -182,6 +182,72 @@ describe('migrations', () => {
     await expect(run).rejects.toBe(undo);
   });
 
+  it('shows uploaded files again, faces in their places, as an owner that row security holds back', async () => {
+    const { down } = (await import(
+      new URL('../../migrations/1798718669047_asset_edits.ts', import.meta.url).href
+    )) as { down: (db: unknown) => Promise<void> };
+    const [familyId, userId] = [randomUUID(), randomUUID()];
+    const undo = new Error('undo');
+    // All of it, the role included, is rolled back.
+    const run = db.transaction().execute(async (trx) => {
+      await sql`insert into organization (id, name, slug, created_at)
+        values (${familyId}, 'x', ${familyId}, now())`.execute(trx);
+      await sql`insert into "user" (id, name, email, email_verified, locale, ui_size)
+        values (${userId}, 'x', ${`${userId}@example.test`}, true, 'en', 'compact')`.execute(trx);
+      const blob = async () => {
+        const id = randomUUID();
+        await sql`insert into blob (id, family_id, sha256, size, mime, storage_key)
+          values (${id}, ${familyId}, ${id.replaceAll('-', '').repeat(2)}, 1, 'image/jpeg', ${id})`.execute(
+          trx,
+        );
+        return id;
+      };
+      // One face, where it is on the picture turned by each.
+      const places = [
+        [0, [0.1, 0.15, 0.2, 0.25]],
+        [90, [0.6, 0.1, 0.25, 0.2]],
+        [180, [0.7, 0.6, 0.2, 0.25]],
+        [270, [0.15, 0.7, 0.25, 0.2]],
+      ] as const;
+      const seeded: { id: string; uploaded: string; turn: number }[] = [];
+      for (const [turn, [x, y, w, h]] of places) {
+        const [id, uploaded, copy] = [randomUUID(), await blob(), await blob()];
+        await sql`insert into asset
+          (id, family_id, owner_id, blob_id, original_blob_id, edits, kind, original_name)
+          values (${id}, ${familyId}, ${userId}, ${turn ? copy : uploaded},
+            ${turn ? uploaded : null}, ${turn ? JSON.stringify({ turn }) : null}::jsonb,
+            'photo', 'x.jpg')`.execute(trx);
+        await sql`insert into face (family_id, asset_id, x, y, w, h, source)
+          values (${familyId}, ${id}, ${x}, ${y}, ${w}, ${h}, 'drawn')`.execute(trx);
+        seeded.push({ id, uploaded, turn });
+      }
+      await sql`create role plain_owner`.execute(trx);
+      await sql`grant usage, create on schema public to plain_owner`.execute(trx);
+      for (const table of ['blob', 'asset', 'face']) {
+        await sql.raw(`alter table ${table} owner to plain_owner`).execute(trx);
+      }
+      await sql`set local role plain_owner`.execute(trx);
+      await down(trx);
+      await sql`reset role`.execute(trx);
+      for (const { id, uploaded, turn } of seeded) {
+        const { rows } = await sql<Record<'x' | 'y' | 'w' | 'h', number> & { shown: string }>`
+          select blob_id as shown, x, y, w, h from asset join face on face.asset_id = asset.id
+          where asset.id = ${id}`.execute(trx);
+        const { shown, x, y, w, h } = rows[0]!;
+        expect(shown, `turned by ${turn}`).toBe(uploaded);
+        [x, y, w, h].forEach((side, n) =>
+          expect(side, `turned by ${turn}`).toBeCloseTo(places[0][1][n]!, 5),
+        );
+      }
+      const forced = await sql<{ name: string }>`
+        select relname as name from pg_class
+        where relname in ('asset', 'face') and relforcerowsecurity order by relname`.execute(trx);
+      expect(forced.rows).toEqual([{ name: 'asset' }, { name: 'face' }]);
+      throw undo;
+    });
+    await expect(run).rejects.toBe(undo);
+  });
+
   // Every down undoes its up: all the way down leaves an empty schema, and back up restores it.
   it('rolls every migration back and forward again', async () => {
     const before = await schemaState();
