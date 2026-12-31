@@ -5,10 +5,10 @@ import {
   Injectable,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { Transaction } from 'kysely';
+import { type Transaction, sql } from 'kysely';
 import type { DB, FamilyContext } from '../../database/index.js';
 import { FamilyDb } from '../../database/index.js';
-import { contentDisposition, uploadedBlob, visibleAssets } from '../assets/index.js';
+import { contentDisposition, uploadedBlob, visibleWithPages } from '../assets/index.js';
 import { recordAuditEvent } from '../audit/index.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
@@ -178,28 +178,44 @@ async function files(
   ctx: FamilyContext,
   kind: 'mine' | 'family',
 ): Promise<PlanFile[]> {
-  const seen = visibleAssets(trx, ctx).where('asset.familyId', '=', ctx.familyId);
+  const seen = visibleWithPages(trx, ctx).where('asset.familyId', '=', ctx.familyId);
   return planFiles(kind === 'mine' ? seen.where('asset.ownerId', '=', ctx.userId) : seen);
 }
 
-/** The chosen assets as the plan takes them, oldest first. */
-export async function planFiles(assets: ReturnType<typeof visibleAssets>): Promise<PlanFile[]> {
+/**
+ * The chosen assets as the plan takes them, oldest first; the pages of a document (A8d) together
+ * where it is. A document made of pages is no file of its own: its PDF is made of theirs.
+ */
+export async function planFiles(assets: ReturnType<typeof visibleWithPages>): Promise<PlanFile[]> {
   const rows = await assets
+    .where('asset.pagesVersion', 'is', null)
     .innerJoin('blob', (join) => join.on('blob.id', '=', uploadedBlob))
+    .leftJoin('asset as document', 'document.id', 'asset.pageOf')
+    .leftJoin('documentMeta', 'documentMeta.assetId', 'document.id')
     .select([
       'asset.id',
       'asset.originalName',
       'asset.kind',
       'asset.sortAt',
       'asset.createdAt',
+      'asset.pageOf',
+      'asset.pageNumber',
+      'documentMeta.title',
       'blob.size',
+      sql<number>`(select count(*) from asset other where other.page_of = asset.page_of)::int`.as(
+        'pages',
+      ),
     ])
-    .orderBy('asset.sortAt', 'asc')
-    .orderBy('asset.id', 'asc')
+    .orderBy(sql`coalesce(document.sort_at, asset.sort_at)`, 'asc')
+    .orderBy(sql`coalesce(document.id, asset.id)`, 'asc')
+    .orderBy('asset.pageNumber', 'asc')
     .execute();
-  return rows.map(({ size, createdAt, ...row }) => ({
+  return rows.map(({ size, createdAt, pageOf, pageNumber, title, pages, ...row }) => ({
     ...row,
     createdAt: new Date(createdAt),
     bytes: Number(size),
+    ...(pageOf !== null && {
+      page: { document: pageOf, title: title ?? row.originalName, number: pageNumber!, pages },
+    }),
   }));
 }

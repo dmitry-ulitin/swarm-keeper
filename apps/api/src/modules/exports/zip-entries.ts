@@ -52,6 +52,9 @@ export function cleanName(name: string): string {
   return shorten(clean(name) || 'file');
 }
 
+/** A safe name for a folder: some systems drop the dots at its end, and then do not find it. */
+export const cleanFolder = (name: string): string => cleanName(clean(name).replace(/[.\s]+$/, ''));
+
 /** The ZIP's own name: the album's title, or the day a selection was asked for (UTC). */
 export function exportFileName(o: {
   kind: 'selection' | 'album';
@@ -71,7 +74,18 @@ export class EntryNames {
   /** `companion` names a second entry that goes with the first and must be free as well. */
   take(name: string, companion?: (name: string) => string): string {
     const dot = name.lastIndexOf('.');
-    const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    return dot > 0
+      ? this.free(name.slice(0, dot), name.slice(dot), companion)
+      : this.free(name, '', companion);
+  }
+
+  /** A folder's name: a dot in it begins no extension, so the number goes to its end. */
+  takeFolder(name: string): string {
+    return this.free(name, '');
+  }
+
+  private free(base: string, ext: string, companion?: (name: string) => string): string {
+    const name = `${base}${ext}`;
     const wanted = (candidate: string) =>
       [candidate, ...(companion ? [companion(candidate)] : [])].map((n) => n.toLowerCase());
     let candidate = name;

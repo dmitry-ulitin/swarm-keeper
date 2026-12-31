@@ -7,7 +7,8 @@ const DAY_MS = 86_400_000;
 /**
  * The private files that left the family's sight with their owner, who is no longer a member:
  * the only thing such a person still reaches here, until the day they are erased. What they had
- * put in the trash themselves before leaving is not among them.
+ * put in the trash themselves before leaving is not among them. The pages of a document (A8d) are
+ * among them beside it: they left together.
  */
 export function departedAssets(trx: Transaction<DB>, ctx: FamilyContext, now = new Date()) {
   return trx

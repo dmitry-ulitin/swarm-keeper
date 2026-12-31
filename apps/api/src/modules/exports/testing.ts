@@ -70,7 +70,7 @@ export function storedKit(
     who: Person,
     file: string,
     o: Seed & { mime: string },
-  ): Promise<{ id: string; bytes: Buffer }> => {
+  ): Promise<{ id: string; blobId: string; bytes: Buffer }> => {
     const bytes = await readFile(fixture(file));
     const { id, blobId } = await seed(who, { name: file, size: bytes.length, ...o });
     const blob = await app()
@@ -83,7 +83,7 @@ export function storedKit(
           .executeTakeFirstOrThrow(),
       );
     await app().get<BlobStorage>(BLOB_STORAGE).put(blob.storageKey, bytes, o.mime);
-    return { id, bytes };
+    return { id, blobId, bytes };
   };
 }
 
