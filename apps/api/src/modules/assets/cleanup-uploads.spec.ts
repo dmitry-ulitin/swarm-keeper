@@ -15,7 +15,8 @@ import { sha256, startArchiveApp } from './testing.js';
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
-describe('CleanupUploads', () => {
+// It goes through every family that other specs have left in the database.
+describe('CleanupUploads', { timeout: 60_000 }, () => {
   let app: INestApplication;
   let db: Database;
   let familyDb: FamilyDb;
