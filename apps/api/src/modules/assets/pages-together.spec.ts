@@ -5,11 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Database } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import {
   countPrivateFiles,
   restoreMemberFiles,
   trashPrivateFiles,
-  // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 } from '../identity/member-files.js';
 import { JobsService } from '../jobs/index.js';
 import { type Person, peopleKit } from './people.testing.js';

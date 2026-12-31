@@ -216,9 +216,10 @@ export class DocumentsService {
         .where(documentHasAll(search))
         .leftJoin(bestPage(search).as('best'), (join) => join.onTrue())
         .select([
-          'asset.blobId',
           metadataHasAll(search).as('metadataHasAll'),
           sql<number | null>`best.page`.as('matchPage'),
+          sql<string | null>`best.blob_id`.as('matchBlobId'),
+          sql<number | null>`best.text_page`.as('matchTextPage'),
           sql<number | null>`best.more_pages`.as('morePages'),
         ])
         .orderBy(metadataHasAll(search), 'desc')
@@ -230,14 +231,16 @@ export class DocumentsService {
         .execute();
       const page = rows.slice(0, query.limit);
       const matched = page.flatMap((r) =>
-        r.matchPage === null ? [] : [{ blobId: r.blobId, page: r.matchPage }],
+        r.matchPage === null ? [] : [{ blobId: r.matchBlobId!, page: r.matchTextPage! }],
       );
       const found = await fragments(trx, search, matched);
       return {
         items: page.map((row) => {
           const summary = toSummary(row, ctx);
           const fragment =
-            row.matchPage === null ? undefined : found.get(`${row.blobId}:${row.matchPage}`);
+            row.matchPage === null
+              ? undefined
+              : found.get(`${row.matchBlobId}:${row.matchTextPage}`);
           return fragment
             ? {
                 ...summary,
@@ -320,21 +323,37 @@ export class DocumentsService {
     });
   }
 
+  /** What was read of its file or, of a document made of pages, of all theirs together. */
   private async text(trx: Transaction<DB>, id: string): Promise<DocumentText> {
-    const row = await trx
+    const files = await trx
       .selectFrom('asset')
       .innerJoin('blob', 'blob.id', 'asset.blobId')
-      .select(['blob.textStatus', 'blob.textPages'])
+      .select(['blob.textStatus as status', 'blob.textPages as pages'])
       .select(
         sql<number>`(select count(*) from blob_page_text t
           where t.blob_id = blob.id and btrim(t.text, E' \t\n\r\f') <> '')::int`.as('withText'),
       )
-      .where('asset.id', '=', id)
-      .executeTakeFirstOrThrow();
-    const status = row.textStatus as DocumentText['status'];
-    return status === 'ready'
-      ? { status, pagesRead: row.textPages, pagesWithText: row.withText }
-      : { status, pagesRead: null, pagesWithText: null };
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('asset.id', '=', id), eb('asset.pagesVersion', 'is', null)]),
+          eb('asset.pageOf', '=', id),
+        ]),
+      )
+      .execute();
+    const read = files.filter((file) => file.status === 'ready');
+    if (read.length > 0 && !files.some((file) => file.status === 'pending')) {
+      return {
+        status: 'ready',
+        pagesRead: read.reduce((sum, file) => sum + (file.pages ?? 0), 0),
+        pagesWithText: read.reduce((sum, file) => sum + file.withText, 0),
+      };
+    }
+    const status = files.some((file) => file.status === 'pending')
+      ? 'pending'
+      : files.every((file) => file.status === 'failed')
+        ? 'failed'
+        : null;
+    return { status, pagesRead: null, pagesWithText: null };
   }
 
   /** A live document the caller sees, or the one whose page `id` is, locked by this transaction. */
