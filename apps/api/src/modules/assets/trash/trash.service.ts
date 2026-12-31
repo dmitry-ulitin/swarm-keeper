@@ -79,13 +79,14 @@ const forbidden = (id: string) => new ForbiddenException({ code: 'FORBIDDEN', pa
 
 /**
  * The caller's trash: their own deleted assets and, with `asset:manage`, every deleted family
- * asset. Another member's private asset is never in it.
+ * asset. Another member's private asset is never in it, nor are pages apart from their document.
  */
 export function inTrash(trx: Transaction<DB>, ctx: FamilyContext, manage: boolean) {
   return trx
     .selectFrom('asset')
     .where('asset.familyId', '=', ctx.familyId)
     .where('asset.deletedAt', 'is not', null)
+    .where('asset.pageOf', 'is', null)
     .where((eb) =>
       manage
         ? eb.or([eb('asset.ownerId', '=', ctx.userId), eb('asset.visibility', '=', 'family')])

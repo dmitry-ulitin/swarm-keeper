@@ -79,6 +79,12 @@ export interface Asset {
   originalBlobId: string | null;
   originalName: string;
   ownerId: string | null;
+  pageBefore: Json | null;
+  pageNumber: number | null;
+  pageOf: string | null;
+  pagesVersion: number | null;
+  pdfError: string | null;
+  pdfVersion: number | null;
   pictureVersion: Generated<number>;
   searchWords: Generated<string | null>;
   sortAt: Generated<string | null>;

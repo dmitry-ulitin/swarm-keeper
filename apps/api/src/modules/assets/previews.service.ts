@@ -7,7 +7,7 @@ import { IMMUTABLE, URL_SECONDS, presignPicture } from './preview-redirect.js';
 import { uploadedBlob } from './picture-edits.js';
 import { deleteRights } from './trash/rights.js';
 import { inTrash } from './trash/trash.service.js';
-import { visibleAssets } from './visibility.js';
+import { visibleWithPages } from './visibility.js';
 import type { DerivativeKind } from './media/derivatives.js';
 
 /** A video's URL outlives a long film watched with pauses. */
@@ -31,7 +31,7 @@ export class PreviewsService {
       throw notFound('NOT_FOUND');
     }
     const row = await this.familyDb.run(ctx, async (trx) => {
-      const withDerivative = <Q extends ReturnType<typeof visibleAssets>>(q: Q) =>
+      const withDerivative = <Q extends ReturnType<typeof visibleWithPages>>(q: Q) =>
         q
           .leftJoin('blobDerivative', (join) =>
             join
@@ -41,7 +41,7 @@ export class PreviewsService {
           .select(['asset.status', 'blobDerivative.storageKey'])
           .where('asset.id', '=', assetId)
           .executeTakeFirst();
-      const live = await withDerivative(visibleAssets(trx, ctx));
+      const live = await withDerivative(visibleWithPages(trx, ctx));
       if (live || !kind.startsWith('thumb_')) return live;
       // The Trash screen shows thumbnails of what the caller may restore.
       const { others } = await deleteRights(trx, ctx);
@@ -79,7 +79,7 @@ export class PreviewsService {
       throw notFound('NOT_FOUND');
     }
     const row = await this.familyDb.run(ctx, (trx) =>
-      visibleAssets(trx, ctx)
+      visibleWithPages(trx, ctx)
         .innerJoin('blob', (join) =>
           which === 'shown'
             ? join.onRef('blob.id', '=', 'asset.blobId')
@@ -110,7 +110,7 @@ export class PreviewsService {
       throw notFound('NOT_FOUND');
     }
     const row = await this.familyDb.run(ctx, (trx) =>
-      visibleAssets(trx, ctx)
+      visibleWithPages(trx, ctx)
         .innerJoin('blob', 'blob.id', 'asset.blobId')
         .leftJoin('blobDerivative', (join) =>
           join

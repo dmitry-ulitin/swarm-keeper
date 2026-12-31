@@ -175,6 +175,8 @@ export class VerifyUpload {
           oc
             .expression(sql`family_id, owner_id, (coalesce(original_blob_id, blob_id))`)
             .where('deletedAt', 'is', null)
+            .where('pageOf', 'is', null)
+            .where('pagesVersion', 'is', null)
             .doNothing(),
         )
         .returning('id')

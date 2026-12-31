@@ -12,7 +12,7 @@ import { describeRights, mayDescribe } from './describe-rights.js';
 import { isUuid } from './ids.js';
 import { type Edits, type Turn, editsOf, toEdits, turnOf } from './picture-edits.js';
 import { requestCopy, showPicture } from './show-picture.js';
-import { visibleAssets } from './visibility.js';
+import { visibleWithPages } from './visibility.js';
 
 /** Corrections of one picture (A8c): whoever may describe it turns it, for everyone who sees it. */
 @Injectable()
@@ -48,7 +48,7 @@ export class EditsService {
   ): Promise<void> {
     // Alone: joined to its blob, an asset whose picture changes while it is waited for is not found.
     const asset = isUuid(id)
-      ? await visibleAssets(trx, ctx)
+      ? await visibleWithPages(trx, ctx)
           .where('asset.id', '=', id)
           .select(['asset.ownerId', 'asset.visibility', 'asset.kind', 'asset.status'])
           .select(['asset.edits', 'asset.editsWanted', 'asset.blobId'])
@@ -95,7 +95,7 @@ export class EditsService {
 
   private async read(trx: Transaction<DB>, ctx: FamilyContext, id: string): Promise<Edits> {
     const row = isUuid(id)
-      ? await visibleAssets(trx, ctx)
+      ? await visibleWithPages(trx, ctx)
           .innerJoin('blob', 'blob.id', 'asset.blobId')
           .where('asset.id', '=', id)
           .select(['asset.edits', 'asset.editsWanted', 'asset.editsError', 'asset.pictureVersion'])
