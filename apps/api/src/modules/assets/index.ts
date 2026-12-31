@@ -13,7 +13,7 @@ export {
 } from './describe-rights.js';
 export { tagNames } from './tag-names.js';
 export { contentDisposition, copyName, jpegName } from './content-disposition.js';
-export { PurgeService, orphanKeys } from './trash/purge.service.js';
+export { PurgeService, orphanKeys, purgeAssets } from './trash/purge.service.js';
 export { HEIF_DECODER, type HeifDecoder } from './media/heif-decoder.js';
 export { ExifToolHost } from './media/exiftool.provider.js';
 export { printJpeg } from './media/print-jpeg.js';

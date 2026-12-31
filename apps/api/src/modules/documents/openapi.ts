@@ -155,6 +155,30 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
     required: ['assetIds'],
     properties: { assetIds: { type: 'array', minItems: 2, maxItems: 100, items: uuid } },
   },
+  AddPagesInput: {
+    type: 'object',
+    required: ['assetIds'],
+    properties: {
+      assetIds: { type: 'array', minItems: 1, maxItems: 100, items: uuid },
+      at: {
+        type: 'integer',
+        minimum: 1,
+        description: 'The number the first of them gets; after the last page when left out',
+      },
+    },
+  },
+  PageOrderInput: {
+    type: 'object',
+    required: ['assetIds'],
+    properties: { assetIds: { type: 'array', minItems: 2, maxItems: 100, items: uuid } },
+  },
+  SplitResult: {
+    type: 'object',
+    required: ['assetIds'],
+    properties: {
+      assetIds: { type: 'array', items: uuid, description: 'The pictures, in their order' },
+    },
+  },
   DocumentPage: {
     type: 'object',
     required: ['items', 'nextCursor'],

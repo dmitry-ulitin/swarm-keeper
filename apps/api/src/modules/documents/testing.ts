@@ -8,6 +8,7 @@ import type { Auth } from '../identity/create-auth.js';
 import { startAuthApp } from '../identity/testing.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { type Person, peopleKit } from '../assets/people.testing.js';
+import { AlbumsModule } from '../albums/index.js';
 import { AssetsModule } from '../assets/index.js';
 import { JobsModule } from '../jobs/index.js';
 import { PeopleModule } from '../people/index.js';
@@ -31,6 +32,7 @@ export async function startDocumentsApp(): Promise<{
       DocumentsModule,
       TagsModule,
       PeopleModule,
+      AlbumsModule,
     ],
   });
 }
