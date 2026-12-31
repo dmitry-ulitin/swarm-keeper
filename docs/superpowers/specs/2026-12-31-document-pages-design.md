@@ -1,6 +1,6 @@
 # Documents of several pages (A8d)
 
-**Status:** approved by the owner on December 31, 2026. Plan: `docs/superpowers/plans/2026-12-31-document-pages.md`. Items marked *(call)* are Claude's own decisions, made while writing this down.
+**Status:** built (approved by the owner on December 31, 2026). Plan: `docs/superpowers/plans/2026-12-31-document-pages.md`. Items marked *(call)* are Claude's own decisions, made while writing this down.
 
 ## Why
 

@@ -148,6 +148,7 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 **Documents and people** (A8a) use the `asset` statements; no new resource:
 
 - Making a photo a document, or a document a photo, is for the file's owner only, like its visibility.
+- Joining pictures into a document, and adding, moving and taking out its pages or taking it apart (A8d), is for the owner only, because it changes where their pictures are and who sees them. A page is seen, turned and downloaded by whoever may do so with its document.
 - A family document's title, date, tags and people may be changed by anyone who uploads (`asset:create`, member and above): the family describes its papers together. A private document only by its owner.
 - Adding a person and editing a card takes `asset:create`; everyone, a viewer too, edits their own card. Deleting a card takes `asset:manage`, and saying whose card it is `member:update` (admins and owners); a current member's card cannot be deleted. Every member sees every card whole.
 - A tag is listed to a member only while a photo, video or document they see carries it, so the tags of a private one never show to anyone else: not in lists and counts, suggestions, the filter or an error.
