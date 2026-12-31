@@ -183,9 +183,15 @@ describe('migrations', () => {
   });
 
   it('shows uploaded files again, faces in their places, as an owner that row security holds back', async () => {
-    const { down } = (await import(
-      new URL('../../migrations/1798718669047_asset_edits.ts', import.meta.url).href
-    )) as { down: (db: unknown) => Promise<void> };
+    const downOf = async (name: string) =>
+      (
+        (await import(new URL(`../../migrations/${name}.ts`, import.meta.url).href)) as {
+          down: (db: unknown) => Promise<void>;
+        }
+      ).down;
+    // The later one is undone first, as the migrator does.
+    const later = await downOf('1798732401397_document_pages');
+    const down = await downOf('1798718669047_asset_edits');
     const [familyId, userId] = [randomUUID(), randomUUID()];
     const undo = new Error('undo');
     // All of it, the role included, is rolled back.
@@ -221,12 +227,21 @@ describe('migrations', () => {
           values (${familyId}, ${id}, ${x}, ${y}, ${w}, ${h}, 'drawn')`.execute(trx);
         seeded.push({ id, uploaded, turn });
       }
+      // A document made of pages (A8d) shows its first page's file until it has a PDF.
+      const [joined, first] = [randomUUID(), await blob()];
+      await sql`insert into asset (id, family_id, owner_id, blob_id, kind, original_name, pages_version)
+        values (${joined}, ${familyId}, ${userId}, ${first}, 'document', 'x', 1)`.execute(trx);
+      await sql`insert into asset (family_id, owner_id, blob_id, kind, original_name, page_of,
+          page_number, page_before)
+        values (${familyId}, ${userId}, ${first}, 'page', 'x', ${joined}, 1,
+          '{"kind":"photo","visibility":"private"}')`.execute(trx);
       await sql`create role plain_owner`.execute(trx);
       await sql`grant usage, create on schema public to plain_owner`.execute(trx);
       for (const table of ['blob', 'asset', 'face']) {
         await sql.raw(`alter table ${table} owner to plain_owner`).execute(trx);
       }
       await sql`set local role plain_owner`.execute(trx);
+      await later(trx);
       await down(trx);
       await sql`reset role`.execute(trx);
       for (const { id, uploaded, turn } of seeded) {
