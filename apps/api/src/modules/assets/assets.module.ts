@@ -16,6 +16,7 @@ import { PDF_RENDERER, PdfjsRenderer } from './media/pdf-renderer.js';
 import { PreviewsController } from './previews.controller.js';
 import { PreviewsService } from './previews.service.js';
 import { ProcessBlob } from './process-blob.js';
+import { RenderEdits } from './render-edits.js';
 import { PurgeExpired } from './trash/purge-expired.js';
 import { PurgeService } from './trash/purge.service.js';
 import { TrashController } from './trash/trash.controller.js';
@@ -73,6 +74,7 @@ class ForIdentityModule {}
     ExtractText,
     TextSafetyNet,
     TranscodeVideo,
+    RenderEdits,
     PreviewsService,
     TimelineService,
     TimelineCoversService,

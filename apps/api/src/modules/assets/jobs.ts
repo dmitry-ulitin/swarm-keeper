@@ -1,3 +1,5 @@
+import type { PictureEdits } from './picture-edits.js';
+
 /** pg-boss queues of the assets module. */
 export const VERIFY_UPLOAD = 'asset.verify-upload';
 export const CLEANUP_UPLOADS = 'upload.cleanup';
@@ -28,6 +30,17 @@ export const TRANSCODE_RETRY = { retryLimit: 3, retryBackoff: true, expireInSeco
 export interface TranscodeVideoJob {
   familyId: string;
   blobId: string;
+}
+
+export const RENDER_EDITS = 'asset.render-edits';
+export const RENDER_RETRY = { retryLimit: 3, retryBackoff: true, expireInSeconds: 30 * 60 };
+
+/** The corrected copy of an asset's picture (A8c), stored as the blob `blobId`. */
+export interface RenderEditsJob {
+  familyId: string;
+  assetId: string;
+  blobId: string;
+  edits: PictureEdits;
 }
 
 export const EXTRACT_TEXT = 'asset.extract-text';

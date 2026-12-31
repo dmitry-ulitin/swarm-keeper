@@ -38,6 +38,10 @@ export const turnOf = (edits: unknown): Turn => (edits as PictureEdits | null)?.
 
 export const editsOf = (turn: Turn): PictureEdits | null => (turn === 0 ? null : { turn });
 
+/** Whether these stored edits ask for the same picture. */
+export const sameEdits = (stored: unknown, edits: PictureEdits | null): boolean =>
+  turnOf(stored) === turnOf(edits);
+
 /** What is left to turn by. */
 export const between = (from: Turn, to: Turn): Turn => ((to - from + 360) % 360) as Turn;
 

@@ -8,7 +8,8 @@ import { createFamily } from '../identity/testing.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
 import { JobsService } from '../jobs/index.js';
 import { CleanupUploads } from './cleanup-uploads.js';
-import { PROCESS_BLOB, TRANSCODE_VIDEO } from './jobs.js';
+import { PROCESS_BLOB, RENDER_EDITS, TRANSCODE_VIDEO } from './jobs.js';
+import { requestCopy } from './show-picture.js';
 import { sha256, startArchiveApp } from './testing.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -320,5 +321,49 @@ describe('CleanupUploads', () => {
     expect(await jobsFor(done.id)).toEqual([]);
     expect(await jobsFor(photo.id)).toEqual([]);
     expect(await jobsFor(pending.id)).toEqual([]);
+  });
+
+  it('asks again for a corrected copy whose job was lost', async () => {
+    const f = await createFamily(db);
+    const c: FamilyContext = { familyId: f.familyId, userId: f.ownerId };
+    const photo = (n: number) =>
+      familyDb.run(c, async (trx) => {
+        const blob = await trx
+          .insertInto('blob')
+          .values({
+            ...{ familyId: c.familyId, sha256: sha256(randomBytes(8)), size: 1 },
+            ...{ mime: 'image/jpeg', storageKey: `edits-${n}`, processingStatus: 'ready' },
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return trx
+          .insertInto('asset')
+          .values({
+            ...{ familyId: c.familyId, ownerId: c.userId, blobId: blob.id, kind: 'photo' },
+            ...{ originalName: 'a.jpg', status: 'ready' },
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+      });
+    const [lost, waiting, none] = [await photo(1), await photo(2), await photo(3)];
+    await familyDb.run(c, async (trx) => {
+      await trx
+        .updateTable('asset')
+        .set({ editsWanted: JSON.stringify({ turn: 90 }) })
+        .where('id', '=', lost.id)
+        .execute();
+      await requestCopy(trx, app.get(JobsService), c.familyId, waiting.id, { turn: 180 });
+    });
+    await cleanup.run(now);
+    const jobsFor = async (assetId: string) =>
+      (
+        await sql<{ data: unknown }>`select data from pgboss.job
+          where name = ${RENDER_EDITS} and data->>'assetId' = ${assetId}`.execute(db)
+      ).rows.map((r) => r.data);
+    expect(await jobsFor(lost.id)).toEqual([
+      expect.objectContaining({ familyId: c.familyId, assetId: lost.id, edits: { turn: 90 } }),
+    ]);
+    expect(await jobsFor(waiting.id)).toHaveLength(1);
+    expect(await jobsFor(none.id)).toEqual([]);
   });
 });

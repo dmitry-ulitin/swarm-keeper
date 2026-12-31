@@ -3,7 +3,15 @@ import { sql } from 'kysely';
 import { DATABASE, type Database, FamilyDb, SYSTEM_ACTOR } from '../../database/index.js';
 import { JobsService } from '../jobs/index.js';
 import { BLOB_STORAGE, type BlobStorage, blobKey } from '../storage/index.js';
-import { PROCESS_BLOB, PROCESS_RETRY, TRANSCODE_RETRY, TRANSCODE_VIDEO } from './jobs.js';
+import {
+  PROCESS_BLOB,
+  PROCESS_RETRY,
+  RENDER_EDITS,
+  TRANSCODE_RETRY,
+  TRANSCODE_VIDEO,
+} from './jobs.js';
+import type { PictureEdits } from './picture-edits.js';
+import { requestCopy } from './show-picture.js';
 
 const HOUR = 60 * 60 * 1000;
 /** A pending upload with no activity (init, new part URLs, complete) for this long is abandoned. */
@@ -29,7 +37,8 @@ interface Leftover {
  * gave up fail; reserved objects that a
  * settled upload left without a blob (a delete that failed after verification) are swept; blobs
  * whose processing never finished are queued again; ready videos without a 720p rendition (those
- * from before A4, or whose job was lost) get one queued. Runs family by family, as no one in particular (SYSTEM_ACTOR).
+ * from before A4, or whose job was lost) get one queued; so do corrected copies asked for whose job
+ * was lost. Runs family by family, as no one in particular (SYSTEM_ACTOR).
  */
 @Injectable()
 export class CleanupUploads {
@@ -147,6 +156,27 @@ export class CleanupUploads {
           .execute();
         for (const { id: blobId } of unrendered) {
           await this.jobs.send(trx, TRANSCODE_VIDEO, { familyId, blobId }, TRANSCODE_RETRY);
+        }
+        const unmade = await trx
+          .selectFrom('asset')
+          .select(['id', 'editsWanted'])
+          .where('editsWanted', 'is not', null)
+          .where(({ not, exists }) =>
+            not(
+              exists(
+                sql`(select 1 from pgboss.job where name = ${RENDER_EDITS}
+                  and state in ('created', 'retry', 'active')
+                  and data->>'assetId' = asset.id::text)`,
+              ),
+            ),
+          )
+          .orderBy('id')
+          // One somebody is turning right now is no lost one.
+          .forUpdate()
+          .skipLocked()
+          .execute();
+        for (const { id, editsWanted } of unmade) {
+          await requestCopy(trx, this.jobs, familyId, id, editsWanted as unknown as PictureEdits);
         }
         expired += gone.length;
         return [
