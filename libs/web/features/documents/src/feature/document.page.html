@@ -23,42 +23,53 @@
     </p>
   } @else if (doc(); as doc) {
     <div class="layout" [class.paged]="doc.pages">
-      @if (doc.pages) {
-        <sk-document-pages
-          [doc]="doc"
-          [busy]="busy()"
-          (move)="movePage($event)"
-          (takeOut)="takeOutPage($event)"
-        />
-      } @else {
-        <figure class="page">
-          @if (doc.status === 'ready') {
-            <!-- A picture just turned is loaded already: decoded in step, it comes without a blink. -->
-            <img
-              data-test="doc-preview"
-              alt=""
-              [class.turning]="turned()"
-              [style.transform]="turned()"
-              [attr.decoding]="doc.pictureVersion ? 'sync' : 'async'"
-              [src]="preview()"
-            />
-          } @else {
-            <div class="placeholder">
-              <span class="format">
-                <mat-icon [svgIcon]="isPdf() ? 'picture_as_pdf' : 'image'" aria-hidden="true" />
-              </span>
-              <p data-test="doc-status">
-                {{
-                  (doc.status === 'processing'
-                    ? 'documents.page.processing'
-                    : 'documents.page.noPreview'
-                  ) | transloco
-                }}
-              </p>
-            </div>
-          }
-        </figure>
-      }
+      <div class="sheets">
+        @if (doc.pages) {
+          <sk-document-pages
+            [doc]="doc"
+            [busy]="busy()"
+            (move)="movePage($event)"
+            (takeOut)="takeOutPage($event)"
+          />
+        } @else {
+          <figure class="page">
+            @if (doc.status === 'ready') {
+              <!-- A picture just turned is loaded already: decoded in step, it comes without a blink. -->
+              <img
+                data-test="doc-preview"
+                alt=""
+                [class.turning]="turned()"
+                [style.transform]="turned()"
+                [attr.decoding]="doc.pictureVersion ? 'sync' : 'async'"
+                [src]="preview()"
+              />
+            } @else {
+              <div class="placeholder">
+                <span class="format">
+                  <mat-icon [svgIcon]="isPdf() ? 'picture_as_pdf' : 'image'" aria-hidden="true" />
+                </span>
+                <p data-test="doc-status">
+                  {{
+                    (doc.status === 'processing'
+                      ? 'documents.page.processing'
+                      : 'documents.page.noPreview'
+                    ) | transloco
+                  }}
+                </p>
+              </div>
+            }
+          </figure>
+        }
+        @if (doc.canArrange) {
+          <sk-add-pages
+            [busy]="busy()"
+            [adding]="adding()"
+            (upload)="uploadPages()"
+            (choose)="choosePages()"
+            (files)="addFiles($event)"
+          />
+        }
+      </div>
 
       <div class="panel">
         @if (editing()) {

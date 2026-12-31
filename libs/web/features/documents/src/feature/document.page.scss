@@ -21,12 +21,19 @@
   align-items: flex-start;
 }
 
-.paged > sk-document-pages {
+.paged > .sheets {
   flex: 3 1 calc(var(--fa-document-card) * 1.4);
 }
 
 .paged > .panel {
   flex: 1 1 calc(var(--fa-document-card) * 1.4);
+}
+
+.sheets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
 }
 
 .page {

@@ -8,6 +8,7 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
   DestroyRef,
 } from '@angular/core';
 import { FormField, form, maxLength, required } from '@angular/forms/signals';
@@ -44,12 +45,16 @@ import {
   type DocumentPatch,
   DocumentsApi,
   DocumentsStore,
+  PageUploads,
   codeOf,
   documentResource,
   errorKey,
+  paramsOf,
   takenPersonId,
 } from '../data-access';
 import {
+  AddPages,
+  ConfirmShowPageDialog,
   ConfirmSplitDialog,
   MAX_LINKS,
   type PersonRef,
@@ -57,6 +62,11 @@ import {
   TagInput,
   addPerson,
 } from '../ui';
+import {
+  ChooseDocumentsDialog,
+  type ChooseDocumentsData,
+  type ChosenDocument,
+} from './choose-documents.dialog';
 import { DocumentPages } from './document-pages';
 import { turnedTo } from './turned';
 
@@ -92,6 +102,7 @@ interface Draft {
 @Component({
   selector: 'sk-document-page',
   imports: [
+    AddPages,
     DocumentPages,
     FileSizePipe,
     FormField,
@@ -127,6 +138,7 @@ export class DocumentPage {
   private readonly transloco = inject(TranslocoService);
   private readonly dates = inject(DateAdapter<Date>);
   private readonly turns = inject(PictureTurns);
+  private readonly uploads = inject(PageUploads);
   protected readonly lang = inject(AppearanceService).lang;
   /** Nobody else is in the family: nothing here speaks of private and family. */
   protected readonly personal = inject(AuthService).personal;
@@ -208,6 +220,10 @@ export class DocumentPage {
   protected peopleNames(doc: DocumentDetail): string {
     return doc.people.map((p) => p.name).join(', ');
   }
+
+  /** Files are on their way into this document. */
+  protected readonly adding = computed(() => this.uploads.adding().has(this.docId()));
+  private readonly addPages = viewChild(AddPages);
 
   /** Grows with every change shown: what was asked before it is out of date. */
   private changes = 0;
@@ -316,6 +332,11 @@ export class DocumentPage {
       if (this.waits()) onCleanup(this.askAgain());
     });
     inject(DestroyRef).onDestroy(() => (this.left = true));
+    this.uploads.onDone(({ asked, doc, error }) => {
+      if (this.docId() !== asked) return;
+      if (doc) this.changed(doc);
+      else if (error && RELOADS.has(error)) this.resource.reload();
+    });
     inject(PictureChanges).listen((change) => void this.takePicture(change));
     this.turns.onFailed((id) => {
       this.snackBar
@@ -417,6 +438,44 @@ export class DocumentPage {
     });
   }
 
+  /** Files are chosen once it is clear who will see them. */
+  protected async uploadPages(): Promise<void> {
+    if (await this.mayShow(true)) this.addPages()?.pick();
+  }
+
+  protected addFiles(files: File[]): void {
+    this.uploads.add(this.docId(), files);
+  }
+
+  protected async choosePages(): Promise<void> {
+    const id = this.docId();
+    const chosen = await firstValueFrom(
+      this.dialog
+        .open<ChooseDocumentsDialog, ChooseDocumentsData, ChosenDocument[]>(ChooseDocumentsDialog, {
+          data: { except: id },
+          panelClass: 'sk-full-dialog',
+          // Not the field, whose keyboard would cover the list on a phone.
+          autoFocus: 'dialog',
+        })
+        .afterClosed(),
+    );
+    if (!chosen?.length) return;
+    if (!(await this.mayShow(chosen.some((one) => one.visibility === 'private')))) return;
+    await this.run(() =>
+      this.uploads.put(
+        id,
+        chosen.map((one) => one.id),
+      ),
+    );
+  }
+
+  /** A document the family sees shows it every page: asked before a private picture becomes one. */
+  private async mayShow(someArePrivate: boolean): Promise<boolean> {
+    if (!someArePrivate || this.personal() || this.doc()?.visibility !== 'family') return true;
+    const asked = this.dialog.open(ConfirmShowPageDialog).afterClosed();
+    return (await firstValueFrom(asked)) === true;
+  }
+
   protected async retryPdf(): Promise<void> {
     const id = this.docId();
     await this.run(async () => {
@@ -439,6 +498,7 @@ export class DocumentPage {
 
   /** The answer to a change of document `id`, which may have another id now; not if it was left. */
   private show(id: string, answer: DocumentDetail): DocumentDetail {
+    this.uploads.moved(id, answer.id);
     if (!this.left && this.docId() === id) this.changed(answer);
     this.hub.notifyChanged();
     return answer;
@@ -583,7 +643,9 @@ export class DocumentPage {
     try {
       await action();
     } catch (error) {
-      this.snackBar.open(this.text(errorKey(error)), undefined, { duration: SAY_MS });
+      this.snackBar.open(this.text(errorKey(error), paramsOf(error)), undefined, {
+        duration: SAY_MS,
+      });
       // The document itself is gone (someone deleted it): show that, not a stale page.
       // Its pages are others by now (another tab, somebody else): show them as they are.
       if (RELOADS.has(codeOf(error))) this.resource.reload();

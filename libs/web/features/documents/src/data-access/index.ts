@@ -1,6 +1,7 @@
 export { DocumentsApi, type DocumentQuery, documentResource } from './documents-api';
 export { DocumentsStore } from './documents.store';
-export { codeOf, errorKey, takenPersonId } from './errors';
+export { codeOf, errorKey, paramsOf, takenPersonId } from './errors';
+export { PageUploads, type PagesAdded } from './page-uploads';
 export type {
   DocumentDetail,
   DocumentPage,

@@ -29,6 +29,19 @@ describe('UploadHub', () => {
     sub.unsubscribe();
   });
 
+  it('hands over pages as documents and answers the pictures they became', async () => {
+    const hub = TestBed.inject(UploadHub);
+    // Nobody says: nothing is known of them.
+    expect(await hub.uploadPages([file('a.jpg')])).toEqual([null]);
+    const sub = hub.requests.subscribe((r) => {
+      expect(r.kind).toBe('document');
+      r.assets?.(Promise.resolve(['x', null]));
+    });
+    expect(await hub.uploadPages([file('a.jpg'), file('b.jpg')])).toEqual(['x', null]);
+    expect(await hub.uploadPages([])).toEqual([]);
+    sub.unsubscribe();
+  });
+
   it('makes documents while a documents page is shown, photos otherwise', () => {
     const hub = TestBed.inject(UploadHub);
     expect(hub.pageKind()).toBeUndefined();

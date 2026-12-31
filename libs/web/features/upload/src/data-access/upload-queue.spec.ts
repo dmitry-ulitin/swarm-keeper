@@ -123,6 +123,37 @@ describe('UploadQueue', () => {
     expect(queue.summary().skipped).toBe(1);
   });
 
+  it('tells the ids of what it uploaded, in order', async () => {
+    const { queue, hub } = setup();
+    api.init.mockImplementation(async (body) => {
+      if (body.originalName === 'there.jpg') {
+        return { status: 'exists', assetId: 'old', kind: 'photo' } as UploadInitResult;
+      }
+      if (body.originalName === 'bad.jpg') throw httpError(400, 'INVALID_REQUEST');
+      return { status: 'upload', uploadId: 'u', partSize: PART, parts: urls(3) };
+    });
+    const names = ['new.jpg', 'there.jpg', 'notes.txt', 'bad.jpg'];
+    const ids = hub.uploadPages(
+      names.map((n) => file(n, 10, n.endsWith('txt') ? 'text/plain' : undefined)),
+    );
+    await finish();
+    // One for each file taken: the text file was not.
+    expect(await ids).toEqual(['x', 'old', null]);
+    // They go into a document: neither shown to the family by themselves, nor made documents.
+    expect(queue.lastRun()).toMatchObject({ done: 1, assetIds: [], convertible: 0 });
+  });
+
+  it('knows nothing of pages still uploading when the account changes', async () => {
+    const { hub } = setup();
+    TestBed.tick();
+    api.init.mockImplementation(() => new Promise(() => undefined));
+    const ids = hub.uploadPages([file('a.jpg')]);
+    await settle();
+    family.set({ id: 'family-2' });
+    TestBed.tick();
+    expect(await ids).toEqual([null]);
+  });
+
   it('queues a PDF dropped without a kind as a document', async () => {
     const { queue } = setup();
     queue.add([file('a.jpg'), file('scan.pdf', 10, 'application/pdf')]);

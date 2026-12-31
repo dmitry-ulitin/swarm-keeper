@@ -1,0 +1,78 @@
+<h2 mat-dialog-title>{{ 'documents.pages.chooseDialog.title' | transloco }}</h2>
+<mat-dialog-content>
+  <mat-form-field subscriptSizing="dynamic">
+    <mat-icon matPrefix svgIcon="search" />
+    <input
+      #field
+      matInput
+      type="search"
+      maxlength="100"
+      data-test="choose-search"
+      [attr.aria-label]="'documents.pages.chooseDialog.search' | transloco"
+      [placeholder]="'documents.pages.chooseDialog.search' | transloco"
+      (input)="search(field.value)"
+    />
+  </mat-form-field>
+  @if (nothing(); as key) {
+    <p class="quiet" data-test="choose-empty">{{ key | transloco }}</p>
+  }
+  <div class="grid" aria-live="polite" [attr.aria-busy]="status() === 'loading'">
+    @for (option of options(); track option.doc.id) {
+      <button
+        class="option"
+        type="button"
+        data-test="choose-option"
+        [attr.aria-pressed]="option.chosen"
+        (click)="toggle(option.doc)"
+      >
+        <span class="cover">
+          @if (option.thumb; as src) {
+            <img alt="" loading="lazy" [src]="src" />
+          } @else {
+            <mat-icon svgIcon="image" aria-hidden="true" />
+          }
+          @if (option.chosen) {
+            <span class="check"><mat-icon svgIcon="check" aria-hidden="true" /></span>
+          }
+        </span>
+        <span class="name">
+          @if (!personal() && option.doc.visibility === 'private') {
+            <mat-icon
+              class="lock"
+              svgIcon="lock"
+              role="img"
+              [attr.aria-label]="'documents.private' | transloco"
+            />
+          }
+          {{ option.doc.title }}
+        </span>
+      </button>
+    }
+  </div>
+  @if (status() === 'error') {
+    <p class="error" role="alert" data-test="choose-error">
+      {{ 'documents.loadError' | transloco }}
+      <button matButton="text" type="button" data-test="choose-retry" (click)="retry()">
+        {{ 'documents.retry' | transloco }}
+      </button>
+    </p>
+  } @else if (nextCursor()) {
+    <button #sentinel matButton="text" type="button" data-test="choose-more" (click)="more()">
+      {{ 'documents.loadMore' | transloco }}
+    </button>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" mat-dialog-close data-test="choose-cancel">
+    {{ 'documents.page.cancel' | transloco }}
+  </button>
+  <button
+    matButton="filled"
+    type="button"
+    data-test="choose-add"
+    [disabled]="chosen().length === 0"
+    (click)="add()"
+  >
+    {{ 'documents.pages.chooseDialog.confirm' | transloco: { count: chosen().length } }}
+  </button>
+</mat-dialog-actions>

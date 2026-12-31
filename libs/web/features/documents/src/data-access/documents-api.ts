@@ -73,6 +73,13 @@ export class DocumentsApi {
     return firstValueFrom(this.http.delete<DocumentDetail>(url));
   }
 
+  /** Several pages, one after another; the last answer. */
+  async takeOutPages(id: string, pageIds: readonly string[]): Promise<DocumentDetail> {
+    let doc = { id } as DocumentDetail;
+    for (const pageId of pageIds) doc = await this.takeOutPage(doc.id, pageId);
+    return doc;
+  }
+
   /** Every page goes back to where it was; the document is no more. */
   split(id: string): Promise<SplitResult> {
     return firstValueFrom(this.http.post<SplitResult>(`/api/v1/documents/${id}/split`, {}));

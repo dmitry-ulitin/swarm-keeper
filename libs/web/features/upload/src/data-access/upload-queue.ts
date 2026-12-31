@@ -53,6 +53,8 @@ export interface UploadItemState {
   assetId: string | null;
   /** A document upload found the caller's own photo: it can be made a document instead. */
   convertible: boolean;
+  /** It goes into a document, and is seen by whoever sees that: nothing is offered for it here. */
+  page: boolean;
 }
 
 export interface UploadSummary {
@@ -129,12 +131,15 @@ interface Entry {
   mime: string;
   sha256: string | null;
   document: boolean;
+  page: boolean;
 }
 
 /** What one `add` came to, over its plain files and its ZIPs. */
 interface Drop {
   kind: 'document' | undefined;
-  queued: number;
+  pages: boolean;
+  /** The items queued. */
+  queued: string[];
   skipped: number;
   unopened: string[];
   /** Archives inside its ZIPs. */
@@ -189,6 +194,8 @@ export class UploadQueue {
   private session = 0;
   private readonly entries = new Map<string, Entry>();
   private readonly jobs = new Subject<string>();
+  /** Who waits for what an item became. */
+  private readonly waiting = new Map<string, (assetId: string | null) => void>();
   /** Hashing runs one file at a time, in one worker. */
   private hashing: Promise<unknown> = Promise.resolve();
   private nextId = 0;
@@ -233,7 +240,7 @@ export class UploadQueue {
       duplicates: count('duplicate'),
       failed: count('failed'),
       assetIds: items.flatMap((item) =>
-        item.step === 'done' && item.assetId ? [item.assetId] : [],
+        item.step === 'done' && item.assetId && !item.page ? [item.assetId] : [],
       ),
       shared: this.shared(),
       documents: items.every((item) => item.kind === 'document'),
@@ -295,9 +302,11 @@ export class UploadQueue {
         takeUntilDestroyed(),
       )
       .subscribe();
-    this.hub.requests
-      .pipe(takeUntilDestroyed())
-      .subscribe((request) => request.taken?.(this.add(request.files, request.kind)));
+    this.hub.requests.pipe(takeUntilDestroyed()).subscribe(({ files, kind, taken, assets }) => {
+      const queued = this.join(files, kind, !!assets);
+      taken?.(queued.then((ids) => ids.length));
+      assets?.(queued.then((ids) => Promise.all(ids.map((id) => this.became(id)))));
+    });
     // Files belong to the account and family that picked them: another session never uploads
     // them. Sign-out or a switch drops the queue; work in flight stops at its next step.
     onAccountChange(() => this.reset());
@@ -315,9 +324,18 @@ export class UploadQueue {
    * and images, as documents; anything else counts as skipped. Plain files are queued at once,
    * those inside a ZIP when it has been read. Answers how many were queued in all.
    */
-  add(files: readonly File[], kind?: 'document'): Promise<number> {
+  async add(files: readonly File[], kind?: 'document'): Promise<number> {
+    return (await this.join(files, kind, false)).length;
+  }
+
+  /** Answers the items queued, in order. */
+  private join(
+    files: readonly File[],
+    kind: 'document' | undefined,
+    pages: boolean,
+  ): Promise<string[]> {
     this.expectRun();
-    const drop: Drop = { kind, queued: 0, skipped: 0, unopened: [], archives: [] };
+    const drop: Drop = { kind, pages, queued: [], skipped: 0, unopened: [], archives: [] };
     const zips = files.filter(isZip);
     this.take(drop, files.filter((file) => !isZip(file)).map(asSource));
     if (zips.length === 0) {
@@ -327,7 +345,7 @@ export class UploadQueue {
     const session = this.session;
     this.reading.update((n) => n + zips.length);
     return Promise.all(zips.map((zip) => this.unzip(drop, zip, session))).then(() => {
-      if (session !== this.session) return 0;
+      if (session !== this.session) return [];
       // The run may end only once it knows what the drop skipped.
       this.settle(drop);
       this.reading.update((n) => n - zips.length);
@@ -346,11 +364,11 @@ export class UploadQueue {
       return;
     }
     if (session !== this.session) return;
-    const before = drop.queued + drop.skipped;
+    const before = drop.queued.length + drop.skipped;
     const archives = this.take(drop, sources);
     drop.archives.push(...archives);
     // Nothing in it at all: the ZIP itself is what was skipped.
-    if (drop.queued + drop.skipped + archives.length === before) this.skip(drop, 1);
+    if (drop.queued.length + drop.skipped + archives.length === before) this.skip(drop, 1);
   }
 
   /** Queues what can go up among `sources`, counting the rest; answers the archives' names. */
@@ -367,7 +385,7 @@ export class UploadQueue {
       }
       const id = `u${++this.nextId}`;
       const document = drop.kind === 'document' || mime === PDF_MIME;
-      this.entries.set(id, { source, mime, sha256: null, document });
+      this.entries.set(id, { source, mime, sha256: null, document, page: drop.pages });
       added.push({
         id,
         name: source.name,
@@ -379,13 +397,15 @@ export class UploadQueue {
         stillProcessing: false,
         assetId: null,
         convertible: false,
+        page: drop.pages,
       });
     }
     this.skip(drop, skipped);
     if (archives.length > 0) this.archives.update((names) => [...names, ...archives]);
     if (added.length === 0) return archives;
-    drop.queued += added.length;
-    this.joinBatch(added.map((item) => item.id));
+    const ids = added.map((item) => item.id);
+    drop.queued.push(...ids);
+    this.joinBatch(ids);
     this.state.update((items) => [...items, ...added]);
     for (const item of added) this.jobs.next(item.id);
     return archives;
@@ -399,7 +419,7 @@ export class UploadQueue {
   /** A drop is through: its run learns what was left out, or, with no run, the person at once. */
   private settle({ kind, queued, skipped, unopened, archives }: Drop): void {
     const place: SkipPlace = kind === 'document' ? 'documents' : 'media';
-    if (queued === 0) {
+    if (queued.length === 0) {
       if (skipped + unopened.length + archives.length > 0) {
         this.skippedAlone$.next({ count: skipped, place, unopened, archives });
       }
@@ -442,6 +462,7 @@ export class UploadQueue {
     this.runUnopened.set([]);
     this.runArchives.set([]);
     this.entries.clear();
+    for (const id of [...this.waiting.keys()]) this.tell(id, null);
     this.state.set([]);
     this.skipped.set(0);
     this.archives.set([]);
@@ -473,10 +494,23 @@ export class UploadQueue {
     this.batch.update((batch) => new Set([...(fresh ? [] : batch), ...ids]));
   }
 
+  /** What an item became, once it is through; null when it failed, was dropped, or is not known. */
+  private became(id: string): Promise<string | null> {
+    const item = this.state().find((candidate) => candidate.id === id);
+    if (!item || !ACTIVE.has(item.step)) return Promise.resolve(item?.assetId ?? null);
+    return new Promise((resolve) => this.waiting.set(id, resolve));
+  }
+
+  private tell(id: string, assetId: string | null): void {
+    this.waiting.get(id)?.(assetId);
+    this.waiting.delete(id);
+  }
+
   private patch(id: string, change: Partial<UploadItemState>): void {
     this.state.update((items) =>
       items.map((item) => (item.id === id ? { ...item, ...change } : item)),
     );
+    if (change.step && !ACTIVE.has(change.step)) this.tell(id, change.assetId ?? null);
   }
 
   private hash(file: File, onProgress: (read: number) => void): Promise<string> {
@@ -515,7 +549,7 @@ export class UploadQueue {
       });
       if (this.dropped(id)) return;
       if (init.status === 'exists') {
-        const convertible = entry.document && init.kind === 'photo';
+        const convertible = entry.document && !entry.page && init.kind === 'photo';
         this.patch(id, {
           step: 'duplicate',
           progress: 1,

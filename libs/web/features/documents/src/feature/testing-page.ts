@@ -48,6 +48,7 @@ export async function render(
   TestBed.resetTestingModule();
   const action = new Subject<void>();
   const snack = { open: vi.fn(() => ({ onAction: () => action })) };
+  const account = { user: () => ({ id: 'u' }), activeFamily: () => ({ id: 'f' }) };
   const dialog = { open: vi.fn(() => ({ afterClosed: () => of(true) })) };
   const turns = new FakeTurns();
   TestBed.configureTestingModule({
@@ -61,7 +62,7 @@ export async function render(
       { provide: MatSnackBar, useValue: snack },
       { provide: MatDialog, useValue: dialog },
       { provide: PictureTurns, useValue: turns },
-      { provide: AuthService, useValue: { personal: () => personal } },
+      { provide: AuthService, useValue: { personal: () => personal, ...account } },
     ],
   });
   TestBed.inject(AppearanceService).setLang(lang);

@@ -1,0 +1,124 @@
+// Tokens only. On a phone it fills the screen (`.sk-full-dialog` in the app's styles).
+:host {
+  // As tall as the buttons beside it: Material's are 40px in large mode.
+  --field-h: min(var(--fa-control-h), var(--hit-target-touch));
+  --mat-form-field-container-height: var(--field-h);
+  --mat-form-field-container-vertical-padding: calc((var(--field-h) - var(--fa-lh-body)) / 2);
+
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  max-block-size: inherit;
+}
+
+mat-dialog-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-block-size: none;
+}
+
+mat-dialog-content > * {
+  flex: none;
+}
+
+p {
+  margin: 0;
+}
+
+.quiet {
+  color: var(--ink-muted);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(calc((100% - var(--space-3)) / 2), calc(var(--fa-document-card) * 0.7)), 1fr)
+  );
+  gap: var(--space-3);
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding: var(--space-1);
+  border: thin solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.option:hover {
+  background: var(--surface-200);
+}
+
+.option[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--brand-container);
+  color: var(--on-brand-container);
+}
+
+.option:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--space-0);
+}
+
+.cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-200);
+  color: var(--ink-muted);
+}
+
+.cover img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.check {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  display: grid;
+  place-items: center;
+  padding: var(--space-0);
+  border-radius: var(--radius-full);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.lock {
+  inline-size: var(--fa-fs-caption);
+  block-size: var(--fa-fs-caption);
+  vertical-align: baseline;
+}

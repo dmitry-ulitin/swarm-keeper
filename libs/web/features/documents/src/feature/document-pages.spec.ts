@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { PictureChanges } from '@swarm-keeper/web-core';
+import { PictureChanges, UploadHub } from '@swarm-keeper/web-core';
+import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DocumentDetail } from '../data-access';
-import { ConfirmSplitDialog } from '../ui';
+import { type DocumentDetail, PageUploads } from '../data-access';
+import { ConfirmShowPageDialog, ConfirmSplitDialog } from '../ui';
+import { ChooseDocumentsDialog } from './choose-documents.dialog';
 import { FEATURE, UI, literalText } from './testing';
 import { detail, render } from './testing-page';
 
@@ -253,7 +255,6 @@ describe('the pages of a document', () => {
 
   it('asks before taking apart', async () => {
     const { q, http, settle, snack, navigate, dialog } = await render(joined(['a', 'b']));
-    const { of } = await import('rxjs');
     dialog.open.mockReturnValueOnce({ afterClosed: () => of(false) });
     q('doc-split')!.click();
     await settle();
@@ -271,6 +272,134 @@ describe('the pages of a document', () => {
       { duration: 6000 },
     );
     expect(navigate).toHaveBeenCalledWith('/documents');
+  });
+
+  describe('adding', () => {
+    const single = (change: Partial<DocumentDetail> = {}) =>
+      detail({
+        ...{ mime: 'image/jpeg', pageCount: null, edits: upright, canArrange: true },
+        ...{ visibility: 'private', ...change },
+      });
+    const pick = (view: View, names: string[]) => {
+      const input = view.q<HTMLInputElement>('add-files')!;
+      const files = names.map((name) => new File(['x'], name));
+      Object.defineProperty(input, 'files', { value: files, configurable: true });
+      input.dispatchEvent(new Event('change'));
+    };
+    const choose = async (view: View, item: string) => {
+      view.q('doc-add-page')!.click();
+      await view.settle();
+      document.querySelector<HTMLElement>(`.cdk-overlay-container [data-test="${item}"]`)!.click();
+      await view.settle();
+    };
+
+    it('is there for whoever may arrange, with one picture too', async () => {
+      expect((await render(single())).q('doc-add-page')?.textContent).toContain('Add a page');
+      expect((await render(joined(['a', 'b']))).q('doc-add-page')).not.toBeNull();
+      expect((await render(single({ canArrange: false }))).q('doc-add-page')).toBeNull();
+    });
+
+    it('uploads the files chosen, then shows the document as it is', async () => {
+      const view = await render(single());
+      const uploads = TestBed.inject(PageUploads);
+      const add = vi.spyOn(uploads, 'add');
+      const input = view.q<HTMLInputElement>('add-files')!;
+      const click = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+      expect(input.accept).toBe('image/*,.heic,.heif,.dng');
+      expect(input.multiple).toBe(true);
+      await choose(view, 'add-upload');
+      expect(view.dialog.open).not.toHaveBeenCalled();
+      expect(click).toHaveBeenCalledOnce();
+      pick(view, ['back.jpg']);
+      await view.settle();
+      expect(add).toHaveBeenCalledExactlyOnceWith('d1', [expect.any(File)]);
+    });
+
+    it('shows what was added while it is on the screen, and only this document', async () => {
+      const view = await render(joined(['a', 'b']));
+      const uploads = TestBed.inject(PageUploads);
+      const put = async (id: string, answer: DocumentDetail) => {
+        const added = uploads.put(id, ['c']);
+        view.http.expectOne({ method: 'POST', url: `/api/v1/documents/${id}/pages` }).flush(answer);
+        await added;
+        await view.settle();
+      };
+      await put('other', joined(['x', 'y', 'c'], { id: 'other' }));
+      expect(all(view, 'doc-page')).toHaveLength(2);
+      await put('d1', joined(['a', 'b', 'c'], { pdf: 'making' }));
+      expect(all(view, 'doc-page')).toHaveLength(3);
+    });
+
+    it('says that pages are on their way', async () => {
+      const view = await render(joined(['a', 'b']));
+      TestBed.inject(UploadHub).requests.subscribe((r) => r.assets?.(new Promise(() => undefined)));
+      pick(view, ['c.jpg']);
+      await view.settle();
+      expect(view.q('doc-adding')?.textContent).toContain('Adding pages…');
+    });
+
+    it('chooses from Documents', async () => {
+      const view = await render(single());
+      const chosen = [{ id: 'back', visibility: 'private' }];
+      view.dialog.open.mockReturnValueOnce({ afterClosed: () => of(chosen) } as never);
+      await choose(view, 'add-choose');
+      expect(view.dialog.open).toHaveBeenCalledExactlyOnceWith(
+        ChooseDocumentsDialog,
+        expect.objectContaining({ data: { except: 'd1' } }),
+      );
+      const req = view.http.expectOne({ method: 'POST', url: '/api/v1/documents/d1/pages' });
+      expect(req.request.body).toEqual({ assetIds: ['back'] });
+      req.flush(joined(['d1', 'back'], { id: 'whole' }));
+      await view.settle();
+      expect(view.navigate).toHaveBeenCalledExactlyOnceWith('/documents/whole', {
+        replaceUrl: true,
+      });
+    });
+
+    it('asks before a private picture is shown to the family', async () => {
+      const view = await render(joined(['a', 'b'], { visibility: 'family' }));
+      const click = vi.spyOn(view.q('add-files')!, 'click').mockImplementation(() => undefined);
+      const answer = (value: unknown) =>
+        view.dialog.open.mockReturnValueOnce({ afterClosed: () => of(value) } as never);
+      answer(false);
+      await choose(view, 'add-upload');
+      expect(view.dialog.open).toHaveBeenLastCalledWith(ConfirmShowPageDialog);
+      expect(click).not.toHaveBeenCalled();
+      answer(true);
+      await choose(view, 'add-upload');
+      expect(click).toHaveBeenCalledOnce();
+
+      // From the list: only for a private one.
+      view.dialog.open.mockClear();
+      answer([{ id: 'c', visibility: 'private' }]);
+      answer(false);
+      await choose(view, 'add-choose');
+      expect(view.dialog.open).toHaveBeenCalledTimes(2);
+      view.http.expectNone({ method: 'POST' });
+      view.dialog.open.mockClear();
+      answer([{ id: 'c', visibility: 'family' }]);
+      await choose(view, 'add-choose');
+      expect(view.dialog.open).toHaveBeenCalledOnce();
+      view.http.expectOne({ method: 'POST', url: '/api/v1/documents/d1/pages' });
+    });
+
+    it('does not ask in a personal archive', async () => {
+      const view = await render(joined(['a', 'b'], { visibility: 'family' }), 'en', true);
+      const click = vi.spyOn(view.q('add-files')!, 'click').mockImplementation(() => undefined);
+      await choose(view, 'add-upload');
+      expect(view.dialog.open).not.toHaveBeenCalled();
+      expect(click).toHaveBeenCalledOnce();
+    });
+
+    it('tells the uploads of the new id a change gave the document', async () => {
+      const view = await render(joined(['a', 'b']));
+      const moved = vi.spyOn(TestBed.inject(PageUploads), 'moved');
+      (await menu(view, 1))['page-take-out']!.click();
+      await view.settle();
+      view.http.expectOne({ method: 'DELETE' }).flush(single({ id: 'b' }));
+      await view.settle();
+      expect(moved).toHaveBeenCalledWith('d1', 'b');
+    });
   });
 
   it('has no literal text in its templates', () => {

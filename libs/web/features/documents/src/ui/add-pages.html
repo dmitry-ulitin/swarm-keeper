@@ -1,0 +1,31 @@
+<button
+  matButton="outlined"
+  type="button"
+  data-test="doc-add-page"
+  [disabled]="busy()"
+  [matMenuTriggerFor]="menu"
+>
+  <mat-icon svgIcon="add" />{{ 'documents.pages.add' | transloco }}
+</button>
+<mat-menu #menu="matMenu">
+  <button mat-menu-item type="button" data-test="add-upload" (click)="upload.emit()">
+    <mat-icon svgIcon="upload" />{{ 'documents.pages.upload' | transloco }}
+  </button>
+  <button mat-menu-item type="button" data-test="add-choose" (click)="choose.emit()">
+    <mat-icon svgIcon="description" />{{ 'documents.pages.choose' | transloco }}
+  </button>
+</mat-menu>
+<input
+  #input
+  hidden
+  type="file"
+  multiple
+  accept="image/*,.heic,.heif,.dng"
+  data-test="add-files"
+  (change)="picked(input)"
+/>
+@if (adding()) {
+  <span class="adding" role="status" data-test="doc-adding">
+    {{ 'documents.pages.adding' | transloco }}
+  </span>
+}
