@@ -1,0 +1,80 @@
+<ol class="pages">
+  @for (one of pages(); track one.id) {
+    <li data-test="doc-page">
+      <div class="frame">
+        <img
+          alt=""
+          data-test="page-picture"
+          [class.turning]="one.turned"
+          [style.transform]="one.turned"
+          [attr.width]="one.width"
+          [attr.height]="one.height"
+          [attr.loading]="one.loading"
+          [attr.decoding]="one.decoding"
+          [src]="one.preview"
+        />
+      </div>
+      <div class="line">
+        <span>{{ 'documents.pages.page' | transloco: { number: one.number } }}</span>
+        <button
+          matIconButton
+          type="button"
+          data-test="page-menu"
+          [attr.aria-label]="'documents.pages.menu' | transloco: { number: one.number }"
+          [matMenuTriggerFor]="menu"
+        >
+          <mat-icon svgIcon="more_vert" />
+        </button>
+        <mat-menu #menu="matMenu" xPosition="before">
+          @if (one.canTurn) {
+            <!-- Stays open: upside down is two presses. -->
+            <button
+              mat-menu-item
+              type="button"
+              data-test="page-turn"
+              (click)="turn(one.page); $event.stopPropagation()"
+            >
+              <mat-icon svgIcon="rotate_right" />{{ 'documents.page.turn' | transloco }}
+            </button>
+          }
+          @if (one.canUp) {
+            <button
+              mat-menu-item
+              type="button"
+              data-test="page-up"
+              [disabled]="busy()"
+              (click)="move.emit({ id: one.id, by: -1 })"
+            >
+              <mat-icon svgIcon="arrow_upward" />{{ 'documents.pages.up' | transloco }}
+            </button>
+          }
+          @if (one.canDown) {
+            <button
+              mat-menu-item
+              type="button"
+              data-test="page-down"
+              [disabled]="busy()"
+              (click)="move.emit({ id: one.id, by: 1 })"
+            >
+              <mat-icon svgIcon="arrow_downward" />{{ 'documents.pages.down' | transloco }}
+            </button>
+          }
+          <a mat-menu-item download data-test="page-original" [href]="one.original">
+            <mat-icon svgIcon="download" />{{ 'documents.page.downloadOriginal' | transloco }}
+          </a>
+          @if (one.canTakeOut) {
+            <button
+              mat-menu-item
+              type="button"
+              data-test="page-take-out"
+              [disabled]="busy()"
+              (click)="takeOut.emit(one.id)"
+            >
+              <mat-icon svgIcon="playlist_remove" />{{ 'documents.pages.takeOut' | transloco }}
+            </button>
+          }
+        </mat-menu>
+      </div>
+    </li>
+  }
+</ol>

@@ -8,6 +8,7 @@ import type {
   KindResult,
   RestoreResult,
   DeleteResult,
+  SplitResult,
   VisibilityResult,
 } from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
@@ -44,6 +45,42 @@ export class DocumentsApi {
 
   update(id: string, patch: DocumentPatch): Promise<DocumentDetail> {
     return firstValueFrom(this.http.patch<DocumentDetail>(`/api/v1/documents/${id}`, patch));
+  }
+
+  /** The caller's own documents of one picture: those that can become pages. */
+  joinable(q = '', cursor: string | null = null): Promise<DocumentPage> {
+    const params: Record<string, string> = { joinable: 'true' };
+    if (q) params['q'] = q;
+    if (cursor) params['cursor'] = cursor;
+    return firstValueFrom(this.http.get<DocumentPage>('/api/v1/documents', { params }));
+  }
+
+  /** Puts pictures into the document, at the end or at number `at`. The answer's id may be another. */
+  addPages(id: string, assetIds: string[], at?: number): Promise<DocumentDetail> {
+    const body = at === undefined ? { assetIds } : { assetIds, at };
+    return firstValueFrom(this.http.post<DocumentDetail>(`/api/v1/documents/${id}/pages`, body));
+  }
+
+  /** `assetIds`: all the pages, in their new order. */
+  orderPages(id: string, assetIds: string[]): Promise<DocumentDetail> {
+    const url = `/api/v1/documents/${id}/pages`;
+    return firstValueFrom(this.http.put<DocumentDetail>(url, { assetIds }));
+  }
+
+  /** The page goes back to where it was. With one page left the answer is that picture's document. */
+  takeOutPage(id: string, pageId: string): Promise<DocumentDetail> {
+    const url = `/api/v1/documents/${id}/pages/${pageId}`;
+    return firstValueFrom(this.http.delete<DocumentDetail>(url));
+  }
+
+  /** Every page goes back to where it was; the document is no more. */
+  split(id: string): Promise<SplitResult> {
+    return firstValueFrom(this.http.post<SplitResult>(`/api/v1/documents/${id}/split`, {}));
+  }
+
+  /** Asks for a document's PDF again after it failed. */
+  retryPdf(id: string): Promise<DocumentDetail> {
+    return firstValueFrom(this.http.post<DocumentDetail>(`/api/v1/documents/${id}/pdf`, {}));
   }
 
   setKind(ids: string[], kind: 'document' | 'photo'): Promise<KindResult> {

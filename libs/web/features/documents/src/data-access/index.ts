@@ -4,6 +4,7 @@ export { codeOf, errorKey, takenPersonId } from './errors';
 export type {
   DocumentDetail,
   DocumentPage,
+  DocumentPageItem,
   DocumentPatch,
   DocumentSummary,
   Person,

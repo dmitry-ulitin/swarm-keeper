@@ -77,6 +77,24 @@
     "titleRequired": "Enter a title",
     "titleTooLong": "At most 300 characters"
   },
+  "pages": {
+    "page": "Page {number}",
+    "menu": "Page {number}: what to do with it",
+    "up": "Move up",
+    "down": "Move down",
+    "takeOut": "Take out of the document",
+    "takenOut": "Taken out of the document",
+    "split": "Take apart",
+    "splitDone": "Taken apart: every page is back where it was",
+    "splitDialog": {
+      "title": "Take the document apart?",
+      "text": "Every page goes back to where it was: to Photos or to Documents. The title, date, tags and people of this document will be gone."
+    },
+    "download": "Download PDF",
+    "making": "Preparing the PDF…",
+    "failed": "The PDF could not be made",
+    "again": "Try again"
+  },
   "tagsPage": {
     "title": "Tags",
     "backToPhotos": "Photos",
@@ -103,6 +121,8 @@
     "FORBIDDEN": "You are not allowed to do this",
     "INVALID_REQUEST": "Something in the form is not right. Check it and try again",
     "UNKNOWN": "Something went wrong. Try again",
-    "TAG_NOT_FOUND": "This tag is gone. The list is refreshed."
+    "TAG_NOT_FOUND": "This tag is gone. The list is refreshed.",
+    "PAGES_CHANGED": "The pages have changed meanwhile. Here they are as they are now",
+    "NOT_FOUND": "This picture is gone"
   }
 }

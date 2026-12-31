@@ -1,6 +1,7 @@
 /**
  * Keys built at runtime, listed for transloco-keys-manager:
  * t(documents.errors.DOCUMENT_NOT_FOUND, documents.errors.PERSON_NOT_FOUND, documents.errors.PERSON_NAME_TAKEN, documents.errors.TAG_NOT_FOUND, documents.errors.FORBIDDEN, documents.errors.INVALID_REQUEST, documents.errors.UNKNOWN)
+ * t(documents.errors.PAGES_CHANGED, documents.errors.NOT_FOUND)
  */
 const KNOWN = new Set([
   'DOCUMENT_NOT_FOUND',
@@ -9,6 +10,8 @@ const KNOWN = new Set([
   'TAG_NOT_FOUND',
   'FORBIDDEN',
   'INVALID_REQUEST',
+  'PAGES_CHANGED',
+  'NOT_FOUND',
 ]);
 
 /** The code of an HTTP error (`{ code }` body), or UNKNOWN. */

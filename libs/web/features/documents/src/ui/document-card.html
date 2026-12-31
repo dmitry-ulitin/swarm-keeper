@@ -27,13 +27,13 @@
         {{ date() }}
       </span>
     }
-    @if (parts() && !isPdf()) {
+    @if (parts() && !opens()) {
       <span class="snippet" data-test="document-snippet">
         <ng-container [ngTemplateOutlet]="fragment" />
       </span>
     }
   </a>
-  @if (parts() && isPdf()) {
+  @if (parts() && opens()) {
     <a
       class="snippet"
       data-test="document-snippet"
