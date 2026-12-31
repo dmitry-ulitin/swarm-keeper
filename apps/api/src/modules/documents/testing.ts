@@ -54,6 +54,18 @@ export interface DocumentBody {
   canChangeVisibility?: boolean;
   canDelete?: boolean;
   canMoveToPhotos?: boolean;
+  pdf: 'making' | 'ready' | 'failed' | null;
+  pages?:
+    | {
+        id: string;
+        number: number;
+        originalName: string;
+        size: number;
+        pictureVersion: number;
+        edits: { turn: number; wanted: number | null; pictureVersion: number };
+      }[]
+    | null;
+  canArrange?: boolean;
   match?: { page: number; morePages: number; text: string; highlights: [number, number][] };
 }
 

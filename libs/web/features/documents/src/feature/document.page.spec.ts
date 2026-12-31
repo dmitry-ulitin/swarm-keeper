@@ -34,6 +34,8 @@ const detail = (change: Partial<DocumentDetail> = {}): DocumentDetail => ({
   canDelete: true,
   canMoveToPhotos: false,
   edits: null,
+  pages: null,
+  canArrange: false,
   ...change,
 });
 

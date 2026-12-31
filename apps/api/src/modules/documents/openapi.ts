@@ -25,6 +25,7 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
       'mime',
       'createdAt',
       'pictureVersion',
+      'pdf',
     ],
     properties: {
       id: uuid,
@@ -40,10 +41,20 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
       visibility: { type: 'string', enum: ['private', 'family'] },
       mine: { type: 'boolean', description: 'The caller owns it' },
       status: { type: 'string', enum: ['processing', 'ready', 'failed'] },
-      pageCount: { type: 'integer', nullable: true, description: 'PDFs only' },
+      pageCount: {
+        type: 'integer',
+        nullable: true,
+        description: 'PDFs only, and those made of pages',
+      },
       mime: { type: 'string' },
       createdAt: { type: 'string', format: 'date-time' },
       pictureVersion: { type: 'integer', description: PICTURE_VERSION },
+      pdf: {
+        type: 'string',
+        enum: ['making', 'ready', 'failed'],
+        nullable: true,
+        description: 'Whether the PDF of a document made of pages is there; null for others',
+      },
       match: {
         ...ref('DocumentMatch'),
         description:
@@ -94,11 +105,16 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
           'canDelete',
           'canMoveToPhotos',
           'edits',
+          'pages',
+          'canArrange',
         ],
         properties: {
           text: ref('DocumentText'),
           originalName: { type: 'string' },
-          size: { type: 'integer' },
+          size: {
+            type: 'integer',
+            description: 'Of the pages together, until their first PDF is made',
+          },
           canEdit: { type: 'boolean', description: 'Title, date, tags and people' },
           canChangeVisibility: { type: 'boolean' },
           canDelete: { type: 'boolean' },
@@ -108,9 +124,36 @@ export const DOCUMENTS_SCHEMAS: Record<string, SchemaObject> = {
             nullable: true,
             description: 'How its picture is turned; null for a PDF',
           },
+          pages: {
+            type: 'array',
+            nullable: true,
+            items: ref('DocumentPageItem'),
+            description: 'The pictures it is made of, in order; null for a document of one file',
+          },
+          canArrange: {
+            type: 'boolean',
+            description: 'Its owner may add pages; also move and take them out, if it has any',
+          },
         },
       },
     ],
+  },
+  DocumentPageItem: {
+    type: 'object',
+    required: ['id', 'number', 'originalName', 'size', 'pictureVersion', 'edits'],
+    properties: {
+      id: { ...uuid, description: 'Its picture and file: /assets/{id}/…' },
+      number: { type: 'integer', minimum: 1 },
+      originalName: { type: 'string' },
+      size: { type: 'integer' },
+      pictureVersion: { type: 'integer', description: PICTURE_VERSION },
+      edits: ref('Edits'),
+    },
+  },
+  JoinInput: {
+    type: 'object',
+    required: ['assetIds'],
+    properties: { assetIds: { type: 'array', minItems: 2, maxItems: 100, items: uuid } },
   },
   DocumentPage: {
     type: 'object',

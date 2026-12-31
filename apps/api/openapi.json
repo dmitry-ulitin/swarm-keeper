@@ -706,6 +706,10 @@
           },
           {
             "properties": {
+              "canArrange": {
+                "description": "Its owner may add pages; also move and take them out, if it has any",
+                "type": "boolean"
+              },
               "canChangeVisibility": {
                 "type": "boolean"
               },
@@ -732,7 +736,16 @@
               "originalName": {
                 "type": "string"
               },
+              "pages": {
+                "description": "The pictures it is made of, in order; null for a document of one file",
+                "items": {
+                  "$ref": "#/components/schemas/DocumentPageItem"
+                },
+                "nullable": true,
+                "type": "array"
+              },
               "size": {
+                "description": "Of the pages together, until their first PDF is made",
                 "type": "integer"
               },
               "text": {
@@ -747,7 +760,9 @@
               "canChangeVisibility",
               "canDelete",
               "canMoveToPhotos",
-              "edits"
+              "edits",
+              "pages",
+              "canArrange"
             ],
             "type": "object"
           }
@@ -804,6 +819,41 @@
         "required": [
           "items",
           "nextCursor"
+        ],
+        "type": "object"
+      },
+      "DocumentPageItem": {
+        "properties": {
+          "edits": {
+            "$ref": "#/components/schemas/Edits"
+          },
+          "id": {
+            "description": "Its picture and file: /assets/{id}/…",
+            "format": "uuid",
+            "type": "string"
+          },
+          "number": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "originalName": {
+            "type": "string"
+          },
+          "pictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "originalName",
+          "size",
+          "pictureVersion",
+          "edits"
         ],
         "type": "object"
       },
@@ -870,9 +920,19 @@
             "type": "boolean"
           },
           "pageCount": {
-            "description": "PDFs only",
+            "description": "PDFs only, and those made of pages",
             "nullable": true,
             "type": "integer"
+          },
+          "pdf": {
+            "description": "Whether the PDF of a document made of pages is there; null for others",
+            "enum": [
+              "making",
+              "ready",
+              "failed"
+            ],
+            "nullable": true,
+            "type": "string"
           },
           "people": {
             "items": {
@@ -935,7 +995,8 @@
           "pageCount",
           "mime",
           "createdAt",
-          "pictureVersion"
+          "pictureVersion",
+          "pdf"
         ],
         "type": "object"
       },
@@ -1731,6 +1792,23 @@
           "locale",
           "expiresAt",
           "hasAccount"
+        ],
+        "type": "object"
+      },
+      "JoinInput": {
+        "properties": {
+          "assetIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "assetIds"
         ],
         "type": "object"
       },
@@ -5826,6 +5904,19 @@
         "operationId": "listDocuments",
         "parameters": [
           {
+            "description": "Only the caller’s own pictures that can become pages of a document",
+            "in": "query",
+            "name": "joinable",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Part of a title, tag or person name, any case",
             "in": "query",
             "name": "q",
@@ -5895,6 +5986,78 @@
           }
         },
         "summary": "The documents the caller sees, newest first",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/join": {
+      "post": {
+        "operationId": "joinDocuments",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Make one document of the caller’s own pictures, ordered by when they were taken",
         "tags": [
           "documents"
         ]
@@ -6020,7 +6183,7 @@
             "description": "An error code with params"
           }
         },
-        "summary": "One document as the caller sees it",
+        "summary": "One document as the caller sees it; a page’s id finds its document",
         "tags": [
           "documents"
         ]
@@ -6090,6 +6253,57 @@
           }
         },
         "summary": "Change a document’s title, date, tags or people",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/pdf": {
+      "post": {
+        "operationId": "retryDocumentPdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Ask again for the PDF of a document made of pages, when it could not be made",
         "tags": [
           "documents"
         ]

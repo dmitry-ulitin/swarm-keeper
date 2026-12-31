@@ -1,17 +1,29 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
-import { ApiBody, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { FamilyContext } from '../../database/index.js';
 import { ApiErrors, ref } from '../assets/index.js';
 import { parseTagRename } from '../tags/index.js';
 import { Family, RequirePermission } from '../identity/index.js';
 import { parseDocumentPatch, parseDocumentQuery } from './document-input.js';
+import { DocumentPagesService } from './document-pages.service.js';
+import { parsePageIds } from './pages-input.js';
 import { DocumentsService } from './documents.service.js';
 
 /** Documents: files their owners marked as documents, with a title, date, tags and people. */
 @ApiTags('documents')
 @Controller('documents')
 export class DocumentsController {
-  constructor(private readonly documents: DocumentsService) {}
+  constructor(
+    private readonly documents: DocumentsService,
+    private readonly pages: DocumentPagesService,
+  ) {}
 
   @Get()
   @RequirePermission('asset', 'read')
@@ -32,6 +44,12 @@ export class DocumentsController {
     required: false,
     schema: { type: 'string', maxLength: 100 },
     description: 'Part of a title, tag or person name, any case',
+  })
+  @ApiQuery({
+    name: 'joinable',
+    required: false,
+    schema: { type: 'string', enum: ['true', 'false'] },
+    description: 'Only the caller’s own pictures that can become pages of a document',
   })
   @ApiOkResponse({ schema: ref('DocumentPage') })
   @ApiErrors(400)
@@ -65,9 +83,38 @@ export class DocumentsController {
     return this.documents.renameTag(ctx, parseTagRename(body));
   }
 
+  @Post('join')
+  @RequirePermission('asset', 'update')
+  @ApiOperation({
+    operationId: 'joinDocuments',
+    summary: 'Make one document of the caller’s own pictures, ordered by when they were taken',
+  })
+  @ApiBody({ schema: ref('JoinInput') })
+  @ApiCreatedResponse({ schema: ref('Document') })
+  @ApiErrors(400, 403, 404, 409)
+  join(@Family() ctx: FamilyContext, @Body() body: unknown) {
+    return this.pages.join(ctx, parsePageIds(body, 2));
+  }
+
+  @Post(':id/pdf')
+  @HttpCode(200)
+  @RequirePermission('asset', 'read')
+  @ApiOperation({
+    operationId: 'retryDocumentPdf',
+    summary: 'Ask again for the PDF of a document made of pages, when it could not be made',
+  })
+  @ApiOkResponse({ schema: ref('Document') })
+  @ApiErrors(403, 404)
+  retryPdf(@Family() ctx: FamilyContext, @Param('id') id: string) {
+    return this.pages.retryPdf(ctx, id);
+  }
+
   @Get(':id')
   @RequirePermission('asset', 'read')
-  @ApiOperation({ operationId: 'getDocument', summary: 'One document as the caller sees it' })
+  @ApiOperation({
+    operationId: 'getDocument',
+    summary: 'One document as the caller sees it; a page’s id finds its document',
+  })
   @ApiOkResponse({ schema: ref('Document') })
   @ApiErrors(404)
   get(@Family() ctx: FamilyContext, @Param('id') id: string) {

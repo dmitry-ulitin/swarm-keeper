@@ -3,7 +3,7 @@ import { MAX_TITLE, isUuid, parseText } from '../assets/index.js';
 import { MAX_TAG, parseTagNames } from '../tags/index.js';
 
 /** The most people one document names. */
-const MAX_PEOPLE = 20;
+export const MAX_PEOPLE = 20;
 const MAX_QUERY = 100;
 const DEFAULT_LIMIT = 60;
 const MAX_LIMIT = 200;
@@ -28,6 +28,8 @@ export interface DocumentQuery {
   tag: string | null;
   person: string | null;
   q: string | null;
+  /** Only the caller's own pictures that can become pages of a document. */
+  joinable: boolean;
 }
 
 /** `YYYY-MM-DD`, a real calendar day from 1000-01-01 to tomorrow (UTC), or null. */
@@ -124,11 +126,16 @@ export function parseDocumentQuery(query: Record<string, unknown>): DocumentQuer
   }
   const person = optionalText(query['person'], 36, 'person');
   if (person !== null && !isUuid(person)) throw invalid('person');
+  const joinable = query['joinable'];
+  if (joinable !== undefined && joinable !== 'true' && joinable !== 'false') {
+    throw invalid('joinable');
+  }
   return {
     cursor: parseCursor(query['cursor']),
     limit,
     tag: optionalText(query['tag'], MAX_TAG, 'tag'),
     person,
     q: optionalText(query['q'], MAX_QUERY, 'q'),
+    joinable: joinable === 'true',
   };
 }
