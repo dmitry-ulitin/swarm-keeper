@@ -125,7 +125,6 @@ describe('album link tables', () => {
         .values({
           familyId: ctx.familyId,
           linkId,
-          name: 'Trip',
           files: [],
           status,
           total: 1,

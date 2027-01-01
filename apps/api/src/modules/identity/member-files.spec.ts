@@ -220,7 +220,7 @@ describe('member files', () => {
         await trx
           .insertInto('albumLinkZip')
           .values({
-            ...{ familyId, linkId: link.id, name: 'a.zip', files: [] },
+            ...{ familyId, linkId: link.id, files: [] },
             ...{ status: 'ready', total: 0, bytes: 0, storageKey: `test/zip-${id}` },
           })
           .execute();

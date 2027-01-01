@@ -133,7 +133,7 @@ describe('the ZIP of a shared album', () => {
       ...{ id: expect.any(String), status: 'queued', done: 0, total: 1, size: null },
     });
     expect(b).toEqual(a);
-    expect(await rows(author)).toMatchObject([{ id: a.id, name: 'Baikal.zip' }]);
+    expect(await rows(author)).toMatchObject([{ id: a.id }]);
     expect(await jobs(author)).toMatchObject([
       { name: 'link.zip', retryLimit: 2, data: { familyId: author.ctx.familyId, zipId: a.id } },
     ]);
@@ -202,6 +202,18 @@ describe('the ZIP of a shared album', () => {
     expect(file.headers.get('content-type')).toBe('application/zip');
     expect(file.headers.get('content-disposition')).toContain('attachment; filename="Baikal.zip"');
     expect(await file.text()).toBe('a zip');
+  });
+
+  it('goes by the title the album has now', async () => {
+    const { author, albumId, secret } = await opened();
+    const { id } = await ask(secret);
+    await finish(author, id!);
+    await author.patch(`/albums/${albumId}`, { title: 'Lake/2026' }).expect(200);
+    // The same files: still the ZIP made before.
+    expect(await ask(secret)).toMatchObject({ id, status: 'ready' });
+    const res = await fileOf(secret, id!).expect(302);
+    const sent = new URL(res.headers['location']!).searchParams.get('response-content-disposition');
+    expect(sent).toContain('attachment; filename="Lake_2026.zip"');
   });
 
   it('takes back a ready one with a photo that was hidden since', async () => {

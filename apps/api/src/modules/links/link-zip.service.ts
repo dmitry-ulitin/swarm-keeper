@@ -107,7 +107,6 @@ export class LinkZipService {
         .values({
           familyId,
           linkId,
-          name: exportFileName({ kind: 'album', title: album.title, createdAt }),
           files,
           total: files.length,
           bytes,
@@ -128,14 +127,19 @@ export class LinkZipService {
   }
 
   async fileUrl(secret: string, zipId: string): Promise<string> {
-    const row = await this.guests.shared(secret, (shared) => findZip(shared, zipId));
+    const { row, title } = await this.guests.shared(secret, async (shared) => ({
+      row: await findZip(shared, zipId),
+      title: shared.album.title,
+    }));
     if (row.status !== 'ready' || !row.storageKey) {
       throw new HttpException({ code: 'EXPORT_NOT_READY', params: {} }, HttpStatus.CONFLICT);
     }
+    // By the title of now: the album may have been renamed since the ZIP was made.
+    const name = exportFileName({ kind: 'album', title, createdAt: row.createdAt });
     return this.storage.presignGet(row.storageKey, {
       expiresIn: EXPORT_URL_SECONDS,
       contentType: 'application/zip',
-      contentDisposition: contentDisposition(row.name, 'attachment'),
+      contentDisposition: contentDisposition(name, 'attachment'),
     });
   }
 }

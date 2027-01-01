@@ -78,7 +78,7 @@ export function linkKit(env: () => { app: INestApplication; db: Database; auth: 
         const row = await trx
           .insertInto('albumLinkZip')
           .values({
-            ...{ familyId: who.ctx.familyId, linkId: link.id, name: 'a.zip', bytes: 0 },
+            ...{ familyId: who.ctx.familyId, linkId: link.id, bytes: 0 },
             ...{ status: 'ready', files: [], ...o, total: o.files?.length ?? 0 },
           })
           .returning('id')

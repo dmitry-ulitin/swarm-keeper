@@ -33,7 +33,6 @@ export async function up(db: Kysely<any>): Promise<void> {
     .addColumn('link_id', 'uuid', (c) =>
       c.notNull().references('album_link.id').onDelete('cascade'),
     )
-    .addColumn('name', 'text', (c) => c.notNull())
     .addColumn('files', sql`text[]`, (c) => c.notNull())
     .addColumn('status', 'text', (c) =>
       c

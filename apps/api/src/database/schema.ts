@@ -82,7 +82,6 @@ export interface AlbumLinkZip {
   files: string[];
   id: Generated<string>;
   linkId: string;
-  name: string;
   readyAt: Timestamp | null;
   size: Int8 | null;
   skipped: Generated<number>;
