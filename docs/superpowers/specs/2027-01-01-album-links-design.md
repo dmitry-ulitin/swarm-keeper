@@ -50,7 +50,8 @@ Whether something is shown is worked out on every request, from the album as it 
 | The author leaves the family, a family album | Keeps working until an admin or the owner closes it |
 | The author leaves the family, a private album | Is closed; coming back does not open it again *(call)* |
 | The author becomes a viewer | Keeps working; the author can still close it *(call)* |
-| The album changes between private and family | Keeps working; what is shown follows the rules above *(call)* |
+| A private album becomes a family one | Keeps working; what is shown follows the rules above *(call)* |
+| A family album becomes private | Is closed, and the author is told *(changed on January 1, 2027 after the final review: it used to keep working, and by the rule of a private album friends would at once have seen the author's private photos, which the dialog had just said they do not see)* |
 | The album becomes empty | Opens a page saying that there are no photos yet *(call)* |
 
 **The limit the owner knows about:** the archive hands out files through direct addresses that live up to an hour for a picture, a download or a ZIP, and up to six hours for a video. An address already given keeps working that long after the link is closed. What a friend saved cannot be taken back.

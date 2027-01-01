@@ -136,6 +136,12 @@ export class AlbumsService {
             from: album.visibility,
             to: patch.visibility,
           });
+          // Friends saw what the family sees; by the rule of a private album they would see the
+          // author's private photos too, which nobody has agreed to.
+          if (patch.visibility === 'private') {
+            const closed = await dropAlbumLinks(trx, ctx.familyId, [id]);
+            if (closed.length > 0) await audit(trx, ctx, id, 'album.link-close');
+          }
         }
       }
       if (patch.coverAssetId !== undefined) {

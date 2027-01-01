@@ -355,6 +355,7 @@
     "done": "Done",
     "replaceAsk": "The old link will stop working. Friends will need the new one.",
     "mark": "Open by link",
+    "closedByPrivate": "The album is private now. The link for friends was closed.",
     "gone": "The link was closed meanwhile.",
     "failed": "Couldn't change the link. Try again",
     "link": "Link"

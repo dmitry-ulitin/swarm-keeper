@@ -417,6 +417,42 @@ describe('AlbumPage', () => {
     expect(r.store.setVisibility).not.toHaveBeenCalled();
   });
 
+  it('Make private says that the link for friends was closed, when there was one', async () => {
+    const r = await render({ album: anAlbum('a', { linkOpen: true }) });
+    // As the store: the answer of the server takes the place of the album.
+    r.store.setVisibility.mockImplementation(async (visibility) =>
+      r.store.album.set(anAlbum('a', { visibility, linkOpen: false })),
+    );
+    expect(r.q('album-link-open')).not.toBeNull();
+    await r.click('album-menu');
+    await r.click('album-make-private');
+    expect(r.store.setVisibility).toHaveBeenCalledWith('private', false);
+    expect(r.snack).toHaveBeenCalledExactlyOnceWith(
+      'The album is private now. The link for friends was closed.',
+      undefined,
+      { duration: 8000 },
+    );
+    expect(r.q('album-link-open')).toBeNull();
+  });
+
+  it('Make private says nothing of a link that was not there, or is still open', async () => {
+    let r = await render();
+    await r.click('album-menu');
+    await r.click('album-make-private');
+    expect(r.store.setVisibility).toHaveBeenCalledWith('private', false);
+    expect(r.snack).not.toHaveBeenCalled();
+
+    r = await render({ album: anAlbum('a', { linkOpen: true }) });
+    r.store.setVisibility.mockRejectedValue({ status: 500 });
+    await r.click('album-menu');
+    await r.click('album-make-private');
+    expect(r.snack).toHaveBeenCalledExactlyOnceWith(
+      'Could not change the album. Try again',
+      undefined,
+      { duration: 8000 },
+    );
+  });
+
   it('ALBUM_HAS_OTHERS_PHOTOS shows the explanation', async () => {
     const r = await render();
     r.store.setVisibility.mockRejectedValue({

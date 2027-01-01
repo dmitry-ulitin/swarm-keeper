@@ -1,10 +1,14 @@
 import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Database } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 import { publicUrl } from '../identity/index.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { clientIp } from '../identity/testing.js';
 import { findLink } from './find-link.js';
+import type { GuestPage } from './guest.service.js';
 import type { AlbumLink } from './links.service.js';
 import { type Person, linkKit, startLinksApp } from './testing.js';
 
@@ -25,6 +29,15 @@ const open = async (who: Person, albumId: string) =>
 
 const read = async (who: Person, albumId: string) =>
   (await who.get(path(albumId)).expect(200)).body as AlbumLink;
+
+/** A request of somebody without a session. */
+const guest = (path: string) =>
+  request(app.getHttpServer()).get(path).set('x-forwarded-for', clientIp());
+
+const friendsSee = async (secret: string) => {
+  const { items } = (await guest(`/links/${secret}/items`).expect(200)).body as GuestPage;
+  return items.map((item) => item.id);
+};
 
 const secretOf = (answer: AlbumLink) => answer.url!.split('/s/')[1]!;
 
@@ -255,7 +268,36 @@ describe('the link of an album', () => {
     expect((await read(author, id)).url).toBe(opened.url);
   });
 
-  it('stays open when the album changes between private and family', async () => {
+  it('is closed when a family album is made private', async () => {
+    const author = await newFamily().person();
+    const { id } = await album(author);
+    const hidden = await seed(author, { visibility: 'private' });
+    const shown = await seed(author);
+    for (const asset of [hidden, shown]) await link(author, id, asset.id);
+    const before = secretOf(await open(author, id));
+    await seedZip(author, id, { storageKey: `test/zip-${id}` });
+    expect(await friendsSee(before)).toEqual([shown.id]);
+
+    const made = await author.patch(`/albums/${id}`, { visibility: 'private' }).expect(200);
+    expect(made.body).toMatchObject({ visibility: 'private', linkOpen: false });
+    for (const path of ['', '/items', `/items/${shown.id}`, `/items/${hidden.id}/file`]) {
+      const res = await guest(`/links/${before}${path}`).expect(404);
+      expect(res.body).toEqual({ code: 'NOT_FOUND', params: {} });
+    }
+    expect(await parked(author)).toEqual([`test/zip-${id}`]);
+    expect(await audits(author, id)).toMatchObject([
+      { action: 'album.link-open' },
+      { action: 'album.link-close', actorId: author.ctx.userId, targetType: 'album', params: {} },
+    ]);
+
+    // Opened again, knowingly: as any private album.
+    const again = await open(author, id);
+    expect(again.hidden).toBe(0);
+    expect(secretOf(again)).not.toBe(before);
+    expect((await friendsSee(secretOf(again))).sort()).toEqual([hidden.id, shown.id].sort());
+  });
+
+  it('stays open when a private album becomes a family one', async () => {
     const author = await newFamily().person();
     const { id } = await album(author, { visibility: 'private' });
     await link(author, id, (await seed(author, { visibility: 'private' })).id);
@@ -263,8 +305,31 @@ describe('the link of an album', () => {
     expect(opened.hidden).toBe(0);
     await author.patch(`/albums/${id}`, { visibility: 'family' }).expect(200);
     expect(await read(author, id)).toMatchObject({ url: opened.url, hidden: 1 });
-    await author.patch(`/albums/${id}`, { visibility: 'private' }).expect(200);
-    expect(await read(author, id)).toMatchObject({ url: opened.url, hidden: 0 });
+  });
+
+  it.each([
+    ['renamed', 'family', { title: 'Lake' }],
+    ['renamed while private', 'private', { title: 'Lake' }],
+    ['made private again', 'private', { visibility: 'private' }],
+    ['made a family one again', 'family', { visibility: 'family' }],
+  ] as const)('stays open when the album is %s', async (_, visibility, patch) => {
+    const author = await newFamily().person();
+    const { id } = await album(author, { visibility });
+    const opened = await open(author, id);
+    await author.patch(`/albums/${id}`, patch).expect(200);
+    expect((await read(author, id)).url).toBe(opened.url);
+    expect(await audits(author, id)).toHaveLength(1);
+  });
+
+  it('stays open when the album cannot be made private', async () => {
+    const f = newFamily();
+    const author = await f.person();
+    const relative = await f.person();
+    const { id } = await album(author);
+    await link(relative, id, (await seed(relative)).id);
+    const opened = await open(author, id);
+    await author.patch(`/albums/${id}`, { visibility: 'private' }).expect(409);
+    expect((await read(author, id)).url).toBe(opened.url);
   });
 });
 

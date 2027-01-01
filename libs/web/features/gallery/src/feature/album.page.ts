@@ -63,7 +63,7 @@ import { TilePress } from './tile-press';
  * t(gallery.trash.moved, gallery.trash.undo, gallery.trash.failed, gallery.trash.restoreFailed)
  * t(gallery.visibility.shared, gallery.visibility.hidden, gallery.visibility.failed)
  * t(gallery.selection.failed)
- * t(gallery.share.gone, gallery.share.failed)
+ * t(gallery.share.gone, gallery.share.failed, gallery.share.closedByPrivate)
  */
 
 /** Snack-bars with an Undo stay this long (as on the timeline). */
@@ -288,8 +288,11 @@ export class AlbumPage {
     await this.attempt(() => this.store.rename(answer.title));
   }
 
+  /** The server closes the link for friends with it: whoever did it is told. */
   protected async makePrivate(): Promise<void> {
-    await this.attempt(() => this.store.setVisibility('private', false));
+    const linked = this.store.album()?.linkOpen;
+    const made = await this.attempt(() => this.store.setVisibility('private', false));
+    if (made && linked) this.say(this.text('gallery.share.closedByPrivate'));
   }
 
   /** Asks first when the album holds the caller's private photos. */
