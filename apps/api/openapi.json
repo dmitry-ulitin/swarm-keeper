@@ -1681,6 +1681,42 @@
           }
         ]
       },
+      "FamilyAlbumsOfAssets": {
+        "properties": {
+          "albums": {
+            "items": {
+              "properties": {
+                "assetIds": {
+                  "description": "Those of the assets asked about that the album holds",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "assetIds"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "albums"
+        ],
+        "type": "object"
+      },
       "FamilyMember": {
         "properties": {
           "createdAt": {
@@ -4213,6 +4249,10 @@
             "minItems": 1,
             "type": "array"
           },
+          "leaveAlbums": {
+            "description": "With private: take the photos out of the family albums they are in; else such a request is IN_FAMILY_ALBUMS",
+            "type": "boolean"
+          },
           "visibility": {
             "enum": [
               "private",
@@ -5013,6 +5053,48 @@
         ]
       }
     },
+    "/api/v1/assets/family-albums": {
+      "post": {
+        "operationId": "getFamilyAlbumsOfAssets",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyAlbumsOfAssets"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The family albums that the caller’s own photos would leave when made private",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
     "/api/v1/assets/favorite": {
       "post": {
         "operationId": "setAssetFavorite",
@@ -5473,6 +5555,16 @@
             "description": "An error code with params"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {

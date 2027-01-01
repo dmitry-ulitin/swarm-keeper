@@ -4,6 +4,7 @@ export { anyOf, isUuid } from './ids.js';
 export { searchWords } from './search-words.js';
 export { wordQuery } from './photo-search.js';
 export { visibleAlbums } from './visible-albums.js';
+export { leaveFamilyAlbums } from './family-albums.js';
 export { parseText } from './parse-text.js';
 export {
   type DescribeRights,

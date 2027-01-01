@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { sql } from 'kysely';
-import { type FamilyContext, FamilyDb } from '../../database/index.js';
+import { type Transaction, sql } from 'kysely';
+import { type DB, type FamilyContext, FamilyDb, unlessDeadlocked } from '../../database/index.js';
 import {
   LOCAL_TEXT,
   type TimelineItem,
@@ -147,7 +147,7 @@ export class AlbumAssetsService {
    * album, the caller's own private ones become the family's in the same transaction.
    */
   add(ctx: FamilyContext, albumId: string, ids: string[], share: boolean): Promise<AddResult> {
-    return this.familyDb.run(ctx, async (trx) => {
+    const work = async (trx: Transaction<DB>) => {
       const album = await findVisible(trx, ctx, albumId, { forUpdate: true });
       if (!mayAdd(await albumRights(trx, ctx), ctx, album)) {
         throw new ForbiddenException({ code: 'FORBIDDEN', params: {} });
@@ -157,6 +157,9 @@ export class AlbumAssetsService {
         .where('asset.kind', 'in', ['photo', 'video'])
         .where('asset.id', 'in', ids)
         .select(['asset.id', 'asset.ownerId', 'asset.visibility'])
+        // Locked: one being hidden meanwhile would else be added as the family's.
+        .orderBy('asset.id')
+        .forUpdate()
         .execute();
       const found = new Map(rows.map((r) => [r.id, r]));
       for (const id of ids) if (!found.has(id)) throw notFound(id);
@@ -190,7 +193,9 @@ export class AlbumAssetsService {
       }
       await audit(trx, ctx, album.id, 'album.add', { assetIds: ids, shared });
       return { added: inserted.length, alreadyThere: ids.length - inserted.length, shared };
-    });
+    };
+    // Whoever hides photos locks them before the album.
+    return unlessDeadlocked(() => this.familyDb.run(ctx, work));
   }
 
   /**
