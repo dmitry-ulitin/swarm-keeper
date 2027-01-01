@@ -10,10 +10,10 @@ The owner wants to show albums to friends who have no account. Today the nearest
 
 - A friend opens a link in a browser and sees one album: no sign-in, no account, nothing else of the archive.
 - The friend downloads the whole album or a single photo or video, in original quality.
-- Whoever opened the album can replace the link or close it at any time.
+- Whoever may open an album can replace its link or close it at any time.
 - The family always sees which of its albums are open to outsiders.
 
-**Not goals:** several links per album or a link per friend; an expiry date; a password; settings of the cover (the owner may want them later); uploads, comments or favorites by friends; documents; links to a single photo or to a selection; counting visits; access to the archive from the internet, which is step A5b.
+**Not goals:** several links per album or a link per friend; an expiry date; a password; settings of the cover (the owner may want them later); uploads, comments or favorites by friends; documents; links to a single photo or to a selection; counting visits; access to the archive from the internet, which is step A5b (the second half of roadmap step A5, split in `2026-12-15-nas-deployment-design.md`).
 
 **Anti-goals:** a relative's photo that leaves the family without the mark telling so; a guest request that reaches anything outside its album; a closed link that still opens the album; a friend's repeated clicks that keep a small home server busy.
 
@@ -25,8 +25,9 @@ The owner wants to show albums to friends who have no account. Today the nearest
 
 ## Who may open an album
 
-- **A family album:** its author, the family's owner and admins. **A private album:** its author only. This is the right that renaming has today (`mayEdit`), so an author who became a viewer no longer has it *(call)*.
+- **A family album:** its author, the family's owner and admins. **A private album:** its author only. This is the right that renaming has today (`mayEdit`), so an author who became a viewer can no longer open or replace *(call)*.
 - The same people replace and close the link, whoever of them opened it, and only they can read the link itself.
+- **The author can always close the link, whatever their role** *(call)*. Nobody else sees a private album, so otherwise an author who became a viewer would have a link that no one can close.
 - **One link per album**, without an expiry date. Replacing makes a new one, and the old stops working at once.
 - Everybody who sees the album sees the mark "Open by link". Someone alone in their archive (A12) sees the mark too, but no words about the family *(call)*.
 - Opening, replacing and closing each write an audit event, without the secret in it *(call)*.
@@ -48,6 +49,7 @@ Whether something is shown is worked out on every request, from the album as it 
 | Closed, replaced, or the album is deleted | Stops working at once |
 | The author leaves the family, a family album | Keeps working until an admin or the owner closes it |
 | The author leaves the family, a private album | Is closed; coming back does not open it again *(call)* |
+| The author becomes a viewer | Keeps working; the author can still close it *(call)* |
 | The album changes between private and family | Keeps working; what is shown follows the rules above *(call)* |
 | The album becomes empty | Opens a page saying that there are no photos yet *(call)* |
 
@@ -86,9 +88,10 @@ The album's menu has **Show to friends** («Показать друзьям») f
 ## Downloads
 
 - **The owner decided that friends get originals as they are**, with coordinates and camera data. The dialog says so before opening.
-- The file is the one the archive shows, at full size: a photo somebody turned comes turned, everything else as it was uploaded (`asset.blob_id`, as `GET /assets/:id/file`). The same in the ZIP, where members' own "originals" export takes the uploaded file instead. HEIC stays HEIC.
+- The file is the one the archive shows, at full size: a photo somebody turned comes turned, everything else as it was uploaded (`asset.blob_id`, as `GET /assets/:id/file`). The same in the ZIP, where members' own "originals" export takes the uploaded file instead. HEIC stays HEIC unless it was turned: a turned copy is a PNG if the source was one, else a high-quality JPEG, with the coordinates kept.
 - **Download album** gives one ZIP named after the album. It is made on the first request and shared: the first friend waits and sees "30 of 48", the others get the same file at once.
-- The ZIP belongs to the set of files it was made from. When the set changes (added, removed, hidden, turned), the old ZIP is never handed out again, and the next request makes a new one.
+- The ZIP belongs to the set of files it was made from. When the set changes (added, removed, hidden, turned), the old ZIP is not handed out to anyone who asks after that; their request makes a new one.
+- **A change while the ZIP is being made** *(call)*. Only additions: it is finished and given to those already waiting, without the new items, so an album still being filled does not make them wait forever. Anything removed, hidden or turned: the work stops and starts again, and that ZIP is never handed out.
 - However many friends press the button, one album has at most one ZIP being made *(call)*. Cancel closes the friend's dialog and does not stop the work, as others may be waiting *(call)*.
 - It is kept 7 days like other ZIPs, and deleted when the link is closed or replaced *(call)*.
 - The limits are those of members' downloads: 5000 files and 50 GiB. A larger album says so and offers photos one by one. A ZIP that failed offers to try again.
@@ -109,15 +112,15 @@ The album's menu has **Show to friends** («Показать друзьям») f
 ## Documents to change along with the code
 
 - `CLAUDE.md`: "Private assets are visible only to their owner" gains its one exception, a private album its author opened; the rule about guest routes joins the invariants.
-- `authentication.md`: guest access and the row in the matrix of rights. `backend.md`: the table, routes, ZIP and rules. `frontend.md`: the route and the page. `docs/design/README.md`: the glossary ("Show to friends", "Open by link"). The roadmap: step A16, and a line in A5b about the rate limit and the log.
+- `authentication.md`: guest access and the row in the matrix of rights. `backend.md`: the table, routes, ZIP and rules. `frontend.md`: the route and the page. `docs/design/README.md`: the glossary ("Show to friends", "Open by link"). The roadmap: step A16, and a line in step A5, for its second half (A5b), about the rate limit and the log.
 
 ## Tests that must exist
 
 - What friends see of a family and of a private album holding every mix of own and relatives', private and family, trashed and live items; the same for the cover, the count, the pictures, single downloads and the ZIP.
 - An item of another album, another family, or a document is a 404 with a valid secret; so is everything after closing, replacing, deleting the album, or the author of a private album leaving.
-- Who may open, replace, close and read the link, by role; another family's album.
+- Who may open, replace, close and read the link, by role; another family's album. An author who became a viewer closes the link and cannot open it again.
 - Hidden items of others are not disclosed to an admin; guest answers hold none of the fields listed as never shown.
-- A changed album never gives the old ZIP; two requests at once make one ZIP.
+- A changed album never gives the old ZIP to a new request; two requests at once make one ZIP; an addition during the work lets it finish, a removal starts it again.
 - End to end, en and ru: the owner opens an album, a browser without a session views, pages and downloads it, the owner closes it, and the page says it is not available. Screenshots at 1440 and 375 px.
 
 ## Left to the builder
