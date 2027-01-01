@@ -1,0 +1,57 @@
+// Test helpers for the links to albums: an archive app with albums and exports, and links opened
+// straight into the database.
+import type { INestApplication } from '@nestjs/common';
+import { type Database, FamilyDb } from '../../database/index.js';
+// Test helpers of other modules: tests only.
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import type { Auth } from '../identity/create-auth.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { startAuthApp } from '../identity/testing.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { type Person, albumKit } from '../albums/testing.js';
+import { AlbumsModule } from '../albums/index.js';
+import { AssetsModule } from '../assets/index.js';
+import { ExportsModule } from '../exports/index.js';
+import { JobsModule } from '../jobs/index.js';
+import { StorageModule } from '../storage/index.js';
+import { newSecret } from './secret.js';
+
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+export type { Person } from '../albums/testing.js';
+
+export async function startLinksApp(): Promise<{
+  app: INestApplication;
+  db: Database;
+  auth: Auth;
+}> {
+  return startAuthApp([], {
+    imports: [
+      StorageModule,
+      JobsModule.forRoot({ worker: false }),
+      AssetsModule,
+      AlbumsModule,
+      ExportsModule,
+    ],
+  });
+}
+
+/** `albumKit`, plus links to albums seeded straight into the database. */
+export function linkKit(env: () => { app: INestApplication; db: Database; auth: Auth }) {
+  const kit = albumKit(env);
+
+  /** A link to the album opened by `who`, without the route's checks; returns its secret. */
+  async function openLink(who: Person, albumId: string): Promise<string> {
+    const secret = newSecret();
+    await env()
+      .app.get(FamilyDb)
+      .run(who.ctx, (trx) =>
+        trx
+          .insertInto('albumLink')
+          .values({ familyId: who.ctx.familyId, albumId, secret, openedBy: who.ctx.userId })
+          .execute(),
+      );
+    return secret;
+  }
+
+  return { ...kit, openLink };
+}
