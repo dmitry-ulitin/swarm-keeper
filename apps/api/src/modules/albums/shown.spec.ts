@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
+import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
@@ -7,17 +8,19 @@ import { faceKit } from '../faces/testing.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
-import { createUser, uniqueEmail } from '../identity/testing.js';
-import { type Person, albumKit, startAlbumsApp } from './testing.js';
+import { clientIp, createUser, uniqueEmail } from '../identity/testing.js';
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { linkKit, startLinksApp } from '../links/testing.js';
+import type { Person } from './testing.js';
 
 let app: INestApplication;
 let db: Database;
 let auth: Auth;
-const { newFamily, seed, album, link } = albumKit(() => ({ app, db, auth }));
+const { newFamily, seed, album, link, openLink, seedZip } = linkKit(() => ({ app, db, auth }));
 const { seedFace } = faceKit(() => ({ app, db, auth }));
 
 beforeAll(async () => {
-  ({ app, db, auth } = await startAlbumsApp());
+  ({ app, db, auth } = await startLinksApp());
 });
 afterAll(() => app.close());
 
@@ -51,7 +54,10 @@ const visibility = async (who: Person) => {
   return new Map(rows.map((row) => [row.id, row.visibility]));
 };
 
-const NOTHING = { photos: 0, documents: 0, albums: 0, trash: 0, canHide: false };
+const NOTHING = {
+  ...{ photos: 0, documents: 0, albums: 0, trash: 0, canHide: false },
+  closedLinks: 0,
+};
 
 describe('what the family sees', () => {
   it('counts photos and videos, documents and albums the family sees', async () => {
@@ -76,7 +82,10 @@ describe('what the family sees', () => {
     await seed(stranger);
     await album(stranger);
     const res = await owner.get('/family/shown').expect(200);
-    expect(res.body).toEqual({ photos: 3, documents: 1, albums: 1, trash: 2, canHide: true });
+    expect(res.body).toEqual({
+      ...{ photos: 3, documents: 1, albums: 1, trash: 2, canHide: true },
+      closedLinks: 0,
+    });
   });
 
   it('has nothing to say of a private archive', async () => {
@@ -104,7 +113,10 @@ describe('what the family sees', () => {
     await leaveAlone(owner);
 
     const res = await owner.post('/family/shown/hide').expect(200);
-    expect(res.body).toEqual({ photos: 1, documents: 0, albums: 2, trash: 0, canHide: false });
+    expect(res.body).toEqual({
+      ...{ photos: 1, documents: 0, albums: 2, trash: 0, canHide: false },
+      closedLinks: 0,
+    });
     const now = await visibility(owner);
     for (const id of [...own, ownAlbum]) expect(now.get(id)).toBe('private');
     for (const id of [theirs, shared, theirAlbum]) expect(now.get(id)).toBe('family');
@@ -149,6 +161,55 @@ describe('what the family sees', () => {
       ((await who.get('/trash').expect(200)).body.items as { id: string }[]).map((i) => i.id);
     expect(await trash(admin)).toEqual([theirs]);
     expect((await trash(owner)).sort()).toEqual([own, hidden, theirs].sort());
+  });
+
+  it('closes the links of the albums it makes private, and of no other', async () => {
+    const f = newFamily();
+    const owner = await f.person('owner');
+    const relative = await f.person('member');
+    const photo = (await seed(owner)).id;
+    const theirs = (await seed(relative)).id;
+    const open = async (...added: [Person, string][]) => {
+      const { id } = await album(owner);
+      for (const [who, assetId] of added) await link(who, id, assetId);
+      const secret = await openLink(owner, id);
+      await seedZip(owner, id, { storageKey: `test/zip-${id}` });
+      return { id, secret };
+    };
+    const closed = [await open([owner, photo]), await open([owner, photo])];
+    const shared = await open([owner, photo], [relative, theirs]);
+    await album(owner);
+    await leaveAlone(owner);
+    const status = async (secret: string) =>
+      (
+        await request(app.getHttpServer())
+          .get(`/links/${secret}`)
+          .set('x-forwarded-for', clientIp())
+      ).status;
+    expect(await status(closed[0]!.secret)).toBe(200);
+    expect((await owner.get('/family/shown').expect(200)).body).toMatchObject({ closedLinks: 0 });
+
+    const res = await owner.post('/family/shown/hide').expect(200);
+    expect(res.body).toMatchObject({ albums: 1, closedLinks: 2 });
+    for (const { secret } of closed) expect(await status(secret)).toBe(404);
+    expect(await status(shared.secret)).toBe(200);
+    const parked = await app
+      .get(FamilyDb)
+      .run(owner.ctx, (trx) => trx.selectFrom('orphanObject').select('storageKey').execute());
+    expect(parked.map((row) => row.storageKey).sort()).toEqual(
+      closed.map(({ id }) => `test/zip-${id}`).sort(),
+    );
+    const events = await audits(owner, 'album.link-close');
+    expect(events).toHaveLength(2);
+    expect(events).toEqual(
+      expect.arrayContaining(
+        closed.map(({ id }) => ({ actorId: owner.ctx.userId, targetId: id, params: {} })),
+      ),
+    );
+    // Done already: nothing more is closed.
+    expect((await owner.post('/family/shown/hide').expect(200)).body).toMatchObject({
+      closedLinks: 0,
+    });
   });
 
   it('is refused once there are two members, and changes nothing', async () => {

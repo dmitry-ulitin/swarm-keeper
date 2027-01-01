@@ -129,7 +129,7 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
   },
   Shown: {
     type: 'object',
-    required: ['photos', 'documents', 'albums', 'trash', 'canHide'],
+    required: ['photos', 'documents', 'albums', 'trash', 'canHide', 'closedLinks'],
     properties: {
       photos: { type: 'integer', description: 'Photos and videos the family sees' },
       documents: { type: 'integer' },
@@ -142,6 +142,11 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
       canHide: {
         type: 'boolean',
         description: "Some of it is the caller's own and may become private",
+      },
+      closedLinks: {
+        type: 'integer',
+        description:
+          'Links for friends closed by making albums private just now; 0 when only counted',
       },
     },
   },

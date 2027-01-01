@@ -3428,6 +3428,10 @@
             "description": "Some of it is the caller's own and may become private",
             "type": "boolean"
           },
+          "closedLinks": {
+            "description": "Links for friends closed by making albums private just now; 0 when only counted",
+            "type": "integer"
+          },
           "documents": {
             "type": "integer"
           },
@@ -3445,7 +3449,8 @@
           "documents",
           "albums",
           "trash",
-          "canHide"
+          "canHide",
+          "closedLinks"
         ],
         "type": "object"
       },

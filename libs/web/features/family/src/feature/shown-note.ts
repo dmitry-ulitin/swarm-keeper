@@ -61,7 +61,11 @@ export class ShownNote {
   protected readonly canHide = computed(
     () => this.shown()?.canHide === true && this.failure() !== 'joined',
   );
-  protected readonly othersOnly = computed(() => this.shown()?.canHide === false);
+  protected readonly othersOnly = computed(
+    () => this.what() !== null && this.shown()?.canHide === false,
+  );
+  /** The links for friends that making it private has closed. */
+  protected readonly closedLinks = computed(() => this.shown()?.closedLinks ?? 0);
 
   constructor() {
     void this.load();

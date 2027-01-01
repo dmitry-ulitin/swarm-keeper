@@ -2825,6 +2825,8 @@ export interface components {
       albums: number;
       /** @description Some of it is the caller's own and may become private */
       canHide: boolean;
+      /** @description Links for friends closed by making albums private just now; 0 when only counted */
+      closedLinks: number;
       documents: number;
       /** @description Photos and videos the family sees */
       photos: number;

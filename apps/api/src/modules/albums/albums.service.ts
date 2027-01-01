@@ -127,20 +127,16 @@ export class AlbumsService {
       if (patch.visibility !== undefined) {
         if (!mayChangeAlbumVisibility(rights, ctx, album)) throw forbidden();
         if (patch.visibility !== album.visibility) {
-          if (patch.visibility === 'private') await refuseOthersPhotos(trx, ctx, id);
-          if (patch.visibility === 'family' && patch.share) {
-            await shareOwnPrivate(trx, ctx, id, this.jobs);
-          }
-          changes.visibility = patch.visibility;
-          await audit(trx, ctx, id, 'album.visibility', {
-            from: album.visibility,
-            to: patch.visibility,
-          });
-          // Friends saw what the family sees; by the rule of a private album they would see the
-          // author's private photos too, which nobody has agreed to.
           if (patch.visibility === 'private') {
-            const closed = await dropAlbumLinks(trx, ctx.familyId, [id]);
-            if (closed.length > 0) await audit(trx, ctx, id, 'album.link-close');
+            await refuseOthersPhotos(trx, ctx, id);
+            await makeAlbumPrivate(trx, ctx, id);
+          } else {
+            if (patch.share) await shareOwnPrivate(trx, ctx, id, this.jobs);
+            changes.visibility = patch.visibility;
+            await audit(trx, ctx, id, 'album.visibility', {
+              from: album.visibility,
+              to: patch.visibility,
+            });
           }
         }
       }
@@ -242,6 +238,28 @@ export async function findVisible(
   const row = await (forUpdate ? query.forUpdate() : query).executeTakeFirst();
   if (!row) throw albumNotFound();
   return row;
+}
+
+/**
+ * A family album, its row locked by the caller, becomes private: the only way it may. The link for
+ * friends is closed with it: they saw what the family sees, and by the rule of a private album they
+ * would see the author's private photos too, which nobody has agreed to. Returns whether there was
+ * one.
+ */
+export async function makeAlbumPrivate(
+  trx: Transaction<DB>,
+  ctx: FamilyContext,
+  albumId: string,
+): Promise<boolean> {
+  await trx
+    .updateTable('album')
+    .set({ visibility: 'private', updatedAt: new Date() })
+    .where('id', '=', albumId)
+    .execute();
+  await audit(trx, ctx, albumId, 'album.visibility', { from: 'family', to: 'private' });
+  const closed = await dropAlbumLinks(trx, ctx.familyId, [albumId]);
+  if (closed.length > 0) await audit(trx, ctx, albumId, 'album.link-close');
+  return closed.length > 0;
 }
 
 export function audit(
