@@ -1,6 +1,6 @@
 # Albums for friends by a link (A16)
 
-**Status:** approved by the owner on January 1, 2027. Items marked *(call)* are Claude's own decisions, made while designing; the rest the owner decided or agreed to on January 1, 2027.
+**Status:** built (approved by the owner on January 1, 2027). Plan: `docs/superpowers/plans/2027-01-01-album-links.md`. Items marked *(call)* are Claude's own decisions, made while designing; the rest the owner decided or agreed to on January 1, 2027.
 
 ## Why
 

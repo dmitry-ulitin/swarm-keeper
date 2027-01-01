@@ -52,6 +52,8 @@ The interface ships in two languages — **English and Russian**; each member pi
 | Personal archive | Личный архив | The archive while its family has one member: the interface shows nothing about private and family. |
 | Album | Альбом | A hand-picked collection of photos. |
 | Family album · Private album | Семейный альбом · Личный альбом | Who sees an album: the whole family, or only its author. |
+| Show to friends | Показать друзьям | Opens an album by a link to people without an account; also where the link is copied, replaced and closed. Friends are always outsiders: for relatives it is "Show to family". |
+| Open by link | Открыт по ссылке | The mark on an album that friends can open; on the button («Открыть по ссылке») it is what opens it. |
 | Make cover | Сделать обложкой | Pick the photo shown on an album's card. |
 | Zoom in, Zoom out | Приблизить, Отдалить | Show a photo in the viewer, or the map, larger or smaller. |
 | Add to album · Remove from album | В альбом / Добавить в альбом · Убрать из альбома | Photos join or leave an album; leaving an album never deletes them. |

@@ -39,7 +39,7 @@ flowchart TD
     FAM --> PG
 ```
 
-Every API request passes three gates: the session, family membership with the role's permissions, and RLS in the database. Even if a service forgets a check, another family's data stays invisible.
+Every API request passes three gates: the session, family membership with the role's permissions, and RLS in the database. Even if a service forgets a check, another family's data stays invisible. The one way to archive data without a session is an album's link (see "Guest access").
 
 ## Model: family = organization
 
@@ -130,12 +130,23 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 | Empty the trash, export the archive | yes | yes | no | no |
 | Download photos and albums they see as a ZIP (A10a) | yes | yes | yes | yes |
 | Download everything of their own (A10b) | yes | yes | yes | yes |
+| Open an album by a link for friends, replace and close the link (A16) | any family album, and their own | any family album, and their own | their own | no, but an author may still close it |
 | Delete the family, transfer ownership | yes | no | no | no |
 | Mark own favorites | yes | yes | yes | yes |
 | Say who is on a family photo (`face:name`, A15) | yes | yes | yes | yes |
 | Delete faces on family photos (`face:delete`, A15) | yes | yes | yes | only frames they drew, and faces on their own photos |
 
 **Someone who left (A10b).** A person who left a family or was removed is not a member and has no role there. The `/departed/:familyId` routes let them download the private files they had, until those are erased: they need a session, and the access rule is owning private files marked `trashed_with_member` in that family. The link in the email carries no secret: opened without a session it leads to sign-in and back.
+
+**Guest access (A16).** An album opened by a link is shown to anybody who has the link, without an account or a session. Guests are no role: they are in no family and have no permissions.
+
+- The secret in the address, 24 random bytes, is all that is asked for. The routes under `/links/:secret` are the only ones to the archive's data marked `@AllowAnonymous()`. Their code never reads a session (the library's guard may look one up, and nothing uses it), so a member who opens the link sees what a friend sees.
+- They show one album, for reading only; the one thing a friend may ask for is its ZIP. Of a family album friends see what the whole family sees, of a private one what is its author's own. A secret that is unknown, closed or replaced and an item friends do not see are the same `404 NOT_FOUND`.
+- Opening and replacing go by the right to rename the album: its author (member and above), and owners and admins on a family album. They alone read the link. The author may close it whatever their role, because nobody else sees a private album.
+- Everybody who sees the album sees that it is open. There is one link per album and no expiry date.
+- When the author leaves the family, the links to their private albums are closed for good, and those to their family albums keep working until somebody closes them.
+
+How the family is found and what the routes answer: [backend.md](backend.md), section 6 and section 9, item 24.
 
 **Albums** (A7) follow the same matrix, with these rules in the service layer:
 
@@ -166,7 +177,7 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 - The face on a card is chosen by whoever may edit that card.
 - What one sees of faces depends only on photos one sees (see [backend.md](backend.md), section 6).
 
-Private files (`visibility = private`) are visible only to their author, regardless of role. Our service layer and RLS enforce this, not Better Auth. The viewer role suits distant relatives and children. When a member is removed from the family or leaves it, their shared files stay with the family and their private files are deleted after 30 days unless they come back (see [backend.md](backend.md), section 6). Role changes, removal, leaving and renaming the family go through our own routes (`/api/v1/family/...`); Better Auth's `update-member-role`, `remove-member`, `leave` and `update` are refused with `403 FORBIDDEN` in `organizationHooks`, so no path skips the private files or the audit log. Anyone may leave; the last owner cannot.
+Private files (`visibility = private`) are visible only to their author, regardless of role; the one exception is a private album that the author opened by a link, where friends see the author's own ones. Our service layer and RLS enforce this, not Better Auth. The viewer role suits distant relatives and children. When a member is removed from the family or leaves it, their shared files stay with the family and their private files are deleted after 30 days unless they come back (see [backend.md](backend.md), section 6). Role changes, removal, leaving and renaming the family go through our own routes (`/api/v1/family/...`); Better Auth's `update-member-role`, `remove-member`, `leave` and `update` are refused with `403 FORBIDDEN` in `organizationHooks`, so no path skips the private files or the audit log. Anyone may leave; the last owner cannot.
 
 ## Integration with NestJS, Angular and the mobile client
 
