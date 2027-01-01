@@ -37,7 +37,7 @@ export async function startLinksApp(): Promise<{
   });
 }
 
-/** `albumKit`, plus links to albums seeded straight into the database. */
+/** `albumKit`, plus links to albums and their ZIPs seeded straight into the database. */
 export function linkKit(env: () => { app: INestApplication; db: Database; auth: Auth }) {
   const kit = albumKit(env);
 
@@ -55,5 +55,37 @@ export function linkKit(env: () => { app: INestApplication; db: Database; auth: 
     return secret;
   }
 
-  return { ...kit, openLink };
+  /** A ZIP of the album's open link, ready unless `o` says otherwise; returns its id. */
+  async function seedZip(
+    who: Person,
+    albumId: string,
+    o: {
+      status?: 'queued' | 'building' | 'ready' | 'failed' | 'outdated';
+      files?: string[];
+      storageKey?: string;
+      size?: number;
+      expiresAt?: Date;
+    } = {},
+  ): Promise<string> {
+    return env()
+      .app.get(FamilyDb)
+      .run(who.ctx, async (trx) => {
+        const link = await trx
+          .selectFrom('albumLink')
+          .select('id')
+          .where('albumId', '=', albumId)
+          .executeTakeFirstOrThrow();
+        const row = await trx
+          .insertInto('albumLinkZip')
+          .values({
+            ...{ familyId: who.ctx.familyId, linkId: link.id, name: 'a.zip', bytes: 0 },
+            ...{ status: 'ready', files: [], ...o, total: o.files?.length ?? 0 },
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return row.id;
+      });
+  }
+
+  return { ...kit, openLink, seedZip };
 }

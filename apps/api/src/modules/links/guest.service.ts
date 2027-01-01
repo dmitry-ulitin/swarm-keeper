@@ -57,14 +57,15 @@ export interface GuestView {
 }
 
 /** An album whose link is open, inside the transaction of one guest request. */
-interface Shared {
+export interface Shared {
   trx: Transaction<DB>;
   familyId: string;
+  linkId: string;
   album: { id: string; title: string; coverAssetId: string | null };
 }
 
 /** The only 404 about a link or an item: it tells nothing of why. */
-const notFound = () => new NotFoundException({ code: 'NOT_FOUND', params: {} });
+export const notFound = () => new NotFoundException({ code: 'NOT_FOUND', params: {} });
 
 /**
  * What somebody who knows the secret of a link reads. Nobody is asked who they are: what is
@@ -184,7 +185,7 @@ export class GuestService {
    * `fn` in the family of the link known by `secret`. The link is read again there, with its
    * album: one closed or replaced meanwhile, or of a hidden album, shows nothing.
    */
-  private async shared<T>(secret: string, fn: (shared: Shared) => Promise<T>): Promise<T> {
+  async shared<T>(secret: string, fn: (shared: Shared) => Promise<T>): Promise<T> {
     const link = await findLink(this.db, secret);
     if (!link) throw notFound();
     return this.familyDb.run(guestContext(link), async (trx) => {
@@ -196,7 +197,7 @@ export class GuestService {
         .where('album.hiddenWithMemberAt', 'is', null)
         .executeTakeFirst();
       if (!album) throw notFound();
-      return fn({ trx, familyId: link.familyId, album });
+      return fn({ trx, familyId: link.familyId, linkId: link.id, album });
     });
   }
 }

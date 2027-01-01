@@ -2,7 +2,9 @@ import {
   BadRequestException,
   Controller,
   Get,
+  HttpCode,
   Param,
+  Post,
   Query,
   Redirect,
   Res,
@@ -13,6 +15,7 @@ import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { ApiErrors, type HeaderResponse, redirect, ref } from '../assets/index.js';
 import { GuestHeaders } from './guest-headers.js';
 import { GuestService } from './guest.service.js';
+import { LinkZipService } from './link-zip.service.js';
 
 /** The video URL lives 6 hours: its redirect is kept for 5. */
 const VIDEO_REDIRECT_CACHE = 'private, max-age=18000';
@@ -28,7 +31,10 @@ const NO_STORE = 'private, no-store';
 @AllowAnonymous()
 @UseInterceptors(GuestHeaders)
 export class GuestController {
-  constructor(private readonly guests: GuestService) {}
+  constructor(
+    private readonly guests: GuestService,
+    private readonly zips: LinkZipService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -148,5 +154,47 @@ export class GuestController {
     @Res({ passthrough: true }) res: HeaderResponse,
   ): Promise<{ url: string; statusCode: number }> {
     return redirect(res, await this.guests.file(secret, id), NO_STORE);
+  }
+
+  @Post('zip')
+  @HttpCode(200)
+  @ApiOperation({
+    operationId: 'prepareSharedZip',
+    summary: 'Asks for the ZIP of the whole shared album, which all friends share',
+    security: [],
+  })
+  @ApiOkResponse({ schema: ref('GuestZip') })
+  @ApiErrors(404, 422)
+  prepareZip(@Param('secret') secret: string) {
+    return this.zips.prepare(secret);
+  }
+
+  @Get('zip/:zipId')
+  @ApiOperation({
+    operationId: 'getSharedZip',
+    summary: 'How far the ZIP of a shared album is',
+    security: [],
+  })
+  @ApiOkResponse({ schema: ref('GuestZip') })
+  @ApiErrors(404)
+  zip(@Param('secret') secret: string, @Param('zipId') zipId: string) {
+    return this.zips.get(secret, zipId);
+  }
+
+  @Get('zip/:zipId/file')
+  @Redirect()
+  @ApiOperation({
+    operationId: 'getSharedZipFile',
+    summary: 'Redirects to a presigned download of the ZIP of a shared album',
+    security: [],
+  })
+  @ApiResponse({ status: 302, description: 'Redirect to a presigned URL served as an attachment' })
+  @ApiErrors(404, 409)
+  async zipFile(
+    @Param('secret') secret: string,
+    @Param('zipId') zipId: string,
+    @Res({ passthrough: true }) res: HeaderResponse,
+  ): Promise<{ url: string; statusCode: number }> {
+    return redirect(res, await this.zips.fileUrl(secret, zipId), NO_STORE);
   }
 }

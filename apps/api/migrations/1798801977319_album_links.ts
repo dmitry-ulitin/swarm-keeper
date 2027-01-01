@@ -53,6 +53,11 @@ export async function up(db: Kysely<any>): Promise<void> {
     .addColumn('expires_at', 'timestamptz')
     .execute();
   await sql`select enable_family_rls('album_link_zip')`.execute(db);
+  await db.schema
+    .createIndex('album_link_zip_link_idx')
+    .on('album_link_zip')
+    .column('link_id')
+    .execute();
   await sql`create unique index album_link_zip_one_making_idx on album_link_zip (link_id)
     where status in ('queued', 'building')`.execute(db);
 }

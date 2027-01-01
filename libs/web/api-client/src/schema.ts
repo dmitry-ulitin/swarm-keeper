@@ -1254,6 +1254,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/links/{secret}/zip': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Asks for the ZIP of the whole shared album, which all friends share */
+    post: operations['prepareSharedZip'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/links/{secret}/zip/{zipId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** How far the ZIP of a shared album is */
+    get: operations['getSharedZip'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/links/{secret}/zip/{zipId}/file': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Redirects to a presigned download of the ZIP of a shared album */
+    get: operations['getSharedZipFile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/map/circles': {
     parameters: {
       query?: never;
@@ -2356,6 +2407,20 @@ export interface components {
       next: string | null;
       /** Format: uuid */
       previous: string | null;
+    };
+    GuestZip: {
+      /** @description Files packed so far */
+      done: number;
+      /**
+       * Format: uuid
+       * @description Null while waiting: another ZIP is being made, ask again later
+       */
+      id: string | null;
+      /** @description Bytes of the ZIP, once ready */
+      size: number | null;
+      /** @enum {string} */
+      status: 'waiting' | 'queued' | 'building' | 'ready' | 'failed' | 'outdated';
+      total: number;
     };
     IdsInput: {
       ids: string[];
@@ -6398,6 +6463,115 @@ export interface operations {
       };
       /** @description An error code with params */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  prepareSharedZip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        secret: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestZip'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getSharedZip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        secret: string;
+        zipId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestZip'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getSharedZipFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        secret: string;
+        zipId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to a presigned URL served as an attachment */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
         headers: {
           [name: string]: unknown;
         };

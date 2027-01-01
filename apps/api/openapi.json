@@ -1985,6 +1985,47 @@
         ],
         "type": "object"
       },
+      "GuestZip": {
+        "properties": {
+          "done": {
+            "description": "Files packed so far",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Null while waiting: another ZIP is being made, ask again later",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "size": {
+            "description": "Bytes of the ZIP, once ready",
+            "nullable": true,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "queued",
+              "building",
+              "ready",
+              "failed",
+              "outdated"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "done",
+          "total",
+          "size"
+        ],
+        "type": "object"
+      },
       "IdsInput": {
         "properties": {
           "ids": {
@@ -8808,6 +8849,161 @@
         },
         "security": [],
         "summary": "Redirects to a presigned MP4 rendition of a video",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}/zip": {
+      "post": {
+        "operationId": "prepareSharedZip",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestZip"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "Asks for the ZIP of the whole shared album, which all friends share",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}/zip/{zipId}": {
+      "get": {
+        "operationId": "getSharedZip",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "zipId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestZip"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "How far the ZIP of a shared album is",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}/zip/{zipId}/file": {
+      "get": {
+        "operationId": "getSharedZipFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "zipId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned URL served as an attachment"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "Redirects to a presigned download of the ZIP of a shared album",
         "tags": [
           "links"
         ]

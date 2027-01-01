@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Database, FamilyDb } from '../../database/index.js';
+import type { Database } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 import { publicUrl } from '../identity/index.js';
@@ -11,7 +11,7 @@ import { type Person, linkKit, startLinksApp } from './testing.js';
 let app: INestApplication;
 let db: Database;
 let auth: Auth;
-const { newFamily, seed, album, link, inFamily } = linkKit(() => ({ app, db, auth }));
+const { newFamily, seed, album, link, seedZip, inFamily } = linkKit(() => ({ app, db, auth }));
 
 beforeAll(async () => {
   ({ app, db, auth } = await startLinksApp());
@@ -46,22 +46,6 @@ const asViewer = (who: Person) =>
     .where('organizationId', '=', who.ctx.familyId)
     .where('userId', '=', who.ctx.userId)
     .execute();
-
-const seeZip = (who: Person, albumId: string, storageKey: string) =>
-  app.get(FamilyDb).run(who.ctx, async (trx) => {
-    const { id } = await trx
-      .selectFrom('albumLink')
-      .select('id')
-      .where('albumId', '=', albumId)
-      .executeTakeFirstOrThrow();
-    await trx
-      .insertInto('albumLinkZip')
-      .values({
-        ...{ familyId: who.ctx.familyId, linkId: id, name: 'a.zip', files: [] },
-        ...{ status: 'ready', total: 0, bytes: 0, storageKey },
-      })
-      .execute();
-  });
 
 const parked = async (who: Person) =>
   (
@@ -139,7 +123,7 @@ describe('the link of an album', () => {
     const admin = await f.person('admin');
     const { id } = await album(author);
     const first = await open(author, id);
-    await seeZip(author, id, `test/zip-${id}`);
+    await seedZip(author, id, { storageKey: `test/zip-${id}` });
     const second = (await admin.post(`${path(id)}/replace`).expect(200)).body as AlbumLink;
     expect(await findLink(db, secretOf(first))).toBeNull();
     expect(await findLink(db, secretOf(second))).toMatchObject({ albumId: id });
@@ -249,7 +233,7 @@ describe('the link of an album', () => {
     const author = await newFamily().person();
     const { id } = await album(author);
     const opened = await open(author, id);
-    await seeZip(author, id, `test/zip-${id}`);
+    await seedZip(author, id, { storageKey: `test/zip-${id}` });
     await author.del(`/albums/${id}`).expect(204);
     expect(await findLink(db, secretOf(opened))).toBeNull();
     expect(await parked(author)).toContain(`test/zip-${id}`);

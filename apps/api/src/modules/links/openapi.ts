@@ -95,4 +95,21 @@ export const LINKS_SCHEMAS: Record<string, SchemaObject> = {
     required: ['item', 'previous', 'next'],
     properties: { item: ref('GuestItem'), previous: nullableId, next: nullableId },
   },
+  GuestZip: {
+    type: 'object',
+    required: ['id', 'status', 'done', 'total', 'size'],
+    properties: {
+      id: {
+        ...nullableId,
+        description: 'Null while waiting: another ZIP is being made, ask again later',
+      },
+      status: {
+        type: 'string',
+        enum: ['waiting', 'queued', 'building', 'ready', 'failed', 'outdated'],
+      },
+      done: { type: 'integer', description: 'Files packed so far' },
+      total: { type: 'integer' },
+      size: { ...nullableInteger, description: 'Bytes of the ZIP, once ready' },
+    },
+  },
 };
