@@ -86,6 +86,12 @@ export const SharedAlbumStore = signalStore(
         return open(secret);
       },
 
+      /** The link no longer works, which something else than the album has found out. */
+      gone(): void {
+        generation++;
+        patchState(store, { ...initial, status: 'missing' });
+      },
+
       /**
        * Reads the album anew: something is no longer in it. Says how it is as soon as that is known,
        * `error` when it could not be asked; its photos are read after that (`readAgain`).

@@ -5,8 +5,9 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
-import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
+import { AppearanceService, OPEN_DOWNLOAD, provideWebCore } from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { of } from 'rxjs';
 import type { GuestAlbum, GuestItem } from '../data-access';
@@ -76,12 +77,17 @@ const GONE = { code: 'NOT_FOUND', params: {} };
 /** The page at `address`, its requests answered by hand. */
 export async function setup(lang: 'en' | 'ru' | null = 'en', address = '/s/abc') {
   TestBed.resetTestingModule();
+  /** The addresses a download was started from. */
+  const opened: string[] = [];
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
       provideHttpClientTesting(),
       provideIcons(),
       fileLoader,
+      { provide: OPEN_DOWNLOAD, useValue: (url: string) => opened.push(url) },
+      // A closed dialog is gone at once.
+      { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
       provideRouter([
         { path: 's/:secret', children: SHARED_ALBUM_ROUTES },
         { path: 'elsewhere', component: Elsewhere },
@@ -136,5 +142,5 @@ export async function setup(lang: 'en' | 'ru' | null = 'en', address = '/s/abc')
         .filter(Boolean)
         .map((one) => one.split(' ')[0]!),
     ]);
-  return { harness, http, asked, host, q, answer, refuse, open, click, settle, pictures };
+  return { harness, http, asked, opened, host, q, answer, refuse, open, click, settle, pictures };
 }

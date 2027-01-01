@@ -16,7 +16,18 @@
       [lastDay]="album.lastDay"
       [picture]="cover()"
       [lang]="lang()"
-    />
+    >
+      @if (album.tooLarge || zip.state() === 'tooLarge') {
+        <p class="too-large" data-test="zip-too-large" role="status">
+          {{ 'shared-album.zip.tooLarge' | transloco }}
+        </p>
+      } @else if (album.count) {
+        <button matButton="filled" type="button" data-test="download-album" (click)="download()">
+          <mat-icon svgIcon="download" aria-hidden="true" />
+          {{ 'shared-album.zip.download' | transloco }}
+        </button>
+      }
+    </sk-album-cover>
 
     @if (store.items().length === 0 && !store.nextCursor()) {
       <div class="message" data-test="empty">

@@ -16,5 +16,16 @@
     "gone": "This photo is no longer here",
     "toAlbum": "To the album",
     "error": "Couldn't load this photo"
+  },
+  "zip": {
+    "download": "Download album",
+    "title": "Preparing the album",
+    "text": "The download will start by itself.",
+    "queued": "Waiting in line…",
+    "progress": "{done} of {total}",
+    "cancel": "Cancel",
+    "failed": "Couldn't prepare the album",
+    "retry": "Try again",
+    "tooLarge": "The album is too large to download whole. Photos can be downloaded one by one."
   }
 }

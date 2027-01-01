@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog, type MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink, RouterOutlet } from '@angular/router';
@@ -29,8 +30,8 @@ import {
   tokenPx,
 } from '@swarm-keeper/web-ui';
 import { map } from 'rxjs';
-import { type GuestItem, SharedAlbumStore } from '../data-access';
-import { AlbumCover, NotAvailable } from '../ui';
+import { type GuestItem, SharedAlbumStore, ZipWait } from '../data-access';
+import { AlbumCover, NotAvailable, PrepareZipDialog, type PrepareZipData } from '../ui';
 import { GuestPictures } from './guest-pictures';
 
 /** Until the container is measured (and in tests), rows are laid out for this width. */
@@ -60,6 +61,10 @@ const FALLBACK_WIDTH = 960;
 })
 export class SharedAlbumPage {
   protected readonly store = inject(SharedAlbumStore);
+  protected readonly zip = inject(ZipWait);
+  private readonly dialog = inject(MatDialog);
+  /** The dialog of the wait for the ZIP, while it is open. */
+  private preparing: MatDialogRef<PrepareZipDialog> | null = null;
   private readonly pictures = inject(GuestPictures);
   protected readonly lang = inject(AppearanceService).lang;
   protected readonly secret = toSignal(
@@ -79,6 +84,11 @@ export class SharedAlbumPage {
     const cover = this.store.album()?.cover;
     return cover ? this.pictures.picture(cover.id, 'preview', cover.pictureVersion) : null;
   });
+
+  /** There is something to say about the ZIP that is being waited for. */
+  private readonly waiting = computed(() =>
+    ['queued', 'building', 'failed'].includes(this.zip.state()),
+  );
 
   /** The album's photos in justified rows. */
   protected readonly rows = computed(() => {
@@ -122,6 +132,9 @@ export class SharedAlbumPage {
     referrer.content = 'no-referrer';
     document.head.append(referrer);
     destroyRef.onDestroy(() => {
+      // The route's providers live on after the page: nothing may download later.
+      this.zip.stop();
+      this.closePreparing();
       referrer.remove();
       title.setTitle(ours);
     });
@@ -130,8 +143,13 @@ export class SharedAlbumPage {
       untracked(() => {
         // Together: no tile is ever drawn with another link's address.
         this.pictures.secret.set(secret);
+        this.zip.stop();
         void this.store.open(secret);
       });
+    });
+    effect(() => {
+      const waiting = this.waiting();
+      untracked(() => (waiting ? this.openPreparing() : this.closePreparing()));
     });
     // Runs before the template is updated, so before the cover is there.
     effect(() => title.setTitle(this.store.album()?.title ?? ours));
@@ -150,5 +168,33 @@ export class SharedAlbumPage {
         destroyRef.onDestroy(() => resize.disconnect());
       }
     });
+  }
+
+  protected download(): void {
+    void this.zip.start(this.secret());
+  }
+
+  private openPreparing(): void {
+    if (this.preparing) return;
+    const data: PrepareZipData = {
+      state: this.zip.state,
+      progress: this.zip.progress,
+      lang: this.lang,
+      retry: () => this.download(),
+    };
+    const ref = this.dialog.open(PrepareZipDialog, { data });
+    this.preparing = ref;
+    // Cancel, Esc and the backdrop. At once, not after it has faded: no download may slip in.
+    ref.beforeClosed().subscribe(() => {
+      if (this.preparing !== ref) return;
+      this.preparing = null;
+      this.zip.stop();
+    });
+  }
+
+  private closePreparing(): void {
+    const ref = this.preparing;
+    this.preparing = null;
+    ref?.close();
   }
 }

@@ -65,8 +65,9 @@ img {
   );
 }
 
+// What stands beside goes under it where the title would be left too narrow.
 .about {
-  flex: 1;
+  flex: 1 1 calc(5 * var(--space-12));
   min-inline-size: 0;
 }
 

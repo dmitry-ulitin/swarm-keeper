@@ -1,7 +1,7 @@
 import type { Routes } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { PICTURE_SOURCE } from '@swarm-keeper/web-ui';
-import { SharedAlbumStore } from '../data-access';
+import { SharedAlbumStore, ZipWait } from '../data-access';
 import { GuestPictures } from './guest-pictures';
 
 /**
@@ -16,6 +16,7 @@ export const SHARED_ALBUM_ROUTES: Routes = [
       // Without the alias the keys would be `sharedAlbum.*`.
       provideTranslocoScope({ scope: 'shared-album', alias: 'shared-album' }),
       SharedAlbumStore,
+      ZipWait,
       GuestPictures,
       { provide: PICTURE_SOURCE, useExisting: GuestPictures },
     ],

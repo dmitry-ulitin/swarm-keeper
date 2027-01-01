@@ -9,6 +9,15 @@
   background: var(--media-placeholder);
 }
 
+// On the cover, beside the title or under it.
+.too-large {
+  flex: 0 1 calc(7 * var(--space-12));
+  margin: 0;
+  font-size: var(--fa-fs-body);
+  line-height: var(--fa-lh-body);
+  text-wrap: balance;
+}
+
 .photos {
   padding-block-start: var(--space-0);
 }

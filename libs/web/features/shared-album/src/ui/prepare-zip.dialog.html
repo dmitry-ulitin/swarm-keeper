@@ -1,0 +1,30 @@
+<h2 mat-dialog-title>{{ 'shared-album.zip.title' | transloco }}</h2>
+<mat-dialog-content>
+  @if (failed()) {
+    <p class="failed" role="alert">{{ 'shared-album.zip.failed' | transloco }}</p>
+  } @else {
+    <p class="text">{{ 'shared-album.zip.text' | transloco }}</p>
+    <mat-progress-bar
+      [mode]="building() ? 'determinate' : 'indeterminate'"
+      [value]="percent()"
+      [attr.aria-label]="'shared-album.zip.title' | transloco"
+    />
+    <p class="progress" role="status" data-test="zip-progress">
+      @if (building()) {
+        {{ 'shared-album.zip.progress' | transloco: numbers() }}
+      } @else {
+        {{ 'shared-album.zip.queued' | transloco }}
+      }
+    </p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="text" type="button" data-test="zip-cancel" mat-dialog-close>
+    {{ 'shared-album.zip.cancel' | transloco }}
+  </button>
+  @if (failed()) {
+    <button matButton="filled" type="button" data-test="zip-retry" (click)="data.retry()">
+      {{ 'shared-album.zip.retry' | transloco }}
+    </button>
+  }
+</mat-dialog-actions>
