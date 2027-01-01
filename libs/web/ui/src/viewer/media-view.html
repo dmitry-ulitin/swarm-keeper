@@ -53,10 +53,10 @@
 }
 @if (item().kind === 'video' && videoStatus() === 'processing') {
   <p class="note" data-test="viewer-video-processing" role="status">
-    {{ 'gallery.viewer.processing' | transloco }}
+    {{ 'viewer.processing' | transloco }}
   </p>
 } @else if (item().kind === 'video' && videoStatus() === 'failed') {
   <p class="note" data-test="viewer-video-failed" role="status">
-    {{ 'gallery.viewer.failed' | transloco }}
+    {{ 'viewer.failed' | transloco }}
   </p>
 }

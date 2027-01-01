@@ -18,15 +18,11 @@ export { PeriodCard, type PeriodCover } from './period-card';
 export { TimelineScale } from './timeline-scale';
 export { InfoPanel, type PanelDetails } from './info-panel';
 export { FaceFrames, type FrameFace } from './face-frames';
-export type { Fractions, Place, Point, Size } from './face-geometry';
-export { WHOLE, type Zoom, bringIn, moveBy, placeAt, rangeOf, zoomAt } from './zoom-geometry';
 export { LeaveDescriptionDialog } from './leave-description.dialog';
 export { PhotoDescription } from './photo-description';
 export { PhotoPeople } from './photo-people';
 export { PhotoTags } from './photo-tags';
-export { type MediaItem, MediaView } from './media-view';
-export { StageGestures } from './stage-gestures';
-export { cameraName, formatInstant, formatOffset, formatTaken } from './viewer-format';
+export { cameraName, formatInstant } from './viewer-format';
 export { SelectionBar } from './selection-bar';
 export { ConfirmTrashDialog, type ConfirmTrashData } from './confirm-trash.dialog';
 export {

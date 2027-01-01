@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
-import { pictureUrl } from '@swarm-keeper/web-ui';
 import {
+  pictureUrl,
   type Fractions,
   type Place,
   type Point,
@@ -12,7 +12,7 @@ import {
   placeAt,
   rangeOf,
   zoomAt,
-} from '../ui';
+} from '@swarm-keeper/web-ui';
 
 /** The photo that is looked at, as its details describe it. */
 export interface Zoomed {

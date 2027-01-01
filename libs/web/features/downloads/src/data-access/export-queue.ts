@@ -1,19 +1,10 @@
-import { DOCUMENT, Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import type { Export } from '@swarm-keeper/api-client';
-import { onAccountChange } from '@swarm-keeper/web-core';
+import { OPEN_DOWNLOAD, onAccountChange } from '@swarm-keeper/web-core';
 import { ExportsApi } from './exports-api';
 
 /** How often an export being prepared is asked again. */
 export const POLL_MS = 2000;
-
-/** Starts a file download; the page stays (the answer is an attachment). */
-export const OPEN_DOWNLOAD = new InjectionToken<(url: string) => void>('OPEN_DOWNLOAD', {
-  providedIn: 'root',
-  factory: () => {
-    const location = inject(DOCUMENT).defaultView?.location;
-    return (url: string) => location?.assign(url);
-  },
-});
 
 const working = (e: Export) => e.status === 'queued' || e.status === 'building';
 

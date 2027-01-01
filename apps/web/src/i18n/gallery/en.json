@@ -192,8 +192,6 @@
     "downloadOriginal": "Download original file",
     "turn": "Turn",
     "turnFailed": "Couldn't turn the picture",
-    "processing": "Video is processing",
-    "failed": "This video can't be played here. Download it to watch.",
     "missing": "This photo isn't available. It may have been deleted, or it is private.",
     "missingAlone": "This photo isn't available. It may have been deleted.",
     "back": "Back to photos",

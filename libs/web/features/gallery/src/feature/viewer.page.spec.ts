@@ -40,7 +40,7 @@ import { FakePlacesApi, FakeTagsApi } from '../data-access/testing';
 import { LeaveDescriptionDialog } from '../ui';
 import { GALLERY_ROUTES } from './gallery.routes';
 import { PhotoPlacing } from './photo-placing';
-import { FEATURE, FakeTurns, UI, anAlbum, fileLoader, literalText } from './testing';
+import { FEATURE, FakeTurns, anAlbum, fileLoader, literalText } from './testing';
 import { ViewerPage } from './viewer.page';
 import { AddToAlbum } from './add-to-album';
 
@@ -685,7 +685,6 @@ describe('ViewerPage', () => {
 
   it('no literal text in templates', () => {
     expect(literalText(`${FEATURE}/viewer.page.html`)).toBe('');
-    expect(literalText(`${UI}/media-view.html`)).toBe('');
   });
 
   describe('turning', () => {

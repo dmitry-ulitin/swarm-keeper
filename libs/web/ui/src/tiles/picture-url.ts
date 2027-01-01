@@ -1,3 +1,25 @@
+import { InjectionToken } from '@angular/core';
+
+/** Where pictures come from; a page for guests provides its own. */
+export interface PictureSource {
+  picture(
+    id: string,
+    what: 'thumb' | 'preview' | 'file',
+    version: number,
+    size?: 256 | 512,
+  ): string;
+  video(id: string): string;
+}
+
+/** The archive's own addresses, unless a page says otherwise. */
+export const PICTURE_SOURCE = new InjectionToken<PictureSource>('PICTURE_SOURCE', {
+  providedIn: 'root',
+  factory: () => ({
+    picture: pictureUrl,
+    video: (id) => `/api/v1/assets/${id}/video`,
+  }),
+});
+
 /**
  * The address of an asset's picture: a thumbnail (with its `size`), the preview, or the whole file.
  * The browser keeps a preview for most of an hour, so a picture that was changed, by its `version`,

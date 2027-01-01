@@ -8,7 +8,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import type { Point, Size } from './face-geometry';
+import type { Point, Size } from './picture-geometry';
 
 /** A press that moves less than this, in px, is a click or a tap. */
 const SLIP = 4;

@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { StageGestures } from '../ui';
+import { StageGestures } from './stage-gestures';
 
 @Component({
   imports: [StageGestures],

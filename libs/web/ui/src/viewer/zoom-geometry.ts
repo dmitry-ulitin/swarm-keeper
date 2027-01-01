@@ -5,7 +5,7 @@ import {
   type Size,
   fitPicture,
   placeOf,
-} from './face-geometry';
+} from './picture-geometry';
 
 /** How a photo is looked at: how much larger than whole, and which of its points is in the middle. */
 export interface Zoom {

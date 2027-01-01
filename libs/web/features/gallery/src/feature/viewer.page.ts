@@ -19,7 +19,16 @@ import { MAT_TOOLTIP_DEFAULT_OPTIONS, MatTooltipModule } from '@angular/material
 import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ActionSnackBar, pictureUrl, sameTag } from '@swarm-keeper/web-ui';
+import {
+  ActionSnackBar,
+  pictureUrl,
+  sameTag,
+  type MediaItem,
+  MediaView,
+  StageGestures,
+  formatOffset,
+  formatTaken,
+} from '@swarm-keeper/web-ui';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import {
@@ -44,14 +53,9 @@ import {
   FaceFrames,
   InfoPanel,
   LeaveDescriptionDialog,
-  type MediaItem,
-  MediaView,
   PhotoDescription,
   PhotoPeople,
   PhotoTags,
-  StageGestures,
-  formatOffset,
-  formatTaken,
 } from '../ui';
 import { AddToAlbum } from './add-to-album';
 import { FaceAnswers } from './face-answers';

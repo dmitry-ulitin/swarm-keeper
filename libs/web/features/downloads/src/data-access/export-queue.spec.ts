@@ -1,10 +1,10 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Export } from '@swarm-keeper/api-client';
-import { AuthService } from '@swarm-keeper/web-core';
+import { AuthService, OPEN_DOWNLOAD } from '@swarm-keeper/web-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExportsApi } from './exports-api';
-import { ExportQueue, OPEN_DOWNLOAD, POLL_MS } from './export-queue';
+import { ExportQueue, POLL_MS } from './export-queue';
 import { exported } from './testing';
 
 function setup() {

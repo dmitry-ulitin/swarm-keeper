@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   linkedSignal,
   output,
@@ -9,8 +10,8 @@ import {
 } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { pictureUrl } from '@swarm-keeper/web-ui';
-import type { Place, Size } from './face-geometry';
+import { PICTURE_SOURCE } from '../tiles/picture-url';
+import type { Place, Size } from './picture-geometry';
 import { turnScale } from './zoom-geometry';
 
 /** What the viewer shows for one asset: a photo, or a video in its rendition's state. */
@@ -39,6 +40,7 @@ export interface MediaItem {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MediaView {
+  private readonly pictures = inject(PICTURE_SOURCE);
   readonly item = input.required<MediaItem>();
   /** Where the photo lies in the stage; null: whole. */
   readonly place = input<Place | null>(null);
@@ -80,7 +82,7 @@ export class MediaView {
     () => this.original() !== null && this.decoded() === this.original(),
   );
   protected readonly preview = computed(() =>
-    pictureUrl(this.item().id, 'preview', this.item().pictureVersion),
+    this.pictures.picture(this.item().id, 'preview', this.item().pictureVersion),
   );
   protected readonly turned = computed(() => {
     const [angle, picture] = [this.angle(), this.shown()];
@@ -88,7 +90,7 @@ export class MediaView {
     const scale = picture ? turnScale(this.stage(), picture, angle) : 1;
     return `rotate(${angle}deg) scale(${scale})`;
   });
-  protected readonly video = computed(() => `/api/v1/assets/${this.item().id}/video`);
+  protected readonly video = computed(() => this.pictures.video(this.item().id));
   protected readonly videoStatus = computed(() => this.item().video?.status ?? 'processing');
 
   protected loaded(event: Event): void {
