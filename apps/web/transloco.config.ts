@@ -17,6 +17,7 @@ const config = {
       '../../libs/web/features/gallery/src',
       '../../libs/web/features/trash/src',
       '../../libs/web/features/people/src',
+      '../../libs/web/features/shared-album/src',
     ],
     output: 'src/i18n',
     unflat: true,
@@ -30,6 +31,7 @@ const config = {
     gallery: 'src/i18n/gallery',
     trash: 'src/i18n/trash',
     people: 'src/i18n/people',
+    'shared-album': 'src/i18n/shared-album',
   },
 };
 

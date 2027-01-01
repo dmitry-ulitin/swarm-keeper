@@ -1,0 +1,60 @@
+// Tokens only; rows take their widths from the layout, never from fixed sizes here.
+.page {
+  display: block;
+}
+
+.photos {
+  padding-block-start: var(--space-0);
+}
+
+.row {
+  display: flex;
+  margin-block-end: var(--space-0);
+  overflow: hidden;
+}
+
+.tile {
+  display: block;
+  flex: none;
+  block-size: 100%;
+  color: inherit;
+}
+
+// The tile draws the focus itself, over the photo.
+.tile:focus-visible {
+  outline: none;
+}
+
+.tile > sk-photo-tile {
+  block-size: 100%;
+}
+
+.message {
+  padding: var(--space-8) var(--space-4);
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+// Nothing else is on the page: in the middle of it, as "not available" is.
+.alone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-block-size: 100dvh;
+}
+
+.end {
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.note {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--danger-container);
+  color: var(--on-danger-container);
+  font-size: var(--fa-fs-caption);
+}

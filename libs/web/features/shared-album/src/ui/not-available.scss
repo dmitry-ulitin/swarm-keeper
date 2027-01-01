@@ -1,0 +1,25 @@
+// Tokens only. In the middle of an otherwise empty page.
+:host {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-block-size: 100dvh;
+  padding: var(--space-8) var(--space-4);
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+h1 {
+  margin: var(--space-3) 0 var(--space-2);
+  color: var(--ink);
+  font-size: var(--type-title-lg-size);
+  font-weight: var(--type-title-lg-weight);
+  line-height: var(--type-title-lg-line-height);
+}
+
+p {
+  margin: 0;
+  text-wrap: balance;
+}

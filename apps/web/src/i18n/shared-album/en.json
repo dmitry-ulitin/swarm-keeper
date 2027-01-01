@@ -1,0 +1,11 @@
+{
+  "count": "{count, plural, one {# photo or video} other {# photos and videos}}",
+  "empty": "There are no photos here yet",
+  "missing": {
+    "title": "This album is not available",
+    "text": "The link no longer works. Ask whoever sent it for a new one."
+  },
+  "error": "Couldn't load the album",
+  "retry": "Try again",
+  "more": "Show more"
+}

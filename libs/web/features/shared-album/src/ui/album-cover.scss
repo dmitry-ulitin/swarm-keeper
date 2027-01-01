@@ -1,0 +1,84 @@
+// Tokens only. The text stands at the foot of the cover, over the scrim.
+:host {
+  display: block;
+}
+
+.cover {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  // A title too long for it makes it taller rather than lose its first lines.
+  min-block-size: min(45dvh, 100vw);
+  background: var(--media-placeholder);
+  color: var(--ink);
+}
+
+img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.text {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+  min-inline-size: 0;
+  padding: var(--space-4);
+}
+
+.pictured {
+  color: var(--on-viewer);
+}
+
+// The scrim twice: one over the lower part of the picture, and one right under the text, for a
+// white picture and a title of many lines. Both fade out above.
+.pictured::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 35%, var(--scrim));
+}
+
+.pictured .text {
+  z-index: 1;
+  padding-block-start: var(--space-12);
+  background: linear-gradient(transparent, var(--scrim) var(--space-12));
+}
+
+.about {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--type-display-size);
+  font-weight: var(--type-display-weight);
+  letter-spacing: var(--type-display-letter-spacing);
+  line-height: var(--type-display-line-height);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+  margin: var(--space-1) 0 0;
+  font-size: var(--fa-fs-body);
+  line-height: var(--fa-lh-body);
+}
+
+// Between the count and the days; where they take two lines it ends the first.
+.meta > span:not(:last-child)::after {
+  content: ' ·' / '';
+}
+
+.cover:not(.pictured) .meta {
+  color: var(--ink-muted);
+}
