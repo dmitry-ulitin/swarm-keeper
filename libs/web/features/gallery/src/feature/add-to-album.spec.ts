@@ -36,12 +36,17 @@ describe('AddToAlbum', () => {
   let snack: ReturnType<typeof vi.fn>;
   let open: Subject<void>;
   const alone = signal(false);
+  const loadError = signal(false);
+  /** /me asked again. */
+  const refresh = vi.fn<() => Promise<void>>();
 
   beforeEach(async () => {
     TestBed.resetTestingModule();
     api = new FakeAlbumsApi();
     answers = [];
     alone.set(false);
+    loadError.set(false);
+    refresh.mockReset();
     open = new Subject<void>();
     dialog = vi.fn(() => ({ afterClosed: () => of(answers.shift()) }));
     snack = vi.fn(() => ({ onAction: () => open }));
@@ -52,7 +57,7 @@ describe('AddToAlbum', () => {
         fileLoader,
         provideTranslocoScope('gallery'),
         { provide: AlbumsApi, useValue: api },
-        { provide: AuthService, useValue: { personal: alone } },
+        { provide: AuthService, useValue: { personal: alone, loadError, refresh } },
         { provide: MatDialog, useValue: { open: dialog } },
         { provide: MatSnackBar, useValue: { open: snack } },
       ],
@@ -197,5 +202,17 @@ describe('AddToAlbum', () => {
     answers = [{ albumId: 'mine' }];
     await run([{ id: 'p1', ownPrivate: true }]);
     expect(api.add).toHaveBeenLastCalledWith('mine', ['p1'], false);
+  });
+
+  it.each([
+    ['a relative has joined since', () => alone.set(false)],
+    ['nobody can say whether one has', () => loadError.set(true)],
+  ])('asks after all in what was a personal archive when %s', async (_, found) => {
+    alone.set(true);
+    refresh.mockImplementation(async () => found());
+    answers = [{ albumId: 'fam' }, undefined];
+    expect(await run([{ id: 'p1', ownPrivate: true }])).toBeNull();
+    expect(dialog).toHaveBeenCalledTimes(2);
+    expect(api.add).not.toHaveBeenCalled();
   });
 });

@@ -103,7 +103,8 @@ export class AddToAlbum {
 
   /**
    * Whether the caller's private photos become the family's, as all in a family album are; null
-   * when the question is cancelled. In a personal archive nothing is asked.
+   * when the question is cancelled. In a personal archive nothing is asked, once it is certain that
+   * nobody has joined since it was last read.
    */
   private async askShare(
     visibility: Album['visibility'],
@@ -111,7 +112,10 @@ export class AddToAlbum {
   ): Promise<boolean | null> {
     const count = items.filter((item) => item.ownPrivate).length;
     if (visibility !== 'family' || count === 0) return false;
-    if (this.auth.personal()) return true;
+    if (this.auth.personal()) {
+      await this.auth.refresh();
+      if (this.auth.personal() && !this.auth.loadError()) return true;
+    }
     const answer = await this.ask<SharePrivateDialog, SharePrivateData, SharePrivateResult>(
       SharePrivateDialog,
       { count, mode: 'add' },

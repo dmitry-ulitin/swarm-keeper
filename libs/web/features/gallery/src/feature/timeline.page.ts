@@ -740,8 +740,14 @@ export class TimelinePage {
       return;
     }
     this.joining = true;
+    const chosen = this.store.selectedItems();
+    const ids = chosen.map((item) => item.id);
     let id: string;
+    let left: HoldingAlbum[] | null = [];
     try {
+      // One private photo makes the document private, and the others leave their family albums.
+      if (chosen.some((item) => item.visibility === 'private')) left = await this.hider.ask(ids);
+      if (!left) return;
       id = await this.store.joinSelection();
     } catch (error) {
       const { code } = (error as { error?: { code?: unknown } | null }).error ?? {};
@@ -759,9 +765,20 @@ export class TimelinePage {
         { duration: UNDO_MS },
       )
       .subscribe((index) => {
-        if (index === 0) this.store.undoJoin(id).catch(() => say('gallery.documents.undoFailed'));
+        if (index === 0)
+          this.undoJoin(id, ids, left).catch(() => say('gallery.documents.undoFailed'));
         else void this.router.navigateByUrl(`/documents/${id}`);
       });
+  }
+
+  /** Takes the document apart, and puts its photos back into the albums they have left. */
+  private async undoJoin(
+    id: string,
+    ids: readonly string[],
+    left: readonly HoldingAlbum[],
+  ): Promise<void> {
+    await this.store.undoJoin(id);
+    if (left.length > 0 && this.hider.canPutBack(left)) await this.hider.putBack(left, ids);
   }
 
   private async undoDocuments(ids: string[]): Promise<void> {

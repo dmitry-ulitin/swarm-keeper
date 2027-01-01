@@ -2481,6 +2481,53 @@ describe('TimelinePage', () => {
         expect(opened.store.undoJoin).not.toHaveBeenCalled();
       });
 
+      describe('a private one among them, so that the document is private', () => {
+        const albums = [{ id: 'trip', title: 'Trip', assetIds: ['c'] }];
+        const joined = async (o: Partial<FakeHider>, choose = 0) => {
+          const hider = Object.assign(new FakeHider(), o);
+          const items = ITEMS.map((item) => ({
+            ...item,
+            visibility: item.id === 'a' ? ('private' as const) : ('family' as const),
+          }));
+          const view = await render({ items, hider, choose });
+          view.store.toggle('a');
+          view.store.toggle('c');
+          await join(view);
+          return view;
+        };
+
+        it('asks before the others leave their family albums, and Undo puts them back', async () => {
+          const { hider, store } = await joined({ albums });
+          expect(hider.ask).toHaveBeenCalledExactlyOnceWith(['a', 'c']);
+          expect(store.joinSelection).toHaveBeenCalledOnce();
+          expect(store.undoJoin).toHaveBeenCalledExactlyOnceWith('doc');
+          expect(hider.putBack).toHaveBeenCalledExactlyOnceWith(albums, ['a', 'c']);
+        });
+
+        it('cancelled, joins nothing and keeps the selection', async () => {
+          const { store, actions } = await joined({ albums: null });
+          expect(store.joinSelection).not.toHaveBeenCalled();
+          expect(store.selectedCount()).toBe(2);
+          expect(actions).not.toHaveBeenCalled();
+        });
+
+        it('takes them apart also for who may not add to albums', async () => {
+          const { hider, store } = await joined({ albums, mayAdd: false });
+          expect(store.undoJoin).toHaveBeenCalledOnce();
+          expect(hider.putBack).not.toHaveBeenCalled();
+        });
+      });
+
+      it('asks nothing when all of them are the family’s', async () => {
+        const items = ITEMS.map((item) => ({ ...item, visibility: 'family' as const }));
+        const view = await render({ items });
+        view.store.toggle('a');
+        view.store.toggle('c');
+        await join(view);
+        expect(view.hider.ask).not.toHaveBeenCalled();
+        expect(view.store.joinSelection).toHaveBeenCalledOnce();
+      });
+
       it('says that there may be 100 pages at most', async () => {
         const view = await render({
           items: Array.from({ length: 101 }, (_, i) => tile(`p${i}`, '2023-12-20T10:00:00.000')),
