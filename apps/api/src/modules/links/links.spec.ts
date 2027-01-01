@@ -15,7 +15,11 @@ import { type Person, linkKit, startLinksApp } from './testing.js';
 let app: INestApplication;
 let db: Database;
 let auth: Auth;
-const { newFamily, seed, album, link, seedZip, inFamily } = linkKit(() => ({ app, db, auth }));
+const { newFamily, asViewer, seed, album, link, seedZip, inFamily } = linkKit(() => ({
+  app,
+  db,
+  auth,
+}));
 
 beforeAll(async () => {
   ({ app, db, auth } = await startLinksApp());
@@ -51,14 +55,6 @@ const audits = (who: Person, albumId: string) =>
       .orderBy('id')
       .execute(),
   );
-
-const asViewer = (who: Person) =>
-  db
-    .updateTable('member')
-    .set({ role: 'viewer' })
-    .where('organizationId', '=', who.ctx.familyId)
-    .where('userId', '=', who.ctx.userId)
-    .execute();
 
 const parked = async (who: Person) =>
   (

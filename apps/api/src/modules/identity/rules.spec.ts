@@ -19,8 +19,11 @@ describe('isAdminAction', () => {
 });
 
 describe('permissionsOf', () => {
-  it('gives a viewer read access and the naming of faces only', () => {
-    expect(permissionsOf('viewer')).toEqual(['album:read', 'asset:read', 'face:name']);
+  it('gives a viewer read access, the naming of faces and their own things', () => {
+    expect(permissionsOf('viewer')).toEqual([
+      ...['album:delete', 'album:read', 'album:update'],
+      ...['asset:delete', 'asset:read', 'asset:update', 'face:name'],
+    ]);
   });
 
   it('lets a member add and edit, but not manage others or export', () => {

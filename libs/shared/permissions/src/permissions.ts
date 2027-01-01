@@ -10,7 +10,7 @@ import {
  * Everything a family role can be allowed to do: Better Auth's organization
  * statements (organization, member, invitation, ...) plus the archive's own.
  *
- * For `asset` and `album`, `update` and `delete` mean the caller's own records
+ * For `asset` and `album`, `update` and `delete` mean the caller's own records, which every role has
  * (the service layer checks `owner_id`); `manage` is the right to change other
  * people's items. Private assets stay visible only to their owner whatever the role.
  *
@@ -45,7 +45,12 @@ export const roles = {
   owner: ac.newRole({ ...ownerAc.statements, ...allArchiveItems }),
   admin: ac.newRole({ ...adminAc.statements, ...allArchiveItems }),
   member: ac.newRole({ ...memberAc.statements, ...ownItems }),
-  viewer: ac.newRole({ asset: ['read'], album: ['read'], face: ['name'] }),
+  // No `create`: a viewer brings nothing in, but what they brought before is theirs to change.
+  viewer: ac.newRole({
+    asset: ['read', 'update', 'delete'],
+    album: ['read', 'update', 'delete'],
+    face: ['name'],
+  }),
 };
 
 export type FamilyRole = keyof typeof roles;

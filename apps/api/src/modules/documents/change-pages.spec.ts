@@ -419,10 +419,9 @@ describe('changing pages', () => {
       ];
       for (const asked of tries({ id, pages })) {
         const { body } = await asked.expect(403);
-        if (role !== 'viewer') expect(body).toEqual({ code: 'FORBIDDEN', params: { id } });
+        expect(body).toEqual({ code: 'FORBIDDEN', params: { id } });
       }
-      const unseen = role === 'viewer' ? 403 : 404;
-      for (const asked of tries(hidden)) await asked.expect(unseen);
+      for (const asked of tries(hidden)) await asked.expect(404);
     }
     expect(pageIds(await read(who, id))).toEqual(pages.map((p) => p.id));
     await setRow(who, id, { deletedAt: new Date(), deletedBy: who.ctx.userId });
