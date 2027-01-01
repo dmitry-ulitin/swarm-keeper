@@ -8,6 +8,7 @@ import {
   EXPORT_KEEP_DAYS,
   EntryNames,
   Expired,
+  StorageFailure,
   ZipUpload,
   cleanName,
   entryTime,
@@ -44,8 +45,9 @@ export class BuildLinkZip {
       await this.build(ctx, job.zipId, attempt.signal);
     } catch (error) {
       if (error instanceof Cancelled) return;
-      if (attempt.retryCount < attempt.retryLimit) throw error;
-      this.logger.warn(`Link ZIP ${job.zipId}: ${(error as Error).message}`);
+      const safe = withoutNames(error);
+      if (attempt.retryCount < attempt.retryLimit) throw safe;
+      this.logger.warn(`Link ZIP ${job.zipId}: ${safe.message}`);
       await this.fail(ctx, job.zipId);
     }
   }
@@ -63,6 +65,12 @@ export class BuildLinkZip {
       storageKey: key,
     });
     const sources = await this.sources(ctx, albumId, files);
+    // The list is read after the row's files were checked: one hidden in between is not in it,
+    // even when it is shown again by the next check.
+    if (sources.length !== files.length) {
+      await this.write(ctx, zipId, key, { status: 'outdated' });
+      throw new Cancelled();
+    }
 
     const zip = new ZipUpload(this.storage, key);
     const names = new EntryNames();
@@ -106,7 +114,9 @@ export class BuildLinkZip {
   /**
    * Writes `values` to the row while it is this attempt's: waiting or being built when it starts
    * (`held` is null), else being built under the key `held`. With a file friends no longer see the
-   * row becomes `outdated` instead. Either way of not writing `values` is `Cancelled`.
+   * row becomes `outdated` instead. Either way of not writing `values` is `Cancelled`. A start
+   * parks the object of the attempt before it, which nothing else would then name. Only the ZIP's
+   * row is locked, never its link, which closing locks first.
    */
   private async write(
     ctx: FamilyContext,
@@ -115,12 +125,13 @@ export class BuildLinkZip {
     values: Updateable<DB['albumLinkZip']>,
   ): Promise<{ albumId: string; files: string[] }> {
     const row = await this.familyDb.run(ctx, async (trx) => {
-      const found = await trx
+      let select = trx
         .selectFrom('albumLinkZip')
         .innerJoin('albumLink', 'albumLink.id', 'albumLinkZip.linkId')
-        .select(['albumLink.albumId', 'albumLinkZip.files'])
-        .where('albumLinkZip.id', '=', zipId)
-        .executeTakeFirst();
+        .select(['albumLink.albumId', 'albumLinkZip.files', 'albumLinkZip.storageKey'])
+        .where('albumLinkZip.id', '=', zipId);
+      if (held === null) select = select.forUpdate('albumLinkZip');
+      const found = await select.executeTakeFirst();
       if (!found) return null;
       const current = await zipFiles(trx, found.albumId);
       const seen = within(found.files, current.files);
@@ -133,7 +144,14 @@ export class BuildLinkZip {
           ? update.where('status', 'in', ['queued', 'building'])
           : update.where('status', '=', 'building').where('storageKey', '=', held);
       const written = await update.returning('id').executeTakeFirst();
-      return written && seen ? found : null;
+      if (!written || !seen) return null;
+      if (held === null && found.storageKey) {
+        await trx
+          .insertInto('orphanObject')
+          .values({ familyId: ctx.familyId, storageKey: found.storageKey })
+          .execute();
+      }
+      return found;
     });
     if (!row) throw new Cancelled();
     return row;
@@ -172,4 +190,14 @@ export class BuildLinkZip {
         .execute(),
     );
   }
+}
+
+/**
+ * The error as the log and the queue (which stores it with the job) may hold it: what an
+ * unexpected one says may quote a file's name, so only its class is kept. Storage failures name
+ * objects by their keys, which hold no names.
+ */
+function withoutNames(error: unknown): Error {
+  if (error instanceof StorageFailure || error instanceof Expired) return error;
+  return new Error(error instanceof Error ? error.constructor.name : typeof error);
 }

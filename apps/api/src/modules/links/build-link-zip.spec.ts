@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
-import type { INestApplication } from '@nestjs/common';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type INestApplication, Logger } from '@nestjs/common';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Database, FamilyDb } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
@@ -270,5 +270,97 @@ describe('BuildLinkZip', () => {
     const row = (await rowOf(author, job.zipId))!;
     expect(row.status).toBe('failed');
     expect(await storage.head(row.storageKey!)).toBeNull();
+  });
+
+  it('packs a photo whose name begins like a drive', async () => {
+    const { author, albumId, secret } = await opened();
+    const one = await stored(author, 'no-exif.jpg', { ...JPEG, name: 'B: day at the lake.jpg' });
+    await link(author, albumId, one.id);
+    const job = await ask(author, secret);
+    await app.get(BuildLinkZip).run(job, LAST);
+    expect(await rowOf(author, job.zipId)).toMatchObject({ status: 'ready' });
+    expect((await entries(author, job.zipId)).map((e) => e.name)).toEqual([
+      'B_ day at the lake.jpg',
+    ]);
+  });
+
+  it('tells neither the log nor the queue what an unexpected error says', async () => {
+    const { author, albumId, secret } = await opened();
+    await photos(author, albumId, 1);
+    const job = await ask(author, secret);
+    const broken = builder(
+      (key) => storage.read(key),
+      () => {
+        throw new TypeError('invalid path: holiday.jpg');
+      },
+    );
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    try {
+      const thrown = await broken.run(job, FIRST).then(
+        () => null,
+        (error: Error) => error,
+      );
+      expect(thrown?.message).toBe('TypeError');
+      expect(thrown?.cause).toBeUndefined();
+      expect(thrown?.stack).not.toContain('holiday');
+      await broken.run(job, LAST);
+      expect(warn.mock.calls).toEqual([[`Link ZIP ${job.zipId}: TypeError`]]);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(await rowOf(author, job.zipId)).toMatchObject({ status: 'failed' });
+  });
+
+  it('parks the object of an attempt that died before it was done', async () => {
+    const { author, albumId, secret } = await opened();
+    await photos(author, albumId, 1);
+    const job = await ask(author, secret);
+    const old = `exports/${author.ctx.familyId}/link-${job.zipId}-${randomUUID()}.zip`;
+    await storage.put(old, new Uint8Array([80, 75, 5, 6]), 'application/zip');
+    await inFamily(author, (trx) =>
+      trx
+        .updateTable('albumLinkZip')
+        .set({ status: 'building', storageKey: old })
+        .where('id', '=', job.zipId)
+        .execute(),
+    );
+    await app.get(BuildLinkZip).run(job, FIRST);
+    const parked = await inFamily(author, (trx) =>
+      trx.selectFrom('orphanObject').select('id').where('storageKey', '=', old).execute(),
+    );
+    expect(parked).toHaveLength(1);
+    const row = (await rowOf(author, job.zipId))!;
+    expect(row).toMatchObject({ status: 'ready', done: 1 });
+    expect(row.storageKey).not.toBe(old);
+  });
+
+  it('is not ready short of a photo that was hidden only while the list was read', async () => {
+    const { author, albumId, secret } = await opened();
+    const all = await photos(author, albumId, 2);
+    const job = await ask(author, secret);
+    const show = () =>
+      inFamily(author, (trx) =>
+        trx
+          .updateTable('asset')
+          .set({ visibility: 'family' })
+          .where('id', '=', all[0]!.id)
+          .execute(),
+      );
+    // The real database, with the photo hidden for the builder's second transaction: its list.
+    const real = app.get(FamilyDb);
+    let calls = 0;
+    const familyDb: FamilyDb = Object.create(real, {
+      run: {
+        value: async (...args: Parameters<FamilyDb['run']>) => {
+          if (++calls !== 2) return real.run(...args);
+          await hide(author, all[0]!.id);
+          const result = await real.run(...args);
+          await show();
+          return result;
+        },
+      },
+    });
+    await new BuildLinkZip(familyDb, storage).run(job, FIRST);
+    expect(await rowOf(author, job.zipId)).toMatchObject({ status: 'outdated', size: null });
   });
 });

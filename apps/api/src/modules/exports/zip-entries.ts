@@ -6,7 +6,8 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
 
 /**
  * `name` without control characters, without leading dots and separators (no hidden files, no
- * `../`), its other separators as `_`; may be empty. In one Unicode form (NFC): a Mac may send
+ * `../`), its other separators as `_`, as is the colon of a leading `c:`, which the ZIP writer takes
+ * for a drive and refuses with the name in its error; may be empty. In one Unicode form (NFC): a Mac may send
  * `й` as two characters, and takes both forms for one name when unpacking. `_DSC0001.ARW` keeps its underscore.
  */
 function clean(name: string): string {
@@ -15,6 +16,7 @@ function clean(name: string): string {
     .replace(CONTROL, '')
     .trim()
     .replace(/^[./\\\s]+/, '')
+    .replace(/^([a-z]):/i, '$1_')
     .replace(/[/\\]/g, '_')
     .trim();
 }
