@@ -1,5 +1,7 @@
 # A17 Simpler rights: design
 
+Approved by the owner on January 1, 2027.
+
 Calls of ours that the owner has not decided are marked *(call)*.
 
 ## Why
@@ -22,7 +24,7 @@ The owner finds the rights tangled. A photo and an album each have their own vis
 | Making a photo private that is in family albums | It stays there, seen by its owner alone | It leaves every family album, whoever made the album *(the owner's decision)*. First the question, with the names of the albums: "The photo will disappear from the album «Baikal»": Make private / Cancel |
 
 - The question covers the whole selection and comes before anything has changed. Photos in no family album are made private without a question, as today.
-- Undo in the message that follows shows the photos to the family again and puts them back into the albums *(call)*. Later they have to be added by hand.
+- Undo in the message that follows shows the photos to the family again and puts them back into the albums *(call)*. Later they have to be added by hand. A viewer may not add to albums, so they get no Undo when albums were left *(call)*.
 - Private albums are not touched: they hold one's own private photos and the family's, and making a photo private does not take it out of one's own private album.
 - A photo that was the cover stops being it, and the album picks one by itself, as when a photo is taken out.
 - The same holds wherever a photo becomes private: as a page of a private document, in the trash, and through "make private" in the invitation dialog. There the albums that can become private do so first and keep their photos *(call)*.
@@ -58,7 +60,7 @@ Trash appears in a viewer's menu, because what they delete goes there *(call)*.
 ## Data and API
 
 - A migration takes private photos out of family albums that hold them; they stay private, with tombstones. The dev database has none.
-- No new tables. `POST /assets/visibility` and adding to an album get the refusals and the sign of consent; the answer to making private says which albums the photos left, for Undo. `ownPrivateCount` stays in the API and is 0 for a family album.
+- No new tables. `POST /assets/visibility` and adding to an album get the refusals and the sign of consent; a new read tells which family albums hold the chosen photos, for the question and for Undo. `ownPrivateCount` stays in the API and is 0 for a family album.
 - The `viewer` role gets `update` and `delete` of `asset` and `album`, which mean one's own records. Opening a link also takes `album:create`.
 
 ## Tests
