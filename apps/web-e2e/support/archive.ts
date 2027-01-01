@@ -13,7 +13,7 @@ export async function startArchive(page: Page, lang: Lang, tag: string): Promise
 }
 
 /** The storage, where the previews are (S3_PUBLIC_ENDPOINT of the e2e API). */
-const STORAGE = process.env['S3_ENDPOINT']?.trim() || 'http://127.0.0.1:3900';
+export const STORAGE = process.env['S3_ENDPOINT']?.trim() || 'http://127.0.0.1:3900';
 
 /** What the page asks of anybody but us. */
 export function watchOutside(page: Page): string[] {
