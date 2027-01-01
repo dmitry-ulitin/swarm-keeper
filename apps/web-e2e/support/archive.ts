@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { BASE_URL } from '../env.js';
 import { createFamily, uniqueEmail } from './api.js';
 import { type Lang, expect, hook } from './fixtures.js';
@@ -25,4 +25,28 @@ export function watchOutside(page: Page): string[] {
     if (!ours.includes(url.origin)) outside.push(request.url());
   });
   return outside;
+}
+
+/** The tile (its link) of the file uploaded as `name`, once its preview is ready. */
+export function tile(page: Page, name: string): Locator {
+  return page.locator(hook('photo-link')).filter({
+    has: page.locator(`${hook('photo-tile')}[data-status="ready"] img[alt^="${name},"]`),
+  });
+}
+
+/** Reloads the timeline until every tile in `names` is ready. */
+export async function readyTiles(page: Page, names: string[]): Promise<void> {
+  await page.goto('/');
+  await expect(async () => {
+    await page.reload();
+    for (const name of names) await expect(tile(page, name)).toHaveCount(1);
+  }).toPass({ timeout: 60_000 });
+}
+
+/** Selects the tiles of `names`: the first by its ring, the others by a click. */
+export async function select(page: Page, names: string[]): Promise<void> {
+  await tile(page, names[0]!).hover();
+  await tile(page, names[0]!).locator(hook('tile-check')).click();
+  for (const name of names.slice(1)) await tile(page, name).click();
+  await expect(page.locator(hook('selection-count'))).toContainText(String(names.length));
 }

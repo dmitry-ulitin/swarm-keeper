@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Browser, Page } from '@playwright/test';
 import { createMember, signInPage, uniqueEmail } from '../support/api.js';
+import { readyTiles, select, tile } from '../support/archive.js';
 import { type Lang, expect, hook, t, test, text } from '../support/fixtures.js';
 
 const fixture = (name: string) =>
@@ -33,22 +34,6 @@ async function upload(page: Page, names: string[], tag: string): Promise<void> {
   await expect(page.locator(hook('upload-item'))).toHaveCount(0, { timeout: 60_000 });
 }
 
-/** The tile (its link) of the file uploaded as `name`, once its preview is ready. */
-function tile(page: Page, name: string) {
-  return page.locator(hook('photo-link')).filter({
-    has: page.locator(`${hook('photo-tile')}[data-status="ready"] img[alt^="${name},"]`),
-  });
-}
-
-/** Reloads the timeline until every tile in `names` is ready. */
-async function readyTiles(page: Page, names: string[]): Promise<void> {
-  await page.goto('/');
-  await expect(async () => {
-    await page.reload();
-    for (const name of names) await expect(tile(page, name)).toHaveCount(1);
-  }).toPass({ timeout: 60_000 });
-}
-
 const card = (page: Page, title: string) =>
   page.locator(hook('album-card')).filter({ hasText: title });
 
@@ -74,10 +59,7 @@ test('a member gathers photos into an album, picks a cover, shares and deletes i
   // A uploads three photos, private to A, and puts two of them in a new family album.
   await upload(a, [first, second, third], tag);
   await readyTiles(a, [first, second, third]);
-  await tile(a, first).hover();
-  await tile(a, first).locator(hook('tile-check')).click();
-  await tile(a, second).click();
-  await expect(a.locator(hook('selection-count'))).toContainText('2');
+  await select(a, [first, second]);
   await a.locator(hook('selection-add')).click();
   await a.locator(hook('add-new')).click();
   await a.locator(hook('add-new-title')).fill(title);

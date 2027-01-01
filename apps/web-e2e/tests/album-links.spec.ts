@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { Browser, Download, Locator, Page, Request } from '@playwright/test';
 import { BASE_URL, OWNER } from '../env.js';
 import { createMember, signInPage, uniqueEmail } from '../support/api.js';
-import { STORAGE, watchOutside } from '../support/archive.js';
+import { STORAGE, readyTiles, select, tile, watchOutside } from '../support/archive.js';
 import { uniqueJpeg, zipEntries } from '../support/files.js';
 import { type Lang, expect, hook, t, test, text } from '../support/fixtures.js';
 
@@ -35,20 +35,6 @@ async function friend(browser: Browser, lang: Lang) {
   return { page, asked, outside: watchOutside(page) };
 }
 
-/** The tile (its link) of the file uploaded as `name`, once its preview is ready. */
-function tile(page: Page, name: string): Locator {
-  return page.locator(hook('photo-link')).filter({
-    has: page.locator(`${hook('photo-tile')}[data-status="ready"] img[alt^="${name},"]`),
-  });
-}
-
-async function select(page: Page, names: string[]): Promise<void> {
-  await tile(page, names[0]!).hover();
-  await tile(page, names[0]!).locator(hook('tile-check')).click();
-  for (const name of names.slice(1)) await tile(page, name).click();
-  await expect(page.locator(hook('selection-count'))).toContainText(String(names.length));
-}
-
 /**
  * Uploads `files`, shows all but the last one to the family and puts all of them into a new family
  * album, whose page is then open.
@@ -61,11 +47,7 @@ async function gather(page: Page, files: Map<string, Buffer>, title: string): Pr
     .setInputFiles([...files].map(([name, buffer]) => ({ name, mimeType: 'image/jpeg', buffer })));
   await expect(page.locator(hook('done-collapsed'))).toBeVisible({ timeout: 60_000 });
   await expect(page.locator(hook('upload-item'))).toHaveCount(0, { timeout: 60_000 });
-  await page.goto('/');
-  await expect(async () => {
-    await page.reload();
-    for (const name of names) await expect(tile(page, name)).toHaveCount(1);
-  }).toPass({ timeout: 60_000 });
+  await readyTiles(page, names);
 
   await select(page, names.slice(0, -1));
   await page.locator(hook('selection-more')).click();
@@ -101,6 +83,15 @@ async function copied(page: Page): Promise<string> {
 
 const bytesOf = async (download: Download) => readFile(await download.path());
 
+/** All `count` pictures are there and have loaded: a broken one is visible too. */
+async function expectPictures(images: Locator, count: number): Promise<void> {
+  const loaded = () =>
+    images.evaluateAll((all) =>
+      all.map((image) => (image as unknown as { naturalWidth: number }).naturalWidth > 0),
+    );
+  await expect.poll(loaded).toEqual(Array<boolean>(count).fill(true));
+}
+
 async function expectNotAvailable(page: Page, lang: Lang): Promise<void> {
   const missing = page.locator(hook('not-available'));
   await expect(missing).toContainText(t(text(lang, 'shared-album'), 'missing.title'));
@@ -119,6 +110,9 @@ test('a friend without an account sees an album by its link and downloads it', a
   const title = `Trip ${tag}`;
   const author = await member(browser, lang, 'links-author');
   await gather(author, files, title);
+  /** Friends are told no names: the author's page says whose tile is whose. */
+  const names = new Map<string | null, string>();
+  for (const name of shown) names.set(await tile(author, name).getAttribute('data-id'), name);
 
   // The author opens the album: of its three photos the private one stays with them.
   await showToFriends(author);
@@ -136,6 +130,8 @@ test('a friend without an account sees an album by its link and downloads it', a
   expect(await answer!.text()).toMatch(/<meta name="robots" content="noindex, nofollow"/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
   await expect(page.locator(hook('guest-tile'))).toHaveCount(2);
+  await expectPictures(page.locator(hook('guest-tile')).locator('img'), 2);
+  await expectPictures(page.locator(hook('cover')).locator('img'), 1);
   await expect(page.locator(hook('count'))).toContainText('2');
   await expect(page.locator('html')).toHaveAttribute('lang', lang);
   await expect(page.locator(hook('download-album'))).toContainText(
@@ -147,19 +143,27 @@ test('a friend without an account sees an album by its link and downloads it', a
   }
 
   // Through the viewer: the second photo, then back to the first, which is downloaded.
+  const [first, second] = await page
+    .locator(hook('guest-tile'))
+    .evaluateAll((tiles) => tiles.map((link) => link.getAttribute('data-id')!));
+  const picture = page.locator(hook('guest-viewer')).locator('img');
+  const file = page.locator(hook('guest-download'));
   await page.locator(hook('guest-tile')).first().click();
-  await expect(page.locator(hook('guest-viewer')).locator('img')).toBeVisible();
-  const first = page.url();
+  await expect(file).toHaveAttribute('href', new RegExp(`/items/${first}/file`));
+  await expectPictures(picture, 1);
   await page.locator(hook('guest-next')).click();
-  await expect(page).not.toHaveURL(first);
+  await expect(file).toHaveAttribute('href', new RegExp(`/items/${second}/file`));
+  await expectPictures(picture, 1);
   await expect(page.locator(hook('guest-next'))).toHaveCount(0);
   await page.locator(hook('guest-previous')).click();
-  await expect(page).toHaveURL(first);
+  // The address changes before the photo does: Download tells which one is shown.
+  await expect(file).toHaveAttribute('href', new RegExp(`/items/${first}/file`));
   const one = page.waitForEvent('download');
-  await page.locator(hook('guest-download')).click();
+  await file.click();
   const photo = await one;
-  expect(shown).toContain(photo.suggestedFilename());
-  expect(await bytesOf(photo)).toEqual(files.get(photo.suggestedFilename()));
+  const name = names.get(first!)!;
+  expect(photo.suggestedFilename()).toBe(name);
+  expect(await bytesOf(photo)).toEqual(files.get(name));
   await page.locator(hook('guest-close')).click();
   await expect(page).toHaveURL(address);
 
@@ -243,7 +247,7 @@ test('the family sees the mark, and a link replaced or closed stops working', as
 
   // Closed while a friend looks at a photo: the next one says so, and so does a reload.
   await page.locator(hook('guest-tile')).first().click();
-  await expect(page.locator(hook('guest-viewer')).locator('img')).toBeVisible();
+  await expectPictures(page.locator(hook('guest-viewer')).locator('img'), 1);
   await expect(page.locator(hook('guest-next'))).toBeVisible();
   await author.locator(hook('share-close')).click();
   await expect(author.locator(hook('album-link-open'))).toHaveCount(0);
