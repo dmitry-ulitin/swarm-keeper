@@ -126,6 +126,7 @@ export class HidePhotos {
 ```
 Texts (ru; en to match):
 - `share.text`: «{count, plural, one {Семья увидит # фото.} other {Семья увидит # фото.}}», title «Показать семье?», buttons «Добавить» (add) / «Показать семье» (album) and «Отмена».
+- After a family album with photos was made private: «Альбом теперь личный. Фото из него семья по-прежнему видит.»; if its link was closed by that, «Ссылка для друзей закрыта.» follows. Not in a personal archive.
 - `leave.title` «Сделать личным?»; `leave.one` «Фото исчезнет из альбома «{title}».»; `leave.many` «Фото исчезнут из альбомов: {titles}.» with up to three titles and «и ещё {count}»; buttons «Сделать личным» / «Отмена», the focus on «Отмена».
 
 - [ ] **Step 1: Write the failing tests.**

@@ -28,6 +28,7 @@ The owner finds the rights tangled. A photo and an album each have their own vis
 - Private albums are not touched: they hold one's own private photos and the family's, and making a photo private does not take it out of one's own private album.
 - A photo that was the cover stops being it, and the album picks one by itself, as when a photo is taken out.
 - The same holds wherever a photo becomes private: as a page of a private document, in the trash, and through "make private" in the invitation dialog. There the albums that can become private do so first and keep their photos *(call)*.
+- Making a family album private does not hide its photos, as today. A message now says so: "The album is private now. The family still sees its photos."
 - In a personal archive nothing is asked, as today. Photos added to a family album left from earlier become the family's, and the invitation dialog counts them *(call)*.
 
 ### A viewer and their own things
