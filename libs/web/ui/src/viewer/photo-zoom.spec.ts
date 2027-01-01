@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PICTURE_SOURCE } from '../tiles/picture-url';
 import { PhotoZoom, type Zoomed } from './photo-zoom';
 
 const original = (id: string) => `/api/v1/assets/${id}/file`;
 const photo = (id: string, change: Partial<Zoomed> = {}): Zoomed => ({
-  ...{ id, mime: 'image/jpeg', width: 3000, height: 2000, edits: { pictureVersion: 0 } },
+  ...{ id, mime: 'image/jpeg', width: 3000, height: 2000, pictureVersion: 0 },
   ...change,
 });
 
@@ -57,6 +58,23 @@ describe('PhotoZoom', () => {
     expect(zoom.original()).toBeNull();
   });
 
+  it('takes the original from where the page has its pictures', () => {
+    TestBed.resetTestingModule();
+    const picture = (id: string, what: string, version: number) => `/link/${id}/${what}/${version}`;
+    TestBed.configureTestingModule({
+      providers: [
+        PhotoZoom,
+        { provide: PICTURE_SOURCE, useValue: { picture, video: (id: string) => id } },
+      ],
+    });
+    const zoom = TestBed.inject(PhotoZoom);
+    zoom.photo.set(photo('a', { pictureVersion: 2 }));
+    zoom.picture.set({ width: 1440, height: 960 });
+    zoom.stage.set({ width: 1000, height: 600 });
+    zoom.scaleBy(2);
+    expect(zoom.original()).toBe('/link/a/file/2');
+  });
+
   it('a change of the same photo keeps the zoom', () => {
     const { zoom, show, width } = setup();
     zoom.scaleBy(2);
@@ -79,7 +97,7 @@ describe('PhotoZoom', () => {
     zoom.scaleBy(2);
     zoom.failed(original('a'));
     // The copy of a HEIC is a JPEG, which this browser shows.
-    show(photo('a', { width: 2000, height: 3000, edits: { pictureVersion: 1 } }));
+    show(photo('a', { width: 2000, height: 3000, pictureVersion: 1 }));
     expect(zoom.whole()).toBe(true);
     zoom.scaleBy(2);
     expect(zoom.original()).toBe('/api/v1/assets/a/file?v=1');

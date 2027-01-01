@@ -43,6 +43,7 @@ export const aGuestItem = (id: string, change: Partial<GuestItem> = {}): GuestIt
   id,
   kind: 'photo',
   status: 'ready',
+  mime: 'image/jpeg',
   width: 300,
   height: 200,
   durationMs: null,

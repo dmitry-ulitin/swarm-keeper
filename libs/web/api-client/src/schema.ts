@@ -2381,6 +2381,8 @@ export interface components {
       id: string;
       /** @enum {string} */
       kind: 'photo' | 'video';
+      /** @description Of the file shown */
+      mime: string;
       /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
       pictureVersion: number;
       /** @enum {string} */

@@ -23,6 +23,7 @@ export { LocaleDateAdapter, fromIsoDate, toIsoDate } from './dates/locale-date';
 export { formatOffset, formatTaken } from './dates/taken';
 export { type MediaItem, MediaView } from './viewer/media-view';
 export { StageGestures } from './viewer/stage-gestures';
+export { PhotoZoom, ZOOM_STEP } from './viewer/photo-zoom';
 export {
   type Fractions,
   type Place,

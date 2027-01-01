@@ -24,6 +24,35 @@
     @if (date(); as taken) {
       <h1 class="date" data-test="guest-date">{{ taken }}</h1>
     }
+    <!-- Not on a phone: it has no room for them, and fingers. -->
+    @if (item?.kind === 'photo') {
+      <div class="zoom">
+        <button
+          matIconButton
+          disabledInteractive
+          type="button"
+          data-test="guest-zoom-out"
+          [disabled]="zoom.whole()"
+          [attr.aria-label]="'shared-album.viewer.zoomOut' | transloco"
+          [matTooltip]="'shared-album.viewer.zoomOut' | transloco"
+          (click)="zoomOut()"
+        >
+          <mat-icon svgIcon="zoom_out" />
+        </button>
+        <button
+          matIconButton
+          disabledInteractive
+          type="button"
+          data-test="guest-zoom-in"
+          [disabled]="!zoom.zoomable() || zoom.atLimit()"
+          [attr.aria-label]="'shared-album.viewer.zoomIn' | transloco"
+          [matTooltip]="'shared-album.viewer.zoomIn' | transloco"
+          (click)="zoomIn()"
+        >
+          <mat-icon svgIcon="zoom_in" />
+        </button>
+      </div>
+    }
     @if (file(); as href) {
       <a
         class="download"
@@ -39,7 +68,20 @@
     }
   </header>
 
-  <div class="stage" data-test="guest-stage" skStageGestures (swiped)="step($event)">
+  <div
+    class="stage"
+    data-test="guest-stage"
+    skStageGestures
+    [class.enlarged]="!zoom.whole()"
+    [photo]="photoStage()"
+    [zoomable]="zoom.zoomable()"
+    [whole]="zoom.whole()"
+    (resized)="zoom.stage.set($event)"
+    (swiped)="step($event)"
+    (moved)="zoom.move($event)"
+    (scaled)="zoom.scaleBy($event.by, $event.at)"
+    (toggled)="zoom.toggle($event)"
+  >
     @if (item) {
       <sk-media-view
         [item]="{
@@ -49,6 +91,10 @@
           label,
           pictureVersion: item.pictureVersion,
         }"
+        [place]="zoom.place()"
+        [stage]="zoom.stage()"
+        [original]="zoom.original()"
+        (originalFailed)="zoom.failed($event)"
       />
     } @else if (store.status() === 'missing') {
       <div class="message" role="alert" data-test="guest-gone">

@@ -23,6 +23,10 @@
   color: var(--on-viewer);
 }
 
+.top button[aria-disabled='true'] {
+  color: color-mix(in srgb, var(--on-viewer) 40%, transparent);
+}
+
 // The keyboard's place: a light line between dark bands, seen on the bar, where Material's tint
 // hardly is, and over any photo.
 .top button:focus-visible,
@@ -42,12 +46,20 @@
   line-height: var(--fa-lh-body);
 }
 
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .download {
   --mat-button-outlined-outline-color: color-mix(in srgb, var(--on-viewer) 40%, transparent);
   --mat-button-outlined-label-text-color: var(--on-viewer);
+}
 
-  // At the end of the bar without a date, too.
-  margin-inline-start: auto;
+// The rest is at the end of the bar without a date, too.
+.top > button {
+  margin-inline-end: auto;
 }
 
 .stage {
@@ -55,6 +67,12 @@
   flex: 1;
   min-block-size: 0;
   padding: var(--space-2);
+  // An enlarged photo goes over the edges.
+  overflow: hidden;
+}
+
+.stage.enlarged {
+  cursor: grab;
 }
 
 .arrow {
@@ -111,7 +129,8 @@
     font-size: var(--space-6);
   }
 
-  .label {
+  .label,
+  .zoom {
     display: none;
   }
 }

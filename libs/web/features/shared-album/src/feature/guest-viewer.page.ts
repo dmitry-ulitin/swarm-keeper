@@ -20,16 +20,20 @@ import { MAT_TOOLTIP_DEFAULT_OPTIONS, MatTooltipModule } from '@angular/material
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AppearanceService } from '@swarm-keeper/web-core';
-import { MediaView, StageGestures, formatTaken } from '@swarm-keeper/web-ui';
+import { MediaView, PhotoZoom, StageGestures, ZOOM_STEP, formatTaken } from '@swarm-keeper/web-ui';
 import { map } from 'rxjs';
 import { GuestViewerStore } from '../data-access';
 import { GuestPictures } from './guest-pictures';
 
+/** What the viewer listens to besides the arrows. */
+const KEYS = new Set(['Escape', '+', '=', '-', '0']);
+
 /**
  * `/s/:secret/photos/:id`: one photo or video of a shared album full screen over the album, which
  * stays rendered (and scrolled) beneath. Arrows, ← →, and a swipe page through the album; paging
- * replaces the URL, so Back leaves the viewer. Esc or close returns to the album. It tells the
- * date and gives the file, and nothing else.
+ * replaces the URL, so Back leaves the viewer. Esc or close returns to the album. A photo can be
+ * enlarged (`PhotoZoom`): then a drag moves it, and Esc shows it whole first. It tells the date and
+ * gives the file, and nothing else.
  */
 @Component({
   selector: 'sk-guest-viewer-page',
@@ -48,6 +52,7 @@ import { GuestPictures } from './guest-pictures';
   // a laptop with a touch screen it would take the tap.
   providers: [
     GuestViewerStore,
+    PhotoZoom,
     {
       provide: MAT_TOOLTIP_DEFAULT_OPTIONS,
       useValue: {
@@ -62,6 +67,7 @@ import { GuestPictures } from './guest-pictures';
 })
 export class GuestViewerPage {
   protected readonly store = inject(GuestViewerStore);
+  protected readonly zoom = inject(PhotoZoom);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly dialogs = inject(MatDialog);
@@ -74,6 +80,7 @@ export class GuestViewerPage {
   /** Opened from a tile: closing goes back in history, so the album beneath keeps its place. */
   private readonly fromTile = this.openedFromTile();
   private readonly dialog = viewChild<ElementRef<HTMLElement>>('dialog');
+  private readonly mediaView = viewChild(MediaView);
   /** A step asked for while the next item was loading: taken as soon as it arrives. */
   private pending: 'previous' | 'next' | null = null;
   /** A step's navigation is under way: the store still holds the item being left. */
@@ -91,7 +98,19 @@ export class GuestViewerPage {
     return item ? this.pictures.picture(item.id, 'file', 0) : null;
   });
 
+  /** The stage has a photo or waits for one: a pinch is not for the page. */
+  protected readonly photoStage = computed(() => {
+    const status = this.store.status();
+    const video = this.store.view()?.item.kind === 'video';
+    return status !== 'missing' && status !== 'error' && !video;
+  });
+
   constructor() {
+    effect(() => {
+      const item = this.store.view()?.item;
+      this.zoom.photo.set(item?.kind === 'photo' ? item : null);
+    });
+    effect(() => this.zoom.picture.set(this.mediaView()?.shown() ?? null));
     effect(() => {
       const secret = this.pictures.secret();
       const id = this.id();
@@ -138,6 +157,14 @@ export class GuestViewerPage {
       .finally(() => (this.navigating = false));
   }
 
+  protected zoomIn(): void {
+    this.zoom.scaleBy(ZOOM_STEP);
+  }
+
+  protected zoomOut(): void {
+    this.zoom.scaleBy(1 / ZOOM_STEP);
+  }
+
   protected close(): void {
     if (this.closing) return;
     this.closing = true;
@@ -155,12 +182,15 @@ export class GuestViewerPage {
     // it may no longer be among the open ones.
     if (event.defaultPrevented || this.dialogs.openDialogs.length) return;
     const arrow = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
-    if (!arrow && event.key !== 'Escape') return;
+    if (!arrow && !KEYS.has(event.key)) return;
     // A focused video seeks with the arrows.
     if (arrow && event.target instanceof Element && event.target.closest('video')) return;
     event.preventDefault();
     if (arrow) this.step(event.key === 'ArrowLeft' ? 'previous' : 'next');
-    else this.close();
+    else if (event.key === '+' || event.key === '=') this.zoomIn();
+    else if (event.key === '-') this.zoomOut();
+    else if (event.key === '0') this.zoom.reset();
+    else if (!this.zoom.reset()) this.close();
   }
 
   private openedFromTile(): boolean {

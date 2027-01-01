@@ -158,6 +158,15 @@ test('a friend without an account sees an album by its link and downloads it', a
   await page.locator(hook('guest-previous')).click();
   // The address changes before the photo does: Download tells which one is shown.
   await expect(file).toHaveAttribute('href', new RegExp(`/items/${first}/file`));
+  // Enlarged, it is the original, which comes by the link too.
+  await expectPictures(picture, 1);
+  await page.locator(hook('guest-zoom-in')).click();
+  const original = page.locator(hook('viewer-original'));
+  await expect(original).toBeVisible();
+  await expect(original).toHaveAttribute('src', `/api/v1/links/${secret}/items/${first}/file`);
+  await expect(page.locator(hook('viewer-photo'))).toHaveCSS('opacity', '0');
+  await page.keyboard.press('Escape');
+  await expect(page.locator(hook('guest-zoom-out'))).toHaveAttribute('aria-disabled', 'true');
   const one = page.waitForEvent('download');
   await file.click();
   const photo = await one;

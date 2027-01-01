@@ -159,7 +159,8 @@ describe('an album for guests', () => {
     const page = await sharedItems(secret);
     const view = await sharedItem(secret, id);
     const item = {
-      ...{ id, kind: 'photo', status: 'ready', width: 40, height: 30, durationMs: null },
+      ...{ id, kind: 'photo', status: 'ready', mime: 'image/jpeg' },
+      ...{ width: 40, height: 30, durationMs: null },
       ...{ takenAt: { local: '2026-07-03T10:00:00.000', offset: 180 } },
       ...{ pictureVersion: 0, video: null },
     };
@@ -452,7 +453,7 @@ describe('an album for guests', () => {
       expect(res.headers['location']).toContain(copy.copyId);
     }
     expect((await sharedItem(secret, turned.id)).item).toMatchObject({
-      ...{ width: 30, height: 40, pictureVersion: 1 },
+      ...{ mime: 'image/jpeg', width: 30, height: 40, pictureVersion: 1 },
     });
   });
 

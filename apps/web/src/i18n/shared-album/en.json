@@ -12,6 +12,8 @@
     "close": "Close",
     "previous": "Previous",
     "next": "Next",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
     "download": "Download",
     "gone": "This photo is no longer here",
     "toAlbum": "To the album",

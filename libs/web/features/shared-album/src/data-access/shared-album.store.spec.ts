@@ -18,6 +18,7 @@ const item = (id: string): GuestItem => ({
   id,
   kind: 'photo',
   status: 'ready',
+  mime: 'image/jpeg',
   width: 300,
   height: 200,
   durationMs: null,

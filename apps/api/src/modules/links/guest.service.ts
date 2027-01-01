@@ -36,6 +36,8 @@ export interface GuestItem {
   id: string;
   kind: 'photo' | 'video';
   status: 'processing' | 'ready' | 'failed';
+  /** Of the file shown: whether a browser can show it at full size. */
+  mime: string;
   width: number | null;
   height: number | null;
   durationMs: number | null;
@@ -226,6 +228,7 @@ const itemRows = (q: AssetQuery) =>
       'asset.status',
       'asset.takenAtOffset',
       'asset.pictureVersion',
+      'blob.mime',
       'blob.width',
       'blob.height',
       'blob.durationMs',
@@ -242,6 +245,7 @@ const toGuestItem = (row: Row): GuestItem => ({
   id: row.id,
   kind: row.kind as GuestItem['kind'],
   status: row.status as GuestItem['status'],
+  mime: row.mime,
   width: row.width,
   height: row.height,
   durationMs: row.durationMs,

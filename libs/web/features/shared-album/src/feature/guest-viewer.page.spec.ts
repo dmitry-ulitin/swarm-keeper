@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GuestItem, GuestView } from '../data-access';
 import { LINK, aGuestAlbum, aGuestItem, setup } from './testing';
 
@@ -361,5 +361,147 @@ describe('GuestViewerPage', () => {
     expect(r.q('guest-download')).toBeNull();
     await r.answer('/api/v1/links/xyz/items/q', view('q', null, null));
     expect(r.src('viewer-photo')).toBe('/api/v1/links/xyz/items/q/preview');
+  });
+
+  describe('zoom', () => {
+    let sizes: ((entries: unknown[]) => void)[] = [];
+    beforeEach(() => {
+      sizes = [];
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: (entries: unknown[]) => void) {
+            sizes.push(callback);
+          }
+          observe(): void {}
+          unobserve(): void {}
+          disconnect(): void {}
+        },
+      );
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const LARGE = { width: 3000, height: 2000, takenAt: TAKEN };
+
+    /** On a stage of 1000 by 600 a photo is 900 by 600; its original is 3000 wide. */
+    async function look(change: Partial<GuestItem> = {}, lang: 'en' | 'ru' = 'en') {
+      const r = await open(lang);
+      const image = () => r.q('viewer-photo') as HTMLImageElement;
+      const load = async () => {
+        for (const resized of sizes) resized([{ contentRect: { width: 1000, height: 600 } }]);
+        const img = image();
+        if (img) {
+          Object.defineProperty(img, 'naturalWidth', { value: 1440, configurable: true });
+          Object.defineProperty(img, 'naturalHeight', { value: 960, configurable: true });
+          img.dispatchEvent(new Event('load'));
+        }
+        await r.settle();
+      };
+      await r.openTile(view('x', null, 'y', { ...LARGE, ...change }));
+      await load();
+      const width = () => Math.round(parseFloat(image().style.width || '900'));
+      const send = async (type: string, x: number) => {
+        const at = { clientX: x, clientY: 300, bubbles: true, cancelable: true };
+        image().dispatchEvent(new MouseEvent(type, at));
+        await r.settle();
+      };
+      const drag = async (from: number, to: number) => {
+        await send('pointerdown', from);
+        await send('pointermove', to);
+        await send('pointerup', to);
+      };
+      return { ...r, image, load, width, send, drag };
+    }
+
+    it('the original comes by the link, and with the first zoom only', async () => {
+      const r = await look({ pictureVersion: 2 });
+      expect(r.q('viewer-original')).toBeNull();
+      await r.key('+');
+      expect(r.width()).toBe(1350);
+      expect(r.src('viewer-original')).toBe(`${LINK}/items/x/file?v=2`);
+      r.q('viewer-original')!.dispatchEvent(new Event('error'));
+      await r.settle();
+      // The preview is enlarged without it.
+      expect(r.q('viewer-original')).toBeNull();
+      expect(r.width()).toBe(1350);
+    });
+
+    it('enlarges the preview of a RAW, which no browser shows', async () => {
+      const r = await look({ mime: 'image/x-adobe-dng' });
+      await r.key('+');
+      expect(r.width()).toBe(1350);
+      expect(r.q('viewer-original')).toBeNull();
+    });
+
+    it('+ and = zoom in, - zooms out, 0 and Esc show the whole photo, and the next Esc closes', async () => {
+      const r = await look();
+      await r.key('+');
+      await r.key('=');
+      expect(r.width()).toBe(2025);
+      await r.key('-');
+      expect(r.width()).toBe(1350);
+      await r.key('0');
+      expect(r.image().style.width).toBe('');
+      await r.key('+');
+      await r.key('Escape');
+      expect(r.width()).toBe(900);
+      expect(r.router.url).toBe('/s/abc/photos/x');
+      await r.key('Escape');
+      await vi.waitFor(() => expect(r.router.url).toBe('/s/abc'));
+    });
+
+    it('a wheel and a double click zoom, a drag moves, and the next photo is whole', async () => {
+      const r = await look();
+      const wheel = { deltaY: -100, bubbles: true, cancelable: true };
+      r.image().dispatchEvent(new WheelEvent('wheel', wheel));
+      await r.settle();
+      expect(r.width()).toBe(Math.round(900 * Math.exp(0.15)));
+      await r.send('dblclick', 500);
+      expect(r.width()).toBe(900);
+      await r.send('dblclick', 500);
+      expect(r.width()).toBe(3000);
+      const left = parseFloat(r.image().style.left);
+      await r.drag(900, 100);
+      expect(parseFloat(r.image().style.left)).toBeCloseTo(left - 800);
+      expect(r.router.url).toBe('/s/abc/photos/x');
+      await r.key('ArrowRight');
+      await r.answerItem(view('y', 'x', null, LARGE));
+      await r.load();
+      expect(r.width()).toBe(900);
+      expect(r.q('viewer-original')).toBeNull();
+      await r.drag(100, 900);
+      expect(r.router.url).toBe('/s/abc/photos/x');
+    });
+
+    it('the buttons zoom, and stop at the whole photo and at the limit', async () => {
+      const r = await look({}, 'ru');
+      const [zoomOut, zoomIn] = [r.q('guest-zoom-out')!, r.q('guest-zoom-in')!];
+      expect(zoomIn.getAttribute('aria-label')).toBe('Приблизить');
+      expect(zoomOut.getAttribute('aria-label')).toBe('Отдалить');
+      const stopped = () => [zoomOut, zoomIn].map((b) => b.getAttribute('aria-disabled'));
+      expect(stopped()).toEqual(['true', null]);
+      await r.click('guest-zoom-in');
+      expect(r.width()).toBe(1350);
+      expect(stopped()).toEqual([null, null]);
+      for (let i = 0; i < 6; i++) await r.key('+');
+      expect(r.width()).toBe(6000);
+      expect(stopped()).toEqual([null, 'true']);
+      await r.click('guest-zoom-out');
+      expect(r.width()).toBe(4000);
+    });
+
+    it('a video has none of it', async () => {
+      const r = await look({ kind: 'video', mime: 'video/mp4', video: { status: 'ready' } });
+      const action = () => r.q('guest-stage')!.style.touchAction;
+      expect(action()).toBe('pan-y pinch-zoom');
+      await r.key('+');
+      expect(r.q('guest-zoom-in')).toBeNull();
+      expect(r.q('viewer-original')).toBeNull();
+      // The one that comes next may be a photo: a pinch is for it already.
+      await r.key('ArrowRight');
+      await r.answerItem(view('y', 'x', null, LARGE));
+      expect(action()).toBe('none');
+      expect(r.q('guest-zoom-in')).not.toBeNull();
+    });
   });
 });

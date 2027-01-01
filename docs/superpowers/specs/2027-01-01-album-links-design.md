@@ -72,7 +72,7 @@ Whether something is shown is worked out on every request, from the album as it 
 
 - The cover runs across the top with the title, the number of items, the dates and **Download album** on it; the justified rows of photos follow, oldest first as in the album. No header, menu, sign-in button or family name.
 - On a phone the same, with the button under the title. A long title wraps; the text stays readable on a light cover.
-- A photo opens in a dark full-screen viewer: close, the date taken, **Download** (an icon on a phone), the previous and next one by arrows, keys and swipes. Videos play in 720p. Back closes the viewer.
+- A photo opens in a dark full-screen viewer: close, the date taken, **Download** (an icon on a phone), the previous and next one by arrows, keys and swipes. Photos can be enlarged as in the archive, up to the original's own pixels *(added on January 1, 2027, at the owner's word)*. Videos play in 720p. Back closes the viewer.
 - No date taken: the viewer shows none, and the range of dates leaves the item out *(call)*.
 - The interface speaks the browser's language, en or ru, and follows the light or dark theme *(call)*.
 - A link that never existed, was closed or was replaced gives one and the same page: "This album is not available. The link no longer works. Ask whoever sent it for a new one."
