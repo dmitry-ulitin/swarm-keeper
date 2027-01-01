@@ -14,6 +14,7 @@ import { AssetsModule } from '../assets/index.js';
 import { ExportsModule } from '../exports/index.js';
 import { JobsModule } from '../jobs/index.js';
 import { StorageModule } from '../storage/index.js';
+import { LinksModule } from './links.module.js';
 import { newSecret } from './secret.js';
 
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
@@ -31,6 +32,7 @@ export async function startLinksApp(): Promise<{
       AssetsModule,
       AlbumsModule,
       ExportsModule,
+      LinksModule,
     ],
   });
 }

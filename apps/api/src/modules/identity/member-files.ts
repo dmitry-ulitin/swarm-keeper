@@ -57,13 +57,14 @@ export async function trashPrivateFiles(
 
 /**
  * A member who leaves or is removed: their private albums are hidden from everyone until they
- * come back, or the nightly purge erases them. Their family albums stay with the family.
- * Returns how many were hidden.
+ * come back, or the nightly purge erases them, and the links to them are closed for good. Their
+ * family albums stay with the family, open or not. Returns how many were hidden.
  */
 export async function hidePrivateAlbums(
   trx: Transaction<DB>,
   familyId: string,
   memberUserId: string,
+  actorId: string,
   now: Date,
 ): Promise<number> {
   const hidden = await trx
@@ -75,7 +76,59 @@ export async function hidePrivateAlbums(
     .where('hiddenWithMemberAt', 'is', null)
     .returning('id')
     .execute();
+  const closed = await dropAlbumLinks(
+    trx,
+    familyId,
+    hidden.map((album) => album.id),
+  );
+  for (const id of closed) {
+    await recordAuditEvent(trx, {
+      familyId,
+      actorId,
+      action: 'album.link-close',
+      targetType: 'album',
+      targetId: id,
+    });
+  }
   return hidden.length;
+}
+
+/**
+ * Deletes the links of these albums; the ZIPs' keys go to orphan_object. Returns the albums that
+ * had one. Tables only: identity does not import the archive's modules.
+ */
+export async function dropAlbumLinks(
+  trx: Transaction<DB>,
+  familyId: string,
+  albumIds: readonly string[],
+): Promise<string[]> {
+  if (albumIds.length === 0) return [];
+  const links = await trx
+    .selectFrom('albumLink')
+    .select(['id', 'albumId'])
+    .where('familyId', '=', familyId)
+    .where('albumId', 'in', albumIds)
+    .forUpdate()
+    .execute();
+  if (links.length === 0) return [];
+  const ids = links.map((link) => link.id);
+  // Locked, so that a ZIP finished meanwhile is not deleted before its key is read.
+  const zips = await trx
+    .selectFrom('albumLinkZip')
+    .select('storageKey')
+    .where('familyId', '=', familyId)
+    .where('linkId', 'in', ids)
+    .forUpdate()
+    .execute();
+  const keys = zips.flatMap((zip) => (zip.storageKey ? [zip.storageKey] : []));
+  await trx.deleteFrom('albumLink').where('id', 'in', ids).execute();
+  if (keys.length > 0) {
+    await trx
+      .insertInto('orphanObject')
+      .values(keys.map((storageKey) => ({ familyId, storageKey })))
+      .execute();
+  }
+  return links.map((link) => link.albumId);
 }
 
 /**

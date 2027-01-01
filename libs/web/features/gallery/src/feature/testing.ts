@@ -74,6 +74,9 @@ export const anAlbum = (id: string, change: Partial<Album> = {}): Album => ({
   canDelete: true,
   canAdd: true,
   canChangeVisibility: true,
+  linkOpen: false,
+  canOpenLink: true,
+  canCloseLink: true,
   ...change,
 });
 

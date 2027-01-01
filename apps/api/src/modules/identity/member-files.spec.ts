@@ -6,6 +6,9 @@ import { type Database, FamilyDb } from '../../database/index.js';
 import { type Person, peopleKit } from '../assets/people.testing.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { startArchiveApp, withCopy } from '../assets/testing.js';
+// A link's secret, as the links module makes it.
+// eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
+import { newSecret } from '../links/secret.js';
 import type { Auth } from './create-auth.js';
 import {
   countPrivateFiles,
@@ -187,7 +190,7 @@ describe('member files', () => {
       );
     const now = new Date();
     const hidden = await run<number>(member, (trx) =>
-      hidePrivateAlbums(trx, member.ctx.familyId, member.ctx.userId, now),
+      hidePrivateAlbums(trx, member.ctx.familyId, member.ctx.userId, member.ctx.userId, now),
     );
     expect(hidden).toBe(1);
     expect((await hiddenAt(mine.id)).hiddenWithMemberAt).toEqual(now);
@@ -195,5 +198,59 @@ describe('member files', () => {
     expect((await hiddenAt(theirs.id)).hiddenWithMemberAt).toBeNull();
     await run(member, (trx) => restoreMemberFiles(trx, member.ctx.familyId, member.ctx.userId));
     expect((await hiddenAt(mine.id)).hiddenWithMemberAt).toBeNull();
+  });
+
+  it('a leaving author closes the links of private albums, not of family ones', async () => {
+    const fam = newFamily();
+    const member = await fam.person();
+    const admin = await fam.person('admin');
+    const { familyId, userId } = member.ctx;
+    const openAlbum = (visibility: 'private' | 'family') =>
+      run<string>(member, async (trx) => {
+        const { id } = await trx
+          .insertInto('album')
+          .values({ familyId, authorId: userId, title: 'A', visibility })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const link = await trx
+          .insertInto('albumLink')
+          .values({ familyId, albumId: id, secret: newSecret(), openedBy: userId })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        await trx
+          .insertInto('albumLinkZip')
+          .values({
+            ...{ familyId, linkId: link.id, name: 'a.zip', files: [] },
+            ...{ status: 'ready', total: 0, bytes: 0, storageKey: `test/zip-${id}` },
+          })
+          .execute();
+        return id;
+      });
+    const mine = await openAlbum('private');
+    const ours = await openAlbum('family');
+    const linked = () =>
+      run<{ albumId: string }[]>(member, (trx) =>
+        trx.selectFrom('albumLink').select('albumId').where('familyId', '=', familyId).execute(),
+      );
+
+    await run(member, (trx) =>
+      hidePrivateAlbums(trx, familyId, userId, admin.ctx.userId, new Date()),
+    );
+    expect(await linked()).toEqual([{ albumId: ours }]);
+    expect(
+      await run(member, (trx) =>
+        trx
+          .selectFrom('orphanObject')
+          .select('storageKey')
+          .where('familyId', '=', familyId)
+          .execute(),
+      ),
+    ).toEqual([{ storageKey: `test/zip-${mine}` }]);
+    expect(await events(member, 'album.link-close')).toEqual([
+      { targetId: mine, actorId: admin.ctx.userId },
+    ]);
+
+    await run(member, (trx) => restoreMemberFiles(trx, familyId, userId));
+    expect(await linked()).toEqual([{ albumId: ours }]);
   });
 });

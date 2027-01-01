@@ -93,6 +93,42 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/albums/{id}/link': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The open link of an album */
+    get: operations['getAlbumLink'];
+    put?: never;
+    /** Open an album by a link; one already open keeps its link */
+    post: operations['openAlbumLink'];
+    /** Close the link of an album */
+    delete: operations['closeAlbumLink'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/albums/{id}/link/replace': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** A new link in place of the open one, which stops working */
+    post: operations['replaceAlbumLink'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/delete': {
     parameters: {
       query?: never;
@@ -1592,9 +1628,13 @@ export interface components {
       canAdd: boolean;
       /** @description The author: may switch who sees it */
       canChangeVisibility: boolean;
+      /** @description May close it */
+      canCloseLink: boolean;
       canDelete: boolean;
       /** @description May rename it and pick its cover */
       canEdit: boolean;
+      /** @description May open that link and replace it */
+      canOpenLink: boolean;
       /** @description Photos and videos in it the caller sees */
       count: number;
       /**
@@ -1608,6 +1648,8 @@ export interface components {
       createdAt: string;
       /** Format: uuid */
       id: string;
+      /** @description Friends without an account see it by a link */
+      linkOpen: boolean;
       /** @description The caller's own private photos and videos in it */
       ownPrivateCount: number;
       title: string;
@@ -1622,6 +1664,16 @@ export interface components {
     AlbumItem: components['schemas']['TimelineItem'] & {
       /** @description May take it out of the album */
       canRemove: boolean;
+    };
+    AlbumLink: {
+      /** @description Photos and videos of the album the caller sees and friends do not */
+      hidden: number;
+      /** Format: date-time */
+      openedAt: string;
+      /** @description That person's account name */
+      openedBy: string | null;
+      /** @description The link; null for an author who may only close it */
+      url: string | null;
     };
     AlbumList: {
       albums: components['schemas']['Album'][];
@@ -3121,6 +3173,160 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AlbumNeighbors'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getAlbumLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AlbumLink'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  openAlbumLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AlbumLink'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  closeAlbumLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  replaceAlbumLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AlbumLink'];
+        };
+      };
+      /** @description An error code with params */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
         };
       };
       /** @description An error code with params */

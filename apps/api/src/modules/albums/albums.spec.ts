@@ -221,31 +221,41 @@ describe('albums', () => {
       const list = (await who.get('/albums').expect(200)).body.albums as AlbumBody[];
       expect(list.map((a) => a.id)).toEqual([second.id, first.id]);
       const { canEdit, canDelete, canAdd, canChangeVisibility } = list[0]!;
-      return { canEdit, canDelete, canAdd, canChangeVisibility };
+      const { canOpenLink, canCloseLink } = list[0]!;
+      expect(list[0]!.linkOpen).toBe(false);
+      return { canEdit, canDelete, canAdd, canChangeVisibility, canOpenLink, canCloseLink };
     };
     expect(await rights(author)).toEqual({
       canEdit: true,
       canDelete: true,
       canAdd: true,
       canChangeVisibility: true,
+      canOpenLink: true,
+      canCloseLink: true,
     });
     expect(await rights(member)).toEqual({
       canEdit: false,
       canDelete: false,
       canAdd: true,
       canChangeVisibility: false,
+      canOpenLink: false,
+      canCloseLink: false,
     });
     expect(await rights(admin)).toEqual({
       canEdit: true,
       canDelete: true,
       canAdd: true,
       canChangeVisibility: false,
+      canOpenLink: true,
+      canCloseLink: true,
     });
     expect(await rights(viewer)).toEqual({
       canEdit: false,
       canDelete: false,
       canAdd: false,
       canChangeVisibility: false,
+      canOpenLink: false,
+      canCloseLink: false,
     });
   });
 });

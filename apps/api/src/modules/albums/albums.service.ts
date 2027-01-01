@@ -15,6 +15,7 @@ import {
   visibleAssets,
 } from '../assets/index.js';
 import { recordAuditEvent } from '../audit/index.js';
+import { dropAlbumLinks } from '../identity/index.js';
 import { JobsService } from '../jobs/index.js';
 import type { AlbumInput, AlbumPatch } from './album-input.js';
 import {
@@ -22,8 +23,10 @@ import {
   albumRights,
   mayAdd,
   mayChangeAlbumVisibility,
+  mayCloseLink,
   mayDeleteAlbum,
   mayEdit,
+  mayOpenLink,
 } from './album-rights.js';
 
 /** An album as one caller sees it: count and cover leave out what they may not see. */
@@ -42,6 +45,10 @@ export interface Album {
   canDelete: boolean;
   canAdd: boolean;
   canChangeVisibility: boolean;
+  /** Friends see it by a link. */
+  linkOpen: boolean;
+  canOpenLink: boolean;
+  canCloseLink: boolean;
 }
 
 export interface AlbumRow {
@@ -171,6 +178,8 @@ export class AlbumsService {
       const album = await findVisible(trx, ctx, id, { forUpdate: true });
       const rights = await albumRights(trx, ctx);
       if (!mayDeleteAlbum(rights, ctx, album)) throw forbidden();
+      // The link would go with the row, but the keys of its ZIPs would be lost.
+      await dropAlbumLinks(trx, ctx.familyId, [id]);
       await trx.deleteFrom('album').where('id', '=', id).execute();
       await trx
         .insertInto('tombstone')
@@ -206,6 +215,7 @@ export class AlbumsService {
         and a.kind in ('photo', 'video') and a.owner_id = ${me}::uuid
         and a.visibility = 'private')`.as('ownPrivateCount'),
       cover.as('coverAssetId'),
+      sql<boolean>`exists (select 1 from album_link l where l.album_id = album.id)`.as('linkOpen'),
       sql<number>`coalesce((select shown.picture_version from asset shown
         where shown.id = ${cover}), 0)`.as('coverPictureVersion'),
     ]);
@@ -293,6 +303,7 @@ function toAlbum(
     count: number;
     ownPrivateCount: number;
     coverPictureVersion: number;
+    linkOpen: boolean;
   },
   rights: AlbumRights,
   ctx: FamilyContext,
@@ -311,5 +322,8 @@ function toAlbum(
     canDelete: mayDeleteAlbum(rights, ctx, row),
     canAdd: mayAdd(rights, ctx, row),
     canChangeVisibility: mayChangeAlbumVisibility(rights, ctx, row),
+    linkOpen: row.linkOpen,
+    canOpenLink: mayOpenLink(rights, ctx, row),
+    canCloseLink: mayCloseLink(rights, ctx, row),
   };
 }

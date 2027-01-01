@@ -22,6 +22,9 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
       'canDelete',
       'canAdd',
       'canChangeVisibility',
+      'linkOpen',
+      'canOpenLink',
+      'canCloseLink',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -46,6 +49,9 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
       canDelete: { type: 'boolean' },
       canAdd: { type: 'boolean', description: 'May add photos to it' },
       canChangeVisibility: { type: 'boolean', description: 'The author: may switch who sees it' },
+      linkOpen: { type: 'boolean', description: 'Friends without an account see it by a link' },
+      canOpenLink: { type: 'boolean', description: 'May open that link and replace it' },
+      canCloseLink: { type: 'boolean', description: 'May close it' },
     },
   },
   AlbumList: {

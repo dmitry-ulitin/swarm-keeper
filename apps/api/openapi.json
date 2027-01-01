@@ -83,11 +83,19 @@
             "description": "The author: may switch who sees it",
             "type": "boolean"
           },
+          "canCloseLink": {
+            "description": "May close it",
+            "type": "boolean"
+          },
           "canDelete": {
             "type": "boolean"
           },
           "canEdit": {
             "description": "May rename it and pick its cover",
+            "type": "boolean"
+          },
+          "canOpenLink": {
+            "description": "May open that link and replace it",
             "type": "boolean"
           },
           "count": {
@@ -111,6 +119,10 @@
           "id": {
             "format": "uuid",
             "type": "string"
+          },
+          "linkOpen": {
+            "description": "Friends without an account see it by a link",
+            "type": "boolean"
           },
           "ownPrivateCount": {
             "description": "The caller's own private photos and videos in it",
@@ -140,7 +152,10 @@
           "canEdit",
           "canDelete",
           "canAdd",
-          "canChangeVisibility"
+          "canChangeVisibility",
+          "linkOpen",
+          "canOpenLink",
+          "canCloseLink"
         ],
         "type": "object"
       },
@@ -183,6 +198,35 @@
             "type": "object"
           }
         ]
+      },
+      "AlbumLink": {
+        "properties": {
+          "hidden": {
+            "description": "Photos and videos of the album the caller sees and friends do not",
+            "type": "integer"
+          },
+          "openedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "openedBy": {
+            "description": "That person's account name",
+            "nullable": true,
+            "type": "string"
+          },
+          "url": {
+            "description": "The link; null for an author who may only close it",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "openedAt",
+          "openedBy",
+          "hidden"
+        ],
+        "type": "object"
       },
       "AlbumList": {
         "properties": {
@@ -4479,6 +4523,199 @@
         "summary": "The photos either side of one in the album's order, and what the caller may do",
         "tags": [
           "albums"
+        ]
+      }
+    },
+    "/api/v1/albums/{id}/link": {
+      "delete": {
+        "operationId": "closeAlbumLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Close the link of an album",
+        "tags": [
+          "links"
+        ]
+      },
+      "get": {
+        "operationId": "getAlbumLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumLink"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The open link of an album",
+        "tags": [
+          "links"
+        ]
+      },
+      "post": {
+        "operationId": "openAlbumLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumLink"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Open an album by a link; one already open keeps its link",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/albums/{id}/link/replace": {
+      "post": {
+        "operationId": "replaceAlbumLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumLink"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "A new link in place of the open one, which stops working",
+        "tags": [
+          "links"
         ]
       }
     },

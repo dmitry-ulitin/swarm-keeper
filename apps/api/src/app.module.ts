@@ -11,6 +11,7 @@ import { ExportsModule } from './modules/exports/index.js';
 import { FacesModule } from './modules/faces/index.js';
 import { IdentityModule } from './modules/identity/index.js';
 import { JobsModule } from './modules/jobs/index.js';
+import { LinksModule } from './modules/links/index.js';
 import { PeopleModule } from './modules/people/index.js';
 import { PlacesModule } from './modules/places/index.js';
 import { SearchModule } from './modules/search/index.js';
@@ -26,6 +27,7 @@ import { TagsModule } from './modules/tags/index.js';
     TagsModule,
     PeopleModule,
     ExportsModule,
+    LinksModule,
     FacesModule,
     PlacesModule,
     SearchModule,
