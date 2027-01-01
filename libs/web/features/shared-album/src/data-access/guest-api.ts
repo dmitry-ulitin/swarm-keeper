@@ -6,6 +6,12 @@ import { firstValueFrom } from 'rxjs';
 /** Where everything of one link is; the secret is whatever stood in the address of the page. */
 export const linkUrl = (secret: string) => `/api/v1/links/${encodeURIComponent(secret)}`;
 
+/**
+ * The one answer about a link that never was, is closed or replaced, or was damaged on its way, and
+ * about an item friends do not see.
+ */
+export const isMissing = (error: unknown) => (error as { status?: number } | null)?.status === 404;
+
 /** The routes for friends without an account (`/api/v1/links/:secret/...`). */
 @Injectable({ providedIn: 'root' })
 export class GuestApi {

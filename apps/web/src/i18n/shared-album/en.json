@@ -7,5 +7,14 @@
   },
   "error": "Couldn't load the album",
   "retry": "Try again",
-  "more": "Show more"
+  "more": "Show more",
+  "viewer": {
+    "close": "Close",
+    "previous": "Previous",
+    "next": "Next",
+    "download": "Download",
+    "gone": "This photo is no longer here",
+    "toAlbum": "To the album",
+    "error": "Couldn't load this photo"
+  }
 }

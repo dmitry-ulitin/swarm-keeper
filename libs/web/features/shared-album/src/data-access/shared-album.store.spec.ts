@@ -157,4 +157,64 @@ describe('SharedAlbumStore', () => {
     void store.loadMore();
     http.expectOne('/api/v1/links/xyz/items?cursor=c2');
   });
+
+  describe('reads the album anew', () => {
+    it('as far as it was read, and changes what is shown at once', async () => {
+      const { store, http, ids, opened } = setup();
+      await opened();
+      const more = store.loadMore();
+      http.expectOne('/api/v1/links/abc/items?cursor=c1').flush(page(['c', 'd'], 'c2'));
+      await more;
+
+      const again = store.refresh();
+      // Nothing is read beside it.
+      void store.loadMore();
+      http.expectOne('/api/v1/links/abc').flush(album('Baikal 2'));
+      http.expectOne('/api/v1/links/abc/items').flush(page(['a', 'c'], 'c3'));
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(store.status()).toBe('ready');
+      expect(ids()).toEqual(['a', 'b', 'c', 'd']);
+      http.expectOne('/api/v1/links/abc/items?cursor=c3').flush(page(['d', 'e'], 'c4'));
+      expect(await again).toBe('ready');
+      expect(store.album()?.title).toBe('Baikal 2');
+      expect(ids()).toEqual(['a', 'c', 'd', 'e']);
+      http.verify();
+      void store.loadMore();
+      http.expectOne('/api/v1/links/abc/items?cursor=c4');
+    });
+
+    it('and shows nothing of a closed one', async () => {
+      const { store, http, ids, opened } = setup();
+      await opened();
+      const again = store.refresh();
+      http.expectOne('/api/v1/links/abc/items');
+      http.expectOne('/api/v1/links/abc').flush(ERROR, { status: 404, statusText: 'No' });
+      expect(await again).toBe('missing');
+      expect(store.status()).toBe('missing');
+      expect(ids()).toEqual([]);
+    });
+
+    it('and keeps what is shown when it does not come', async () => {
+      const { store, http, ids, opened } = setup();
+      await opened();
+      const again = store.refresh();
+      http.expectOne('/api/v1/links/abc/items');
+      http.expectOne('/api/v1/links/abc').error(new ProgressEvent('error'));
+      expect(await again).toBe('error');
+      expect(store.status()).toBe('ready');
+      expect(ids()).toEqual(['a', 'b']);
+      void store.loadMore();
+      http.expectOne('/api/v1/links/abc/items?cursor=c1');
+    });
+
+    it('but not while it is read for the first time', async () => {
+      const { store, http } = setup();
+      void store.open('abc');
+      const again = store.refresh();
+      http.expectOne('/api/v1/links/abc').flush(album('Baikal'));
+      http.expectOne('/api/v1/links/abc/items').flush(page(['a']));
+      expect(await again).toBe('ready');
+      http.verify();
+    });
+  });
 });

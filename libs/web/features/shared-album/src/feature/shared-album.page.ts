@@ -16,7 +16,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { Title } from '@angular/platform-browser';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AppearanceService } from '@swarm-keeper/web-core';
 import {
@@ -38,12 +38,22 @@ const FALLBACK_WIDTH = 960;
 
 /**
  * `/s/:secret`: one album for friends without an account, its cover and below it the photos,
- * oldest first in justified rows. It asks nothing about who is looking, and its address, which
- * is the key to the album, goes to no other site.
+ * oldest first in justified rows. A tile opens the viewer (`photos/:id`) in the outlet, over them.
+ * The page asks nothing about who is looking, and its address, which is the key to the album, goes
+ * to no other site.
  */
 @Component({
   selector: 'sk-shared-album-page',
-  imports: [AlbumCover, MatButtonModule, MatIconModule, NotAvailable, PhotoTile, TranslocoPipe],
+  imports: [
+    AlbumCover,
+    MatButtonModule,
+    MatIconModule,
+    NotAvailable,
+    PhotoTile,
+    RouterLink,
+    RouterOutlet,
+    TranslocoPipe,
+  ],
   templateUrl: './shared-album.page.html',
   styleUrl: './shared-album.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,7 +62,7 @@ export class SharedAlbumPage {
   protected readonly store = inject(SharedAlbumStore);
   private readonly pictures = inject(GuestPictures);
   protected readonly lang = inject(AppearanceService).lang;
-  private readonly secret = toSignal(
+  protected readonly secret = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('secret') ?? '')),
     { requireSync: true },
   );

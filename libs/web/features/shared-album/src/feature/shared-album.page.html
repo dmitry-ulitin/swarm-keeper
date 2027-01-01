@@ -36,11 +36,12 @@
       @for (row of rows(); track $index) {
         <div class="row" [style.block-size.px]="row.height" [style.gap.px]="gapPx">
           @for (tile of row.tiles; track tile.item.id) {
-            <!-- Not a link until there is a viewer to open. -->
             <a
               class="tile"
               data-test="guest-tile"
               [attr.data-id]="tile.item.id"
+              [routerLink]="['/s', secret(), 'photos', tile.item.id]"
+              [state]="{ fromAlbum: true }"
               [tabindex]="keys.tileTab(tile.item.id)"
               [style.inline-size.px]="tile.width"
             >
@@ -81,3 +82,8 @@
     </div>
   }
 </main>
+
+<!-- The viewer; of an album that is not available it shows nothing either. -->
+@if (store.status() !== 'missing') {
+  <router-outlet />
+}

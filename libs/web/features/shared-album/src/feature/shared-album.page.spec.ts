@@ -1,85 +1,6 @@
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { RouterTestingHarness } from '@angular/router/testing';
-import { AppearanceService, provideWebCore } from '@swarm-keeper/web-core';
-import { provideIcons } from '@swarm-keeper/web-ui';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { GuestAlbum, GuestItem } from '../data-access';
-import { SHARED_ALBUM_ROUTES } from './shared-album.routes';
-import { FEATURE, UI, aGuestAlbum, aGuestItem, fileLoader, literalText } from './testing';
-
-@Component({ template: '' })
-class Elsewhere {}
-
-const LINK = '/api/v1/links/abc';
-const GONE = { code: 'NOT_FOUND', params: {} };
-
-async function setup(lang: 'en' | 'ru' | null = 'en', address = '/s/abc') {
-  TestBed.resetTestingModule();
-  TestBed.configureTestingModule({
-    providers: [
-      provideWebCore(),
-      provideHttpClientTesting(),
-      provideIcons(),
-      fileLoader,
-      provideRouter([
-        { path: 's/:secret', children: SHARED_ALBUM_ROUTES },
-        { path: 'elsewhere', component: Elsewhere },
-      ]),
-    ],
-  });
-  if (lang) TestBed.inject(AppearanceService).setLang(lang);
-  const http = TestBed.inject(HttpTestingController);
-  /** The address of every request but those for icons and texts. */
-  const asked: string[] = [];
-  const harness = await RouterTestingHarness.create();
-  await harness.navigateByUrl(address);
-  const settle = async () => {
-    for (let i = 0; i < 3; i++) {
-      await new Promise((resolve) => setTimeout(resolve));
-      await harness.fixture.whenStable();
-    }
-  };
-  await settle();
-  const host = harness.fixture.nativeElement as HTMLElement;
-  const q = (test: string) => host.querySelector<HTMLElement>(`[data-test="${test}"]`);
-  const answer = async (url: string, body: object) => {
-    const request = http.expectOne(url);
-    asked.push(request.request.url);
-    request.flush(body);
-    await settle();
-  };
-  const refuse = async (url: string, status: number) => {
-    const request = http.expectOne(url);
-    asked.push(request.request.url);
-    if (status === 0) request.error(new ProgressEvent('error'));
-    else request.flush(GONE, { status, statusText: 'No' });
-    await settle();
-  };
-  const open = async (
-    items: GuestItem[] = [aGuestItem('x'), aGuestItem('y')],
-    album: GuestAlbum = aGuestAlbum(),
-    nextCursor: string | null = null,
-  ) => {
-    await answer(LINK, album);
-    await answer(`${LINK}/items`, { items, nextCursor });
-  };
-  const click = async (test: string) => {
-    q(test)!.click();
-    await settle();
-  };
-  const pictures = () =>
-    [...host.querySelectorAll('img')].flatMap((img) => [
-      img.getAttribute('src')!,
-      ...(img.getAttribute('srcset') ?? '')
-        .split(', ')
-        .filter(Boolean)
-        .map((one) => one.split(' ')[0]!),
-    ]);
-  return { harness, http, asked, host, q, answer, refuse, open, click, settle, pictures };
-}
+import { FEATURE, LINK, UI, aGuestAlbum, aGuestItem, literalText, setup } from './testing';
 
 const referrer = () => document.head.querySelector('meta[name="referrer"]');
 
@@ -110,8 +31,12 @@ describe('SharedAlbumPage', () => {
     expect(tiles.map((one) => one.getAttribute('data-id'))).toEqual(['x', 'y']);
     expect(tiles[0]!.querySelector('img')!.alt).toBe('Photo, July 3, 2026');
     expect(tiles[1]!.textContent).toContain('0:24');
-    // Photos open in the viewer, which there is none of yet; nothing else leads anywhere either.
-    expect(r.host.querySelectorAll('a[href], [data-test="tile-check"]')).toHaveLength(0);
+    // Each opens in the viewer, and nothing else leads anywhere.
+    const links = [...r.host.querySelectorAll('a[href], [data-test="tile-check"]')];
+    expect(links.map((one) => one.getAttribute('href'))).toEqual([
+      '/s/abc/photos/x',
+      '/s/abc/photos/y',
+    ]);
   });
 
   it('shows one date for one day, and none when it is not known', async () => {
@@ -316,6 +241,7 @@ describe('SharedAlbumPage', () => {
   it('has no literal text in the templates', () => {
     for (const path of [
       `${FEATURE}/shared-album.page.html`,
+      `${FEATURE}/guest-viewer.page.html`,
       `${UI}/album-cover.html`,
       `${UI}/not-available.html`,
     ]) {
