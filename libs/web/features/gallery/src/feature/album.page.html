@@ -46,6 +46,12 @@
             <span data-test="album-count">{{
               'gallery.albums.count' | transloco: { count: album.count }
             }}</span>
+            @if (album.linkOpen) {
+              <span class="mark" data-test="album-link-open">
+                <mat-icon svgIcon="link" aria-hidden="true" />
+                {{ 'gallery.share.mark' | transloco }}
+              </span>
+            }
           </p>
         </div>
         @if (store.items().length > 0) {
@@ -103,6 +109,11 @@
                   <mat-icon svgIcon="lock" />{{ 'gallery.album.makePrivate' | transloco }}
                 </button>
               }
+            }
+            @if (offersLink(album)) {
+              <button mat-menu-item type="button" data-test="album-share" (click)="shareAlbum()">
+                <mat-icon svgIcon="link" />{{ 'gallery.share.action' | transloco }}
+              </button>
             }
             @if (album.canDelete) {
               <button mat-menu-item type="button" data-test="album-delete" (click)="deleteAlbum()">

@@ -41,6 +41,7 @@ export {
   type SharePrivateData,
   type SharePrivateResult,
 } from './share-private.dialog';
+export { ShareAlbumDialog, type ShareAlbumData, type SharedLink } from './share-album.dialog';
 export {
   AddToAlbumDialog,
   type AddToAlbumData,

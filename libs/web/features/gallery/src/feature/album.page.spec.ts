@@ -215,7 +215,12 @@ describe('AlbumPage', () => {
     expect(r.q('album-delete')).not.toBeNull();
 
     r = await render({
-      album: anAlbum('a', { canEdit: false, canDelete: false, canChangeVisibility: false }),
+      album: anAlbum('a', {
+        canEdit: false,
+        canDelete: false,
+        canChangeVisibility: false,
+        canOpenLink: false,
+      }),
     });
     expect(r.q('album-menu')).toBeNull();
   });
@@ -242,7 +247,7 @@ describe('AlbumPage', () => {
     it('an album with nothing else to do has no menu', async () => {
       const { q } = await render({
         personal: true,
-        album: anAlbum('a', { count: 0, canEdit: false, canDelete: false }),
+        album: anAlbum('a', { count: 0, canEdit: false, canDelete: false, canOpenLink: false }),
       });
       expect(q('album-menu')).toBeNull();
     });

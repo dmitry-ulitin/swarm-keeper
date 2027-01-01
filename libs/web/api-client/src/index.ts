@@ -98,6 +98,7 @@ export type TrashPage = Schemas['TrashPage'];
 export type PurgeResult = Schemas['PurgeResult'];
 export type EmptyResult = Schemas['EmptyResult'];
 export type Album = Schemas['Album'];
+export type AlbumLink = Schemas['AlbumLink'];
 export type AlbumList = Schemas['AlbumList'];
 export type AlbumInput = Schemas['AlbumInput'];
 export type AlbumPatch = Schemas['AlbumPatch'];

@@ -16,6 +16,16 @@
         [attr.aria-label]="'gallery.albums.private' | transloco"
       />
     }
+    @if (album().linkOpen) {
+      <mat-icon
+        class="link"
+        svgIcon="link"
+        role="img"
+        aria-hidden="false"
+        data-test="album-link-open"
+        [attr.aria-label]="'gallery.share.mark' | transloco"
+      />
+    }
     {{ 'gallery.albums.count' | transloco: { count: album().count } }}
   </span>
 </a>

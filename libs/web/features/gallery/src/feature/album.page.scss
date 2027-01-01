@@ -51,6 +51,7 @@
 
 .meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
   margin: var(--space-1) 0 0;
@@ -58,9 +59,22 @@
   font-size: var(--fa-fs-caption);
 }
 
-.lock {
+.lock,
+.mark mat-icon {
   inline-size: var(--fa-fs-caption);
   block-size: var(--fa-fs-caption);
+}
+
+// The family's sign that friends can see the album.
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--brand-container);
+  color: var(--on-brand-container);
 }
 
 .row {

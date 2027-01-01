@@ -169,7 +169,7 @@ async function open(
     album: signal(anAlbum('a', { canEdit: o.canEdit ?? true })),
     drop: vi.fn(async () => undefined),
     patchVisibility: vi.fn(),
-    refreshHeader: vi.fn(async () => undefined),
+    reloadAlbum: vi.fn(async () => undefined),
     reload: vi.fn(async () => undefined),
   };
   TestBed.configureTestingModule({
@@ -1135,7 +1135,7 @@ describe('ViewerPage', () => {
       (v.q('viewer-cover') as HTMLElement).click();
       await v.settle();
       expect(v.api.makeCover).toHaveBeenCalledWith('a', 'x');
-      expect(v.album.refreshHeader).toHaveBeenCalled();
+      expect(v.album.reloadAlbum).toHaveBeenCalled();
       expect(v.snack).toHaveBeenCalledWith('Cover changed', undefined, { duration: 8000 });
       expect(v.q('viewer-cover')).toBeNull();
 

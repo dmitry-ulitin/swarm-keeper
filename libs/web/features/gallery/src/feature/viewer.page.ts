@@ -692,7 +692,7 @@ export class ViewerPage implements MayLeave {
       this.say(this.text('gallery.album.failed'));
       return;
     }
-    void this.album?.refreshHeader();
+    void this.album?.reloadAlbum();
     this.say(this.text('gallery.album.coverChanged'));
   }
 

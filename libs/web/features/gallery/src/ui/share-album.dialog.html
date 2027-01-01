@@ -1,0 +1,119 @@
+<h2 mat-dialog-title>
+  {{ (link() ? 'gallery.share.openTitle' : 'gallery.share.action') | transloco }}
+</h2>
+<mat-dialog-content>
+  @if (asking()) {
+    <p>{{ 'gallery.share.replaceAsk' | transloco }}</p>
+  } @else if (link(); as link) {
+    @if (link.url; as url) {
+      <div class="link">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <input
+            #field
+            matInput
+            readonly
+            data-test="share-url"
+            [attr.aria-label]="'gallery.share.openTitle' | transloco"
+            [value]="url"
+            (focus)="field.select()"
+          />
+        </mat-form-field>
+        <button matButton="filled" type="button" data-test="share-copy" (click)="copy(url)">
+          {{ 'gallery.share.copy' | transloco }}
+        </button>
+      </div>
+      <p class="copied" role="status">
+        @if (copied()) {
+          {{ 'gallery.share.copied' | transloco }}
+        }
+      </p>
+    }
+    @if (link.hidden > 0) {
+      <p class="hidden" data-test="share-hidden">
+        {{
+          (data.visibility === 'family'
+            ? 'gallery.share.hiddenOwn'
+            : 'gallery.share.hiddenRelatives'
+          ) | transloco: { count: link.hidden }
+        }}
+      </p>
+    }
+    <p class="opened" data-test="share-opened">
+      {{
+        (link.openedBy === null ? 'gallery.share.openedOn' : 'gallery.share.opened')
+          | transloco: { date: opened(), name: link.openedBy }
+      }}
+    </p>
+  } @else {
+    <p>{{ 'gallery.share.what' | transloco }}</p>
+    <p>{{ 'gallery.share.coordinates' | transloco }}</p>
+    @if (data.visibility === 'family' && !data.personal) {
+      <p>{{ 'gallery.share.family' | transloco }}</p>
+    }
+  }
+  @if (problem(); as problem) {
+    <p class="problem" role="alert">
+      {{ (problem === 'gone' ? 'gallery.share.gone' : 'gallery.share.failed') | transloco }}
+    </p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  @if (asking()) {
+    <button matButton="text" type="button" data-test="share-keep" (click)="keep()">
+      {{ 'gallery.share.cancel' | transloco }}
+    </button>
+    <button
+      matButton="filled"
+      type="button"
+      data-test="share-replace"
+      disabledInteractive
+      [disabled]="busy()"
+      (click)="replace()"
+    >
+      {{ 'gallery.share.replace' | transloco }}
+    </button>
+  } @else if (link(); as link) {
+    @if (link.url && data.canOpen) {
+      <button matButton="text" type="button" data-test="share-replace" (click)="ask()">
+        {{ 'gallery.share.replace' | transloco }}
+      </button>
+    }
+    <button
+      matButton="text"
+      type="button"
+      class="danger"
+      data-test="share-close"
+      disabledInteractive
+      [disabled]="busy()"
+      (click)="close()"
+    >
+      {{ 'gallery.share.close' | transloco }}
+    </button>
+    <button matButton="outlined" type="button" data-test="share-done" (click)="dismiss()">
+      {{ 'gallery.share.done' | transloco }}
+    </button>
+  } @else {
+    <!-- The focus starts on Cancel, so a stray Enter never shows the album to anybody. -->
+    <button
+      matButton="text"
+      type="button"
+      data-test="share-cancel"
+      cdkFocusInitial
+      (click)="dismiss()"
+    >
+      {{ 'gallery.share.cancel' | transloco }}
+    </button>
+    @if (data.canOpen) {
+      <button
+        matButton="filled"
+        type="button"
+        data-test="share-open"
+        disabledInteractive
+        [disabled]="busy()"
+        (click)="open()"
+      >
+        {{ 'gallery.share.open' | transloco }}
+      </button>
+    }
+  }
+</mat-dialog-actions>
