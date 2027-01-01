@@ -91,7 +91,7 @@ A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes fi
 - Step 7b of the Better Auth roadmap: a second rate-limit layer for `/api/auth/*` in the proxy (overwriting `x-forwarded-for`), `/.well-known/*` for native passkeys.
 - Launch checklist: `pnpm db:roles`, migrations, operator account, `family:create`, the first owner signs up.
 - The worker host needs perl (exiftool) and room in its temporary directory for the largest video being transcoded (original plus rendition); `FFMPEG_PATH` can point at a system ffmpeg instead of `ffmpeg-static`. Decide whether to keep the WebAssembly HEIC decoder or swap in a native libheif behind `HeifDecoder` (A2): native is several times faster on a large import.
-- **For the second half, A5b (access from the internet):** links to albums (A16) open without signing in, and the secret is in the address. So the proxy's rate limit covers `/api/v1/links/*` beside `/api/auth/*`, and its log keeps neither the path of `/s/*` and `/api/v1/links/*` nor a `Referer` with one of them (the page's own files are asked for with it). Until A5b links work in the home network only.
+- **For the second half, A5b (access from the internet):** links to albums (A16) open without signing in, and the secret is in the address. So the proxy's rate limit covers `/api/v1/links/*` beside `/api/auth/*`, and its log keeps neither the path of `/s/*` and `/api/v1/links/*` nor a `Referer` with one of them (the page's own files are asked for with it). A ZIP of a shared album that a newer one has taken the place of stays in storage for a day or more, so an album that is changed and downloaded often can fill the disk: watch it, or shorten their life. Until A5b links work in the home network only.
 
 ## After launch
 

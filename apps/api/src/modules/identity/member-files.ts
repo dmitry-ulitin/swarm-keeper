@@ -112,12 +112,14 @@ export async function dropAlbumLinks(
     .execute();
   if (links.length === 0) return [];
   const ids = links.map((link) => link.id);
-  // Locked, so that a ZIP finished meanwhile is not deleted before its key is read.
+  // Locked, so that a ZIP finished meanwhile is not deleted before its key is read; newest first,
+  // as the nightly clean-up locks them (`LinkZipCleanup`), or the two could wait for each other.
   const zips = await trx
     .selectFrom('albumLinkZip')
     .select('storageKey')
     .where('familyId', '=', familyId)
     .where('linkId', 'in', ids)
+    .orderBy('id', 'desc')
     .forUpdate()
     .execute();
   const keys = zips.flatMap((zip) => (zip.storageKey ? [zip.storageKey] : []));

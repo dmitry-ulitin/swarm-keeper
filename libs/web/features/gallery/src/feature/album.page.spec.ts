@@ -192,9 +192,13 @@ describe('AlbumPage', () => {
     expect(el.querySelector('[data-test="album-private"]')).toBeNull();
   });
 
-  it('marks a private album with a lock', async () => {
-    const { el } = await render({ album: anAlbum('a', { visibility: 'private' }) });
-    expect(el.querySelector('[data-test="album-private"]')).not.toBeNull();
+  it.each([
+    [false, 'Only you see this album'],
+    [true, 'Private album'],
+  ])('marks a private album with a lock; open by link: %s', async (linkOpen, label) => {
+    const { q } = await render({ album: anAlbum('a', { visibility: 'private', linkOpen }) });
+    expect(q('album-private')?.getAttribute('aria-label')).toBe(label);
+    expect(q('album-link-open') !== null).toBe(linkOpen);
   });
 
   it('menu entries follow canEdit, canDelete and canChangeVisibility', async () => {

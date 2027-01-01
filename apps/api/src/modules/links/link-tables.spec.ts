@@ -61,6 +61,15 @@ describe('album link tables', () => {
     expect(new Set(secrets).size).toBe(100);
   });
 
+  it('ends no secret in a sign that a chat may leave out of the link', () => {
+    const secrets = Array.from({ length: 5000 }, newSecret);
+    expect(secrets.filter((secret) => !isSecret(secret)).length).toBe(0);
+    expect(secrets.filter((secret) => /[^A-Za-z0-9]$/.test(secret)).length).toBe(0);
+    // Elsewhere both signs stay.
+    expect(secrets.some((secret) => secret.includes('-'))).toBe(true);
+    expect(secrets.some((secret) => secret.includes('_'))).toBe(true);
+  });
+
   it('finds a link by its secret without a family', async () => {
     const { who, albumId, secret, id } = await opened();
     expect(await findLink(db, secret)).toEqual({ id, familyId: who.ctx.familyId, albumId });

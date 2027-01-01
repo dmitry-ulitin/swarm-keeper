@@ -310,6 +310,7 @@
     "new": "New album",
     "count": "{count, plural, =0 {No photos} one {# photo} other {# photos}}",
     "private": "Only you see this album",
+    "privateOpen": "Private album",
     "loadError": "Could not load the albums.",
     "empty": {
       "title": "No albums yet",

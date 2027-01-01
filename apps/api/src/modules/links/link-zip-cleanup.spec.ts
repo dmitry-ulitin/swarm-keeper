@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Database } from '../../database/index.js';
+import { type Transaction, sql } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { DB, Database } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
@@ -111,5 +112,30 @@ describe('LinkZipCleanup', () => {
     }
     expect(await rowOf(me, live.id)).toMatchObject({ status: 'building' });
     expect(await storage.head(live.key)).not.toBeNull();
+  });
+
+  it('closing a link meanwhile locks its ZIPs in the same order', async () => {
+    const who = await newFamily().person();
+    const albumId = await linked(who);
+    const older = await seedZip(who, albumId);
+    const newer = await seedZip(who, albumId);
+    const lock = (trx: Transaction<DB>, id: string) =>
+      trx.selectFrom('albumLinkZip').select('id').where('id', '=', id).forUpdate();
+    let closing: Promise<unknown> = Promise.resolve();
+    await inFamily(who, async (trx) => {
+      // As the clean-up: the newest first.
+      await lock(trx, newer).execute();
+      closing = who.del(`/albums/${albumId}/link`).expect(204).then();
+      await vi.waitFor(async () => {
+        const { rows } = await sql`select 1 from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'
+            and query like '%album_link_zip%'`.execute(db);
+        expect(rows).toHaveLength(1);
+      });
+      // Closing waits for the newer one and does not hold the older one.
+      expect(await lock(trx, older).noWait().execute()).toEqual([{ id: older }]);
+    });
+    await closing;
+    expect(await rowOf(who, older)).toBeUndefined();
   });
 });

@@ -13,7 +13,9 @@
         class="lock"
         svgIcon="lock"
         data-test="album-private"
-        [attr.aria-label]="'gallery.albums.private' | transloco"
+        [attr.aria-label]="
+          (album().linkOpen ? 'gallery.albums.privateOpen' : 'gallery.albums.private') | transloco
+        "
       />
     }
     @if (album().linkOpen) {
