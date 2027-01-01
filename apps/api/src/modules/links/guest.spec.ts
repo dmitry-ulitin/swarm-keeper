@@ -12,13 +12,14 @@ import type { Seed } from '../assets/people.testing.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { withCopy } from '../assets/testing.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
+import { findLink } from './find-link.js';
 import type { GuestAlbum, GuestPage, GuestView } from './guest.service.js';
 import { type Person, linkKit, startLinksApp } from './testing.js';
 
 let app: INestApplication;
 let db: Database;
 let auth: Auth;
-const { newFamily, seed, joined, album, link, openLink, inFamily } = linkKit(() => ({
+const { newFamily, seed, joined, album, link, openLink, seedZip, inFamily } = linkKit(() => ({
   app,
   db,
   auth,
@@ -86,6 +87,16 @@ async function opened(visibility: 'family' | 'private' = 'family') {
   const secret = await openLink(author, albumId);
   return { family, author, albumId, secret };
 }
+
+const memberId = async (who: Person) =>
+  (
+    await db
+      .selectFrom('member')
+      .select('id')
+      .where('organizationId', '=', who.ctx.familyId)
+      .where('userId', '=', who.ctx.userId)
+      .executeTakeFirstOrThrow()
+  ).id;
 
 const setCover = (who: Person, albumId: string, assetId: string) =>
   who.patch(`/albums/${albumId}`, { coverAssetId: assetId }).expect(200);
@@ -305,6 +316,41 @@ describe('an album for guests', () => {
         .execute(),
     );
     await notFound(allRoutes(secret, id));
+  });
+
+  it.each([
+    ['leaves', (who: Person) => who.post('/family/leave')],
+    [
+      'is removed',
+      async (who: Person, admin: Person) => admin.del(`/family/members/${await memberId(who)}`),
+    ],
+  ])('a private album is over when its author %s, a family one stays', async (_, go) => {
+    const { family, author, albumId, secret } = await opened('private');
+    const admin = await family.person('admin');
+    const own = await add(author, albumId, { visibility: 'private' });
+    const shown = await add(author, albumId);
+    const zip = `${base(secret)}/zip/${await seedZip(author, albumId)}`;
+    const { id: ours } = await album(author, { title: 'Ours' });
+    await link(author, ours, shown.id);
+    const open = await openLink(author, ours);
+    expect((await sharedAlbum(secret)).count).toBe(2);
+    await guest(zip).expect(200);
+
+    expect((await go(author, admin)).status).toBe(200);
+
+    for (const { id } of [own, shown]) await notFound(allRoutes(secret, id));
+    await notFound([zip, `${zip}/file`]);
+    const res = await request(app.getHttpServer())
+      .post(`${base(secret)}/zip`)
+      .set('x-forwarded-for', clientIp())
+      .expect(404);
+    expect(res.body).toEqual(NOT_FOUND);
+    // Closed for good, not only hidden with the album.
+    expect(await findLink(db, secret)).toBeNull();
+
+    expect(await sharedAlbum(open)).toMatchObject({ title: 'Ours', count: 1 });
+    expect(ids(await sharedItems(open))).toEqual([shown.id]);
+    await guest(`${base(open)}/items/${shown.id}/file`).expect(302);
   });
 
   it('gives the picture as it is shown, under its own name', async () => {
