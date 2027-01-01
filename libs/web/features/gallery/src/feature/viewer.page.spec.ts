@@ -40,7 +40,7 @@ import { FakePlacesApi, FakeTagsApi } from '../data-access/testing';
 import { LeaveDescriptionDialog } from '../ui';
 import { GALLERY_ROUTES } from './gallery.routes';
 import { PhotoPlacing } from './photo-placing';
-import { FEATURE, FakeTurns, UI, anAlbum, fileLoader, literalText } from './testing';
+import { FEATURE, FakeTurns, anAlbum, fileLoader, literalText } from './testing';
 import { ViewerPage } from './viewer.page';
 import { AddToAlbum } from './add-to-album';
 
@@ -169,7 +169,7 @@ async function open(
     album: signal(anAlbum('a', { canEdit: o.canEdit ?? true })),
     drop: vi.fn(async () => undefined),
     patchVisibility: vi.fn(),
-    refreshHeader: vi.fn(async () => undefined),
+    reloadAlbum: vi.fn(async () => undefined),
     reload: vi.fn(async () => undefined),
   };
   TestBed.configureTestingModule({
@@ -685,7 +685,6 @@ describe('ViewerPage', () => {
 
   it('no literal text in templates', () => {
     expect(literalText(`${FEATURE}/viewer.page.html`)).toBe('');
-    expect(literalText(`${UI}/media-view.html`)).toBe('');
   });
 
   describe('turning', () => {
@@ -1136,7 +1135,7 @@ describe('ViewerPage', () => {
       (v.q('viewer-cover') as HTMLElement).click();
       await v.settle();
       expect(v.api.makeCover).toHaveBeenCalledWith('a', 'x');
-      expect(v.album.refreshHeader).toHaveBeenCalled();
+      expect(v.album.reloadAlbum).toHaveBeenCalled();
       expect(v.snack).toHaveBeenCalledWith('Cover changed', undefined, { duration: 8000 });
       expect(v.q('viewer-cover')).toBeNull();
 

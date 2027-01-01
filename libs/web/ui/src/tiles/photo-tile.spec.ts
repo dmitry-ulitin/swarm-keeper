@@ -11,6 +11,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { provideIcons } from '../icons';
 import { PhotoTile, type TileView } from './photo-tile';
+import { PICTURE_SOURCE, type PictureSource } from './picture-url';
 
 // ng test runs from apps/web.
 const json = (path: string): Translation => JSON.parse(readFileSync(path, 'utf8'));
@@ -48,13 +49,14 @@ function literalText(path: string): string {
     .trim();
 }
 
-function configure(lang: 'en' | 'ru') {
+function configure(lang: 'en' | 'ru', source?: PictureSource) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       provideIcons(),
       provideTransloco({ config: { availableLangs: ['en', 'ru'], defaultLang: lang } }),
       { provide: TRANSLOCO_LOADER, useClass: FileLoader },
+      ...(source ? [{ provide: PICTURE_SOURCE, useValue: source }] : []),
     ],
   });
   TestBed.inject(TranslocoService).setActiveLang(lang);
@@ -77,8 +79,9 @@ async function render(
     locks?: boolean;
     lockable?: boolean;
   } = {},
+  source?: PictureSource,
 ) {
-  configure(lang);
+  configure(lang, source);
   const fixture = TestBed.createComponent(PhotoTile);
   fixture.componentRef.setInput('item', item);
   fixture.componentRef.setInput('lang', lang);
@@ -111,6 +114,43 @@ class InLink {
 }
 
 describe('PhotoTile', () => {
+  it('takes its pictures from the source of the page', async () => {
+    const source: PictureSource = {
+      picture: (id, what, version, size) => `/elsewhere/${id}/${what}/${version}/${size}`,
+      video: (id) => `/elsewhere/${id}/video`,
+    };
+    const { el } = await render(
+      tile('a', '2024-03-02T10:00:00.000', { pictureVersion: 2 }),
+      'en',
+      {},
+      source,
+    );
+    const img = el.querySelector('img')!;
+    expect(img.getAttribute('src')).toBe('/elsewhere/a/thumb/2/256');
+    expect(img.getAttribute('srcset')).toBe(
+      '/elsewhere/a/thumb/2/256 1x, /elsewhere/a/thumb/2/512 2x',
+    );
+  });
+
+  it('names a photo without a file name by its date', async () => {
+    const nameless = (change: Partial<TileView> = {}): TileView => ({
+      ...tile('a', '', change),
+      originalName: undefined,
+      sortAt: undefined,
+    });
+    const taken = { local: '2026-07-04T10:00:00.000', offset: null };
+    const alt = async (item: TileView, lang: 'en' | 'ru' = 'en') =>
+      (await render(item, lang)).el.querySelector('img')!.alt;
+    expect(await alt(nameless({ takenAt: taken }))).toBe('Photo, July 4, 2026');
+    expect(await alt(nameless())).toBe('Photo');
+    expect(await alt(nameless({ kind: 'video', takenAt: taken }))).toBe('Video, July 4, 2026');
+    expect(await alt(nameless({ takenAt: taken }), 'ru')).toBe('Фото, 4 июля 2026 г.');
+    expect(await alt(nameless({ kind: 'video' }), 'ru')).toBe('Видео');
+    // A tile that is not a picture has the same name.
+    const { el } = await render(nameless({ status: 'failed' }));
+    expect(el.querySelector('[data-test="photo-tile"]')?.getAttribute('aria-label')).toBe('Photo');
+  });
+
   it('uses the stable thumb URL with a 256/512 srcset, lazy loading and an alt with name and date', async () => {
     const { el } = await render(
       tile('id1', '2024-03-02T10:00:00.000', {

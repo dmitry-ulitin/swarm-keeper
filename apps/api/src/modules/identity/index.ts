@@ -21,6 +21,7 @@ export { composeEmail, emailLocale } from './auth-emails.js';
 export {
   FILES_ARE_BACK,
   type FilesAreBack,
+  dropAlbumLinks,
   exportStorageKeys,
   restoreMemberFiles,
 } from './member-files.js';

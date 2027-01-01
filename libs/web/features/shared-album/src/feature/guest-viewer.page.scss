@@ -1,0 +1,136 @@
+// Always dark (viewer-bg, on-viewer), above the album, as the archive's viewer. Tokens only.
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  background: var(--viewer-bg);
+  color: var(--on-viewer);
+  outline: none;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.top button,
+.top a {
+  flex: none;
+  color: var(--on-viewer);
+}
+
+.top button[aria-disabled='true'] {
+  color: color-mix(in srgb, var(--on-viewer) 40%, transparent);
+}
+
+// The keyboard's place: a light line between dark bands, seen on the bar, where Material's tint
+// hardly is, and over any photo.
+.top button:focus-visible,
+.top a:focus-visible,
+.arrow:focus-visible {
+  outline: var(--focus-ring-width) solid var(--on-viewer);
+  outline-offset: var(--space-0);
+  box-shadow: 0 0 0 calc(var(--space-0) + 2 * var(--focus-ring-width)) var(--viewer-bg);
+}
+
+.date {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--fa-fs-body);
+  font-weight: 500;
+  line-height: var(--fa-lh-body);
+}
+
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.download {
+  --mat-button-outlined-outline-color: color-mix(in srgb, var(--on-viewer) 40%, transparent);
+  --mat-button-outlined-label-text-color: var(--on-viewer);
+}
+
+// The rest is at the end of the bar without a date, too.
+.top > button {
+  margin-inline-end: auto;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-block-size: 0;
+  padding: var(--space-2);
+  // An enlarged photo goes over the edges.
+  overflow: hidden;
+}
+
+.stage.enlarged {
+  cursor: grab;
+}
+
+.arrow {
+  position: absolute;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--hit-target-touch);
+  block-size: var(--hit-target-touch);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--scrim);
+  color: var(--on-viewer);
+  cursor: pointer;
+}
+
+.arrow.previous {
+  inset-inline-start: var(--space-2);
+}
+
+.arrow.next {
+  inset-inline-end: var(--space-2);
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  block-size: 100%;
+  padding: var(--space-4);
+  text-align: center;
+}
+
+// On a phone Download is an icon, like the one that closes.
+@media (max-width: 37.5em) {
+  .download {
+    --mat-button-outlined-horizontal-padding: 0;
+    --mat-button-outlined-icon-spacing: 0;
+    --mat-button-outlined-icon-offset: 0;
+    --mat-button-outlined-outline-color: transparent;
+
+    aspect-ratio: 1;
+    min-inline-size: 0;
+  }
+
+  .download mat-icon {
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    font-size: var(--space-6);
+  }
+
+  .label,
+  .zoom {
+    display: none;
+  }
+}

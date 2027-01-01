@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Fractions, type Place, placeOf } from './face-geometry';
+import { type Fractions, type Place, placeOf } from './picture-geometry';
 import {
   WHOLE,
   type Zoom,

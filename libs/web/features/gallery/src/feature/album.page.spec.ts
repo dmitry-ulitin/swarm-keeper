@@ -26,7 +26,7 @@ import { ConfirmAlbumDeleteDialog, ConfirmTrashDialog, SharePrivateDialog } from
 import { AlbumPage } from './album.page';
 import { PhotoPlacing } from './photo-placing';
 import { PhotoTagging } from './photo-tagging';
-import { FEATURE, UI, anAlbum, fileLoader, literalText, tile } from './testing';
+import { FEATURE, UI, anAlbum, fileLoader, literalText, spoken, tile } from './testing';
 
 const item = (id: string, change: Partial<AlbumItem> = {}): AlbumItem => ({
   ...tile(id, '2024-07-01T10:00:00.000'),
@@ -192,9 +192,13 @@ describe('AlbumPage', () => {
     expect(el.querySelector('[data-test="album-private"]')).toBeNull();
   });
 
-  it('marks a private album with a lock', async () => {
-    const { el } = await render({ album: anAlbum('a', { visibility: 'private' }) });
-    expect(el.querySelector('[data-test="album-private"]')).not.toBeNull();
+  it.each([
+    [false, 'Only you see this album'],
+    [true, 'Private album'],
+  ])('marks a private album with a lock; open by link: %s', async (linkOpen, label) => {
+    const { q } = await render({ album: anAlbum('a', { visibility: 'private', linkOpen }) });
+    expect(spoken(q('album-private'))).toBe(label);
+    expect(q('album-link-open') !== null).toBe(linkOpen);
   });
 
   it('menu entries follow canEdit, canDelete and canChangeVisibility', async () => {
@@ -215,7 +219,12 @@ describe('AlbumPage', () => {
     expect(r.q('album-delete')).not.toBeNull();
 
     r = await render({
-      album: anAlbum('a', { canEdit: false, canDelete: false, canChangeVisibility: false }),
+      album: anAlbum('a', {
+        canEdit: false,
+        canDelete: false,
+        canChangeVisibility: false,
+        canOpenLink: false,
+      }),
     });
     expect(r.q('album-menu')).toBeNull();
   });
@@ -242,7 +251,7 @@ describe('AlbumPage', () => {
     it('an album with nothing else to do has no menu', async () => {
       const { q } = await render({
         personal: true,
-        album: anAlbum('a', { count: 0, canEdit: false, canDelete: false }),
+        album: anAlbum('a', { count: 0, canEdit: false, canDelete: false, canOpenLink: false }),
       });
       expect(q('album-menu')).toBeNull();
     });
@@ -410,6 +419,42 @@ describe('AlbumPage', () => {
     await r.click('album-menu');
     await r.click('album-make-family');
     expect(r.store.setVisibility).not.toHaveBeenCalled();
+  });
+
+  it('Make private says that the link for friends was closed, when there was one', async () => {
+    const r = await render({ album: anAlbum('a', { linkOpen: true }) });
+    // As the store: the answer of the server takes the place of the album.
+    r.store.setVisibility.mockImplementation(async (visibility) =>
+      r.store.album.set(anAlbum('a', { visibility, linkOpen: false })),
+    );
+    expect(r.q('album-link-open')).not.toBeNull();
+    await r.click('album-menu');
+    await r.click('album-make-private');
+    expect(r.store.setVisibility).toHaveBeenCalledWith('private', false);
+    expect(r.snack).toHaveBeenCalledExactlyOnceWith(
+      'The album is private now. The link for friends was closed.',
+      undefined,
+      { duration: 8000 },
+    );
+    expect(r.q('album-link-open')).toBeNull();
+  });
+
+  it('Make private says nothing of a link that was not there, or is still open', async () => {
+    let r = await render();
+    await r.click('album-menu');
+    await r.click('album-make-private');
+    expect(r.store.setVisibility).toHaveBeenCalledWith('private', false);
+    expect(r.snack).not.toHaveBeenCalled();
+
+    r = await render({ album: anAlbum('a', { linkOpen: true }) });
+    r.store.setVisibility.mockRejectedValue({ status: 500 });
+    await r.click('album-menu');
+    await r.click('album-make-private');
+    expect(r.snack).toHaveBeenCalledExactlyOnceWith(
+      'Could not change the album. Try again',
+      undefined,
+      { duration: 8000 },
+    );
   });
 
   it('ALBUM_HAS_OTHERS_PHOTOS shows the explanation', async () => {

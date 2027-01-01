@@ -63,6 +63,34 @@ export interface AlbumAsset {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface AlbumLink {
+  albumId: string;
+  familyId: string;
+  id: Generated<string>;
+  openedAt: Generated<Timestamp>;
+  openedBy: string | null;
+  secret: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface AlbumLinkZip {
+  bytes: Int8;
+  createdAt: Generated<Timestamp>;
+  done: Generated<number>;
+  expiresAt: Timestamp | null;
+  familyId: string;
+  files: string[];
+  id: Generated<string>;
+  linkId: string;
+  readyAt: Timestamp | null;
+  size: Int8 | null;
+  skipped: Generated<number>;
+  status: Generated<string>;
+  storageKey: string | null;
+  total: number;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Asset {
   blobId: string;
   createdAt: Generated<Timestamp>;
@@ -531,6 +559,8 @@ export interface DB {
   account: Account;
   album: Album;
   albumAsset: AlbumAsset;
+  albumLink: AlbumLink;
+  albumLinkZip: AlbumLinkZip;
   asset: Asset;
   assetPerson: AssetPerson;
   assetPlace: AssetPlace;

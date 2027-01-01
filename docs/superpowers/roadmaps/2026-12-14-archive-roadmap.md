@@ -42,6 +42,7 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A13 | People: cards with contacts | A12 | One list of people with names, dates, contacts and a note; every member has a card; People is a section of its own |
 | A14 | Family tree | A13 | Kinship between people and a way to look at it |
 | A15 | Faces on photos | A13 | The archive finds faces and groups the ones that look alike, a group is named once, and photos are found by the people on them |
+| A16 | Albums for friends by a link | A7, A10a | A friend without an account opens a link, sees one album and downloads its originals; the family sees the mark, and the link is replaced or closed at any time |
 
 A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise. A5 waits for the home NAS (its design is written, not yet approved), so A6a went ahead of it on 2026-12-15; A6 was split into A6a, A6b and A6c.
 
@@ -90,6 +91,7 @@ A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes fi
 - Step 7b of the Better Auth roadmap: a second rate-limit layer for `/api/auth/*` in the proxy (overwriting `x-forwarded-for`), `/.well-known/*` for native passkeys.
 - Launch checklist: `pnpm db:roles`, migrations, operator account, `family:create`, the first owner signs up.
 - The worker host needs perl (exiftool) and room in its temporary directory for the largest video being transcoded (original plus rendition); `FFMPEG_PATH` can point at a system ffmpeg instead of `ffmpeg-static`. Decide whether to keep the WebAssembly HEIC decoder or swap in a native libheif behind `HeifDecoder` (A2): native is several times faster on a large import.
+- **For the second half, A5b (access from the internet):** links to albums (A16) open without signing in, and the secret is in the address. So the proxy's rate limit covers `/api/v1/links/*` beside `/api/auth/*`, and its log keeps neither the path of `/s/*` and `/api/v1/links/*` nor a `Referer` with one of them (the page's own files are asked for with it). A ZIP of a shared album that a newer one has taken the place of stays in storage for a day or more, so an album that is changed and downloaded often can fill the disk: watch it, or shorten their life. Until A5b links work in the home network only.
 
 ## After launch
 
@@ -130,7 +132,7 @@ Split into three steps, each with its own design.
 
 - Design `docs/superpowers/specs/2026-12-17-albums-design.md`, plan `docs/superpowers/plans/2026-12-17-albums.md`. Went ahead of A5 on 2026-12-17, like A6.
 - `album` and `album_asset` under family RLS. An album is the family's or private to its author (admins and owners don't see private ones); family → private is refused once others added photos. Anyone who uploads adds their own and the family's photos; adding their own private ones to a family album asks first. The cover is automatic (first added photo the caller sees) or chosen with Make cover. Albums list, album page, the viewer paging inside an album, Add to album from the timeline and the viewer, and Photos | Albums in the header. A leaving member's private albums are hidden and erased after 30 days with their files, and come back if they return.
-- **Deferred:** manual order inside an album, sharing an album outside the family, album descriptions and dates, adding from the upload page, Shift+click ranges.
+- **Deferred:** manual order inside an album, sharing an album outside the family (done in A16), album descriptions and dates, adding from the upload page, Shift+click ranges.
 
 ### A8. Documents and search
 
@@ -258,6 +260,13 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - **Left for later:** how careful the grouping is gets tuned on real photos once the archive runs; replacing the model if the project stops being personal.
 - **Left for later (the owner, 2026-12-26):** taking the faces and names already marked in Lightroom from a photo's metadata (XMP face regions, in the file or in an `.xmp` beside a RAW). A piece of work of its own, possibly after this step.
   - The same work takes the descriptions and keywords in files (A11g, the owner, 2026-12-28), and settles what a second upload of a photo described again does. Agreed: what was written in the archive comes first. A description from the file fills only an empty one, and keywords join the tags already there, except the names of people. The stored originals can be read again, so nothing has to be uploaded anew.
+
+### A16. Albums for friends by a link
+
+- Wanted by the owner for showing trips and celebrations to friends who have no account. Deferred in A7.
+- **Settled** (design `docs/superpowers/specs/2027-01-01-album-links-design.md`, plan `docs/superpowers/plans/2027-01-01-album-links.md`): one link per album, without an expiry date, which whoever may rename the album opens, replaces and closes, and its author can always close. Friends get a page of their own with a viewer and download originals, one by one or as one ZIP that they all share. Of a family album they see what the whole family sees, of a private one its author's own photos. Everybody who sees the album sees that it is open.
+- **Works from outside the home network only after A5b.**
+- **Left for later:** several links or a link per friend, an expiry date, a password, settings of the cover, links to a single photo or a selection.
 
 ## Carried items
 

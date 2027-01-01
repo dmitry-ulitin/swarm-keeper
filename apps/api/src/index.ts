@@ -18,6 +18,7 @@ export { ExportsModule } from './modules/exports/index.js';
 export { FacesModule } from './modules/faces/index.js';
 export { IdentityModule } from './modules/identity/index.js';
 export { JobsModule } from './modules/jobs/index.js';
+export { LinksModule } from './modules/links/index.js';
 export { PeopleModule } from './modules/people/index.js';
 export { PlacesModule } from './modules/places/index.js';
 export { SearchModule } from './modules/search/index.js';

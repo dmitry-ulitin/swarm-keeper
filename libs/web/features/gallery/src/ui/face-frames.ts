@@ -17,12 +17,11 @@ import {
   type Fractions,
   type Place,
   type Point,
-  arrange,
-  boxOf,
   fitPicture,
+  outside,
   placeOf,
-} from './face-geometry';
-import { outside } from './zoom-geometry';
+} from '@swarm-keeper/web-ui';
+import { arrange, boxOf } from './face-geometry';
 
 /** A face as a frame shows it; the API's `PhotoFace` fits it. */
 export interface FrameFace extends Fractions {

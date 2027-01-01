@@ -1,0 +1,33 @@
+{
+  "count": "{count, plural, one {# photo or video} other {# photos and videos}}",
+  "empty": "There are no photos here yet",
+  "missing": {
+    "title": "This album is not available",
+    "text": "The link no longer works. Ask whoever sent it for a new one."
+  },
+  "error": "Couldn't load the album",
+  "retry": "Try again",
+  "more": "Show more",
+  "viewer": {
+    "close": "Close",
+    "previous": "Previous",
+    "next": "Next",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "download": "Download",
+    "gone": "This photo is no longer here",
+    "toAlbum": "To the album",
+    "error": "Couldn't load this photo"
+  },
+  "zip": {
+    "download": "Download album",
+    "title": "Preparing the album",
+    "text": "The download will start by itself.",
+    "queued": "Waiting in line…",
+    "progress": "{done} of {total}",
+    "cancel": "Cancel",
+    "failed": "Couldn't prepare the album",
+    "retry": "Try again",
+    "tooLarge": "The album is too large to download whole. Photos can be downloaded one by one."
+  }
+}

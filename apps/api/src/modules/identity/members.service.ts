@@ -201,7 +201,7 @@ export class MembersService {
   ): Promise<{ userId: string; filesDeleteAt: Date }> {
     const now = new Date();
     await trashPrivateFiles(trx, ctx.familyId, target.userId, ctx.userId, now);
-    await hidePrivateAlbums(trx, ctx.familyId, target.userId, now);
+    await hidePrivateAlbums(trx, ctx.familyId, target.userId, ctx.userId, now);
     await dropMemberExports(trx, ctx.familyId, target.userId);
     await trx.deleteFrom('member').where('id', '=', target.id).execute();
     // Their open sessions move to the family they joined first among those left, or to none.

@@ -4,11 +4,18 @@ import { AUTH_ROUTES } from '@swarm-keeper/feature-auth';
 import { authGuard } from '@swarm-keeper/web-core';
 import { DEV_ROUTES } from './dev/dev-routes';
 
+const sharedAlbum = () =>
+  import('@swarm-keeper/feature-shared-album').then((m) => m.SHARED_ALBUM_ROUTES);
+
 /** The app's routes; `dev` adds the development-only pages. */
 export function appRoutes(dev: boolean): Routes {
   return [
     ...(dev ? DEV_ROUTES : []),
     ...AUTH_ROUTES,
+    // An album for friends without an account: no guard, with or without a session.
+    { path: 's/:secret', loadChildren: sharedAlbum },
+    // The address cut short on its way: the page says so, rather than ask to sign in.
+    { path: 's', loadChildren: sharedAlbum },
     // Every signed-in screen sits in the shell (header and user menu).
     {
       path: '',

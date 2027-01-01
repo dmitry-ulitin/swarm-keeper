@@ -39,6 +39,9 @@ export interface AlbumBody {
   canDelete: boolean;
   canAdd: boolean;
   canChangeVisibility: boolean;
+  linkOpen: boolean;
+  canOpenLink: boolean;
+  canCloseLink: boolean;
 }
 
 /** `peopleKit`, plus albums created through the API and links seeded straight into the database. */

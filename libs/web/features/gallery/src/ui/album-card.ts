@@ -12,9 +12,11 @@ export interface AlbumCardData {
   coverAssetId: string | null;
   coverPictureVersion: number;
   count: number;
+  /** Friends see it by a link. */
+  linkOpen: boolean;
 }
 
-/** One album in the albums grid: its cover, title, how many photos, and a lock when private. */
+/** One album in the albums grid: its cover, title, how many photos, and a lock when private, a link when open. */
 @Component({
   selector: 'sk-album-card',
   imports: [MatIconModule, RouterLink, TranslocoPipe],

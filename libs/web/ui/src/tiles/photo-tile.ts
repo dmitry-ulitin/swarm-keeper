@@ -2,13 +2,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   linkedSignal,
   output,
 } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { pictureUrl } from './picture-url';
+import { PICTURE_SOURCE } from './picture-url';
 
 /** What a tile shows; the timeline item fits it. */
 export interface TileView {
@@ -17,8 +18,10 @@ export interface TileView {
   status: 'processing' | 'ready' | 'failed';
   durationMs: number | null;
   takenAt: { local: string; offset: number | null } | null;
-  sortAt: string;
-  originalName: string;
+  /** Stands in the label for a time of taking that is not known. */
+  sortAt?: string;
+  /** Without one the label says what it is: a guest is told no file names. */
+  originalName?: string;
   /** Changes with its picture. */
   pictureVersion: number;
   /** `private`: only its owner sees it, so the tile carries a lock (see `locks`). */
@@ -59,6 +62,7 @@ export function formatDuration(ms: number): string {
   },
 })
 export class PhotoTile {
+  private readonly pictures = inject(PICTURE_SOURCE);
   readonly item = input.required<TileView>();
   /** The interface language, for the date in the label. */
   readonly lang = input('en');
@@ -130,7 +134,7 @@ export class PhotoTile {
   });
 
   private thumb(size: 256 | 512): string {
-    return pictureUrl(this.item().id, 'thumb', this.item().pictureVersion, size);
+    return this.pictures.picture(this.item().id, 'thumb', this.item().pictureVersion, size);
   }
   /** Thumbs are 256 or 512px tall: a taller row needs the big one on every screen. */
   private readonly big = computed(() => this.rowHeight() > 256);
@@ -138,13 +142,14 @@ export class PhotoTile {
   protected readonly srcset = computed(() =>
     this.big() ? null : `${this.thumb(256)} 1x, ${this.thumb(512)} 2x`,
   );
-  protected readonly label = computed(() => {
+  /** The date in the label, if there is one: written out where there is no file name. */
+  protected readonly date = computed(() => {
     const local = this.item().takenAt?.local ?? this.item().sortAt;
-    const date = new Intl.DateTimeFormat(this.lang(), {
-      dateStyle: 'medium',
+    if (!local) return null;
+    return new Intl.DateTimeFormat(this.lang(), {
+      dateStyle: this.item().originalName ? 'medium' : 'long',
       timeZone: 'UTC',
     }).format(new Date(`${local}Z`));
-    return `${this.item().originalName}, ${date}`;
   });
   /** Shown when there is no thumbnail. */
   protected readonly icon = computed(

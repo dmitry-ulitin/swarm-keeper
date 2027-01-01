@@ -1,4 +1,4 @@
-@if (what() || trash() > 0) {
+@if (what() || trash() > 0 || closedLinks() > 0) {
   <div class="note warning" data-test="shown-note">
     @if (what(); as what) {
       <p>{{ 'family.shown.text' | transloco: { what } }}</p>
@@ -21,6 +21,9 @@
       </button>
     } @else if (othersOnly()) {
       <p>{{ 'family.shown.others' | transloco }}</p>
+    }
+    @if (closedLinks(); as count) {
+      <p data-test="shown-links">{{ 'family.shown.closedLinks' | transloco: { count } }}</p>
     }
   </div>
 } @else if (loadFailed()) {

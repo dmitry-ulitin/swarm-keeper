@@ -1,11 +1,29 @@
+import { readFileSync } from 'node:fs';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideTranslocoScope } from '@jsverse/transloco';
-import { provideWebCore } from '@swarm-keeper/web-core';
-import { provideIcons } from '@swarm-keeper/web-ui';
+import {
+  TRANSLOCO_LOADER,
+  type Translation,
+  type TranslocoLoader,
+  provideTransloco,
+} from '@jsverse/transloco';
 import { describe, expect, it, vi } from 'vitest';
-import { type MediaItem, MediaView } from '../ui';
-import { fileLoader } from './testing';
+import { provideIcons } from '../icons';
+import { PICTURE_SOURCE, type PictureSource } from '../tiles/picture-url';
+import { type MediaItem, MediaView } from './media-view';
+
+// ng test runs from apps/web.
+const english: Translation = JSON.parse(readFileSync('src/i18n/en.json', 'utf8'));
+class FileLoader implements TranslocoLoader {
+  getTranslation() {
+    return Promise.resolve(english);
+  }
+}
+const providers = [
+  provideIcons(),
+  provideTransloco({ config: { availableLangs: ['en'], defaultLang: 'en' } }),
+  { provide: TRANSLOCO_LOADER, useClass: FileLoader },
+];
 
 const photo = (id: string, label = `${id}.jpg`): MediaItem => ({
   ...{ id, kind: 'photo', video: null, label, pictureVersion: 0 },
@@ -33,10 +51,43 @@ class Host {
 }
 
 describe('MediaView', () => {
-  async function setup() {
+  it('takes its pictures from the source of the page', async () => {
+    const source: PictureSource = {
+      picture: (id, what, version) => `/elsewhere/${id}/${what}/${version}`,
+      video: (id) => `/elsewhere/${id}/video`,
+    };
     TestBed.configureTestingModule({
-      providers: [provideWebCore(), provideIcons(), fileLoader, provideTranslocoScope('gallery')],
+      providers: [...providers, { provide: PICTURE_SOURCE, useValue: source }],
     });
+    const fixture = TestBed.createComponent(MediaView);
+    fixture.componentRef.setInput('item', { ...photo('a'), pictureVersion: 2 });
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('img')!.getAttribute('src')).toBe('/elsewhere/a/preview/2');
+    fixture.componentRef.setInput('item', {
+      ...photo('b'),
+      kind: 'video',
+      video: { status: 'ready' },
+    });
+    await fixture.whenStable();
+    const video = el.querySelector('video')!;
+    expect(video.getAttribute('src')).toBe('/elsewhere/b/video');
+    expect(video.getAttribute('poster')).toBe('/elsewhere/b/preview/0');
+  });
+
+  it('has no literal text in its template', () => {
+    const left = readFileSync('../../libs/web/ui/src/viewer/media-view.html', 'utf8')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/\{\{[\s\S]*?\}\}/g, '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/@let [^;]*;/g, '')
+      .replace(/@(?:else\s+if|[a-z]+)\s*(\((?:[^()]|\([^()]*\))*\))?\s*\{/gi, '')
+      .replace(/[{}]/g, '');
+    expect(left.trim()).toBe('');
+  });
+
+  async function setup() {
+    TestBed.configureTestingModule({ providers });
     const fixture = TestBed.createComponent(Host);
     const host = fixture.componentInstance;
     const el = fixture.nativeElement as HTMLElement;

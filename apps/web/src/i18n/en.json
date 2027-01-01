@@ -109,7 +109,9 @@
       "large": "Large"
     },
     "selectGroup": "Select {name}",
-    "photos": "Photos"
+    "photos": "Photos",
+    "photo": "Photo",
+    "video": "Video"
   },
   "pick": {
     "add": "Add “{name}”"
@@ -117,5 +119,9 @@
   "tags": {
     "add": "Add a tag",
     "full": "20 tags at most"
+  },
+  "viewer": {
+    "processing": "Video is processing",
+    "failed": "This video can't be played here. Download it to watch."
   }
 }

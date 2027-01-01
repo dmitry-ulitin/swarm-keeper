@@ -176,7 +176,8 @@ export const AlbumStore = signalStore(
       }
     }
 
-    async function refreshHeader(): Promise<void> {
+    /** Reads the album's record again; the photos stay. */
+    async function reloadAlbum(): Promise<void> {
       const album = await api.get(id()).catch(() => null);
       if (album) patchState(store, { album });
     }
@@ -188,7 +189,7 @@ export const AlbumStore = signalStore(
         items: store.items().filter((item) => !gone.has(item.id)),
       });
       pick(dropPicks(picks(), gone));
-      if (ids.length > 0) await refreshHeader();
+      if (ids.length > 0) await reloadAlbum();
     }
 
     marks.listen((ids, favorite, step) => {
@@ -222,7 +223,7 @@ export const AlbumStore = signalStore(
     return {
       open,
       drop,
-      refreshHeader,
+      reloadAlbum,
 
       reload(): Promise<void> {
         return open(id());
@@ -238,7 +239,7 @@ export const AlbumStore = signalStore(
         patchState(store, {
           items: store.items().map((item) => (set.has(item.id) ? { ...item, visibility } : item)),
         });
-        void refreshHeader();
+        void reloadAlbum();
       },
 
       toggle(assetId: string): void {
@@ -329,7 +330,7 @@ export const AlbumStore = signalStore(
           patchState(store, {
             items: store.items().map((item) => (set.has(item.id) ? { ...item, visibility } : item)),
           });
-          await refreshHeader();
+          await reloadAlbum();
         }
         return changed;
       },

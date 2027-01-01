@@ -1,0 +1,43 @@
+{
+  "name": "@swarm-keeper/feature-shared-album",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@angular/cdk": "catalog:",
+    "@angular/common": "catalog:",
+    "@angular/core": "catalog:",
+    "@angular/material": "catalog:",
+    "@angular/platform-browser": "catalog:",
+    "@angular/router": "catalog:",
+    "@jsverse/transloco": "8.4.0",
+    "@ngrx/signals": "22.0.1",
+    "@swarm-keeper/api-client": "workspace:*",
+    "@swarm-keeper/web-core": "workspace:*",
+    "@types/node": "catalog:",
+    "rxjs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "tslib": "2.9.1"
+  },
+  "peerDependencies": {
+    "@angular/cdk": "catalog:",
+    "@angular/common": "catalog:",
+    "@angular/core": "catalog:",
+    "@angular/material": "catalog:",
+    "@angular/platform-browser": "catalog:",
+    "@angular/router": "catalog:",
+    "@jsverse/transloco": "8.4.0",
+    "@ngrx/signals": "22.0.1",
+    "@swarm-keeper/api-client": "workspace:*",
+    "@swarm-keeper/web-core": "workspace:*"
+  }
+}

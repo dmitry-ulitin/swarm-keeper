@@ -22,6 +22,9 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
       'canDelete',
       'canAdd',
       'canChangeVisibility',
+      'linkOpen',
+      'canOpenLink',
+      'canCloseLink',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -46,6 +49,9 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
       canDelete: { type: 'boolean' },
       canAdd: { type: 'boolean', description: 'May add photos to it' },
       canChangeVisibility: { type: 'boolean', description: 'The author: may switch who sees it' },
+      linkOpen: { type: 'boolean', description: 'Friends without an account see it by a link' },
+      canOpenLink: { type: 'boolean', description: 'May open that link and replace it' },
+      canCloseLink: { type: 'boolean', description: 'May close it' },
     },
   },
   AlbumList: {
@@ -123,7 +129,7 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
   },
   Shown: {
     type: 'object',
-    required: ['photos', 'documents', 'albums', 'trash', 'canHide'],
+    required: ['photos', 'documents', 'albums', 'trash', 'canHide', 'closedLinks'],
     properties: {
       photos: { type: 'integer', description: 'Photos and videos the family sees' },
       documents: { type: 'integer' },
@@ -136,6 +142,11 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
       canHide: {
         type: 'boolean',
         description: "Some of it is the caller's own and may become private",
+      },
+      closedLinks: {
+        type: 'integer',
+        description:
+          'Links for friends closed by making albums private just now; 0 when only counted',
       },
     },
   },

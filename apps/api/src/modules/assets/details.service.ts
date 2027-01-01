@@ -5,6 +5,7 @@ import { placed } from './asset-place.js';
 import { describeRights, mayDescribe } from './describe-rights.js';
 import { isUuid } from './ids.js';
 import { type Edits, toEdits } from './picture-edits.js';
+import { videoState } from './previews.service.js';
 import { MAX_LEVEL, cellsText } from './place-cells.js';
 import { type PlaceName, placeName } from './place-names.js';
 import { tagNames } from './tag-names.js';
@@ -178,16 +179,7 @@ export class DetailsService {
               country: placeName(row.countryEn, row.countryRu),
               byHand: row.placedByHand !== null,
             },
-      video:
-        row.kind === 'video'
-          ? {
-              status: row.rendition
-                ? 'ready'
-                : row.videoError || row.status === 'failed'
-                  ? 'failed'
-                  : 'processing',
-            }
-          : null,
+      video: row.kind === 'video' ? { status: videoState(row) } : null,
       canDelete: mayDelete(rights, ctx, row),
       visibility: row.visibility as Visibility,
       canChangeVisibility: mayChangeVisibility(ctx, row),

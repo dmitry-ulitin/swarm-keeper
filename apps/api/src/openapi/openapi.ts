@@ -11,6 +11,7 @@ import { ASSETS_SCHEMAS } from '../modules/assets/index.js';
 import { DOCUMENTS_SCHEMAS } from '../modules/documents/index.js';
 import { FACES_SCHEMAS } from '../modules/faces/index.js';
 import { IDENTITY_SCHEMAS } from '../modules/identity/index.js';
+import { LINKS_SCHEMAS } from '../modules/links/index.js';
 import { PEOPLE_SCHEMAS } from '../modules/people/index.js';
 import { PLACES_SCHEMAS } from '../modules/places/index.js';
 import { TAGS_SCHEMAS } from '../modules/tags/index.js';
@@ -49,6 +50,7 @@ export function buildOpenApi(app: INestApplication): OpenAPIObject {
       ...IDENTITY_SCHEMAS,
       ...ASSETS_SCHEMAS,
       ...ALBUMS_SCHEMAS,
+      ...LINKS_SCHEMAS,
       ...EXPORTS_SCHEMAS,
       ...DOCUMENTS_SCHEMAS,
       ...TAGS_SCHEMAS,

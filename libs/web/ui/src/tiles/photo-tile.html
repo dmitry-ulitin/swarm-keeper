@@ -1,9 +1,12 @@
+@let name =
+  item().originalName || ((item().kind === 'video' ? 'tiles.video' : 'tiles.photo') | transloco);
+@let label = date() ? name + ', ' + date() : name;
 <div
   class="tile"
   data-test="photo-tile"
   [attr.data-status]="item().status"
   [attr.role]="item().status === 'ready' && !broken() ? null : 'img'"
-  [attr.aria-label]="item().status === 'ready' && !broken() ? null : label()"
+  [attr.aria-label]="item().status === 'ready' && !broken() ? null : label"
 >
   @if (item().status === 'processing') {
     <span class="processing">{{ 'tiles.processing' | transloco }}</span>
@@ -13,7 +16,7 @@
       [attr.srcset]="srcset()"
       loading="lazy"
       decoding="async"
-      [alt]="label()"
+      [alt]="label"
       (error)="broken.set(true)"
     />
   } @else {

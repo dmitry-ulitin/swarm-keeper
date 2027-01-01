@@ -1,0 +1,35 @@
+<h2 mat-dialog-title>{{ title() | transloco }}</h2>
+@if (!failed()) {
+  <mat-dialog-content>
+    <p class="text">{{ 'shared-album.zip.text' | transloco }}</p>
+    <mat-progress-bar
+      [mode]="building() ? 'determinate' : 'indeterminate'"
+      [value]="percent()"
+      [attr.aria-label]="'shared-album.zip.title' | transloco"
+    />
+    <p class="progress" data-test="zip-progress">
+      @if (building()) {
+        {{ 'shared-album.zip.progress' | transloco: numbers() }}
+      } @else {
+        {{ 'shared-album.zip.queued' | transloco }}
+      }
+    </p>
+  </mat-dialog-content>
+}
+<p class="cdk-visually-hidden" role="status">{{ said() | transloco }}</p>
+<mat-dialog-actions align="end">
+  <button #cancel matButton="text" type="button" data-test="zip-cancel" mat-dialog-close>
+    {{ 'shared-album.zip.cancel' | transloco }}
+  </button>
+  @if (failed()) {
+    <!-- It goes away once pressed: the focus moves on first, or it would fall out of the dialog. -->
+    <button
+      matButton="filled"
+      type="button"
+      data-test="zip-retry"
+      (click)="cancel.focus(); data.retry()"
+    >
+      {{ 'shared-album.zip.retry' | transloco }}
+    </button>
+  }
+</mat-dialog-actions>

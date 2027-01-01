@@ -16,6 +16,118 @@ const VIDEO_URL_SECONDS = 6 * 60 * 60;
 
 const notFound = (code: string) => new NotFoundException({ code, params: {} });
 
+/** `visibleWithPages`, or another rule of who may see, narrowed to one asset. */
+export type AssetQuery = ReturnType<typeof visibleWithPages>;
+
+/** Whether the 720p rendition of a video can be played. */
+export const videoState = (row: {
+  rendition: string | null;
+  videoError: string | null;
+  status: string;
+}): 'processing' | 'ready' | 'failed' => {
+  if (row.rendition !== null) return 'ready';
+  return row.videoError !== null || row.status === 'failed' ? 'failed' : 'processing';
+};
+
+const derivativeRow = (q: AssetQuery, kind: DerivativeKind) =>
+  q
+    .leftJoin('blobDerivative', (join) =>
+      join.onRef('blobDerivative.blobId', '=', 'asset.blobId').on('blobDerivative.kind', '=', kind),
+    )
+    .select(['asset.status', 'blobDerivative.storageKey'])
+    .executeTakeFirst();
+
+function presignDerivative(
+  storage: BlobStorage,
+  row: Awaited<ReturnType<typeof derivativeRow>>,
+): Promise<string> {
+  if (!row) {
+    throw notFound('NOT_FOUND');
+  }
+  if (row.storageKey) {
+    return presignPicture(storage, row.storageKey);
+  }
+  throw notFound(row.status === 'processing' ? 'PREVIEW_NOT_READY' : 'PREVIEW_UNAVAILABLE');
+}
+
+/** A preview or thumbnail of the asset `q` finds. */
+export async function derivativeUrl(
+  storage: BlobStorage,
+  q: AssetQuery,
+  kind: DerivativeKind,
+): Promise<string> {
+  return presignDerivative(storage, await derivativeRow(q, kind));
+}
+
+async function downloadUrl(
+  storage: BlobStorage,
+  q: AssetQuery,
+  which: 'uploaded' | 'shown',
+  inline = false,
+): Promise<string> {
+  const row = await q
+    .innerJoin('blob', (join) =>
+      which === 'shown'
+        ? join.onRef('blob.id', '=', 'asset.blobId')
+        : join.on('blob.id', '=', uploadedBlob),
+    )
+    .leftJoin('documentMeta', 'documentMeta.assetId', 'asset.id')
+    .select(['blob.storageKey', 'blob.mime', 'asset.originalName', 'asset.originalBlobId'])
+    .select([pdfState.as('pdf'), 'documentMeta.title'])
+    .executeTakeFirst();
+  if (!row) {
+    throw notFound('NOT_FOUND');
+  }
+  if (row.pdf !== null && row.pdf !== 'ready') {
+    throw notFound('PDF_NOT_READY');
+  }
+  const uploaded =
+    which === 'shown' && row.originalBlobId !== null
+      ? copyName(row.originalName, row.mime)
+      : row.originalName;
+  return storage.presignGet(row.storageKey, {
+    expiresIn: URL_SECONDS,
+    contentType: row.mime,
+    contentDisposition: contentDisposition(
+      // Nobody uploaded a PDF made of pages: it is called what the document is.
+      row.pdf === null ? uploaded : `${row.title}.pdf`,
+      inline && row.mime === 'application/pdf' ? 'inline' : 'attachment',
+    ),
+  });
+}
+
+/** The file the asset `q` finds shows, as a download: its corrected copy, or else the original. */
+export const shownFileUrl = (storage: BlobStorage, q: AssetQuery): Promise<string> =>
+  downloadUrl(storage, q, 'shown');
+
+/** The 720p rendition of the video `q` finds. */
+export async function videoUrl(storage: BlobStorage, q: AssetQuery): Promise<string> {
+  const row = await q
+    .innerJoin('blob', 'blob.id', 'asset.blobId')
+    .leftJoin('blobDerivative', (join) =>
+      join
+        .onRef('blobDerivative.blobId', '=', 'asset.blobId')
+        .on('blobDerivative.kind', '=', 'video_720'),
+    )
+    .select(['asset.kind', 'asset.status', 'blob.videoError', 'blobDerivative.storageKey'])
+    .executeTakeFirst();
+  if (!row) {
+    throw notFound('NOT_FOUND');
+  }
+  if (row.kind !== 'video') {
+    throw notFound('NOT_A_VIDEO');
+  }
+  if (row.storageKey) {
+    return storage.presignGet(row.storageKey, {
+      expiresIn: VIDEO_URL_SECONDS,
+      contentType: 'video/mp4',
+      cacheControl: IMMUTABLE,
+    });
+  }
+  const state = videoState({ ...row, rendition: null });
+  throw notFound(state === 'failed' ? 'VIDEO_UNAVAILABLE' : 'VIDEO_NOT_READY');
+}
+
 /**
  * Where the bytes of an asset the caller can see live, as short-lived presigned URLs: previews,
  * the video rendition, and the original as a download.
@@ -32,29 +144,14 @@ export class PreviewsService {
       throw notFound('NOT_FOUND');
     }
     const row = await this.familyDb.run(ctx, async (trx) => {
-      const withDerivative = <Q extends ReturnType<typeof visibleWithPages>>(q: Q) =>
-        q
-          .leftJoin('blobDerivative', (join) =>
-            join
-              .onRef('blobDerivative.blobId', '=', 'asset.blobId')
-              .on('blobDerivative.kind', '=', kind),
-          )
-          .select(['asset.status', 'blobDerivative.storageKey'])
-          .where('asset.id', '=', assetId)
-          .executeTakeFirst();
-      const live = await withDerivative(visibleWithPages(trx, ctx));
+      const one = (q: AssetQuery) => q.where('asset.id', '=', assetId);
+      const live = await derivativeRow(one(visibleWithPages(trx, ctx)), kind);
       if (live || !kind.startsWith('thumb_')) return live;
       // The Trash screen shows thumbnails of what the caller may restore.
       const { others } = await deleteRights(trx, ctx);
-      return withDerivative(inTrash(trx, ctx, others));
+      return derivativeRow(one(inTrash(trx, ctx, others)), kind);
     });
-    if (!row) {
-      throw notFound('NOT_FOUND');
-    }
-    if (row.storageKey) {
-      return presignPicture(this.storage, row.storageKey);
-    }
-    throw notFound(row.status === 'processing' ? 'PREVIEW_NOT_READY' : 'PREVIEW_UNAVAILABLE');
+    return presignDerivative(this.storage, row);
   }
 
   /**
@@ -79,38 +176,14 @@ export class PreviewsService {
     if (!isUuid(assetId)) {
       throw notFound('NOT_FOUND');
     }
-    const row = await this.familyDb.run(ctx, (trx) =>
-      visibleWithPages(trx, ctx)
-        .innerJoin('blob', (join) =>
-          which === 'shown'
-            ? join.onRef('blob.id', '=', 'asset.blobId')
-            : join.on('blob.id', '=', uploadedBlob),
-        )
-        .leftJoin('documentMeta', 'documentMeta.assetId', 'asset.id')
-        .select(['blob.storageKey', 'blob.mime', 'asset.originalName', 'asset.originalBlobId'])
-        .select([pdfState.as('pdf'), 'documentMeta.title'])
-        .where('asset.id', '=', assetId)
-        .executeTakeFirst(),
-    );
-    if (!row) {
-      throw notFound('NOT_FOUND');
-    }
-    if (row.pdf !== null && row.pdf !== 'ready') {
-      throw notFound('PDF_NOT_READY');
-    }
-    const uploaded =
-      which === 'shown' && row.originalBlobId !== null
-        ? copyName(row.originalName, row.mime)
-        : row.originalName;
-    return this.storage.presignGet(row.storageKey, {
-      expiresIn: URL_SECONDS,
-      contentType: row.mime,
-      contentDisposition: contentDisposition(
-        // Nobody uploaded a PDF made of pages: it is called what the document is.
-        row.pdf === null ? uploaded : `${row.title}.pdf`,
-        inline && row.mime === 'application/pdf' ? 'inline' : 'attachment',
+    return this.familyDb.run(ctx, (trx) =>
+      downloadUrl(
+        this.storage,
+        visibleWithPages(trx, ctx).where('asset.id', '=', assetId),
+        which,
+        inline,
       ),
-    });
+    );
   }
 
   /** The 720p rendition the viewer plays; S3 serves its byte ranges, so seeking works. */
@@ -118,33 +191,8 @@ export class PreviewsService {
     if (!isUuid(assetId)) {
       throw notFound('NOT_FOUND');
     }
-    const row = await this.familyDb.run(ctx, (trx) =>
-      visibleWithPages(trx, ctx)
-        .innerJoin('blob', 'blob.id', 'asset.blobId')
-        .leftJoin('blobDerivative', (join) =>
-          join
-            .onRef('blobDerivative.blobId', '=', 'asset.blobId')
-            .on('blobDerivative.kind', '=', 'video_720'),
-        )
-        .select(['asset.kind', 'asset.status', 'blob.videoError', 'blobDerivative.storageKey'])
-        .where('asset.id', '=', assetId)
-        .executeTakeFirst(),
-    );
-    if (!row) {
-      throw notFound('NOT_FOUND');
-    }
-    if (row.kind !== 'video') {
-      throw notFound('NOT_A_VIDEO');
-    }
-    if (row.storageKey) {
-      return this.storage.presignGet(row.storageKey, {
-        expiresIn: VIDEO_URL_SECONDS,
-        contentType: 'video/mp4',
-        cacheControl: IMMUTABLE,
-      });
-    }
-    throw notFound(
-      row.videoError !== null || row.status === 'failed' ? 'VIDEO_UNAVAILABLE' : 'VIDEO_NOT_READY',
+    return this.familyDb.run(ctx, (trx) =>
+      videoUrl(this.storage, visibleWithPages(trx, ctx).where('asset.id', '=', assetId)),
     );
   }
 }

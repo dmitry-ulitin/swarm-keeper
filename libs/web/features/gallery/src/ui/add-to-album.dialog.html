@@ -63,8 +63,12 @@
                       class="lock"
                       svgIcon="lock"
                       role="img"
+                      aria-hidden="false"
                       data-test="album-private"
-                      [attr.aria-label]="'gallery.albums.private' | transloco"
+                      [attr.aria-label]="
+                        (album.linkOpen ? 'gallery.albums.privateOpen' : 'gallery.albums.private')
+                          | transloco
+                      "
                     />
                   }
                   {{ 'gallery.albums.count' | transloco: { count: album.count } }}

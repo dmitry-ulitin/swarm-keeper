@@ -1,3 +1,4 @@
+export { AlbumLinkApi } from './album-link-api';
 export { AlbumsApi } from './albums-api';
 export { AlbumsStore } from './albums.store';
 export { type AlbumStatus, AlbumStore } from './album.store';
@@ -51,6 +52,7 @@ export { PANEL_KEY, PRELOAD, VIEWER_POLL_MS, type ViewerStatus, ViewerStore } fr
 export type {
   Album,
   AlbumItem,
+  AlbumLink,
   AlbumNeighbors,
   AssetDetails,
   AssetNeighbors,

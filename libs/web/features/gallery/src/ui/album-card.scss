@@ -57,7 +57,8 @@
   line-height: var(--fa-lh-caption);
 }
 
-.lock {
+.lock,
+.link {
   inline-size: var(--fa-fs-caption);
   block-size: var(--fa-fs-caption);
 }

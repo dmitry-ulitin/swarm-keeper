@@ -83,11 +83,19 @@
             "description": "The author: may switch who sees it",
             "type": "boolean"
           },
+          "canCloseLink": {
+            "description": "May close it",
+            "type": "boolean"
+          },
           "canDelete": {
             "type": "boolean"
           },
           "canEdit": {
             "description": "May rename it and pick its cover",
+            "type": "boolean"
+          },
+          "canOpenLink": {
+            "description": "May open that link and replace it",
             "type": "boolean"
           },
           "count": {
@@ -111,6 +119,10 @@
           "id": {
             "format": "uuid",
             "type": "string"
+          },
+          "linkOpen": {
+            "description": "Friends without an account see it by a link",
+            "type": "boolean"
           },
           "ownPrivateCount": {
             "description": "The caller's own private photos and videos in it",
@@ -140,7 +152,10 @@
           "canEdit",
           "canDelete",
           "canAdd",
-          "canChangeVisibility"
+          "canChangeVisibility",
+          "linkOpen",
+          "canOpenLink",
+          "canCloseLink"
         ],
         "type": "object"
       },
@@ -183,6 +198,35 @@
             "type": "object"
           }
         ]
+      },
+      "AlbumLink": {
+        "properties": {
+          "hidden": {
+            "description": "Photos and videos of the album the caller sees and friends do not",
+            "type": "integer"
+          },
+          "openedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "openedBy": {
+            "description": "That person's account name",
+            "nullable": true,
+            "type": "string"
+          },
+          "url": {
+            "description": "The link; null for an author who may only close it",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "openedAt",
+          "openedBy",
+          "hidden"
+        ],
+        "type": "object"
       },
       "AlbumList": {
         "properties": {
@@ -1760,6 +1804,233 @@
         ],
         "type": "object"
       },
+      "GuestAlbum": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "cover": {
+            "nullable": true,
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "pictureVersion": {
+                "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "pictureVersion"
+            ],
+            "type": "object"
+          },
+          "firstDay": {
+            "description": "First day of capture; items without one are left out",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "lastDay": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tooLarge": {
+            "description": "Too large to download as one ZIP",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "title",
+          "count",
+          "firstDay",
+          "lastDay",
+          "cover",
+          "tooLarge"
+        ],
+        "type": "object"
+      },
+      "GuestItem": {
+        "properties": {
+          "durationMs": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "height": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "photo",
+              "video"
+            ],
+            "type": "string"
+          },
+          "mime": {
+            "description": "Of the file shown",
+            "type": "string"
+          },
+          "pictureVersion": {
+            "description": "Changes with the picture shown: add it to the URLs of its previews as `v`",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "processing",
+              "ready",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "takenAt": {
+            "nullable": true,
+            "properties": {
+              "local": {
+                "description": "Wall-clock time as shot, without a zone",
+                "type": "string"
+              },
+              "offset": {
+                "description": "Minutes, when the file states them",
+                "nullable": true,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "local",
+              "offset"
+            ],
+            "type": "object"
+          },
+          "video": {
+            "nullable": true,
+            "properties": {
+              "status": {
+                "enum": [
+                  "processing",
+                  "ready",
+                  "failed"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          "width": {
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "mime",
+          "width",
+          "height",
+          "durationMs",
+          "takenAt",
+          "pictureVersion",
+          "video"
+        ],
+        "type": "object"
+      },
+      "GuestPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GuestItem"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "GuestView": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/GuestItem"
+          },
+          "next": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "previous",
+          "next"
+        ],
+        "type": "object"
+      },
+      "GuestZip": {
+        "properties": {
+          "done": {
+            "description": "Files packed so far",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Null while waiting: another ZIP is being made, ask again later",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "size": {
+            "description": "Bytes of the ZIP, once ready",
+            "nullable": true,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "queued",
+              "building",
+              "ready",
+              "failed",
+              "outdated"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "done",
+          "total",
+          "size"
+        ],
+        "type": "object"
+      },
       "IdsInput": {
         "properties": {
           "ids": {
@@ -3162,6 +3433,10 @@
             "description": "Some of it is the caller's own and may become private",
             "type": "boolean"
           },
+          "closedLinks": {
+            "description": "Links for friends closed by making albums private just now; 0 when only counted",
+            "type": "integer"
+          },
           "documents": {
             "type": "integer"
           },
@@ -3179,7 +3454,8 @@
           "documents",
           "albums",
           "trash",
-          "canHide"
+          "canHide",
+          "closedLinks"
         ],
         "type": "object"
       },
@@ -4479,6 +4755,199 @@
         "summary": "The photos either side of one in the album's order, and what the caller may do",
         "tags": [
           "albums"
+        ]
+      }
+    },
+    "/api/v1/albums/{id}/link": {
+      "delete": {
+        "operationId": "closeAlbumLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Close the link of an album",
+        "tags": [
+          "links"
+        ]
+      },
+      "get": {
+        "operationId": "getAlbumLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumLink"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The open link of an album",
+        "tags": [
+          "links"
+        ]
+      },
+      "post": {
+        "operationId": "openAlbumLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumLink"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "Open an album by a link; one already open keeps its link",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/albums/{id}/link/replace": {
+      "post": {
+        "operationId": "replaceAlbumLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumLink"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "A new link in place of the open one, which stops working",
+        "tags": [
+          "links"
         ]
       }
     },
@@ -8037,6 +8506,516 @@
         "summary": "What the invitation page shows",
         "tags": [
           "invitations"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}": {
+      "get": {
+        "operationId": "getSharedAlbum",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestAlbum"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "The album of a link",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}/items": {
+      "get": {
+        "operationId": "listSharedItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestPage"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "The photos and videos of a shared album, oldest first",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}/items/{id}": {
+      "get": {
+        "operationId": "getSharedItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestView"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "One item of a shared album and its neighbours",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}/items/{id}/file": {
+      "get": {
+        "operationId": "getSharedItemFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned URL served as an attachment"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "Redirects to a presigned download of the file shown",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}/items/{id}/preview": {
+      "get": {
+        "operationId": "getSharedItemPreview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned image/webp URL"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "Redirects to a presigned WebP preview",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}/items/{id}/thumb": {
+      "get": {
+        "operationId": "getSharedItemThumb",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": "256",
+              "enum": [
+                "256",
+                "512"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned image/webp URL"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "Redirects to a presigned WebP thumbnail",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}/items/{id}/video": {
+      "get": {
+        "operationId": "getSharedItemVideo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned video/mp4 URL"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "Redirects to a presigned MP4 rendition of a video",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}/zip": {
+      "post": {
+        "operationId": "prepareSharedZip",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestZip"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "Asks for the ZIP of the whole shared album, which all friends share",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}/zip/{zipId}": {
+      "get": {
+        "operationId": "getSharedZip",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "zipId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestZip"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "How far the ZIP of a shared album is",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/api/v1/links/{secret}/zip/{zipId}/file": {
+      "get": {
+        "operationId": "getSharedZipFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "zipId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to a presigned URL served as an attachment"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "security": [],
+        "summary": "Redirects to a presigned download of the ZIP of a shared album",
+        "tags": [
+          "links"
         ]
       }
     },

@@ -74,6 +74,9 @@ export const anAlbum = (id: string, change: Partial<Album> = {}): Album => ({
   canDelete: true,
   canAdd: true,
   canChangeVisibility: true,
+  linkOpen: false,
+  canOpenLink: true,
+  canCloseLink: true,
   ...change,
 });
 
@@ -151,3 +154,9 @@ export class FakeMap implements MapEngine {
     this.events.moved();
   }
 }
+
+/** What a screen reader says of an icon: nothing when it is hidden from it. */
+export const spoken = (icon: Element | null | undefined): string | null =>
+  icon?.getAttribute('role') === 'img' && icon.getAttribute('aria-hidden') !== 'true'
+    ? icon.getAttribute('aria-label')
+    : null;

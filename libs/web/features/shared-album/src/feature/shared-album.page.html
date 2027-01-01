@@ -1,0 +1,100 @@
+<main
+  #container
+  class="page"
+  data-test="shared-album"
+  [attr.aria-busy]="store.status() === 'loading' ? true : null"
+>
+  @if (store.status() === 'loading') {
+    <div class="cover" data-test="cover-placeholder" aria-hidden="true"></div>
+  } @else if (store.album(); as album) {
+    <sk-album-cover
+      class="cover"
+      data-test="cover"
+      [title]="album.title"
+      [count]="album.count"
+      [firstDay]="album.firstDay"
+      [lastDay]="album.lastDay"
+      [picture]="cover()"
+      [lang]="lang()"
+    >
+      @if (album.tooLarge || zip.state() === 'tooLarge') {
+        <p class="too-large" data-test="zip-too-large" role="status">
+          {{ 'shared-album.zip.tooLarge' | transloco }}
+        </p>
+      } @else if (album.count) {
+        <button matButton="filled" type="button" data-test="download-album" (click)="download()">
+          <mat-icon svgIcon="download" aria-hidden="true" />
+          {{ 'shared-album.zip.download' | transloco }}
+        </button>
+      }
+    </sk-album-cover>
+
+    @if (store.items().length === 0 && !store.nextCursor()) {
+      <div class="message" data-test="empty">
+        <mat-icon svgIcon="photo_library" aria-hidden="true" />
+        <p>{{ 'shared-album.empty' | transloco }}</p>
+      </div>
+    }
+
+    <div
+      #canvas
+      class="photos"
+      data-test="canvas"
+      role="group"
+      [attr.aria-label]="'tiles.photos' | transloco"
+      [tabindex]="rows().length ? keys.canvasTab() : -1"
+    >
+      @for (row of rows(); track $index) {
+        <div class="row" [style.block-size.px]="row.height" [style.gap.px]="gapPx">
+          @for (tile of row.tiles; track tile.item.id) {
+            <a
+              class="tile"
+              data-test="guest-tile"
+              [attr.data-id]="tile.item.id"
+              [routerLink]="['/s', secret(), 'photos', tile.item.id]"
+              [state]="{ fromAlbum: true }"
+              [tabindex]="keys.tileTab(tile.item.id)"
+              [style.inline-size.px]="tile.width"
+            >
+              <sk-photo-tile [item]="tile.item" [rowHeight]="row.height" [lang]="lang()" />
+            </a>
+          }
+        </div>
+      }
+    </div>
+
+    @if (store.nextCursor()) {
+      <div class="end">
+        @if (store.status() === 'error') {
+          <p class="note" role="alert">{{ 'shared-album.error' | transloco }}</p>
+        }
+        <button
+          #sentinel
+          matButton="text"
+          type="button"
+          data-test="load-more"
+          (click)="store.loadMore()"
+        >
+          {{
+            (store.status() === 'error' ? 'shared-album.retry' : 'shared-album.more') | transloco
+          }}
+        </button>
+      </div>
+    }
+  } @else if (store.status() === 'missing') {
+    <sk-not-available data-test="not-available" />
+  } @else if (store.status() === 'error') {
+    <div class="message alone" role="alert">
+      <mat-icon svgIcon="error" aria-hidden="true" />
+      <p>{{ 'shared-album.error' | transloco }}</p>
+      <button matButton="filled" type="button" data-test="retry" (click)="store.reload()">
+        {{ 'shared-album.retry' | transloco }}
+      </button>
+    </div>
+  }
+</main>
+
+<!-- The viewer; of an album that is not available it shows nothing either. -->
+@if (store.status() !== 'missing') {
+  <router-outlet />
+}

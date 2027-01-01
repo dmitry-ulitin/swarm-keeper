@@ -15,6 +15,7 @@ import {
   ALONE,
   FEATURE,
   ME,
+  NOTHING,
   PEOPLE,
   errorText,
   familyText,
@@ -242,7 +243,7 @@ describe('InviteDialog', () => {
   });
 
   describe('what the family already sees', () => {
-    const some = { photos: 12, documents: 0, albums: 1, trash: 0, canHide: true };
+    const some = { ...NOTHING, photos: 12, albums: 1, canHide: true };
 
     it('is not asked for while there are others in the family', async () => {
       const { api, el } = await render();

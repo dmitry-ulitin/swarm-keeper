@@ -1,27 +1,19 @@
 import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
-import { pictureUrl } from '@swarm-keeper/web-ui';
-import {
-  type Fractions,
-  type Place,
-  type Point,
-  type Size,
-  WHOLE,
-  type Zoom,
-  bringIn,
-  moveBy,
-  placeAt,
-  rangeOf,
-  zoomAt,
-} from '../ui';
+import { PICTURE_SOURCE } from '../tiles/picture-url';
+import type { Fractions, Place, Point, Size } from './picture-geometry';
+import { WHOLE, type Zoom, bringIn, moveBy, placeAt, rangeOf, zoomAt } from './zoom-geometry';
 
-/** The photo that is looked at, as its details describe it. */
+/** The photo that is looked at. */
 export interface Zoomed {
   id: string;
   mime: string;
   width: number | null;
   height: number | null;
-  edits: { pictureVersion: number };
+  pictureVersion: number;
 }
+
+/** What one press of a key or a button zooms by. */
+export const ZOOM_STEP = 1.5;
 
 /** Every browser shows these. */
 const SHOWN = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
@@ -30,8 +22,6 @@ const PERHAPS = new Set(['image/heic', 'image/heif']);
 /** Zoomed out to less than this, it looks whole and is. */
 const NEARLY_WHOLE = 1.02;
 
-const fileOf = ({ id, edits }: Zoomed) => pictureUrl(id, 'file', edits.pictureVersion);
-
 /** Whether this browser failed to show a HEIC. It is not asked again until the page is reloaded. */
 @Injectable({ providedIn: 'root' })
 export class HeicSupport {
@@ -39,12 +29,13 @@ export class HeicSupport {
 }
 
 /**
- * How the viewer's photo is looked at (provided by its page): whole or enlarged, and where. With
+ * How a viewer's photo is looked at (provided by its page): whole or enlarged, and where. With
  * the first zoom the original is wanted, for its detail; every photo begins whole.
  */
 @Injectable()
 export class PhotoZoom {
   private readonly heic = inject(HeicSupport);
+  private readonly pictures = inject(PICTURE_SOURCE);
   /** Null: a video, or nothing is shown. */
   readonly photo = signal<Zoomed | null>(null);
   /** The size of its preview, once that is shown. */
@@ -56,7 +47,7 @@ export class PhotoZoom {
   /** By itself, so that a star or a new description does not begin the state anew. */
   private readonly file = computed(() => {
     const photo = this.photo();
-    return photo && fileOf(photo);
+    return photo && this.pictures.picture(photo.id, 'file', photo.pictureVersion);
   });
   /** Of one picture, and gone with it. */
   private readonly state = linkedSignal<

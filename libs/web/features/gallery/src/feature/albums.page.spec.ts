@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type Album, AlbumsStore } from '../data-access';
 import { AlbumFormDialog } from '../ui';
 import { AlbumsPage } from './albums.page';
-import { FEATURE, UI, anAlbum, fileLoader, literalText } from './testing';
+import { FEATURE, UI, anAlbum, fileLoader, literalText, spoken } from './testing';
 
 async function render(
   o: {
@@ -78,6 +78,17 @@ describe('AlbumsPage', () => {
     expect(cards[1]!.querySelector('img')).toBeNull();
     expect(cards[0]!.querySelector('[data-test="album-private"]')).toBeNull();
     expect(cards[1]!.querySelector('[data-test="album-private"]')).not.toBeNull();
+  });
+
+  it('a lock does not say that only you see an album that friends see by a link', async () => {
+    const { el } = await render({
+      albums: [
+        anAlbum('a', { visibility: 'private' }),
+        anAlbum('b', { visibility: 'private', linkOpen: true }),
+      ],
+    });
+    const locks = [...el.querySelectorAll('[data-test="album-private"]')];
+    expect(locks.map(spoken)).toEqual(['Only you see this album', 'Private album']);
   });
 
   it('shows the empty state with New album for a member, without it for a viewer', async () => {

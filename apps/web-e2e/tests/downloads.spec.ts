@@ -1,5 +1,6 @@
 import type { Browser, Download, Page } from '@playwright/test';
 import { createMember, signInPage, uniqueEmail } from '../support/api.js';
+import { readyTiles, select } from '../support/archive.js';
 import { fixture, uniqueJpeg, zipEntries } from '../support/files.js';
 import { type Lang, expect, hook, t, test, text } from '../support/fixtures.js';
 
@@ -18,27 +19,6 @@ async function upload(page: Page, files: { name: string; mimeType: string; buffe
   await page.locator(hook('files-input')).setInputFiles(files);
   await expect(page.locator(hook('done-collapsed'))).toBeVisible({ timeout: 60_000 });
   await expect(page.locator(hook('upload-item'))).toHaveCount(0, { timeout: 60_000 });
-}
-
-function tile(page: Page, name: string) {
-  return page.locator(hook('photo-link')).filter({
-    has: page.locator(`${hook('photo-tile')}[data-status="ready"] img[alt^="${name},"]`),
-  });
-}
-
-async function readyTiles(page: Page, names: string[]): Promise<void> {
-  await page.goto('/');
-  await expect(async () => {
-    await page.reload();
-    for (const name of names) await expect(tile(page, name)).toHaveCount(1);
-  }).toPass({ timeout: 60_000 });
-}
-
-async function select(page: Page, names: string[]): Promise<void> {
-  await tile(page, names[0]!).hover();
-  await tile(page, names[0]!).locator(hook('tile-check')).click();
-  for (const name of names.slice(1)) await tile(page, name).click();
-  await expect(page.locator(hook('selection-count'))).toContainText(String(names.length));
 }
 
 /** Picks a format in the open dialog, starts, and waits for the ZIP to download. */

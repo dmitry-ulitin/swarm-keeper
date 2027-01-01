@@ -7,8 +7,8 @@ import { FamilyApi, type Shown } from '../data-access';
 import { ShownNote } from './shown-note';
 import { ALONE, FEATURE, NOTHING, fakeApi, fakeAuth, fileLoader, literalText } from './testing';
 
-const SOME: Shown = { photos: 12, documents: 0, albums: 1, trash: 0, canHide: true };
-const ALL: Shown = { photos: 2, documents: 5, albums: 21, trash: 0, canHide: true };
+const SOME: Shown = { ...NOTHING, photos: 12, albums: 1, canHide: true };
+const ALL: Shown = { ...NOTHING, photos: 2, documents: 5, albums: 21, canHide: true };
 
 async function render(shown: () => Promise<Shown>, lang: 'en' | 'ru' = 'en') {
   TestBed.resetTestingModule();
@@ -98,6 +98,28 @@ describe('ShownNote', () => {
     // The button is gone, but the keyboard's place in the dialog is not.
     expect(document.activeElement).toBe(el);
     el.remove();
+  });
+
+  it.each([
+    ['en', 'Links for friends were closed: 2'],
+    ['ru', 'Закрыто ссылок для друзей: 2'],
+  ] as const)('tells that links for friends were closed with it, in %s', async (lang, line) => {
+    const { api, q, text, press } = await render(async () => SOME, lang);
+    expect(q('shown-links')).toBeNull();
+    api.hideShown.mockImplementation(async () => ({ ...NOTHING, closedLinks: 2 }));
+    await press('shown-hide');
+    // Nothing is left that the family sees: this is all there is to say.
+    expect(text()).toBe(line);
+  });
+
+  it('tells of closed links under what is left', async () => {
+    const { api, text, press } = await render(async () => SOME);
+    api.hideShown.mockImplementation(async () => ({ ...NOTHING, photos: 3, closedLinks: 1 }));
+    await press('shown-hide');
+    expect(text()).toContain('already shown to the family: 3 photos.');
+    expect(text()).toMatch(
+      /Former members added this, so it can't be made private\.\s*Links for friends were closed: 1$/,
+    );
   });
 
   it('cannot be pressed twice', async () => {

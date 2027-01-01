@@ -19,7 +19,18 @@ import { MAT_TOOLTIP_DEFAULT_OPTIONS, MatTooltipModule } from '@angular/material
 import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ActionSnackBar, pictureUrl, sameTag } from '@swarm-keeper/web-ui';
+import {
+  ActionSnackBar,
+  pictureUrl,
+  sameTag,
+  type MediaItem,
+  MediaView,
+  PhotoZoom,
+  StageGestures,
+  ZOOM_STEP,
+  formatOffset,
+  formatTaken,
+} from '@swarm-keeper/web-ui';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import {
@@ -44,21 +55,15 @@ import {
   FaceFrames,
   InfoPanel,
   LeaveDescriptionDialog,
-  type MediaItem,
-  MediaView,
   PhotoDescription,
   PhotoPeople,
   PhotoTags,
-  StageGestures,
-  formatOffset,
-  formatTaken,
 } from '../ui';
 import { AddToAlbum } from './add-to-album';
 import { FaceAnswers } from './face-answers';
 import { FavoriteStar } from './favorite-star';
 import { PhotoPlacing } from './photo-placing';
 import { PhotoTagging } from './photo-tagging';
-import { PhotoZoom } from './photo-zoom';
 
 /** Keys the viewer answers to, besides F and R on any keyboard layout, unless a field or a playing video has focus. */
 const KEYS = new Set([
@@ -66,8 +71,6 @@ const KEYS = new Set([
   // + is over = on many keyboards.
   ...['+', '=', '-', '0'],
 ]);
-/** What one press of a key or a button zooms by. */
-const ZOOM_STEP = 1.5;
 /** The trash snack-bar, with its Undo, stays this long (as on the timeline). */
 const UNDO_MS = 8000;
 /** How close the map looks at the place of a photo: the streets around. */
@@ -295,7 +298,9 @@ export class ViewerPage implements MayLeave {
     });
     effect(() => {
       const details = this.store.details();
-      this.zoom.photo.set(details?.kind === 'photo' ? details : null);
+      if (details?.kind !== 'photo') return this.zoom.photo.set(null);
+      const { id, mime, width, height, edits } = details;
+      this.zoom.photo.set({ id, mime, width, height, pictureVersion: edits.pictureVersion });
     });
     effect(() => this.zoom.picture.set(this.mediaView()?.shown() ?? null));
     effect(() => this.zoom.turning.set(this.turning()));
@@ -688,7 +693,7 @@ export class ViewerPage implements MayLeave {
       this.say(this.text('gallery.album.failed'));
       return;
     }
-    void this.album?.refreshHeader();
+    void this.album?.reloadAlbum();
     this.say(this.text('gallery.album.coverChanged'));
   }
 

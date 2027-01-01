@@ -10,7 +10,7 @@ import {
   visibleAssets,
 } from '../assets/index.js';
 import { JobsService } from '../jobs/index.js';
-import { audit, othersPhotos } from './albums.service.js';
+import { makeAlbumPrivate, othersPhotos } from './albums.service.js';
 
 /** What everyone in the family sees; `canHide`: some of it is the caller's to make private. */
 export interface Shown {
@@ -24,6 +24,8 @@ export interface Shown {
    */
   trash: number;
   canHide: boolean;
+  /** The links for friends that making things private has just closed; 0 when only counted. */
+  closedLinks: number;
 }
 
 /**
@@ -43,7 +45,7 @@ export class ShownService {
 
   /**
    * Makes private whatever the caller could make private one by one, and their own things in the
-   * trash, and answers what is left.
+   * trash, and answers what is left, and how many links for friends were closed by it.
    * Only while they are alone: it must never take photos away from relatives.
    */
   hide(ctx: FamilyContext): Promise<Shown> {
@@ -69,15 +71,11 @@ export class ShownService {
       }
       await hideOwnTrashedIn(trx, ctx, this.jobs);
       const albums = await ownAlbums(trx, ctx).orderBy('album.id').forUpdate('album').execute();
+      let closedLinks = 0;
       for (const { id } of albums) {
-        await trx
-          .updateTable('album')
-          .set({ visibility: 'private', updatedAt: new Date() })
-          .where('id', '=', id)
-          .execute();
-        await audit(trx, ctx, id, 'album.visibility', { from: 'family', to: 'private' });
+        if (await makeAlbumPrivate(trx, ctx, id)) closedLinks++;
       }
-      return shown(trx, ctx);
+      return { ...(await shown(trx, ctx)), closedLinks };
     };
     return unlessDeadlocked(() => this.familyDb.run(ctx, work));
   }
@@ -123,5 +121,6 @@ async function shown(trx: Transaction<DB>, ctx: FamilyContext): Promise<Shown> {
     albums: Number(albums),
     trash: Number(trash.count),
     canHide: own !== undefined || Number(trash.count) > 0,
+    closedLinks: 0,
   };
 }

@@ -40,5 +40,6 @@ export { PICTURE_LOADER, PictureTurns } from './pictures/picture-turns';
 export { previewUrl } from './pictures/preview-url';
 export { provideWebCore } from './provide-web-core';
 export { type MayLeave, UnsavedChanges, keepUnsaved } from './unsaved-changes';
+export { OPEN_DOWNLOAD } from './open-download';
 export { DownloadHub, type DownloadTarget } from './download-hub';
 export { UploadHub, type UploadRequest } from './upload-hub';

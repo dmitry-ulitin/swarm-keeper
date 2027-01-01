@@ -9,6 +9,12 @@ describe('cleanName', () => {
     expect(cleanName('  Лето 2024.heic ')).toBe('Лето 2024.heic');
   });
 
+  it('keeps a name from reading as a drive, which no ZIP takes', () => {
+    expect(cleanName('B: day at the lake.jpg')).toBe('B_ day at the lake.jpg');
+    expect(cleanName('../c:x.jpg')).toBe('c_x.jpg');
+    expect(cleanName('Lake: day 2.jpg')).toBe('Lake: day 2.jpg');
+  });
+
   it('gives a name that cleans to nothing a placeholder', () => {
     expect(cleanName('')).toBe('file');
     expect(cleanName('...')).toBe('file');

@@ -15,6 +15,7 @@ import {
   visibleAssets,
 } from '../assets/index.js';
 import { recordAuditEvent } from '../audit/index.js';
+import { dropAlbumLinks } from '../identity/index.js';
 import { JobsService } from '../jobs/index.js';
 import type { AlbumInput, AlbumPatch } from './album-input.js';
 import {
@@ -22,8 +23,10 @@ import {
   albumRights,
   mayAdd,
   mayChangeAlbumVisibility,
+  mayCloseLink,
   mayDeleteAlbum,
   mayEdit,
+  mayOpenLink,
 } from './album-rights.js';
 
 /** An album as one caller sees it: count and cover leave out what they may not see. */
@@ -42,6 +45,10 @@ export interface Album {
   canDelete: boolean;
   canAdd: boolean;
   canChangeVisibility: boolean;
+  /** Friends see it by a link. */
+  linkOpen: boolean;
+  canOpenLink: boolean;
+  canCloseLink: boolean;
 }
 
 export interface AlbumRow {
@@ -120,15 +127,17 @@ export class AlbumsService {
       if (patch.visibility !== undefined) {
         if (!mayChangeAlbumVisibility(rights, ctx, album)) throw forbidden();
         if (patch.visibility !== album.visibility) {
-          if (patch.visibility === 'private') await refuseOthersPhotos(trx, ctx, id);
-          if (patch.visibility === 'family' && patch.share) {
-            await shareOwnPrivate(trx, ctx, id, this.jobs);
+          if (patch.visibility === 'private') {
+            await refuseOthersPhotos(trx, ctx, id);
+            await makeAlbumPrivate(trx, ctx, id);
+          } else {
+            if (patch.share) await shareOwnPrivate(trx, ctx, id, this.jobs);
+            changes.visibility = patch.visibility;
+            await audit(trx, ctx, id, 'album.visibility', {
+              from: album.visibility,
+              to: patch.visibility,
+            });
           }
-          changes.visibility = patch.visibility;
-          await audit(trx, ctx, id, 'album.visibility', {
-            from: album.visibility,
-            to: patch.visibility,
-          });
         }
       }
       if (patch.coverAssetId !== undefined) {
@@ -171,6 +180,8 @@ export class AlbumsService {
       const album = await findVisible(trx, ctx, id, { forUpdate: true });
       const rights = await albumRights(trx, ctx);
       if (!mayDeleteAlbum(rights, ctx, album)) throw forbidden();
+      // The link would go with the row, but the keys of its ZIPs would be lost.
+      await dropAlbumLinks(trx, ctx.familyId, [id]);
       await trx.deleteFrom('album').where('id', '=', id).execute();
       await trx
         .insertInto('tombstone')
@@ -206,6 +217,7 @@ export class AlbumsService {
         and a.kind in ('photo', 'video') and a.owner_id = ${me}::uuid
         and a.visibility = 'private')`.as('ownPrivateCount'),
       cover.as('coverAssetId'),
+      sql<boolean>`exists (select 1 from album_link l where l.album_id = album.id)`.as('linkOpen'),
       sql<number>`coalesce((select shown.picture_version from asset shown
         where shown.id = ${cover}), 0)`.as('coverPictureVersion'),
     ]);
@@ -226,6 +238,28 @@ export async function findVisible(
   const row = await (forUpdate ? query.forUpdate() : query).executeTakeFirst();
   if (!row) throw albumNotFound();
   return row;
+}
+
+/**
+ * A family album, its row locked by the caller, becomes private: the only way it may. The link for
+ * friends is closed with it: they saw what the family sees, and by the rule of a private album they
+ * would see the author's private photos too, which nobody has agreed to. Returns whether there was
+ * one.
+ */
+export async function makeAlbumPrivate(
+  trx: Transaction<DB>,
+  ctx: FamilyContext,
+  albumId: string,
+): Promise<boolean> {
+  await trx
+    .updateTable('album')
+    .set({ visibility: 'private', updatedAt: new Date() })
+    .where('id', '=', albumId)
+    .execute();
+  await audit(trx, ctx, albumId, 'album.visibility', { from: 'family', to: 'private' });
+  const closed = await dropAlbumLinks(trx, ctx.familyId, [albumId]);
+  if (closed.length > 0) await audit(trx, ctx, albumId, 'album.link-close');
+  return closed.length > 0;
 }
 
 export function audit(
@@ -293,6 +327,7 @@ function toAlbum(
     count: number;
     ownPrivateCount: number;
     coverPictureVersion: number;
+    linkOpen: boolean;
   },
   rights: AlbumRights,
   ctx: FamilyContext,
@@ -311,5 +346,8 @@ function toAlbum(
     canDelete: mayDeleteAlbum(rights, ctx, row),
     canAdd: mayAdd(rights, ctx, row),
     canChangeVisibility: mayChangeAlbumVisibility(rights, ctx, row),
+    linkOpen: row.linkOpen,
+    canOpenLink: mayOpenLink(rights, ctx, row),
+    canCloseLink: mayCloseLink(rights, ctx, row),
   };
 }

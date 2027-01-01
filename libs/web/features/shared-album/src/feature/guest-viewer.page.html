@@ -1,0 +1,139 @@
+@let item = store.view()?.item;
+@let kind = (item?.kind === 'video' ? 'tiles.video' : 'tiles.photo') | transloco;
+@let label = date() ? kind + ', ' + date() : kind;
+<div
+  #dialog
+  class="viewer"
+  role="dialog"
+  aria-modal="true"
+  [attr.aria-label]="label"
+  tabindex="-1"
+  data-test="guest-viewer"
+>
+  <header class="top">
+    <button
+      matIconButton
+      type="button"
+      data-test="guest-close"
+      [attr.aria-label]="'shared-album.viewer.close' | transloco"
+      [matTooltip]="'shared-album.viewer.close' | transloco"
+      (click)="close()"
+    >
+      <mat-icon svgIcon="close" />
+    </button>
+    @if (date(); as taken) {
+      <h1 class="date" data-test="guest-date">{{ taken }}</h1>
+    }
+    <!-- Not on a phone: it has no room for them, and fingers. -->
+    @if (item?.kind === 'photo') {
+      <div class="zoom">
+        <button
+          matIconButton
+          disabledInteractive
+          type="button"
+          data-test="guest-zoom-out"
+          [disabled]="zoom.whole()"
+          [attr.aria-label]="'shared-album.viewer.zoomOut' | transloco"
+          [matTooltip]="'shared-album.viewer.zoomOut' | transloco"
+          (click)="zoomOut()"
+        >
+          <mat-icon svgIcon="zoom_out" />
+        </button>
+        <button
+          matIconButton
+          disabledInteractive
+          type="button"
+          data-test="guest-zoom-in"
+          [disabled]="!zoom.zoomable() || zoom.atLimit()"
+          [attr.aria-label]="'shared-album.viewer.zoomIn' | transloco"
+          [matTooltip]="'shared-album.viewer.zoomIn' | transloco"
+          (click)="zoomIn()"
+        >
+          <mat-icon svgIcon="zoom_in" />
+        </button>
+      </div>
+    }
+    @if (file(); as href) {
+      <a
+        class="download"
+        matButton="outlined"
+        data-test="guest-download"
+        download
+        [href]="href"
+        [attr.aria-label]="'shared-album.viewer.download' | transloco"
+      >
+        <mat-icon svgIcon="download" />
+        <span class="label">{{ 'shared-album.viewer.download' | transloco }}</span>
+      </a>
+    }
+  </header>
+
+  <div
+    class="stage"
+    data-test="guest-stage"
+    skStageGestures
+    [class.enlarged]="!zoom.whole()"
+    [photo]="photoStage()"
+    [zoomable]="zoom.zoomable()"
+    [whole]="zoom.whole()"
+    (resized)="zoom.stage.set($event)"
+    (swiped)="step($event)"
+    (moved)="zoom.move($event)"
+    (scaled)="zoom.scaleBy($event.by, $event.at)"
+    (toggled)="zoom.toggle($event)"
+  >
+    @if (item) {
+      <sk-media-view
+        [item]="{
+          id: item.id,
+          kind: item.kind,
+          video: item.video,
+          label,
+          pictureVersion: item.pictureVersion,
+        }"
+        [place]="zoom.place()"
+        [stage]="zoom.stage()"
+        [original]="zoom.original()"
+        (originalFailed)="zoom.failed($event)"
+      />
+    } @else if (store.status() === 'missing') {
+      <div class="message" role="alert" data-test="guest-gone">
+        <p>{{ 'shared-album.viewer.gone' | transloco }}</p>
+        <button matButton="filled" type="button" data-test="guest-to-album" (click)="close()">
+          {{ 'shared-album.viewer.toAlbum' | transloco }}
+        </button>
+      </div>
+    } @else if (store.status() === 'error') {
+      <div class="message" role="alert" data-test="guest-error">
+        <p>{{ 'shared-album.viewer.error' | transloco }}</p>
+        <button matButton="filled" type="button" data-test="guest-retry" (click)="retry()">
+          {{ 'shared-album.retry' | transloco }}
+        </button>
+      </div>
+    }
+    @if (store.view()?.previous) {
+      <button
+        class="arrow previous"
+        type="button"
+        data-test="guest-previous"
+        [attr.aria-label]="'shared-album.viewer.previous' | transloco"
+        [matTooltip]="'shared-album.viewer.previous' | transloco"
+        (click)="step('previous')"
+      >
+        <mat-icon svgIcon="chevron_left" />
+      </button>
+    }
+    @if (store.view()?.next) {
+      <button
+        class="arrow next"
+        type="button"
+        data-test="guest-next"
+        [attr.aria-label]="'shared-album.viewer.next' | transloco"
+        [matTooltip]="'shared-album.viewer.next' | transloco"
+        (click)="step('next')"
+      >
+        <mat-icon svgIcon="chevron_right" />
+      </button>
+    }
+  </div>
+</div>

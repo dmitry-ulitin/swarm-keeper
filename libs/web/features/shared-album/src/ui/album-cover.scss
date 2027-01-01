@@ -1,0 +1,106 @@
+// Tokens only. Its least height comes from the page, and a title too long for it makes it taller
+// rather than lose its first lines. The text stands at the foot, over the scrim.
+:host {
+  display: flex;
+}
+
+.cover {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  min-inline-size: 0;
+  overflow: hidden;
+  background: var(--media-placeholder);
+  color: var(--ink);
+}
+
+img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.text {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+  min-inline-size: 0;
+  padding: var(--space-4);
+}
+
+.pictured {
+  color: var(--on-viewer);
+
+  // A button put beside the title is light with dark text, as the viewer has them: the theme's
+  // fill can be as dark as the scrim over a light picture.
+  --mat-button-filled-container-color: var(--on-viewer);
+  --mat-button-filled-label-text-color: var(--viewer-bg);
+  --mat-button-filled-state-layer-color: var(--viewer-bg);
+  --mat-button-filled-ripple-color: color-mix(in srgb, var(--viewer-bg) 12%, transparent);
+}
+
+// Dark enough under all of the text for the small line to be read on a white picture, which
+// --scrim alone is not. Above the text it fades out, slowly at both ends: a straight gradient
+// shows an edge where it begins and where it ends.
+.pictured .text {
+  --fade: calc(4 * var(--space-12));
+
+  z-index: 1;
+}
+
+.pictured .text::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--fade)) 0 0;
+  z-index: -1;
+  background: linear-gradient(
+    transparent,
+    color-mix(in srgb, var(--viewer-bg) 3%, transparent) calc(0.125 * var(--fade)),
+    color-mix(in srgb, var(--viewer-bg) 11%, transparent) calc(0.25 * var(--fade)),
+    color-mix(in srgb, var(--viewer-bg) 23%, transparent) calc(0.375 * var(--fade)),
+    color-mix(in srgb, var(--viewer-bg) 36%, transparent) calc(0.5 * var(--fade)),
+    color-mix(in srgb, var(--viewer-bg) 49%, transparent) calc(0.625 * var(--fade)),
+    color-mix(in srgb, var(--viewer-bg) 61%, transparent) calc(0.75 * var(--fade)),
+    color-mix(in srgb, var(--viewer-bg) 69%, transparent) calc(0.875 * var(--fade)),
+    color-mix(in srgb, var(--viewer-bg) 72%, transparent) var(--fade)
+  );
+}
+
+// What stands beside goes under it where the title would be left too narrow.
+.about {
+  flex: 1 1 calc(5 * var(--space-12));
+  min-inline-size: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--type-display-size);
+  font-weight: var(--type-display-weight);
+  letter-spacing: var(--type-display-letter-spacing);
+  line-height: var(--type-display-line-height);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+  margin: var(--space-1) 0 0;
+  font-size: var(--fa-fs-body);
+  line-height: var(--fa-lh-body);
+}
+
+// Between the count and the days; where they take two lines it ends the first.
+.meta > span:not(:last-child)::after {
+  content: ' ·' / '';
+}
+
+.cover:not(.pictured) .meta {
+  color: var(--ink-muted);
+}

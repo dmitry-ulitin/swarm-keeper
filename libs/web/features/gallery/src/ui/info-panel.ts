@@ -4,8 +4,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { type Params, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { formatFileSize } from '@swarm-keeper/web-ui';
-import { formatDuration } from '@swarm-keeper/web-ui';
-import { cameraName, formatInstant, formatTaken } from './viewer-format';
+import { formatDuration, formatTaken } from '@swarm-keeper/web-ui';
+import { cameraName, formatInstant } from './viewer-format';
 
 /** What the information panel shows; the asset details fit it. */
 export interface PanelDetails {

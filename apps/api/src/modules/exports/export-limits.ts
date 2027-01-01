@@ -38,9 +38,14 @@ export const EXPORT_RETRY = { retryLimit: 2, retryBackoff: true, expireInSeconds
 /** One part of an archive: a short outage of the storage must not cost the parts already built. */
 export const PART_RETRY = { ...EXPORT_RETRY, retryLimit: 5, retryDelay: 60 };
 
+/** A ZIP of `items` files and `bytes` of originals is built apart from the small ones. */
+export function isLarge(items: number, bytes: number): boolean {
+  return items > SMALL_ITEMS || bytes > SMALL_BYTES;
+}
+
 /** The queue an export of `items` files and `bytes` of originals goes to. */
 export function laneFor(items: number, bytes: number): string {
-  return items <= SMALL_ITEMS && bytes <= SMALL_BYTES ? EXPORT_BUILD : EXPORT_BUILD_LARGE;
+  return isLarge(items, bytes) ? EXPORT_BUILD_LARGE : EXPORT_BUILD;
 }
 
 /**

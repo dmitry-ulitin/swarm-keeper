@@ -3,11 +3,16 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
-import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
+import {
+  AppearanceService,
+  AuthService,
+  provideWebCore,
+  OPEN_DOWNLOAD,
+} from '@swarm-keeper/web-core';
 import { provideIcons } from '@swarm-keeper/web-ui';
 import { EMPTY } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type Export, OPEN_DOWNLOAD, POLL_MS } from '../data-access';
+import { type Export, POLL_MS } from '../data-access';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import { exported } from '../data-access/testing';
 import { DownloadsPage } from './downloads.page';

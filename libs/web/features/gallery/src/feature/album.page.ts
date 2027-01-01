@@ -36,7 +36,7 @@ import {
   tokenPx,
 } from '@swarm-keeper/web-ui';
 import { firstValueFrom, map } from 'rxjs';
-import { type AlbumItem, AlbumStore } from '../data-access';
+import { type AlbumItem, type AlbumLink, AlbumLinkApi, AlbumStore } from '../data-access';
 import {
   AlbumFormDialog,
   type AlbumFormData,
@@ -46,6 +46,8 @@ import {
   ConfirmTrashDialog,
   type ConfirmTrashData,
   SelectionBar,
+  ShareAlbumDialog,
+  type ShareAlbumData,
   SharePrivateDialog,
   type SharePrivateData,
   type SharePrivateResult,
@@ -61,6 +63,7 @@ import { TilePress } from './tile-press';
  * t(gallery.trash.moved, gallery.trash.undo, gallery.trash.failed, gallery.trash.restoreFailed)
  * t(gallery.visibility.shared, gallery.visibility.hidden, gallery.visibility.failed)
  * t(gallery.selection.failed)
+ * t(gallery.share.gone, gallery.share.failed, gallery.share.closedByPrivate)
  */
 
 /** Snack-bars with an Undo stay this long (as on the timeline). */
@@ -109,6 +112,8 @@ export class AlbumPage {
   private readonly favorites = inject(FavoriteStar);
   private readonly tagging = inject(PhotoTagging);
   private readonly placing = inject(PhotoPlacing);
+  private readonly links = inject(AlbumLinkApi);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly lang = this.appearance.lang;
   /** Nobody else is in the family: nothing here speaks of private and family. */
@@ -130,9 +135,15 @@ export class AlbumPage {
       (album.count > 0 ||
         album.canEdit ||
         album.canDelete ||
+        this.offersLink(album) ||
         (album.canChangeVisibility && !this.personal()))
     );
   });
+
+  /** Show to friends: to open a link, or to close the one there is. */
+  protected offersLink(album: { canOpenLink: boolean; canCloseLink: boolean; linkOpen: boolean }) {
+    return album.canOpenLink || (album.linkOpen && album.canCloseLink);
+  }
 
   protected readonly press = new TilePress({
     canSelect: () => this.canSelect(),
@@ -210,7 +221,7 @@ export class AlbumPage {
       items: this.store.items,
       loadMore: () => this.store.loadMore(),
     });
-    const destroyRef = inject(DestroyRef);
+    const destroyRef = this.destroyRef;
     // The store belongs to the route and outlives the page.
     destroyRef.onDestroy(() => this.store.stopGathering());
     afterNextRender(() => {
@@ -277,8 +288,11 @@ export class AlbumPage {
     await this.attempt(() => this.store.rename(answer.title));
   }
 
+  /** The server closes the link for friends with it: whoever did it is told. */
   protected async makePrivate(): Promise<void> {
-    await this.attempt(() => this.store.setVisibility('private', false));
+    const linked = this.store.album()?.linkOpen;
+    const made = await this.attempt(() => this.store.setVisibility('private', false));
+    if (made && linked) this.say(this.text('gallery.share.closedByPrivate'));
   }
 
   /** Asks first when the album holds the caller's private photos. */
@@ -294,6 +308,44 @@ export class AlbumPage {
       share = answer === 'share';
     }
     await this.attempt(() => this.store.setVisibility('family', share));
+  }
+
+  /** The link is being read before its dialog opens: a second press does nothing. */
+  private sharing = false;
+
+  /** The album's page is no longer what is looked at: gone, on another album, or under a photo. */
+  private left(albumId: string): boolean {
+    return this.destroyRef.destroyed || this.albumId() !== albumId || !!this.outlet()?.isActivated;
+  }
+
+  /** The link to friends; afterwards the album says what became of it. */
+  protected async shareAlbum(): Promise<void> {
+    const album = this.store.album();
+    if (!album || this.sharing) return;
+    this.sharing = true;
+    try {
+      let link: AlbumLink | null = null;
+      if (album.linkOpen) link = await this.links.get(album.id);
+      if (this.left(album.id)) return;
+      await this.ask<ShareAlbumDialog, ShareAlbumData, void>(ShareAlbumDialog, {
+        visibility: album.visibility,
+        personal: this.personal(),
+        canOpen: album.canOpenLink,
+        link,
+        actions: {
+          open: () => this.links.open(album.id),
+          replace: () => this.links.replace(album.id),
+          close: () => this.links.close(album.id),
+        },
+      });
+    } catch (error) {
+      if (this.left(album.id)) return;
+      const gone = errorCode(error) === 'LINK_NOT_FOUND';
+      this.say(this.text(gone ? 'gallery.share.gone' : 'gallery.share.failed'));
+    } finally {
+      this.sharing = false;
+    }
+    await this.store.reloadAlbum();
   }
 
   protected async deleteAlbum(): Promise<void> {

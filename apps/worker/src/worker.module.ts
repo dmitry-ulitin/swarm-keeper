@@ -6,6 +6,7 @@ import {
   ExportsModule,
   FacesModule,
   JobsModule,
+  LinksModule,
   PlacesModule,
 } from '@swarm-keeper/api';
 
@@ -18,6 +19,7 @@ import {
     DocumentsModule,
     ExportsModule,
     FacesModule,
+    LinksModule,
     PlacesModule,
   ],
 })
