@@ -55,6 +55,30 @@ export const SharedAlbumStore = signalStore(
       }
     }
 
+    /**
+     * The photos of `album`, as far as they were read. What is shown stays until all of them are
+     * there, so that the page keeps its place, and also when they do not come.
+     */
+    async function readAgain(album: GuestAlbum): Promise<void> {
+      const mine = generation;
+      const shown = store.items().length;
+      const items: GuestItem[] = [];
+      let nextCursor: string | null = null;
+      try {
+        do {
+          const page = await api.page(secret, nextCursor);
+          if (mine !== generation) return;
+          items.push(...page.items);
+          nextCursor = page.nextCursor;
+        } while (nextCursor && items.length < shown);
+        patchState(store, { album, items, nextCursor, status: 'ready' });
+      } catch (error) {
+        if (mine === generation && isMissing(error)) failed(error);
+      } finally {
+        if (mine === generation) reading = false;
+      }
+    }
+
     return {
       open,
 
@@ -63,9 +87,8 @@ export const SharedAlbumStore = signalStore(
       },
 
       /**
-       * Reads the album anew, as far as it was read: something is no longer in it. What is shown
-       * stays until all of that is there, so that the page keeps its place. Says how the album is:
-       * `error` when it could not be asked.
+       * Reads the album anew: something is no longer in it. Says how it is as soon as that is known,
+       * `error` when it could not be asked; its photos are read after that (`readAgain`).
        */
       async refresh(): Promise<SharedAlbumStatus> {
         if (!store.album()) {
@@ -73,27 +96,18 @@ export const SharedAlbumStore = signalStore(
           return store.status();
         }
         const mine = ++generation;
-        const shown = store.items().length;
         reading = true;
         try {
-          const [album, first] = await Promise.all([api.album(secret), api.page(secret)]);
-          const items = [...first.items];
-          let nextCursor = first.nextCursor;
-          while (mine === generation && nextCursor && items.length < shown) {
-            const page = await api.page(secret, nextCursor);
-            items.push(...page.items);
-            nextCursor = page.nextCursor;
-          }
-          if (mine === generation) patchState(store, { album, items, nextCursor, status: 'ready' });
+          const album = await api.album(secret);
+          if (mine === generation) void readAgain(album);
+          return 'ready';
         } catch (error) {
-          if (mine === generation) {
-            if (!isMissing(error)) return 'error';
-            failed(error);
-          }
-        } finally {
-          if (mine === generation) reading = false;
+          if (mine !== generation) return store.status();
+          reading = false;
+          if (!isMissing(error)) return 'error';
+          failed(error);
+          return 'missing';
         }
-        return store.status();
       },
 
       async loadMore(): Promise<void> {

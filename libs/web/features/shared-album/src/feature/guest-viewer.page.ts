@@ -5,6 +5,7 @@ import {
   DestroyRef,
   type ElementRef,
   afterNextRender,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -45,6 +46,7 @@ import { GuestPictures } from './guest-pictures';
   // let clicks through: one not placed yet lies in the corner, over the button that closes, and on
   // a laptop with a touch screen it would take the tap.
   providers: [
+    GuestViewerStore,
     {
       provide: MAT_TOOLTIP_DEFAULT_OPTIONS,
       useValue: {
@@ -74,6 +76,8 @@ export class GuestViewerPage {
   private pending: 'previous' | 'next' | null = null;
   /** A step's navigation is under way: the store still holds the item being left. */
   private navigating = false;
+  /** On the way back to the album: another step back would leave it. */
+  private closing = false;
 
   protected readonly date = computed(() => {
     const takenAt = this.store.view()?.item.takenAt;
@@ -109,6 +113,13 @@ export class GuestViewerPage {
       setTimeout(() => document.querySelector<HTMLElement>(tile)?.focus());
     });
     afterNextRender(() => this.dialog()?.nativeElement.focus());
+    // A control that had the focus is gone (Next at the last photo): it stays in the viewer, or
+    // Tab would go to the tiles beneath.
+    afterRenderEffect(() => {
+      this.store.view();
+      this.store.status();
+      if (document.activeElement === document.body) this.dialog()?.nativeElement.focus();
+    });
   }
 
   /** Pages to the neighbour, if there is one. */
@@ -126,6 +137,8 @@ export class GuestViewerPage {
   }
 
   protected close(): void {
+    if (this.closing) return;
+    this.closing = true;
     if (this.fromTile) this.location.back();
     else void this.router.navigate(['/s', this.pictures.secret()]);
   }

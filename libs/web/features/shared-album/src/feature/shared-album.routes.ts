@@ -1,7 +1,7 @@
 import type { Routes } from '@angular/router';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { PICTURE_SOURCE } from '@swarm-keeper/web-ui';
-import { GuestViewerStore, SharedAlbumStore } from '../data-access';
+import { SharedAlbumStore } from '../data-access';
 import { GuestPictures } from './guest-pictures';
 
 /**
@@ -24,7 +24,6 @@ export const SHARED_ALBUM_ROUTES: Routes = [
       { path: '', pathMatch: 'full', children: [] },
       {
         path: 'photos/:id',
-        providers: [GuestViewerStore],
         loadComponent: () => import('./guest-viewer.page').then((m) => m.GuestViewerPage),
       },
       // Whatever a chat has glued to the address: the album, never the way to signing in.

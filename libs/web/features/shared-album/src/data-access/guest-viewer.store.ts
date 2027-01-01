@@ -15,7 +15,10 @@ interface GuestViewerState {
 
 const initial: GuestViewerState = { status: 'loading', view: null };
 
-/** The item of a shared album that the viewer shows, with its neighbours; provided on its route. */
+/**
+ * The item of a shared album that the viewer shows, with its neighbours. Provided by the viewer
+ * itself, not on its route: opened again, it knows nothing of what it showed before.
+ */
 export const GuestViewerStore = signalStore(
   withState(initial),
   withMethods((store, api = inject(GuestApi), album = inject(SharedAlbumStore)) => {

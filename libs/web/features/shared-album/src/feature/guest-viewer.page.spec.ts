@@ -19,12 +19,13 @@ const X = view('x', null, 'y', { takenAt: TAKEN });
 const Y = view('y', 'x', 'z', { takenAt: TAKEN });
 const Z = view('z', 'y', null, { takenAt: TAKEN });
 
-async function open(lang: 'en' | 'ru' = 'en', address = '/s/abc') {
+/** At `address`; `answered`: it is the album's, and the album has come. */
+async function open(lang: 'en' | 'ru' = 'en', address = '/s/abc', answered = true) {
   const r = await setup(lang, address);
   // The app's router listens to the browser's history from its first navigation on.
   const router = TestBed.inject(Router);
   router.setUpLocationChangeListener();
-  await r.open([X.item, Y.item, Z.item]);
+  if (answered) await r.open([X.item, Y.item, Z.item]);
   const answerItem = ({ item, ...rest }: GuestView) =>
     r.answer(`${LINK}/items/${item.id}`, { item, ...rest });
   const tile = (id: string) => r.host.querySelector<HTMLElement>(`a[data-id="${id}"]`);
@@ -144,6 +145,74 @@ describe('GuestViewerPage', () => {
     await vi.waitFor(() => expect(r.router.url).toBe('/elsewhere'));
   });
 
+  it('shows nothing of the photo that was open before', async () => {
+    const r = await open();
+    await r.openTile(X);
+    await r.key('Escape');
+    await vi.waitFor(() => expect(r.q('guest-viewer')).toBeNull());
+    r.tile('z')!.click();
+    await r.settle();
+    expect(r.router.url).toBe('/s/abc/photos/z');
+    expect(r.q('guest-viewer')).not.toBeNull();
+    for (const hook of ['viewer-photo', 'guest-date', 'guest-download', 'guest-next']) {
+      expect(r.q(hook), hook).toBeNull();
+    }
+    await r.answerItem(Z);
+    expect(r.src('viewer-photo')).toBe(`${LINK}/items/z/preview`);
+  });
+
+  it('closes once, however many times it is asked to', async () => {
+    const r = await open('en', '/elsewhere', false);
+    await r.harness.navigateByUrl('/s/abc');
+    await r.settle();
+    await r.open([X.item, Y.item, Z.item]);
+    await r.openTile(X);
+    const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    escape();
+    escape();
+    r.q('guest-close')!.click();
+    await vi.waitFor(() => expect(r.q('guest-viewer')).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await r.settle();
+    expect(r.router.url).toBe('/s/abc');
+    // The next one closes as well.
+    await r.openTile(Y);
+    await r.key('Escape');
+    await vi.waitFor(() => expect(r.router.url).toBe('/s/abc'));
+  });
+
+  it('keeps the focus when the control that had it goes away', async () => {
+    const r = await open();
+    await r.openTile(X);
+    const next = r.q('guest-next')!;
+    next.focus();
+    next.click();
+    await r.settle();
+    await r.answerItem(Y);
+    // Still there, and left alone.
+    expect(document.activeElement).toBe(r.q('guest-next'));
+    await r.click('guest-next');
+    await r.answerItem(Z);
+    expect(r.q('guest-next')).toBeNull();
+    expect(document.activeElement).toBe(r.q('guest-viewer'));
+
+    r.q('guest-previous')!.focus();
+    await r.click('guest-previous');
+    await r.refuse(`${LINK}/items/y`, 0);
+    expect(r.q('guest-error')).not.toBeNull();
+    expect(document.activeElement).toBe(r.q('guest-viewer'));
+    r.q('guest-retry')!.focus();
+    await r.click('guest-retry');
+    expect(document.activeElement).toBe(r.q('guest-viewer'));
+    await r.answerItem(Y);
+    r.q('guest-download')!.focus();
+    await r.key('ArrowLeft');
+    await r.refuse(`${LINK}/items/x`, 404);
+    await r.answer(LINK, aGuestAlbum());
+    expect(r.q('guest-gone')).not.toBeNull();
+    expect(document.activeElement).toBe(r.q('guest-viewer'));
+  });
+
   it('opens from its address alone', async () => {
     const r = await open('en', '/s/abc/photos/y');
     await r.answerItem(Y);
@@ -214,11 +283,14 @@ describe('GuestViewerPage', () => {
     await r.openTile(X);
     await r.key('ArrowRight');
     await r.refuse(`${LINK}/items/y`, 404);
-    await r.open([X.item, Z.item], aGuestAlbum({ count: 2 }));
+    await r.answer(LINK, aGuestAlbum({ count: 2 }));
+    // Said at once: the tiles beneath are read meanwhile.
+    expect(r.tile('y')).not.toBeNull();
     expect(r.q('guest-gone')!.textContent).toContain('This photo is no longer here');
     for (const hook of ['viewer-photo', 'guest-download', 'guest-date', 'guest-next']) {
       expect(r.q(hook), hook).toBeNull();
     }
+    await r.answer(`${LINK}/items`, { items: [X.item, Z.item], nextCursor: null });
     expect(r.tile('y')).toBeNull();
     expect(r.q('count')!.textContent).toBe('2 photos and videos');
     await r.click('guest-to-album');
@@ -231,7 +303,6 @@ describe('GuestViewerPage', () => {
     await r.openTile(X);
     await r.key('ArrowRight');
     await r.refuse(`${LINK}/items/y`, 404);
-    r.http.expectOne(`${LINK}/items`);
     await r.refuse(LINK, 404);
     expect(r.q('not-available')!.textContent).toContain('This album is not available');
     expect(r.q('guest-viewer')).toBeNull();
@@ -249,7 +320,6 @@ describe('GuestViewerPage', () => {
     expect(r.q('guest-error')).toBeNull();
     // Gone or not: the album could not be asked.
     await r.refuse(`${LINK}/items/x`, 404);
-    r.http.expectOne(`${LINK}/items`);
     await r.refuse(LINK, 0);
     expect(r.q('guest-error')).not.toBeNull();
     expect(r.tile('x')).not.toBeNull();

@@ -23,6 +23,16 @@
   color: var(--on-viewer);
 }
 
+// The keyboard's place: a light line between dark bands, seen on the bar, where Material's tint
+// hardly is, and over any photo.
+.top button:focus-visible,
+.top a:focus-visible,
+.arrow:focus-visible {
+  outline: var(--focus-ring-width) solid var(--on-viewer);
+  outline-offset: var(--space-0);
+  box-shadow: 0 0 0 calc(var(--space-0) + 2 * var(--focus-ring-width)) var(--viewer-bg);
+}
+
 .date {
   flex: 1;
   min-inline-size: 0;
