@@ -283,13 +283,7 @@ describe('Show to friends', () => {
   );
 
   it('says how many friends do not see', async () => {
-    let r = await render({ link: aLink({ hidden: 2 }) });
-    await r.share();
-    expect(r.q('share-hidden')?.textContent?.trim()).toBe(
-      'Your private photos and videos friends do not see: 2',
-    );
-
-    r = await render({ album: { visibility: 'private' }, link: aLink({ hidden: 3 }) });
+    let r = await render({ album: { visibility: 'private' }, link: aLink({ hidden: 3 }) });
     await r.share();
     expect(r.q('share-hidden')?.textContent).toContain(
       "Relatives' photos and videos friends do not see: 3.",

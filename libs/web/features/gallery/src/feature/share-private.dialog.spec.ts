@@ -24,15 +24,15 @@ async function render(mode: 'add' | 'album') {
 }
 
 describe('SharePrivateDialog', () => {
-  it('stacks its three answers, the main one first and Cancel last, so long labels never overflow', async () => {
-    for (const mode of ['add', 'album'] as const) {
-      const el = await render(mode);
-      const stack = el.querySelector('[data-test="share-choices"]');
-      expect(stack?.classList).toContain('stack');
-      const order = [...stack!.querySelectorAll('button')].map((b) => b.dataset['test']);
-      expect(order).toEqual(['share-yes', 'share-keep', 'share-cancel']);
-      // Focus starts on Cancel, never on the answer that shows private photos: Enter is safe.
-      expect(el.querySelector('[cdkFocusInitial]')?.getAttribute('data-test')).toBe('share-cancel');
-    }
+  it.each([
+    ['add', 'Добавить'],
+    ['album', 'Показать семье'],
+  ] as const)('says what the family will see and has two answers: %s', async (mode, yes) => {
+    const el = await render(mode);
+    expect(el.querySelector('p')?.textContent?.trim()).toBe('Семья увидит 2 фото.');
+    const buttons = [...el.querySelectorAll('button')];
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Отмена', yes]);
+    // Focus starts on Cancel, never on the answer that shows private photos: Enter is safe.
+    expect(el.querySelector('[cdkFocusInitial]')).toBe(buttons[0]);
   });
 });

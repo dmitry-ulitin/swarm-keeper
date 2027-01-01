@@ -65,13 +65,15 @@ export class AddToAlbum {
         { albums, personal: this.auth.personal() },
       );
       if (!answer) return null;
-      const album =
-        'create' in answer
-          ? await this.api.create(answer.create)
-          : albums.find((a) => a.id === answer.albumId);
-      if (!album) return null;
-      const share = await this.askShare(album, items);
+      const fresh = 'create' in answer ? answer.create : null;
+      const chosen = 'create' in answer ? null : albums.find((a) => a.id === answer.albumId);
+      const visibility = (fresh ?? chosen)?.visibility;
+      if (!visibility) return null;
+      // Before a new album is made: cancelling leaves no empty one.
+      const share = await this.askShare(visibility, items);
       if (share === null) return null;
+      const album = fresh ? await this.api.create(fresh) : chosen;
+      if (!album) return null;
       const ids = items.map((item) => item.id);
       const shared: string[] = [];
       for (let i = 0; i < ids.length; i += MAX_IDS) {
@@ -100,17 +102,21 @@ export class AddToAlbum {
   }
 
   /**
-   * Whether to show the caller's private photos to the family; null when the question is
-   * cancelled. In a personal archive nothing is asked, and they stay as they are.
+   * Whether the caller's private photos become the family's, as all in a family album are; null
+   * when the question is cancelled. In a personal archive nothing is asked.
    */
-  private async askShare(album: Album, items: readonly AddItem[]): Promise<boolean | null> {
+  private async askShare(
+    visibility: Album['visibility'],
+    items: readonly AddItem[],
+  ): Promise<boolean | null> {
     const count = items.filter((item) => item.ownPrivate).length;
-    if (this.auth.personal() || album.visibility !== 'family' || count === 0) return false;
+    if (visibility !== 'family' || count === 0) return false;
+    if (this.auth.personal()) return true;
     const answer = await this.ask<SharePrivateDialog, SharePrivateData, SharePrivateResult>(
       SharePrivateDialog,
       { count, mode: 'add' },
     );
-    return answer === undefined ? null : answer === 'share';
+    return answer === 'share' ? true : null;
   }
 
   private ask<C, D, R>(component: ComponentType<C>, data: D): Promise<R | undefined> {

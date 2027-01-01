@@ -92,16 +92,16 @@ describe('AddToAlbum', () => {
     expect(api.add).not.toHaveBeenCalled();
   });
 
-  it('asks to share when the target is family and some are own private; keep sends share:false', async () => {
-    answers = [{ albumId: 'fam' }, 'keep'];
+  it('asks to share when the target is family and some are own private', async () => {
+    answers = [{ albumId: 'fam' }, 'share'];
     const result = await run([
       { id: 'p1', ownPrivate: true },
       { id: 'a', ownPrivate: false },
     ]);
     expect(dialog.mock.calls[1]?.[0]).toBe(SharePrivateDialog);
     expect(dialog.mock.calls[1]?.[1]).toEqual({ data: { count: 1, mode: 'add' } });
-    expect(api.add).toHaveBeenCalledWith('fam', ['p1', 'a'], false);
-    expect(result).toEqual({ albumId: 'fam', shared: [], complete: true });
+    expect(api.add).toHaveBeenCalledWith('fam', ['p1', 'a'], true);
+    expect(result).toEqual({ albumId: 'fam', shared: ['p1'], complete: true });
   });
 
   it('share sends share:true and returns the ids made family', async () => {
@@ -115,6 +115,16 @@ describe('AddToAlbum', () => {
     answers = [{ albumId: 'fam' }, undefined];
     expect(await run([{ id: 'p1', ownPrivate: true }])).toBeNull();
     expect(api.add).not.toHaveBeenCalled();
+  });
+
+  it('asks before a new album is made, so that cancelling leaves no empty one', async () => {
+    const create = { title: 'Trip', visibility: 'family' as const };
+    answers = [{ create }, undefined, { create }, 'share'];
+    const items = [{ id: 'p1', ownPrivate: true }];
+    expect(await run(items)).toBeNull();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(await run(items)).toMatchObject({ albumId: 'new', shared: ['p1'] });
+    expect(api.create).toHaveBeenCalledExactlyOnceWith(create);
   });
 
   it('no question for a private album', async () => {
@@ -175,13 +185,17 @@ describe('AddToAlbum', () => {
     });
   });
 
-  it('in a personal archive private photos go into any album without a question', async () => {
+  it('in a personal archive nothing is asked, and a family album left there makes them the family’s', async () => {
     alone.set(true);
     answers = [{ albumId: 'fam' }];
     const outcome = await run([{ id: 'p1', ownPrivate: true }]);
     expect(dialog).toHaveBeenCalledTimes(1);
     expect(dialog.mock.calls[0]?.[1].data).toMatchObject({ personal: true });
-    expect(api.add).toHaveBeenCalledWith('fam', ['p1'], false);
-    expect(outcome).toEqual({ albumId: 'fam', shared: [], complete: true });
+    expect(api.add).toHaveBeenCalledWith('fam', ['p1'], true);
+    expect(outcome).toEqual({ albumId: 'fam', shared: ['p1'], complete: true });
+
+    answers = [{ albumId: 'mine' }];
+    await run([{ id: 'p1', ownPrivate: true }]);
+    expect(api.add).toHaveBeenLastCalledWith('mine', ['p1'], false);
   });
 });

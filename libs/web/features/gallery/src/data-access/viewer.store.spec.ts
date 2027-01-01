@@ -292,7 +292,7 @@ describe('ViewerStore', () => {
     await store.show('b');
     await settle();
     expect(await store.setVisibility('private')).toEqual(['b']);
-    expect(api.setVisibility).toHaveBeenCalledWith(['b'], 'private');
+    expect(api.setVisibility).toHaveBeenCalledWith(['b'], 'private', false);
     expect(store.details()?.visibility).toBe('private');
     await store.show('c');
     await settle();

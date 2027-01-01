@@ -37,6 +37,9 @@ export type DeleteResult = Schemas['DeleteResult'];
 export type RestoreResult = Schemas['RestoreResult'];
 export type VisibilityInput = Schemas['VisibilityInput'];
 export type VisibilityResult = Schemas['VisibilityResult'];
+export type FamilyAlbumsOfAssets = Schemas['FamilyAlbumsOfAssets'];
+/** An album of the family, and which of the photos asked about it holds. */
+export type HoldingAlbum = FamilyAlbumsOfAssets['albums'][number];
 export type FavoriteInput = Schemas['FavoriteInput'];
 export type FavoriteResult = Schemas['FavoriteResult'];
 export type KindInput = Schemas['KindInput'];

@@ -62,7 +62,11 @@ class FakeApi {
   );
   /** The server leaves alone what is already at the asked visibility. */
   setVisibility = vi.fn<
-    (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
+    (
+      ids: string[],
+      visibility: 'private' | 'family',
+      leaveAlbums?: boolean,
+    ) => Promise<{ changed: string[] }>
   >(async (ids) => ({ changed: ids.filter((id) => id !== 'already') }));
 
   setFavorite = vi.fn(async (ids: string[], favorite: boolean) => {
@@ -556,7 +560,11 @@ describe('TimelineStore', () => {
       ];
       const { store } = await opened('2024-03');
       const changed = await store.setVisibility(['a', 'already', 'not-loaded'], 'family');
-      expect(api.setVisibility).toHaveBeenCalledWith(['a', 'already', 'not-loaded'], 'family');
+      expect(api.setVisibility).toHaveBeenCalledWith(
+        ['a', 'already', 'not-loaded'],
+        'family',
+        false,
+      );
       expect(changed).toEqual(['a', 'not-loaded']);
       expect(store.items().map((i) => i.visibility)).toEqual(['family', 'family']);
     });
@@ -564,9 +572,9 @@ describe('TimelineStore', () => {
     it('setVisibility sends over 500 ids in chunks', async () => {
       const { store } = await opened('2024-03');
       const ids = Array.from({ length: 501 }, (_, i) => `id${i}`);
-      expect(await store.setVisibility(ids, 'private')).toHaveLength(501);
+      expect(await store.setVisibility(ids, 'private', true)).toHaveLength(501);
       expect(api.setVisibility).toHaveBeenCalledTimes(2);
-      expect(api.setVisibility.mock.calls[1]![0]).toEqual(['id500']);
+      expect(api.setVisibility.mock.calls[1]).toEqual([['id500'], 'private', true]);
     });
 
     it('selectionVisibility tells what the selection allows', async () => {

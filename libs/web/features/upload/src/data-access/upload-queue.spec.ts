@@ -54,7 +54,11 @@ class FakeApi implements UploadApi {
     async (ids) => ({ changed: ids }),
   );
   setVisibility = vi.fn<
-    (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
+    (
+      ids: string[],
+      visibility: 'private' | 'family',
+      leaveAlbums?: boolean,
+    ) => Promise<{ changed: string[] }>
   >(async (ids) => ({ changed: ids }));
   putPart = vi.fn(async (url: string, body: Blob, onProgress: (sent: number) => void) => {
     onProgress(body.size);
@@ -839,10 +843,10 @@ describe('UploadQueue', () => {
     await finish();
     expect(queue.items().map((i) => i.assetId)).toEqual(['asset-a', 'asset-b']);
     expect(await queue.shareLastRun()).toEqual(['asset-a', 'asset-b']);
-    expect(api.setVisibility).toHaveBeenCalledWith(['asset-a', 'asset-b'], 'family');
+    expect(api.setVisibility).toHaveBeenCalledWith(['asset-a', 'asset-b'], 'family', false);
     expect(queue.lastRun()?.shared).toBe(true);
     await queue.unshare(['asset-a', 'asset-b']);
-    expect(api.setVisibility).toHaveBeenLastCalledWith(['asset-a', 'asset-b'], 'private');
+    expect(api.setVisibility).toHaveBeenLastCalledWith(['asset-a', 'asset-b'], 'private', true);
     expect(queue.lastRun()?.shared).toBe(false);
   });
 

@@ -36,7 +36,13 @@ import {
   tokenPx,
 } from '@swarm-keeper/web-ui';
 import { firstValueFrom, map } from 'rxjs';
-import { type AlbumItem, type AlbumLink, AlbumLinkApi, AlbumStore } from '../data-access';
+import {
+  type AlbumItem,
+  type AlbumLink,
+  AlbumLinkApi,
+  AlbumStore,
+  type HoldingAlbum,
+} from '../data-access';
 import {
   AlbumFormDialog,
   type AlbumFormData,
@@ -53,6 +59,7 @@ import {
   type SharePrivateResult,
 } from '../ui';
 import { FavoriteStar } from './favorite-star';
+import { HidePhotos } from './hide-photos';
 import { PhotoPlacing } from './photo-placing';
 import { PhotoTagging } from './photo-tagging';
 import { TilePress } from './tile-press';
@@ -63,7 +70,8 @@ import { TilePress } from './tile-press';
  * t(gallery.trash.moved, gallery.trash.undo, gallery.trash.failed, gallery.trash.restoreFailed)
  * t(gallery.visibility.shared, gallery.visibility.hidden, gallery.visibility.failed)
  * t(gallery.selection.failed)
- * t(gallery.share.gone, gallery.share.failed, gallery.share.closedByPrivate)
+ * t(gallery.share.gone, gallery.share.failed)
+ * t(gallery.album.nowPrivate, gallery.album.stillSeen, gallery.album.linkClosed)
  */
 
 /** Snack-bars with an Undo stay this long (as on the timeline). */
@@ -112,6 +120,7 @@ export class AlbumPage {
   private readonly favorites = inject(FavoriteStar);
   private readonly tagging = inject(PhotoTagging);
   private readonly placing = inject(PhotoPlacing);
+  private readonly hider = inject(HidePhotos);
   private readonly links = inject(AlbumLinkApi);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -288,26 +297,28 @@ export class AlbumPage {
     await this.attempt(() => this.store.rename(answer.title));
   }
 
-  /** The server closes the link for friends with it: whoever did it is told. */
+  /** What the album's name does not tell: its photos stay the family's, and its link is closed. */
   protected async makePrivate(): Promise<void> {
-    const linked = this.store.album()?.linkOpen;
-    const made = await this.attempt(() => this.store.setVisibility('private', false));
-    if (made && linked) this.say(this.text('gallery.share.closedByPrivate'));
+    const album = this.store.album();
+    if (!(await this.attempt(() => this.store.setVisibility('private', false))) || !album) return;
+    const also = [
+      ...(album.count > 0 ? [this.text('gallery.album.stillSeen')] : []),
+      ...(album.linkOpen ? [this.text('gallery.album.linkClosed')] : []),
+    ];
+    if (also.length > 0) this.say([this.text('gallery.album.nowPrivate'), ...also].join(' '));
   }
 
-  /** Asks first when the album holds the caller's private photos. */
+  /** Asks first when the album holds the caller's private photos: the family will see them. */
   protected async makeFamily(): Promise<void> {
     const count = this.store.album()?.ownPrivateCount ?? 0;
-    let share = false;
     if (count > 0) {
       const answer = await this.ask<SharePrivateDialog, SharePrivateData, SharePrivateResult>(
         SharePrivateDialog,
         { count, mode: 'album' },
       );
-      if (!answer) return;
-      share = answer === 'share';
+      if (answer !== 'share') return;
     }
-    await this.attempt(() => this.store.setVisibility('family', share));
+    await this.attempt(() => this.store.setVisibility('family', count > 0));
   }
 
   /** The link is being read before its dialog opens: a second press does nothing. */
@@ -424,10 +435,12 @@ export class AlbumPage {
     const visibility = item.visibility === 'private' ? 'family' : 'private';
     this.locking.add(id);
     try {
-      const changed = await this.store.setPhotoVisibility(visibility, [id]);
+      const left = visibility === 'private' ? await this.hider.ask([id]) : [];
+      if (!left) return;
+      const changed = await this.store.setPhotoVisibility(visibility, [id], left.length > 0);
       // Changed elsewhere already: the tile was out of date.
       if (changed.length === 0) this.store.patchVisibility([id], visibility);
-      else this.offerUndo(changed, visibility);
+      else this.offerUndo(changed, visibility, left);
     } catch {
       this.say(this.text('gallery.visibility.failed'));
     } finally {
@@ -435,33 +448,59 @@ export class AlbumPage {
     }
   }
 
-  /** Shows the selected photos to the family or makes them private, with an Undo. */
+  /** Who sees the selection is being changed: the button pressed again would ask twice. */
+  private changing = false;
+
+  /** Shows the selection to the family or makes it private, with an Undo for what changed. */
   protected async changeVisibility(visibility: 'private' | 'family'): Promise<void> {
-    let changed: string[];
+    if (this.changing) return;
+    this.changing = true;
+    const ids = [...this.store.selected()];
     try {
-      changed = await this.store.setPhotoVisibility(visibility);
+      const left = visibility === 'private' ? await this.hider.ask(ids) : [];
+      if (!left) return;
+      const changed = await this.store.setPhotoVisibility(visibility, ids, left.length > 0);
+      this.store.clearSelection();
+      if (changed.length > 0) this.offerUndo(changed, visibility, left);
     } catch {
       this.say(this.text('gallery.visibility.failed'));
-      return;
+    } finally {
+      this.changing = false;
     }
-    this.store.clearSelection();
-    if (changed.length > 0) this.offerUndo(changed, visibility);
   }
 
-  /** Says who sees the photos now, with an Undo. */
-  private offerUndo(changed: readonly string[], visibility: 'private' | 'family'): void {
+  /**
+   * Says who sees the photos now, with an Undo; without one when the photos have `left` albums the
+   * person could not put them back into.
+   */
+  private offerUndo(
+    changed: readonly string[],
+    visibility: 'private' | 'family',
+    left: readonly HoldingAlbum[],
+  ): void {
     const key = visibility === 'family' ? 'gallery.visibility.shared' : 'gallery.visibility.hidden';
+    const undo = this.hider.canPutBack(left) ? this.text('gallery.trash.undo') : undefined;
     this.snackBar
-      .open(this.text(key, { count: changed.length }), this.text('gallery.trash.undo'), {
-        duration: UNDO_MS,
-      })
+      .open(this.text(key, { count: changed.length }), undo, { duration: UNDO_MS })
       .onAction()
       .subscribe(() => {
-        const back = visibility === 'family' ? 'private' : 'family';
-        this.store
-          .setPhotoVisibility(back, changed)
-          .catch(() => this.say(this.text('gallery.visibility.failed')));
+        const undone =
+          visibility === 'family' ? this.hideAgain(changed) : this.showAgain(changed, left);
+        undone.catch(() => this.say(this.text('gallery.visibility.failed')));
       });
+  }
+
+  /** They were private a moment ago: nothing is asked, should somebody have put them into an album. */
+  private async hideAgain(ids: readonly string[]): Promise<void> {
+    await this.store.setPhotoVisibility('private', ids, true);
+  }
+
+  private async showAgain(ids: readonly string[], left: readonly HoldingAlbum[]): Promise<void> {
+    await this.store.setPhotoVisibility('family', ids, false);
+    if (left.length === 0) return;
+    await this.hider.putBack(left, ids);
+    // They may have come back into this very album.
+    await this.store.reload();
   }
 
   /** Runs an album change; a failure says why. Returns whether it worked. */

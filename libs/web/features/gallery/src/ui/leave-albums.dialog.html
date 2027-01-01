@@ -1,0 +1,28 @@
+<h2 mat-dialog-title>{{ 'gallery.leave.title' | transloco }}</h2>
+<mat-dialog-content>
+  <p>
+    {{
+      (data.titles.length === 1
+        ? 'gallery.leave.one'
+        : more > 0
+          ? 'gallery.leave.more'
+          : 'gallery.leave.many'
+      ) | transloco: { count: data.count, title: data.titles[0], titles, more }
+    }}
+  </p>
+</mat-dialog-content>
+<!-- Focus starts on Cancel: the albums may be other people's. -->
+<mat-dialog-actions align="end">
+  <button
+    matButton="text"
+    type="button"
+    data-test="leave-cancel"
+    cdkFocusInitial
+    [mat-dialog-close]="false"
+  >
+    {{ 'gallery.leave.cancel' | transloco }}
+  </button>
+  <button matButton="filled" type="button" data-test="leave-yes" [mat-dialog-close]="true">
+    {{ 'gallery.leave.hide' | transloco }}
+  </button>
+</mat-dialog-actions>

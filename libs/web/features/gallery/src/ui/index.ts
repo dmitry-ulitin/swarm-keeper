@@ -18,6 +18,7 @@ export { PeriodCard, type PeriodCover } from './period-card';
 export { TimelineScale } from './timeline-scale';
 export { InfoPanel, type PanelDetails } from './info-panel';
 export { FaceFrames, type FrameFace } from './face-frames';
+export { LeaveAlbumsDialog, type LeaveAlbumsData } from './leave-albums.dialog';
 export { LeaveDescriptionDialog } from './leave-description.dialog';
 export { PhotoDescription } from './photo-description';
 export { PhotoPeople } from './photo-people';

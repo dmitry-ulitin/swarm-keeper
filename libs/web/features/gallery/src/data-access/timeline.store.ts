@@ -604,13 +604,18 @@ export const TimelineStore = signalStore(
 
       /**
        * Changes who sees `ids`, at most MAX_IDS per request, and returns the ids that changed.
+       * `leaveAlbums`: the person knows that they leave the family albums.
        * A failed request rethrows; what earlier requests changed is patched first.
        */
-      async setVisibility(ids: readonly string[], visibility: Visibility): Promise<string[]> {
+      async setVisibility(
+        ids: readonly string[],
+        visibility: Visibility,
+        leaveAlbums = false,
+      ): Promise<string[]> {
         const changed: string[] = [];
         try {
           const someGone = await sendAll(ids, async (part) => {
-            changed.push(...(await api.setVisibility(part, visibility)).changed);
+            changed.push(...(await api.setVisibility(part, visibility, leaveAlbums)).changed);
           });
           if (someGone) void refreshSummary();
         } finally {

@@ -331,13 +331,19 @@
     "create": "Create",
     "save": "Save"
   },
+  "leave": {
+    "title": "Make private?",
+    "one": "{count, plural, =1 {The photo} one {# photo} other {# photos}} will disappear from the album «{title}».",
+    "many": "{count, plural, =1 {The photo} one {# photo} other {# photos}} will disappear from the albums {titles}.",
+    "more": "{count, plural, =1 {The photo} one {# photo} other {# photos}} will disappear from the albums {titles} and {more} more.",
+    "hide": "Make private",
+    "cancel": "Cancel"
+  },
   "share": {
     "title": "Show to family?",
-    "text": "{count, plural, one {# photo is visible only to you. Show it to the family?} other {# photos are visible only to you. Show them to the family?}}",
+    "text": "{count, plural, one {The family will see # photo.} other {The family will see # photos.}}",
     "cancel": "Cancel",
-    "addKeep": "Add, keep private",
-    "addShare": "Show and add",
-    "albumKeep": "Keep private",
+    "add": "Add",
     "albumShare": "Show to family",
     "action": "Show to friends",
     "what": "Anyone with the link can view this album and download its originals without signing in, also what is added later.",
@@ -347,7 +353,6 @@
     "openTitle": "The album is open by link",
     "copy": "Copy",
     "copied": "Link copied",
-    "hiddenOwn": "Your private photos and videos friends do not see: {count}",
     "hiddenRelatives": "Relatives' photos and videos friends do not see: {count}. To show them, make the album a family one.",
     "opened": "Opened {date}, {name}",
     "openedOn": "Opened {date}",
@@ -356,7 +361,6 @@
     "done": "Done",
     "replaceAsk": "The old link will stop working. Friends will need the new one.",
     "mark": "Open by link",
-    "closedByPrivate": "The album is private now. The link for friends was closed.",
     "gone": "The link was closed meanwhile.",
     "failed": "Couldn't change the link. Try again",
     "link": "Link"
@@ -387,7 +391,10 @@
     "failed": "Could not change the album. Try again",
     "othersPhotos": "Other people added photos to this album, so it stays with the family",
     "coverChanged": "Cover changed",
-    "download": "Download album"
+    "download": "Download album",
+    "nowPrivate": "The album is private now.",
+    "stillSeen": "The family still sees its photos.",
+    "linkClosed": "The link for friends was closed."
   },
   "addToAlbum": {
     "title": "Add to album",

@@ -32,7 +32,8 @@ import {
   ViewerApi,
   ViewerStore,
 } from '../data-access';
-import { FEATURE, FakeTurns, UI, fileLoader, literalText } from './testing';
+import { HidePhotos } from './hide-photos';
+import { FEATURE, FakeHider, FakeTurns, UI, fileLoader, literalText } from './testing';
 import { ViewerPage } from './viewer.page';
 
 @Component({ template: '' })
@@ -203,6 +204,7 @@ async function open(o: Options = {}, url = '/photos/a') {
       { provide: ViewerApi, useValue: api },
       { provide: PictureTurns, useValue: turns },
       { provide: TimelineApi, useValue: api },
+      { provide: HidePhotos, useValue: new FakeHider() },
       { provide: PRELOAD, useValue: () => undefined },
       { provide: FacesApi, useValue: server },
       { provide: PeopleApi, useValue: { list: vi.fn(async () => ({ people: server.people })) } },

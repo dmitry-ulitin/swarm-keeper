@@ -54,10 +54,17 @@ export class ViewerApi {
     return firstValueFrom(this.http.post<DeleteResult>('/api/v1/assets/delete', { ids }));
   }
 
-  setVisibility(ids: string[], visibility: AssetDetails['visibility']): Promise<VisibilityResult> {
-    return firstValueFrom(
-      this.http.post<VisibilityResult>('/api/v1/assets/visibility', { ids, visibility }),
-    );
+  /**
+   * Changes who sees the caller's own assets: all of them, or none (at most 500 ids). Photos that
+   * would leave family albums are refused, unless `leaveAlbums`.
+   */
+  setVisibility(
+    ids: string[],
+    visibility: AssetDetails['visibility'],
+    leaveAlbums: boolean,
+  ): Promise<VisibilityResult> {
+    const body = { ids, visibility, ...(leaveAlbums && { leaveAlbums }) };
+    return firstValueFrom(this.http.post<VisibilityResult>('/api/v1/assets/visibility', body));
   }
 
   restoreAssets(ids: string[]): Promise<RestoreResult> {

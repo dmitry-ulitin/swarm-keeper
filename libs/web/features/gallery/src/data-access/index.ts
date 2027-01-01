@@ -56,6 +56,7 @@ export type {
   AlbumNeighbors,
   AssetDetails,
   AssetNeighbors,
+  HoldingAlbum,
   Person,
   PhotoFace,
   PhotoFaces,
