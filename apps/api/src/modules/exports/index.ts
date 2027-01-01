@@ -6,7 +6,9 @@ export {
   EXPORT_MAX_BYTES,
   EXPORT_MAX_ITEMS,
   EXPORT_RETRY,
+  EXPORT_STUCK_DAYS,
   EXPORT_URL_SECONDS,
+  exportKey,
   isLarge,
 } from './export-limits.js';
 export { EntryNames, cleanName, entryTime, exportFileName } from './zip-entries.js';
