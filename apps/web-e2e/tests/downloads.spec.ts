@@ -72,7 +72,7 @@ test('a whole album downloads as originals', async ({ browser, lang }, info) => 
   await page.locator(hook('add-new')).click();
   await page.locator(hook('add-new-title')).fill(`Trip ${tag}`);
   await page.locator(hook('add-create')).click();
-  await page.locator(hook('share-keep')).click();
+  await page.locator(hook('share-yes')).click();
   await page.getByRole('button', { name: t(gallery, 'addToAlbum.open') }).click();
   await expect(page.locator(hook('photo-link'))).toHaveCount(2);
 

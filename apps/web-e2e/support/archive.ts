@@ -43,6 +43,12 @@ export async function readyTiles(page: Page, names: string[]): Promise<void> {
   }).toPass({ timeout: 60_000 });
 }
 
+/** Presses the lock on a tile: an open one is there only under the mouse. */
+export async function pressLock(page: Page, name: string): Promise<void> {
+  await tile(page, name).hover();
+  await tile(page, name).locator(hook('tile-lock')).click();
+}
+
 /** Selects the tiles of `names`: the first by its ring, the others by a click. */
 export async function select(page: Page, names: string[]): Promise<void> {
   await tile(page, names[0]!).hover();
