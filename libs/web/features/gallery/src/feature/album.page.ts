@@ -113,6 +113,7 @@ export class AlbumPage {
   private readonly tagging = inject(PhotoTagging);
   private readonly placing = inject(PhotoPlacing);
   private readonly links = inject(AlbumLinkApi);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly lang = this.appearance.lang;
   /** Nobody else is in the family: nothing here speaks of private and family. */
@@ -220,7 +221,7 @@ export class AlbumPage {
       items: this.store.items,
       loadMore: () => this.store.loadMore(),
     });
-    const destroyRef = inject(DestroyRef);
+    const destroyRef = this.destroyRef;
     // The store belongs to the route and outlives the page.
     destroyRef.onDestroy(() => this.store.stopGathering());
     afterNextRender(() => {
@@ -309,6 +310,11 @@ export class AlbumPage {
   /** The link is being read before its dialog opens: a second press does nothing. */
   private sharing = false;
 
+  /** The album's page is no longer what is looked at: gone, on another album, or under a photo. */
+  private left(albumId: string): boolean {
+    return this.destroyRef.destroyed || this.albumId() !== albumId || !!this.outlet()?.isActivated;
+  }
+
   /** The link to friends; afterwards the album says what became of it. */
   protected async shareAlbum(): Promise<void> {
     const album = this.store.album();
@@ -317,6 +323,7 @@ export class AlbumPage {
     try {
       let link: AlbumLink | null = null;
       if (album.linkOpen) link = await this.links.get(album.id);
+      if (this.left(album.id)) return;
       await this.ask<ShareAlbumDialog, ShareAlbumData, void>(ShareAlbumDialog, {
         visibility: album.visibility,
         personal: this.personal(),
@@ -329,6 +336,7 @@ export class AlbumPage {
         },
       });
     } catch (error) {
+      if (this.left(album.id)) return;
       const gone = errorCode(error) === 'LINK_NOT_FOUND';
       this.say(this.text(gone ? 'gallery.share.gone' : 'gallery.share.failed'));
     } finally {

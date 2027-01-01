@@ -356,7 +356,8 @@
     "replaceAsk": "The old link will stop working. Friends will need the new one.",
     "mark": "Open by link",
     "gone": "The link was closed meanwhile.",
-    "failed": "Couldn't change the link. Try again"
+    "failed": "Couldn't change the link. Try again",
+    "link": "Link"
   },
   "album": {
     "back": "Back to albums",

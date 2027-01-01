@@ -60,13 +60,10 @@ input {
   line-height: var(--fa-lh-caption);
 }
 
-// Three long labels take two rows on a phone: spaced by the gap, not by Material's start margin.
+// Three long labels take two rows on a phone. In a row Material's start margin keeps them apart;
+// between the rows the gap is as wide.
 mat-dialog-actions {
-  gap: var(--space-2);
-
-  > button {
-    margin-inline: 0;
-  }
+  row-gap: var(--space-2);
 }
 
 .danger {

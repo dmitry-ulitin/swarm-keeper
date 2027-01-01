@@ -1,6 +1,4 @@
-<h2 mat-dialog-title>
-  {{ (link() ? 'gallery.share.openTitle' : 'gallery.share.action') | transloco }}
-</h2>
+<h2 mat-dialog-title>{{ title() | transloco }}</h2>
 <mat-dialog-content>
   @if (asking()) {
     <p>{{ 'gallery.share.replaceAsk' | transloco }}</p>
@@ -13,7 +11,7 @@
             matInput
             readonly
             data-test="share-url"
-            [attr.aria-label]="'gallery.share.openTitle' | transloco"
+            [attr.aria-label]="'gallery.share.link' | transloco"
             [value]="url"
             (focus)="field.select()"
           />
@@ -59,7 +57,14 @@
 </mat-dialog-content>
 <mat-dialog-actions align="end">
   @if (asking()) {
-    <button matButton="text" type="button" data-test="share-keep" (click)="keep()">
+    <button
+      matButton="text"
+      type="button"
+      data-test="share-keep"
+      disabledInteractive
+      [disabled]="busy()"
+      (click)="keep()"
+    >
       {{ 'gallery.share.cancel' | transloco }}
     </button>
     <button

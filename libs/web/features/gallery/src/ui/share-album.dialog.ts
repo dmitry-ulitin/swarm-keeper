@@ -71,6 +71,10 @@ export class ShareAlbumDialog {
   protected readonly busy = signal(false);
   protected readonly problem = signal<'gone' | 'failed' | null>(null);
   protected readonly copied = signal(false);
+  /** Keys for the title: t(gallery.share.openTitle, gallery.share.action) */
+  protected readonly title = computed(() =>
+    this.link() ? 'gallery.share.openTitle' : 'gallery.share.action',
+  );
   protected readonly opened = computed(() => {
     const link = this.link();
     return link && formatInstant(link.openedAt, this.transloco.getActiveLang());
@@ -87,7 +91,9 @@ export class ShareAlbumDialog {
     this.lead('share-keep');
   }
 
+  /** While the link is being replaced the old one is not to be shown: it may be dead already. */
   protected keep(): void {
+    if (this.busy()) return;
     this.problem.set(null);
     this.asking.set(false);
     this.lead('share-replace');

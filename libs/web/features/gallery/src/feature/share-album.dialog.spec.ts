@@ -1,8 +1,8 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { AppearanceService, AuthService, provideWebCore } from '@swarm-keeper/web-core';
@@ -34,6 +34,9 @@ const aLink = (change: Partial<AlbumLink> = {}): AlbumLink => ({
 
 const linkNotFound = () =>
   new HttpErrorResponse({ status: 404, error: { code: 'LINK_NOT_FOUND', params: {} } });
+
+@Component({ template: '' })
+class Elsewhere {}
 
 /** The page over a server that keeps one link, or none. */
 async function render(
@@ -79,7 +82,14 @@ async function render(
       provideIcons(),
       fileLoader,
       provideTranslocoScope('gallery'),
-      provideRouter([{ path: 'albums/:albumId', component: AlbumPage }]),
+      provideRouter([
+        {
+          path: 'albums/:albumId',
+          component: AlbumPage,
+          children: [{ path: 'photos/:id', component: Elsewhere }],
+        },
+        { path: 'elsewhere', component: Elsewhere },
+      ]),
       { provide: AlbumStore, useValue: store },
       { provide: AlbumLinkApi, useValue: api },
       { provide: MatSnackBar, useValue: { open: snack } },
@@ -118,7 +128,11 @@ async function render(
     await settle();
   };
   const url = () => (q('share-url') as HTMLInputElement | null)?.value;
-  return { server, store, api, snack, q, click, share, dialog, closed, url, settle };
+  const go = async (path: string) => {
+    await TestBed.inject(Router).navigateByUrl(path);
+    await settle();
+  };
+  return { server, store, api, snack, q, click, share, dialog, closed, url, settle, go };
 }
 
 function clipboard(writeText: (text: string) => Promise<void>) {
@@ -171,7 +185,9 @@ describe('Show to friends', () => {
     await r.click('share-open');
     expect(r.api.open).toHaveBeenCalledWith('a');
     expect(r.url()).toBe(URL_1);
-    expect(r.dialog()!.textContent).toContain('The album is open by link');
+    expect(r.q('share-url')?.getAttribute('aria-label')).toBe('Link');
+    // No space before the title: Material's inline box would set its first line apart.
+    expect(r.dialog()!.querySelector('h2')!.textContent).toBe('The album is open by link');
     expect(r.dialog()!.textContent).toContain('Opened January 1, 2027, Dmitry');
 
     for (const o of [{ album: { visibility: 'private' as const } }, { personal: true }]) {
@@ -224,6 +240,47 @@ describe('Show to friends', () => {
     expect([field.selectionStart, field.selectionEnd]).toEqual([0, URL_1.length]);
     expect(r.dialog()!.textContent).not.toContain('Link copied');
   });
+
+  it('keeps the question until the replacing is answered', async () => {
+    const r = await render({ link: aLink() });
+    let answer!: (link: AlbumLink) => void;
+    r.api.replace.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await r.share();
+    await r.click('share-replace');
+    await r.click('share-replace');
+    expect(r.q('share-keep')?.getAttribute('aria-disabled')).toBe('true');
+    await r.click('share-keep');
+    expect(r.dialog()!.textContent).toContain('The old link will stop working.');
+    expect(r.url()).toBeUndefined();
+    answer(aLink({ url: URL_2 }));
+    await r.settle();
+    expect(r.url()).toBe(URL_2);
+  });
+
+  it('leaves the link as it was when the replacing is not wanted', async () => {
+    const r = await render({ link: aLink() });
+    await r.share();
+    await r.click('share-replace');
+    await r.click('share-keep');
+    expect(r.url()).toBe(URL_1);
+    expect(r.api.replace).not.toHaveBeenCalled();
+    expect(r.api.open).not.toHaveBeenCalled();
+    expect(r.api.close).not.toHaveBeenCalled();
+  });
+
+  it.each(['/elsewhere', '/albums/b', '/albums/a/photos/x'])(
+    'opens no dialog when the album is left for %s while its link is read',
+    async (path) => {
+      const r = await render({ link: aLink() });
+      let answer!: (link: AlbumLink) => void;
+      r.api.get.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      await r.share();
+      await r.go(path);
+      answer(aLink());
+      await r.settle();
+      expect(r.dialog()).toBeNull();
+    },
+  );
 
   it('says how many friends do not see', async () => {
     let r = await render({ link: aLink({ hidden: 2 }) });
