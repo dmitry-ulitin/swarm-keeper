@@ -108,6 +108,29 @@ describe('GuestViewerPage', () => {
     expect(r.src('viewer-photo')).toBe(`${LINK}/items/z/preview`);
   });
 
+  it('hears no keys while a dialog is open over it', async () => {
+    const r = await open();
+    await r.openTile(view('y', 'x', 'z'));
+    // Asked for before the viewer was opened, answered after: the dialog comes over it.
+    await r.click('download-album');
+    await r.answer(`${LINK}/zip`, { id: 'z1', status: 'queued', done: 0, total: 3, size: null });
+    const dialog = () => document.querySelector('mat-dialog-container');
+    await r.key('ArrowRight', dialog()!);
+    await r.key('ArrowLeft', dialog()!);
+    expect(r.router.url).toBe('/s/abc/photos/y');
+    dialog()!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }),
+    );
+    await r.settle();
+    expect(dialog()).toBeNull();
+    expect(r.router.url).toBe('/s/abc/photos/y');
+    expect(r.q('guest-viewer')).not.toBeNull();
+    // With the dialog gone the keys are the viewer's again.
+    await r.key('Escape');
+    await vi.waitFor(() => expect(r.router.url).toBe('/s/abc'));
+    r.http.verify();
+  });
+
   it('leaves the arrows to a video that has the focus', async () => {
     const r = await open();
     const video = { kind: 'video', video: { status: 'ready' } } as const;

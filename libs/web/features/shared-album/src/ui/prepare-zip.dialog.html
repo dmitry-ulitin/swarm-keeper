@@ -1,29 +1,34 @@
-<h2 mat-dialog-title>{{ 'shared-album.zip.title' | transloco }}</h2>
-<mat-dialog-content>
-  @if (failed()) {
-    <p class="failed" role="alert">{{ 'shared-album.zip.failed' | transloco }}</p>
-  } @else {
+<h2 mat-dialog-title>{{ title() | transloco }}</h2>
+@if (!failed()) {
+  <mat-dialog-content>
     <p class="text">{{ 'shared-album.zip.text' | transloco }}</p>
     <mat-progress-bar
       [mode]="building() ? 'determinate' : 'indeterminate'"
       [value]="percent()"
       [attr.aria-label]="'shared-album.zip.title' | transloco"
     />
-    <p class="progress" role="status" data-test="zip-progress">
+    <p class="progress" data-test="zip-progress">
       @if (building()) {
         {{ 'shared-album.zip.progress' | transloco: numbers() }}
       } @else {
         {{ 'shared-album.zip.queued' | transloco }}
       }
     </p>
-  }
-</mat-dialog-content>
+  </mat-dialog-content>
+}
+<p class="cdk-visually-hidden" role="status">{{ said() | transloco }}</p>
 <mat-dialog-actions align="end">
-  <button matButton="text" type="button" data-test="zip-cancel" mat-dialog-close>
+  <button #cancel matButton="text" type="button" data-test="zip-cancel" mat-dialog-close>
     {{ 'shared-album.zip.cancel' | transloco }}
   </button>
   @if (failed()) {
-    <button matButton="filled" type="button" data-test="zip-retry" (click)="data.retry()">
+    <!-- It goes away once pressed: the focus moves on first, or it would fall out of the dialog. -->
+    <button
+      matButton="filled"
+      type="button"
+      data-test="zip-retry"
+      (click)="cancel.focus(); data.retry()"
+    >
       {{ 'shared-album.zip.retry' | transloco }}
     </button>
   }

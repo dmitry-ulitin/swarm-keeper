@@ -18,6 +18,14 @@
   text-wrap: balance;
 }
 
+// The keyboard's place, over a picture or not: a light line between dark bands, as in the viewer.
+// Material's tint is hardly seen on a filled button.
+sk-album-cover button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--on-viewer);
+  outline-offset: var(--space-0);
+  box-shadow: 0 0 0 calc(var(--space-0) + 2 * var(--focus-ring-width)) var(--viewer-bg);
+}
+
 .photos {
   padding-block-start: var(--space-0);
 }

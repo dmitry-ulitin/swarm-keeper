@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MAT_TOOLTIP_DEFAULT_OPTIONS, MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -63,6 +64,7 @@ export class GuestViewerPage {
   protected readonly store = inject(GuestViewerStore);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
+  private readonly dialogs = inject(MatDialog);
   private readonly pictures = inject(GuestPictures);
   private readonly lang = inject(AppearanceService).lang;
   private readonly id = toSignal(
@@ -149,6 +151,9 @@ export class GuestViewerPage {
 
   protected key(event: KeyboardEvent): void {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    // A dialog over the viewer has the keys. The Esc that closed it is marked as handled: by then
+    // it may no longer be among the open ones.
+    if (event.defaultPrevented || this.dialogs.openDialogs.length) return;
     const arrow = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
     if (!arrow && event.key !== 'Escape') return;
     // A focused video seeks with the arrows.

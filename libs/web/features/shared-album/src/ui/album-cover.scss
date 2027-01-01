@@ -36,6 +36,13 @@ img {
 
 .pictured {
   color: var(--on-viewer);
+
+  // A button put beside the title is light with dark text, as the viewer has them: the theme's
+  // fill can be as dark as the scrim over a light picture.
+  --mat-button-filled-container-color: var(--on-viewer);
+  --mat-button-filled-label-text-color: var(--viewer-bg);
+  --mat-button-filled-state-layer-color: var(--viewer-bg);
+  --mat-button-filled-ripple-color: color-mix(in srgb, var(--viewer-bg) 12%, transparent);
 }
 
 // Dark enough under all of the text for the small line to be read on a white picture, which

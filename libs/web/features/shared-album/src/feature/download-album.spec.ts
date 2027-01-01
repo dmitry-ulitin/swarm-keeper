@@ -64,6 +64,29 @@ describe('Download of a shared album', () => {
     expect(r.opened).toEqual([`${ZIP}/z1/file`]);
   });
 
+  it('announces changes of state, not every number', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const r = await page();
+    await r.press();
+    await r.answer(ZIP, aZip());
+    const live = () => [
+      ...dialog()!.querySelectorAll('[role="status"], [role="alert"], [aria-live]'),
+    ];
+    const said = () => live().map((one) => one.textContent!.trim());
+    expect(said()).toEqual(['Waiting in line…']);
+    for (const done of [30, 31]) {
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      await r.answer(`${ZIP}/z1`, aZip({ status: 'building', done }));
+      expect(inDialog('zip-progress')!.textContent!.trim()).toBe(`${done} of 48`);
+      expect(said()).toEqual(['Preparing the album']);
+    }
+    const bar = dialog()!.querySelector('[role="progressbar"]')!;
+    expect(bar.getAttribute('aria-label')).toBe('Preparing the album');
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    await r.answer(`${ZIP}/z1`, aZip({ status: 'failed' }));
+    expect(said()).toEqual(["Couldn't prepare the album"]);
+  });
+
   it('offers to try again when it failed', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const r = await page();
@@ -71,12 +94,16 @@ describe('Download of a shared album', () => {
     await r.answer(ZIP, aZip());
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await r.answer(`${ZIP}/z1`, aZip({ status: 'failed' }));
-    expect(dialog()!.textContent).toContain("Couldn't prepare the album");
-    expect(dialog()!.textContent).not.toContain('will start by itself');
-    expect(inDialog('zip-progress')).toBeNull();
+    // The title says it, once on the screen, with no space before it.
+    expect(dialog()!.querySelector('h2')!.textContent).toBe("Couldn't prepare the album");
+    expect(dialog()!.querySelector('mat-dialog-content')).toBeNull();
+    inDialog('zip-retry')!.focus();
     inDialog('zip-retry')!.click();
     await r.settle();
     expect(inDialog('zip-retry')).toBeNull();
+    // Its button is gone: the focus stays in the dialog.
+    expect(document.activeElement).toBe(inDialog('zip-cancel'));
+    expect(dialog()!.querySelector('h2')!.textContent).toBe('Preparing the album');
     await r.answer(ZIP, aZip({ id: 'z2', status: 'ready' }));
     expect(dialog()).toBeNull();
     expect(r.opened).toEqual([`${ZIP}/z2/file`]);

@@ -13,6 +13,8 @@ export interface PrepareZipData {
   retry: () => void;
 }
 
+/** t(shared-album.zip.title, shared-album.zip.failed) */
+
 /** Shown while the ZIP of the whole album is being made. Closing it only stops the waiting. */
 @Component({
   selector: 'sk-prepare-zip-dialog',
@@ -28,6 +30,13 @@ export class PrepareZipDialog {
 
   protected readonly failed = computed(() => this.data.state() === 'failed');
   protected readonly building = computed(() => this.data.state() === 'building');
+  protected readonly title = computed(() =>
+    this.failed() ? 'shared-album.zip.failed' : 'shared-album.zip.title',
+  );
+  /** What a screen reader is told: it changes with the state, never with the progress. */
+  protected readonly said = computed(() =>
+    this.building() || this.failed() ? this.title() : 'shared-album.zip.queued',
+  );
   protected readonly percent = computed(() => {
     const { done, total } = this.data.progress();
     return total ? Math.round((100 * done) / total) : 0;
