@@ -26,7 +26,7 @@ import { ConfirmAlbumDeleteDialog, ConfirmTrashDialog, SharePrivateDialog } from
 import { AlbumPage } from './album.page';
 import { PhotoPlacing } from './photo-placing';
 import { PhotoTagging } from './photo-tagging';
-import { FEATURE, UI, anAlbum, fileLoader, literalText, tile } from './testing';
+import { FEATURE, UI, anAlbum, fileLoader, literalText, spoken, tile } from './testing';
 
 const item = (id: string, change: Partial<AlbumItem> = {}): AlbumItem => ({
   ...tile(id, '2024-07-01T10:00:00.000'),
@@ -197,7 +197,7 @@ describe('AlbumPage', () => {
     [true, 'Private album'],
   ])('marks a private album with a lock; open by link: %s', async (linkOpen, label) => {
     const { q } = await render({ album: anAlbum('a', { visibility: 'private', linkOpen }) });
-    expect(q('album-private')?.getAttribute('aria-label')).toBe(label);
+    expect(spoken(q('album-private'))).toBe(label);
     expect(q('album-link-open') !== null).toBe(linkOpen);
   });
 

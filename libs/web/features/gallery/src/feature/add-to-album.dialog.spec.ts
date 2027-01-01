@@ -6,7 +6,7 @@ import { provideIcons } from '@swarm-keeper/web-ui';
 import { describe, expect, it, vi } from 'vitest';
 import type { Album } from '../data-access';
 import { AddToAlbumDialog } from '../ui';
-import { UI, anAlbum, fileLoader, literalText } from './testing';
+import { UI, anAlbum, fileLoader, literalText, spoken } from './testing';
 
 async function render(albums: Album[], personal = false) {
   TestBed.resetTestingModule();
@@ -54,6 +54,20 @@ describe('AddToAlbumDialog', () => {
     expect(options[1]?.querySelector('[data-test="album-private"]')).not.toBeNull();
     options[1]!.click();
     expect(close).toHaveBeenCalledWith({ albumId: 'b' });
+  });
+
+  it('says whether only you see a private album, or friends too by a link', async () => {
+    const { el } = await render([
+      anAlbum('a', { visibility: 'private' }),
+      anAlbum('b', { visibility: 'private', linkOpen: true }),
+      anAlbum('c', { linkOpen: true }),
+    ]);
+    const options = [...el.querySelectorAll('[data-test="add-album-option"]')];
+    expect(options.map((o) => spoken(o.querySelector('[data-test="album-private"]')))).toEqual([
+      'Only you see this album',
+      'Private album',
+      null,
+    ]);
   });
 
   it('with no albums says so and still offers a new one', async () => {

@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type Album, AlbumsStore } from '../data-access';
 import { AlbumFormDialog } from '../ui';
 import { AlbumsPage } from './albums.page';
-import { FEATURE, UI, anAlbum, fileLoader, literalText } from './testing';
+import { FEATURE, UI, anAlbum, fileLoader, literalText, spoken } from './testing';
 
 async function render(
   o: {
@@ -88,10 +88,7 @@ describe('AlbumsPage', () => {
       ],
     });
     const locks = [...el.querySelectorAll('[data-test="album-private"]')];
-    expect(locks.map((lock) => lock.getAttribute('aria-label'))).toEqual([
-      'Only you see this album',
-      'Private album',
-    ]);
+    expect(locks.map(spoken)).toEqual(['Only you see this album', 'Private album']);
   });
 
   it('shows the empty state with New album for a member, without it for a viewer', async () => {

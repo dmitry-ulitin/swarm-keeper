@@ -108,7 +108,8 @@ test('a member gathers photos into an album, picks a cover, shares and deletes i
   await b.goto('/albums');
   await expect(card(b, title)).toHaveCount(1);
   await albumMenu(a, 'album-make-private');
-  await expect(a.locator(hook('album-private'))).toBeVisible();
+  const lock = a.getByRole('img', { name: t(text(lang, 'gallery'), 'albums.private') });
+  await expect(lock).toBeVisible();
   await expect(async () => {
     await b.goto('/albums');
     await expect(card(b, title)).toHaveCount(0);

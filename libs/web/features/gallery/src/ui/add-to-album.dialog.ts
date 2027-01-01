@@ -20,6 +20,8 @@ export interface AddToAlbumOption {
   coverAssetId: string | null;
   coverPictureVersion: number;
   count: number;
+  /** Friends see it by a link. */
+  linkOpen: boolean;
 }
 
 export interface AddToAlbumData {
