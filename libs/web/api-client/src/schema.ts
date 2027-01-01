@@ -1135,6 +1135,125 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/links/{secret}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The album of a link */
+    get: operations['getSharedAlbum'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/links/{secret}/items': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The photos and videos of a shared album, oldest first */
+    get: operations['listSharedItems'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/links/{secret}/items/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One item of a shared album and its neighbours */
+    get: operations['getSharedItem'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/links/{secret}/items/{id}/file': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Redirects to a presigned download of the file shown */
+    get: operations['getSharedItemFile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/links/{secret}/items/{id}/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Redirects to a presigned WebP preview */
+    get: operations['getSharedItemPreview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/links/{secret}/items/{id}/thumb': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Redirects to a presigned WebP thumbnail */
+    get: operations['getSharedItemThumb'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/links/{secret}/items/{id}/video': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Redirects to a presigned MP4 rendition of a video */
+    get: operations['getSharedItemVideo'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/map/circles': {
     parameters: {
       query?: never;
@@ -2184,6 +2303,59 @@ export interface components {
     GroupFacePage: {
       faces: components['schemas']['FaceRef'][];
       nextCursor: string | null;
+    };
+    GuestAlbum: {
+      count: number;
+      cover: {
+        /** Format: uuid */
+        id: string;
+        /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+        pictureVersion: number;
+      } | null;
+      /**
+       * Format: date
+       * @description First day of capture; items without one are left out
+       */
+      firstDay: string | null;
+      /** Format: date */
+      lastDay: string | null;
+      title: string;
+      /** @description Too large to download as one ZIP */
+      tooLarge: boolean;
+    };
+    GuestItem: {
+      durationMs: number | null;
+      height: number | null;
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      kind: 'photo' | 'video';
+      /** @description Changes with the picture shown: add it to the URLs of its previews as `v` */
+      pictureVersion: number;
+      /** @enum {string} */
+      status: 'processing' | 'ready' | 'failed';
+      takenAt: {
+        /** @description Wall-clock time as shot, without a zone */
+        local: string;
+        /** @description Minutes, when the file states them */
+        offset: number | null;
+      } | null;
+      video: {
+        /** @enum {string} */
+        status: 'processing' | 'ready' | 'failed';
+      } | null;
+      width: number | null;
+    };
+    GuestPage: {
+      items: components['schemas']['GuestItem'][];
+      nextCursor: string | null;
+    };
+    GuestView: {
+      item: components['schemas']['GuestItem'];
+      /** Format: uuid */
+      next: string | null;
+      /** Format: uuid */
+      previous: string | null;
     };
     IdsInput: {
       ids: string[];
@@ -5989,6 +6161,240 @@ export interface operations {
         content: {
           'application/json': components['schemas']['InvitationView'];
         };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getSharedAlbum: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        secret: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestAlbum'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  listSharedItems: {
+    parameters: {
+      query?: {
+        limit?: number;
+        cursor?: string;
+      };
+      header?: never;
+      path: {
+        secret: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestPage'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getSharedItem: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        secret: string;
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestView'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getSharedItemFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        secret: string;
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to a presigned URL served as an attachment */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getSharedItemPreview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        secret: string;
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to a presigned image/webp URL */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getSharedItemThumb: {
+    parameters: {
+      query?: {
+        size?: '256' | '512';
+      };
+      header?: never;
+      path: {
+        secret: string;
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to a presigned image/webp URL */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error code with params */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getSharedItemVideo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        secret: string;
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to a presigned video/mp4 URL */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description An error code with params */
       404: {

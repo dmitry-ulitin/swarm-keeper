@@ -19,6 +19,14 @@ export { ExifToolHost } from './media/exiftool.provider.js';
 export { printJpeg } from './media/print-jpeg.js';
 export { type HeaderResponse, presignPicture, redirect } from './preview-redirect.js';
 export {
+  type AssetQuery,
+  derivativeUrl,
+  shownFileUrl,
+  videoState,
+  videoUrl,
+} from './previews.service.js';
+export type { DerivativeKind } from './media/derivatives.js';
+export {
   type Visibility,
   mayChangeVisibility,
   visibleAssets,
