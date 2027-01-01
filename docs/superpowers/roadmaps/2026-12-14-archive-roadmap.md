@@ -43,6 +43,7 @@ Each step gets its own design, plan, branch and PR, and ends with something that
 | A14 | Family tree | A13 | Kinship between people and a way to look at it |
 | A15 | Faces on photos | A13 | The archive finds faces and groups the ones that look alike, a group is named once, and photos are found by the people on them |
 | A16 | Albums for friends by a link | A7, A10a | A friend without an account opens a link, sees one album and downloads its originals; the family sees the mark, and the link is replaced or closed at any time |
+| A17 | Simpler rights | A6b, A7, A16 | A family album looks the same to the whole family, and a viewer hides and deletes what is their own |
 
 A1–A5 come before launch, in that order. A6–A9 come after launch; A6 goes first unless the family's feedback says otherwise. A5 waits for the home NAS (its design is written, not yet approved), so A6a went ahead of it on 2026-12-15; A6 was split into A6a, A6b and A6c.
 
@@ -267,6 +268,11 @@ Split into A8a and A8b. Went ahead of A5 on 2026-12-18, like A6 and A7.
 - **Settled** (design `docs/superpowers/specs/2027-01-01-album-links-design.md`, plan `docs/superpowers/plans/2027-01-01-album-links.md`): one link per album, without an expiry date, which whoever may rename the album opens, replaces and closes, and its author can always close. Friends get a page of their own with a viewer and download originals, one by one or as one ZIP that they all share. Of a family album they see what the whole family sees, of a private one its author's own photos. Everybody who sees the album sees that it is open.
 - **Works from outside the home network only after A5b.**
 - **Left for later:** several links or a link per friend, an expiry date, a password, settings of the cover, links to a single photo or a selection.
+
+### A17. Simpler rights
+
+- Wanted by the owner, who found the rights tangled.
+- **Settled** (design `docs/superpowers/specs/2027-01-01-simpler-rights-design.md`, plan `docs/superpowers/plans/2027-01-01-simpler-rights.md`): two rules. A family album holds only what the family sees, so a photo made private leaves the family albums, and a private one is added only by being shown to the family. What is one's own is one's own whatever the role, so a viewer hides, describes and deletes what they once brought.
 
 ## Carried items
 
