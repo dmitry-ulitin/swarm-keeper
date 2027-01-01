@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Database } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
@@ -13,7 +13,8 @@ import type { Seed } from '../assets/people.testing.js';
 import { withCopy } from '../assets/testing.js';
 import { BLOB_STORAGE, type BlobStorage } from '../storage/index.js';
 import { findLink } from './find-link.js';
-import type { GuestAlbum, GuestPage, GuestView } from './guest.service.js';
+import { guestAssets } from './guest-assets.js';
+import { type GuestAlbum, type GuestPage, GuestService, type GuestView } from './guest.service.js';
 import { type Person, linkKit, startLinksApp } from './testing.js';
 
 let app: INestApplication;
@@ -97,6 +98,18 @@ const memberId = async (who: Person) =>
       .where('userId', '=', who.ctx.userId)
       .executeTakeFirstOrThrow()
   ).id;
+
+/** Waits until somebody waits for a lock on the links. */
+const untilBlocked = () =>
+  vi.waitFor(
+    async () => {
+      const { rows } = await sql`select 1 from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'
+          and query like '%"album_link"%'`.execute(db);
+      expect(rows).toHaveLength(1);
+    },
+    { timeout: 3000 },
+  );
 
 const setCover = (who: Person, albumId: string, assetId: string) =>
   who.patch(`/albums/${albumId}`, { coverAssetId: assetId }).expect(200);
@@ -351,6 +364,50 @@ describe('an album for guests', () => {
     expect(await sharedAlbum(open)).toMatchObject({ title: 'Ours', count: 1 });
     expect(ids(await sharedItems(open))).toEqual([shown.id]);
     await guest(`${base(open)}/items/${shown.id}/file`).expect(302);
+  });
+
+  it('an album made private while a friend reads it waits for the answer', async () => {
+    const { author, albumId, secret } = await opened();
+    const shown = await add(author, albumId);
+    await add(author, albumId, { visibility: 'private' });
+    let change: Promise<{ status: number }> | undefined;
+    const seen = await app.get(GuestService).shared(secret, async ({ trx }) => {
+      change = author
+        .patch(`/albums/${albumId}`, { visibility: 'private' })
+        .then((res) => ({ status: res.status }));
+      await untilBlocked();
+      const rows = await guestAssets(trx, albumId).select('asset.id').execute();
+      return rows.map((row) => row.id);
+    });
+    expect(seen).toEqual([shown.id]);
+    expect(await change).toEqual({ status: 200 });
+    await notFound(allRoutes(secret, shown.id));
+  });
+
+  it('a friend does not wait for another who reads', async () => {
+    const { author, albumId, secret } = await opened();
+    const { id } = await add(author, albumId);
+    const both = await app
+      .get(GuestService)
+      .shared(secret, async () => ids(await sharedItems(secret)));
+    expect(both).toEqual([id]);
+  });
+
+  it('a friend who comes while the album is made private finds nothing', async () => {
+    const { author, albumId, secret } = await opened();
+    await add(author, albumId, { visibility: 'private' });
+    let answer: Promise<{ status: number; body: unknown }> | undefined;
+    await inFamily(author, async (trx) => {
+      await trx
+        .updateTable('album')
+        .set({ visibility: 'private' })
+        .where('id', '=', albumId)
+        .execute();
+      await trx.deleteFrom('albumLink').where('albumId', '=', albumId).execute();
+      answer = guest(`${base(secret)}/items`).then(({ status, body }) => ({ status, body }));
+      await untilBlocked();
+    });
+    expect(await answer).toEqual({ status: 404, body: NOT_FOUND });
   });
 
   it('gives the picture as it is shown, under its own name', async () => {

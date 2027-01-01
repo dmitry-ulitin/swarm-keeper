@@ -183,19 +183,28 @@ export class GuestService {
 
   /**
    * `fn` in the family of the link known by `secret`. The link is read again there, with its
-   * album: one closed or replaced meanwhile, or of a hidden album, shows nothing.
+   * album: one closed or replaced meanwhile, or of a hidden album, shows nothing. Its row stays
+   * locked to the end, so whatever closes it waits: an album made private in between would else
+   * show by the rule of a private one. Readers share the lock; who is to change something of the
+   * link takes it `forUpdate` at once, as two who share it could never both raise it.
    */
-  async shared<T>(secret: string, fn: (shared: Shared) => Promise<T>): Promise<T> {
+  async shared<T>(
+    secret: string,
+    fn: (shared: Shared) => Promise<T>,
+    { forUpdate = false }: { forUpdate?: boolean } = {},
+  ): Promise<T> {
     const link = await findLink(this.db, secret);
     if (!link) throw notFound();
     return this.familyDb.run(guestContext(link), async (trx) => {
-      const album = await trx
+      const query = trx
         .selectFrom('albumLink')
         .innerJoin('album', 'album.id', 'albumLink.albumId')
         .select(['album.id', 'album.title', 'album.coverAssetId'])
         .where('albumLink.id', '=', link.id)
-        .where('album.hiddenWithMemberAt', 'is', null)
-        .executeTakeFirst();
+        .where('album.hiddenWithMemberAt', 'is', null);
+      const album = await (
+        forUpdate ? query.forUpdate('albumLink') : query.forShare('albumLink')
+      ).executeTakeFirst();
       if (!album) throw notFound();
       return fn({ trx, familyId: link.familyId, linkId: link.id, album });
     });

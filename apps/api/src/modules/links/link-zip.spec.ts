@@ -1,8 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Database } from '../../database/index.js';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type Database, unlessDeadlocked } from '../../database/index.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
 import type { Auth } from '../identity/create-auth.js';
 // eslint-disable-next-line @sheriff-arch/sheriff/encapsulation
@@ -137,6 +137,46 @@ describe('the ZIP of a shared album', () => {
     expect(await jobs(author)).toMatchObject([
       { name: 'link.zip', retryLimit: 2, data: { familyId: author.ctx.familyId, zipId: a.id } },
     ]);
+  });
+
+  it('makes one for many who ask at once while others look', async () => {
+    const { author, secret } = await opened();
+    const answers = await Promise.all([
+      ...Array.from({ length: 4 }, () => ask(secret)),
+      ...Array.from({ length: 4 }, () => guest('get', `/links/${secret}/items`).expect(200)),
+    ]);
+    const ids = new Set(answers.slice(0, 4).map((answer) => (answer as GuestZip).id));
+    expect(ids.size).toBe(1);
+    expect(await rows(author)).toHaveLength(1);
+  });
+
+  it('a friend who asks while everything is made private finds nothing', async () => {
+    const { author, albumId, secret } = await opened();
+    const { familyId } = author.ctx;
+    let answer: Promise<{ status: number; body: unknown }> | undefined;
+    // As "Make private" in the invitation: the family's row first, which the new ZIP's row refers
+    // to, and the link last, which whoever asks for a ZIP holds. One of the two has to give way.
+    await unlessDeadlocked(() =>
+      inFamily(author, async (trx) => {
+        await trx
+          .selectFrom('organization')
+          .select('id')
+          .where('id', '=', familyId)
+          .forUpdate()
+          .execute();
+        answer ??= guest('post', `/links/${secret}/zip`).then(({ status, body }) => ({
+          status,
+          body,
+        }));
+        await vi.waitFor(async () => {
+          const { rows } = await sql`select 1 from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`.execute(db);
+          expect(rows).toHaveLength(1);
+        });
+        await trx.deleteFrom('albumLink').where('albumId', '=', albumId).execute();
+      }),
+    );
+    expect(await answer).toEqual({ status: 404, body: NOT_FOUND });
   });
 
   it('sends a large one to its own queue', async () => {

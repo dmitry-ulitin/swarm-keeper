@@ -6,7 +6,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Selectable } from 'kysely';
-import type { DB } from '../../database/index.js';
+import { type DB, unlessDeadlocked } from '../../database/index.js';
 import { contentDisposition, isUuid } from '../assets/index.js';
 import {
   EXPORT_MAX_BYTES,
@@ -58,18 +58,11 @@ export class LinkZipService {
   /**
    * The ZIP of what friends see now: a ready or begun one, else a new one. While one that only
    * lacks what was added since is being made, the answer is to wait. Locks the link's row, so
-   * friends who ask at once get one ZIP.
+   * friends who ask at once get one ZIP. The new row also needs the family's, which whoever makes
+   * everything private holds while they wait for the link: then it is done again.
    */
   prepare(secret: string): Promise<GuestZip> {
-    return this.guests.shared(secret, async ({ trx, familyId, linkId, album }) => {
-      const link = await trx
-        .selectFrom('albumLink')
-        .select('id')
-        .where('id', '=', linkId)
-        .forUpdate()
-        .executeTakeFirst();
-      if (!link) throw notFound();
-
+    const work = async ({ trx, familyId, linkId, album }: Shared): Promise<GuestZip> => {
       const { files, bytes } = await zipFiles(trx, album.id);
       if (files.length === 0) {
         throw new UnprocessableEntityException({ code: 'EXPORT_EMPTY', params: {} });
@@ -119,7 +112,8 @@ export class LinkZipService {
       const queue = isLarge(files.length, bytes) ? LINK_ZIP_LARGE : LINK_ZIP;
       await this.jobs.send(trx, queue, job, EXPORT_RETRY);
       return toGuestZip(row);
-    });
+    };
+    return unlessDeadlocked(() => this.guests.shared(secret, work, { forUpdate: true }));
   }
 
   get(secret: string, zipId: string): Promise<GuestZip> {
