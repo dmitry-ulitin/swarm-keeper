@@ -32,7 +32,7 @@ export function parseAlbumInput(body: unknown): AlbumInput {
 export interface AlbumPatch {
   title?: string;
   visibility?: Visibility;
-  /** With `visibility: 'family'`: the caller's private photos in the album become family too. */
+  /** With `visibility: 'family'`: the caller agrees to show their private photos in the album. */
   share: boolean;
   coverAssetId?: string;
 }

@@ -6,10 +6,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { type Expression, type Transaction, expressionBuilder, sql } from 'kysely';
-import { type DB, type FamilyContext, FamilyDb } from '../../database/index.js';
+import { type DB, type FamilyContext, FamilyDb, unlessDeadlocked } from '../../database/index.js';
 import {
   type Visibility,
   isUuid,
+  leaveFamilyAlbums,
   setVisibilityIn,
   visibleAlbums,
   visibleAssets,
@@ -61,6 +62,9 @@ export interface AlbumRow {
 
 export const albumNotFound = () => new NotFoundException({ code: 'ALBUM_NOT_FOUND', params: {} });
 const forbidden = () => new ForbiddenException({ code: 'FORBIDDEN', params: {} });
+/** So many of the caller's own photos would have to be shown to the family first. */
+export const privatePhotos = (count: number) =>
+  new ConflictException({ code: 'PRIVATE_PHOTOS', params: { count } });
 
 /** `a` is an asset the caller may see in a list: live, a photo or video, theirs or the family's. */
 const seen = (me: string) =>
@@ -113,10 +117,10 @@ export class AlbumsService {
   }
 
   update(ctx: FamilyContext, id: string, patch: AlbumPatch): Promise<Album> {
-    return this.familyDb.run(ctx, async (trx) => {
+    const work = async (trx: Transaction<DB>) => {
       const album = await findVisible(trx, ctx, id, { forUpdate: true });
       const rights = await albumRights(trx, ctx);
-      const changes: { title?: string; visibility?: Visibility } = {};
+      const changes: { title?: string } = {};
       if (patch.title !== undefined) {
         if (!mayEdit(rights, ctx, album)) throw forbidden();
         if (patch.title !== album.title) {
@@ -131,12 +135,7 @@ export class AlbumsService {
             await refuseOthersPhotos(trx, ctx, id);
             await makeAlbumPrivate(trx, ctx, id);
           } else {
-            if (patch.share) await shareOwnPrivate(trx, ctx, id, this.jobs);
-            changes.visibility = patch.visibility;
-            await audit(trx, ctx, id, 'album.visibility', {
-              from: album.visibility,
-              to: patch.visibility,
-            });
+            await makeAlbumFamily(trx, ctx, id, patch.share, this.jobs);
           }
         }
       }
@@ -172,7 +171,9 @@ export class AlbumsService {
           .execute();
       }
       return this.read(trx, ctx, id);
-    });
+    };
+    // Whoever hides photos locks them before the album.
+    return unlessDeadlocked(() => this.familyDb.run(ctx, work));
   }
 
   remove(ctx: FamilyContext, id: string): Promise<void> {
@@ -298,27 +299,47 @@ async function refuseOthersPhotos(trx: Transaction<DB>, ctx: FamilyContext, albu
   if (others.any) throw new ConflictException({ code: 'ALBUM_HAS_OTHERS_PHOTOS', params: {} });
 }
 
-/** The caller's own private photos and videos in the album: what `ownPrivateCount` counts. */
-async function shareOwnPrivate(
+/**
+ * A private album, its row locked by the caller, becomes the family's. It holds only what the family
+ * sees from then on: the caller's own private photos are shown with `share`, else refused; what the
+ * caller sees in no list (relatives' photos hidden since, documents, the trash) leaves it silently.
+ */
+async function makeAlbumFamily(
   trx: Transaction<DB>,
   ctx: FamilyContext,
   albumId: string,
+  share: boolean,
   jobs: JobsService,
-) {
-  const ids = (
-    await trx
-      .selectFrom('albumAsset')
-      .innerJoin('asset', 'asset.id', 'albumAsset.assetId')
-      .select('asset.id')
-      .where('albumAsset.albumId', '=', albumId)
-      .where('asset.ownerId', '=', ctx.userId)
-      .where('asset.visibility', '=', 'private')
-      .where('asset.kind', 'in', ['photo', 'video'])
-      .where('asset.deletedAt', 'is', null)
-      .orderBy('asset.id')
-      .execute()
-  ).map((r) => r.id);
-  if (ids.length > 0) await setVisibilityIn(trx, ctx, ids, 'family', jobs);
+): Promise<void> {
+  // All of them, whatever they are now: one being hidden meanwhile would be taken for the family's.
+  const inside = await trx
+    .selectFrom('asset')
+    .select(['id', 'ownerId', 'visibility', 'kind', 'deletedAt'])
+    .where('id', 'in', (eb) =>
+      eb.selectFrom('albumAsset').select('assetId').where('albumId', '=', albumId),
+    )
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+  const own = inside
+    .filter((a) => a.ownerId === ctx.userId && a.visibility === 'private')
+    .filter((a) => a.deletedAt === null && (a.kind === 'photo' || a.kind === 'video'))
+    .map((a) => a.id);
+  if (own.length > 0) {
+    if (!share) throw privatePhotos(own.length);
+    await setVisibilityIn(trx, ctx, own, 'family', jobs);
+  }
+  await trx
+    .updateTable('album')
+    .set({ visibility: 'family', updatedAt: new Date() })
+    .where('id', '=', albumId)
+    .execute();
+  await audit(trx, ctx, albumId, 'album.visibility', { from: 'private', to: 'family' });
+  await leaveFamilyAlbums(
+    trx,
+    ctx,
+    inside.map((a) => a.id),
+  );
 }
 
 function toAlbum(

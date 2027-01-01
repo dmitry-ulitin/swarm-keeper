@@ -1794,7 +1794,7 @@ export interface components {
   schemas: {
     AddAlbumAssetsInput: {
       ids: string[];
-      /** @description On a family album: the caller's own private ones become the family's */
+      /** @description On a family album: the caller's own private ones become the family's; else they are PRIVATE_PHOTOS */
       share?: boolean;
     };
     AddAlbumAssetsResult: {
@@ -1889,7 +1889,7 @@ export interface components {
     AlbumPatch: {
       /** Format: uuid */
       coverAssetId?: string;
-      /** @description With visibility 'family': the caller's own private photos in the album become family too */
+      /** @description With visibility 'family': the caller's own private photos in the album become family too; else they are PRIVATE_PHOTOS */
       share?: boolean;
       title?: string;
       /** @enum {string} */
@@ -3363,6 +3363,15 @@ export interface operations {
       };
       /** @description An error code with params */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
         headers: {
           [name: string]: unknown;
         };

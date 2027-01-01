@@ -199,10 +199,6 @@ describe('albums', () => {
     await link(author, a.id, p1.id);
     await link(author, a.id, p2.id);
     expect((await author.get(`/albums/${a.id}`).expect(200)).body.ownPrivateCount).toBe(2);
-    await author.patch(`/albums/${a.id}`, { visibility: 'family' }).expect(200);
-    await author.patch(`/albums/${a.id}`, { visibility: 'private' }).expect(200);
-    const kept = await author.get(`/albums/${a.id}`).expect(200);
-    expect(kept.body.ownPrivateCount).toBe(2);
     const res = await author
       .patch(`/albums/${a.id}`, { visibility: 'family', share: true })
       .expect(200);

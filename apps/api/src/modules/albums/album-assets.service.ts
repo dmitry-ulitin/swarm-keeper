@@ -18,7 +18,7 @@ import {
 } from '../assets/index.js';
 import { JobsService } from '../jobs/index.js';
 import { albumRights, mayAdd, mayRemove } from './album-rights.js';
-import { AlbumsService, audit, findVisible } from './albums.service.js';
+import { AlbumsService, audit, findVisible, privatePhotos } from './albums.service.js';
 
 export interface AlbumItem extends TimelineItem {
   /** Whether the caller may take it out of the album. */
@@ -143,8 +143,9 @@ export class AlbumAssetsService {
   }
 
   /**
-   * All or nothing: every id must be a photo or video the caller sees. With `share`, on a family
-   * album, the caller's own private ones become the family's in the same transaction.
+   * All or nothing: every id must be a photo or video the caller sees. A family album holds only
+   * what the family sees: the caller's own private ones are PRIVATE_PHOTOS, unless with `share`
+   * they become the family's in the same transaction.
    */
   add(ctx: FamilyContext, albumId: string, ids: string[], share: boolean): Promise<AddResult> {
     const work = async (trx: Transaction<DB>) => {
@@ -164,11 +165,12 @@ export class AlbumAssetsService {
       const found = new Map(rows.map((r) => [r.id, r]));
       for (const id of ids) if (!found.has(id)) throw notFound(id);
       let shared: string[] = [];
-      if (share && album.visibility === 'family') {
+      if (album.visibility === 'family') {
         const own = ids.filter((id) => {
           const row = found.get(id)!;
           return row.ownerId === ctx.userId && row.visibility === 'private';
         });
+        if (own.length > 0 && !share) throw privatePhotos(own.length);
         if (own.length > 0) shared = await setVisibilityIn(trx, ctx, own, 'family', this.jobs);
       }
       const inserted = await trx

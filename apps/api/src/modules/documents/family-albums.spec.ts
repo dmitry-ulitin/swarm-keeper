@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
+import type { Response } from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Database } from '../../database/index.js';
 import { leaveFamilyAlbums } from '../assets/index.js';
@@ -229,6 +230,132 @@ describe('a photo hidden while a relative adds it to a family album', () => {
     expect(await hidden).toEqual({ status: 200 });
     expect(await held(me, trip.id)).toEqual([other.id]);
     expect((await hide(me, [other.id]).expect(409)).body).toEqual(IN_ALBUMS);
+  });
+});
+
+const refused = (count: number) => ({ code: 'PRIVATE_PHOTOS', params: { count } });
+
+describe('private photos brought into a family album (A17)', () => {
+  const add = (who: Person, albumId: string, ids: string[], share?: boolean) =>
+    who.post(`/albums/${albumId}/assets`, { ids, share });
+  const open = (who: Person, albumId: string, share?: boolean) =>
+    who.patch(`/albums/${albumId}`, { visibility: 'family', share });
+
+  it('are refused until the person agrees to show them', async () => {
+    const me = await newFamily().person();
+    const [a, b, shown] = [
+      await seed(me, { visibility: 'private' }),
+      await seed(me, { visibility: 'private', kind: 'video' }),
+      await seed(me),
+    ];
+    const ids = [a.id, b.id, shown.id];
+    const trip = await album(me);
+    expect((await add(me, trip.id, ids).expect(409)).body).toEqual(refused(2));
+    expect((await add(me, trip.id, ids, false).expect(409)).body).toEqual(refused(2));
+    expect(await held(me, trip.id)).toEqual([]);
+    const { body } = await add(me, trip.id, ids, true).expect(200);
+    expect(body).toMatchObject({ added: 3, alreadyThere: 0 });
+    expect((body as { shared: string[] }).shared.sort()).toEqual([a.id, b.id].sort());
+    expect(await visibilityOf(me, a.id)).toBe('family');
+  });
+
+  it('go into a private album unasked', async () => {
+    const me = await newFamily().person();
+    const { id } = await seed(me, { visibility: 'private' });
+    const secret = await album(me, { visibility: 'private' });
+    expect((await add(me, secret.id, [id]).expect(200)).body).toMatchObject({ shared: [] });
+    expect(await visibilityOf(me, id)).toBe('private');
+  });
+
+  it('keep a private album from becoming the family’s until the person agrees', async () => {
+    const me = await newFamily().person();
+    const [hidden, shown] = [await seed(me, { visibility: 'private' }), await seed(me)];
+    const secret = await album(me, { title: 'Before', visibility: 'private' });
+    for (const { id } of [hidden, shown]) await link(me, secret.id, id);
+    const both = { title: 'After', visibility: 'family' };
+    expect((await me.patch(`/albums/${secret.id}`, both).expect(409)).body).toEqual(refused(1));
+    expect(await read(me, secret.id)).toMatchObject({ title: 'Before', visibility: 'private' });
+    expect((await open(me, secret.id, true).expect(200)).body).toMatchObject({
+      ...{ visibility: 'family', count: 2, ownPrivateCount: 0 },
+    });
+    expect(await visibilityOf(me, hidden.id)).toBe('family');
+  });
+
+  it('leave without a word when they are not the person’s to show', async () => {
+    const family = newFamily();
+    const [me, relative] = [await family.person(), await family.person()];
+    const secret = await album(me, { visibility: 'private' });
+    const shown = await seed(me);
+    const document = await seed(me, { kind: 'document', visibility: 'private' });
+    const trashed = await seed(me, { visibility: 'private', deleted: true });
+    const theirs = await seed(relative, { visibility: 'private' });
+    await link(me, secret.id, shown.id);
+    const rows = [];
+    for (const { id } of [document, trashed, theirs]) rows.push(await link(me, secret.id, id));
+    const { body } = await open(me, secret.id).expect(200);
+    expect(body).toMatchObject({ visibility: 'family', count: 1, ownPrivateCount: 0 });
+    expect(JSON.stringify(body)).not.toContain(theirs.id);
+    expect(await held(me, secret.id)).toEqual([shown.id]);
+    expect((await tombstones(me)).sort()).toEqual(rows.sort());
+    expect(await visibilityOf(me, theirs.id)).toBe('private');
+  });
+
+  /** Runs `change` while `photo` is being hidden by its owner. */
+  const whileHidden = async (who: Person, id: string, change: () => PromiseLike<Response>) => {
+    let answer: Promise<Pick<Response, 'status' | 'body'>> | undefined;
+    await inFamily(who, async (trx) => {
+      await trx.selectFrom('asset').select('id').where('id', '=', id).forUpdate().execute();
+      answer = Promise.resolve(change()).then(({ status, body }) => ({
+        ...{ status, body: body as unknown },
+      }));
+      await untilBlocked();
+      const hidden = trx.updateTable('asset').set({ visibility: 'private' });
+      await hidden.where('id', '=', id).execute();
+      await leaveFamilyAlbums(trx, who.ctx, [id]);
+    });
+    return answer;
+  };
+
+  it('are noticed when hidden while they are added or their album is shown', async () => {
+    const me = await newFamily().person();
+    const { id } = await seed(me);
+    const [trip, secret] = [await album(me), await album(me, { visibility: 'private' })];
+    await link(me, secret.id, id);
+    const no = { status: 409, body: refused(1) };
+    expect(await whileHidden(me, id, () => add(me, trip.id, [id]))).toEqual(no);
+    await me.post('/assets/visibility', { ids: [id], visibility: 'family' }).expect(200);
+    expect(await whileHidden(me, id, () => open(me, secret.id))).toEqual(no);
+    expect(await held(me, trip.id)).toEqual([]);
+    expect((await read(me, secret.id)).visibility).toBe('private');
+  });
+
+  it('of a relative leave an album that is shown while they are hidden', async () => {
+    const family = newFamily();
+    const [me, relative] = [await family.person(), await family.person()];
+    const theirs = await seed(relative);
+    const secret = await album(me, { visibility: 'private' });
+    await link(me, secret.id, theirs.id);
+    const answer = await whileHidden(relative, theirs.id, () => open(me, secret.id));
+    expect(answer).toMatchObject({ status: 200, body: { visibility: 'family', count: 0 } });
+    expect(await held(me, secret.id)).toEqual([]);
+  });
+
+  it('leave an album that was shown just before they were hidden', async () => {
+    const family = newFamily();
+    const [me, relative] = [await family.person(), await family.person()];
+    const theirs = await seed(relative);
+    const secret = await album(me, { visibility: 'private' });
+    await link(me, secret.id, theirs.id);
+    let hidden: Promise<{ status: number }> | undefined;
+    await inFamily(me, async (trx) => {
+      await trx.selectFrom('asset').select('id').where('id', '=', theirs.id).forUpdate().execute();
+      hidden = hide(relative, [theirs.id], true).then(({ status }) => ({ status }));
+      await untilBlocked();
+      const shown = trx.updateTable('album').set({ visibility: 'family' });
+      await shown.where('id', '=', secret.id).execute();
+    });
+    expect(await hidden).toEqual({ status: 200 });
+    expect(await held(me, secret.id)).toEqual([]);
   });
 });
 
