@@ -4,8 +4,11 @@
   data-test="shared-album"
   [attr.aria-busy]="store.status() === 'loading' ? true : null"
 >
-  @if (store.album(); as album) {
+  @if (store.status() === 'loading') {
+    <div class="cover" data-test="cover-placeholder" aria-hidden="true"></div>
+  } @else if (store.album(); as album) {
     <sk-album-cover
+      class="cover"
       data-test="cover"
       [title]="album.title"
       [count]="album.count"

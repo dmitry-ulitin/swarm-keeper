@@ -128,7 +128,7 @@ describe('appRoutes', () => {
       expect(await visit('/s/abc', me)).toEqual({ url: '/s/abc', asked: album });
     });
 
-    it('never leads to signing in, whatever became of the address', async () => {
+    it('stays with the album when something is added to the address, or the secret is lost', async () => {
       for (const address of ['/s/abc.', '/s/abc?fbclid=1', '/s/abc/more', '/s/', '/s']) {
         const { url, asked } = await visit(address);
         expect(url).toMatch(/^\/s(\/|$)/);

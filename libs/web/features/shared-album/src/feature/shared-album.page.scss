@@ -3,6 +3,12 @@
   display: block;
 }
 
+// The same for the cover and for what keeps its place until it comes.
+.cover {
+  min-block-size: min(45dvh, 100vw);
+  background: var(--media-placeholder);
+}
+
 .photos {
   padding-block-start: var(--space-0);
 }

@@ -16,8 +16,7 @@ interface SharedAlbumState {
 const initial: SharedAlbumState = { status: 'loading', album: null, items: [], nextCursor: null };
 
 /** No such link: it never was, is closed or replaced, or was damaged on its way. */
-const isMissing = (error: unknown) =>
-  [400, 404].includes((error as { status?: number } | null)?.status ?? 0);
+const isMissing = (error: unknown) => (error as { status?: number } | null)?.status === 404;
 
 /** The album of a link as friends see it, oldest first; provided on its route. */
 export const SharedAlbumStore = signalStore(

@@ -79,11 +79,11 @@ describe('SharedAlbumStore', () => {
     http.verify();
   });
 
-  it.each([400, 404])('a %i means that there is no such album', async (status) => {
+  it('a 404 means that there is no such album', async () => {
     const { store, http } = setup();
     const opening = store.open('abc');
     http.expectOne('/api/v1/links/abc/items');
-    http.expectOne('/api/v1/links/abc').flush(ERROR, { status, statusText: 'No' });
+    http.expectOne('/api/v1/links/abc').flush(ERROR, { status: 404, statusText: 'No' });
     await opening;
     expect(store.status()).toBe('missing');
   });
@@ -104,23 +104,25 @@ describe('SharedAlbumStore', () => {
     expect(store.status()).toBe('ready');
   });
 
-  it('keeps the photos when the next page does not come, and reads it when asked again', async () => {
-    const { store, http, ids, opened } = setup();
-    await opened();
-    const more = store.loadMore();
-    http
-      .expectOne('/api/v1/links/abc/items?cursor=c1')
-      .flush(null, { status: 503, statusText: 'No' });
-    await more;
-    expect(store.status()).toBe('error');
-    expect(ids()).toEqual(['a', 'b']);
+  // A 400 is about the cursor, not the link.
+  it.each([400, 503])(
+    'keeps the photos when the next page answers %i, and reads it when asked again',
+    async (status) => {
+      const { store, http, ids, opened } = setup();
+      await opened();
+      const more = store.loadMore();
+      http.expectOne('/api/v1/links/abc/items?cursor=c1').flush(null, { status, statusText: 'No' });
+      await more;
+      expect(store.status()).toBe('error');
+      expect(ids()).toEqual(['a', 'b']);
 
-    const again = store.loadMore();
-    expect(store.status()).toBe('ready');
-    http.expectOne('/api/v1/links/abc/items?cursor=c1').flush(page(['c']));
-    await again;
-    expect(ids()).toEqual(['a', 'b', 'c']);
-  });
+      const again = store.loadMore();
+      expect(store.status()).toBe('ready');
+      http.expectOne('/api/v1/links/abc/items?cursor=c1').flush(page(['c']));
+      await again;
+      expect(ids()).toEqual(['a', 'b', 'c']);
+    },
+  );
 
   it('shows nothing of an album closed while its next page was read', async () => {
     const { store, http, ids, opened } = setup();

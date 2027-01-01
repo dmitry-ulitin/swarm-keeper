@@ -220,10 +220,22 @@ describe('SharedAlbumPage', () => {
     expect(r.host.querySelectorAll('[data-test="guest-tile"]')).toHaveLength(2);
   });
 
-  it('says when there are no photos', async () => {
+  it('keeps the place of the cover while the album loads', async () => {
+    const r = await setup();
+    const shared = () => r.q('shared-album')!;
+    expect(shared().getAttribute('aria-busy')).toBe('true');
+    expect(r.q('cover-placeholder')!.getAttribute('aria-hidden')).toBe('true');
+    expect(shared().textContent!.trim()).toBe('');
+    await r.open();
+    expect(r.q('cover-placeholder')).toBeNull();
+    expect(shared().hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('says when there are no photos, and does not count them', async () => {
     const r = await setup();
     await r.open([], aGuestAlbum({ count: 0, cover: null, firstDay: null, lastDay: null }));
     expect(r.q('empty')!.textContent).toContain('There are no photos here yet');
+    expect(r.q('count')).toBeNull();
     expect(r.q('cover')!.textContent).toContain('Baikal, summer 2026');
   });
 
@@ -275,6 +287,15 @@ describe('SharedAlbumPage', () => {
     await r.settle();
     expect(referrer()).toBeNull();
     expect(document.title).toBe('Swarm Keeper');
+  });
+
+  it('counts one', async () => {
+    let r = await setup();
+    await r.open([aGuestItem('x')], aGuestAlbum({ count: 1 }));
+    expect(r.q('count')!.textContent).toBe('1 photo or video');
+    r = await setup('ru');
+    await r.open([aGuestItem('x')], aGuestAlbum({ count: 1 }));
+    expect(r.q('count')!.textContent).toBe('1 фото или видео');
   });
 
   it("speaks the browser's language", async () => {

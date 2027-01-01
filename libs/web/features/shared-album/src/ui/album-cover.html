@@ -5,12 +5,18 @@
   <div class="text">
     <div class="about">
       <h1 class="title">{{ title() }}</h1>
-      <p class="meta">
-        <span data-test="count">{{ 'shared-album.count' | transloco: { count: count() } }}</span>
-        @if (dates(); as days) {
-          <span data-test="dates">{{ days }}</span>
-        }
-      </p>
+      @if (count() || dates()) {
+        <p class="meta">
+          @if (count()) {
+            <span data-test="count">{{
+              'shared-album.count' | transloco: { count: count() }
+            }}</span>
+          }
+          @if (dates(); as days) {
+            <span data-test="dates">{{ days }}</span>
+          }
+        </p>
+      }
     </div>
     <ng-content />
   </div>

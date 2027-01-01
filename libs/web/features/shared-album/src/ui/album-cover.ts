@@ -16,6 +16,7 @@ const dayAt = (day: string) => new Date(`${day}T00:00:00Z`);
 })
 export class AlbumCover {
   readonly title = input.required<string>();
+  /** Nothing is said of 0. */
   readonly count = input.required<number>();
   /** The first and the last day of capture, `YYYY-MM-DD`; null when none is known. */
   readonly firstDay = input.required<string | null>();
