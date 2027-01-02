@@ -342,9 +342,9 @@ describe('AlbumPage', () => {
     expect(r.store.restore).toHaveBeenCalledWith(['x', 'y']);
   });
 
-  it('Tags is in More for whoever may upload, not for a viewer; what is done with is let go', async () => {
+  it('Tags is in More for whoever may upload; what is done with is let go', async () => {
     const tagging = vi.fn(async () => ['x']);
-    const items = [item('x'), item('y')];
+    const items = ['x', 'y'].map((id) => item(id, { canChangeVisibility: false }));
     const viewer = await render({ items, tagging, permissions: ['asset:read'] });
     viewer.store.toggle('x');
     await viewer.settle();
@@ -359,6 +359,23 @@ describe('AlbumPage', () => {
     await r.click('selection-tags');
     expect(tagging).toHaveBeenCalledExactlyOnceWith(['x', 'y']);
     expect([...r.store.selected()]).toEqual(['y']);
+  });
+
+  it('a viewer has Tags and Place when every selected photo is their own', async () => {
+    const items = [
+      item('x', { canChangeVisibility: true }),
+      item('y', { canChangeVisibility: false }),
+    ];
+    const r = await render({ items, permissions: ['asset:read'] });
+    r.store.toggle('x');
+    await r.settle();
+    await r.click('selection-more');
+    expect(r.q('selection-tags')).not.toBeNull();
+    expect(r.q('selection-place')).not.toBeNull();
+    r.store.toggle('y');
+    await r.settle();
+    expect(r.q('selection-tags')).toBeNull();
+    expect(r.q('selection-place')).toBeNull();
   });
 
   it('Place is in More beside Tags; what is done with is let go', async () => {

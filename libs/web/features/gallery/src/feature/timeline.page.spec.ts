@@ -180,6 +180,8 @@ const ITEMS = [
   tile('b', '2024-03-01T10:00:00.000', { kind: 'video', durationMs: 5000 }),
   tile('c', '2023-12-24T10:00:00.000'),
 ];
+/** The same, brought by somebody else. */
+const OTHERS = ITEMS.map((item) => ({ ...item, canChangeVisibility: false }));
 const MONTHS = [
   { month: '2024-03', photos: 214, videos: 3 },
   { month: '2023-12', photos: 1, videos: 0 },
@@ -2022,12 +2024,13 @@ describe('TimelinePage', () => {
       expect(at(page.el, 'timeline-empty')).toBeNull();
     });
 
-    it('whoever cannot upload is not offered Whose, but sees its condition from a link', async () => {
+    it('a viewer is offered Whose too: they may have photos from when they uploaded', async () => {
       const page = await open({ url: '/?show=mine', permissions: ['asset:read'] });
       expect(at(page.el, 'filter-chip-show')).not.toBeNull();
       await press(page, 'filter');
-      expect(document.querySelector('[data-test="filter-show-mine"]')).toBeNull();
-      expect(document.querySelector('[data-test="filter-kind-video"]')).not.toBeNull();
+      for (const choice of ['filter-show-mine', 'filter-show-private', 'filter-kind-video']) {
+        expect(document.querySelector(`[data-test="${choice}"]`)).not.toBeNull();
+      }
     });
 
     it('while selecting the conditions stay and cannot be changed', async () => {
@@ -2247,10 +2250,10 @@ describe('TimelinePage', () => {
       expect(store.clearSelection).not.toHaveBeenCalled();
     });
 
-    it('Tags is in More for whoever may upload, not for a viewer; after Save the selection is cleared', async () => {
+    it('Tags is in More for whoever may upload; after Save the selection is cleared', async () => {
       const tagging = vi.fn(async (ids: readonly string[]) => [...ids]);
       const more = async (permissions: string[]) => {
-        const page = await render({ permissions, tagging });
+        const page = await render({ permissions, tagging, items: OTHERS });
         for (const id of ['a', 'c']) page.store.toggle(id);
         await page.fixture.whenStable();
         (page.el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
@@ -2282,7 +2285,7 @@ describe('TimelinePage', () => {
       const placing = vi.fn(async () => ['a']);
       for (const permissions of [['asset:read'], ['asset:read', 'asset:create']]) {
         TestBed.resetTestingModule();
-        const { el, store, fixture } = await render({ permissions, placing });
+        const { el, store, fixture } = await render({ permissions, placing, items: OTHERS });
         for (const id of ['a', 'c']) store.toggle(id);
         await fixture.whenStable();
         (el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
@@ -2293,6 +2296,25 @@ describe('TimelinePage', () => {
         place.click();
         await vi.waitFor(() => expect([...store.selected()]).toEqual(['c']));
         expect(placing).toHaveBeenCalledExactlyOnceWith(['a', 'c']);
+      }
+    });
+
+    it('a viewer has Tags and Place when every selected photo is their own', async () => {
+      const items = ITEMS.map((item) => ({ ...item, canChangeVisibility: item.id !== 'c' }));
+      for (const [ids, offered] of [
+        [['a'], true],
+        [['a', 'b'], true],
+        [['a', 'c'], false],
+      ] as const) {
+        TestBed.resetTestingModule();
+        const { el, store, fixture } = await render({ permissions: ['asset:read'], items });
+        for (const id of ids) store.toggle(id);
+        await fixture.whenStable();
+        (el.querySelector('[data-test="selection-more"]') as HTMLElement).click();
+        await fixture.whenStable();
+        for (const action of ['selection-tags', 'selection-place']) {
+          expect(document.querySelector(`[data-test="${action}"]`) !== null).toBe(offered);
+        }
       }
     });
 

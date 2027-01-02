@@ -108,11 +108,8 @@ export class PhotosFilter {
   });
   /** What the panel offers the caller. */
   readonly sections = computed(() => {
-    const uploads = this.auth.permissions().includes('asset:create');
     const personal = this.auth.personal();
-    return FILTER_SECTIONS.filter(
-      ({ uploaders, family }) => (!uploaders || uploads) && (!family || !personal),
-    );
+    return FILTER_SECTIONS.filter(({ family }) => !family || !personal);
   });
 
   constructor(readonly level: Signal<Level>) {
