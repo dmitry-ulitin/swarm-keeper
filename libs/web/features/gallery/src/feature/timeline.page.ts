@@ -150,6 +150,13 @@ export class TimelinePage {
   /** Nobody else is in the family: nothing here speaks of private and family. */
   protected readonly personal = this.auth.personal;
   protected readonly canUpload = computed(() => this.auth.permissions().includes('asset:create'));
+  /**
+   * Tags and Place for the selection: whoever may upload describes what the family sees, and
+   * everyone their own, a viewer too.
+   */
+  protected readonly canDescribe = computed(
+    () => this.canUpload() || this.store.selectionVisibility().canChange,
+  );
   /** Tiles can be selected by whoever sees them: viewers too, to download them. */
   protected readonly canSelect = computed(() => this.auth.permissions().includes('asset:read'));
   protected readonly selecting = computed(

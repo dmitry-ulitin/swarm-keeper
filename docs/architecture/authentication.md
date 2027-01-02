@@ -167,7 +167,7 @@ How the family is found and what the routes answer: [backend.md](backend.md), se
 - A tag is listed to a member only while a photo, video or document they see carries it, so the tags of a private one never show to anyone else: not in lists and counts, suggestions, the filter or an error.
 - Renaming a tag (the Tags page) also needs `asset:create`. It changes the tag on the photos, videos and documents the caller sees, which for a member and up are exactly the ones they may describe; other members' private ones keep their tag, and a tag only those carry is `TAG_NOT_FOUND`.
 
-**Descriptions and tags of photos** (A11g) go by the same rule as a document's: on a family photo or video whoever uploads (`asset:create`) writes them, on a private one its owner only. Everyone who sees the photo sees both; a viewer changes neither. The details say `canDescribe`, and what was written stays when the owner makes the photo private.
+**Descriptions and tags of photos** (A11g) go by the same rule as a document's: on a family photo or video whoever uploads (`asset:create`) writes them, on a private one its owner only, and on one's own photos their owner whatever the role (A17). Everyone who sees the photo sees both; a viewer changes neither on what others brought. The details say `canDescribe`, and what was written stays when the owner makes the photo private.
 
 **Turning a picture** (A8c) goes by the same rule, for photos and for documents that are images: whoever may describe it turns it, for everyone who sees it. A viewer sees the result and downloads both the picture as shown and the uploaded file. The turn belongs to one asset: another member's own record of the same file does not turn, and no answer tells that there is one.
 

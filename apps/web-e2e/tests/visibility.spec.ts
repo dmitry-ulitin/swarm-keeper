@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Browser, Page } from '@playwright/test';
 import { createMember, signInPage, sql, uniqueEmail } from '../support/api.js';
-import { pressLock, readyTiles, tile } from '../support/archive.js';
+import { pressLock, readyTiles, select, tile } from '../support/archive.js';
 import { type Lang, expect, hook, t, test, text } from '../support/fixtures.js';
 
 const fixture = (name: string) =>
@@ -84,7 +84,7 @@ test('a member keeps an upload private, shows it to the family, hides it again',
   await b.context().close();
 });
 
-test('a member made a viewer still hides and deletes what is their own', async ({
+test('a member made a viewer still finds, tags, hides and deletes what is their own', async ({
   browser,
   lang,
 }, info) => {
@@ -111,6 +111,24 @@ test('a member made a viewer still hides and deletes what is their own', async (
   );
   await readyTiles(page, names);
   const [hides, deletes] = names.map((name) => tile(page, name));
+
+  // Found by the filter, and tagged both at once.
+  await page.locator(hook('filter')).click();
+  await page.locator(hook('filter-show-mine')).click();
+  await page.locator(hook('filter-done')).click();
+  await expect(page.locator(hook('photo-link'))).toHaveCount(2);
+  await select(page, names);
+  await page.locator(hook('selection-more')).click();
+  await expect(page.locator(hook('selection-place'))).toBeVisible();
+  await page.locator(hook('selection-tags')).click();
+  await page.locator(hook('tag-field')).fill(`Own ${tag}`);
+  await page.locator(hook('tag-field')).press('Enter');
+  await page.locator(hook('tags-save')).click();
+  await expect(page.locator(hook('selection-bar'))).toHaveCount(0);
+  await page.goto(`/?tag=${encodeURIComponent(`Own ${tag}`)}`);
+  await expect(page.locator(hook('photo-link'))).toHaveCount(2);
+  await page.goto('/');
+
   await pressLock(page, names[0]);
   await expect(hides!.locator(`${hook('tile-lock')}:not(.off)`)).toHaveCount(1);
   await deletes!.click();

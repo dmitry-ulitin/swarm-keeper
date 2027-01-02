@@ -133,7 +133,15 @@ export class AlbumPage {
   );
   /** Tiles can be selected by whoever sees them: viewers too, to download them. */
   protected readonly canSelect = computed(() => this.auth.permissions().includes('asset:read'));
-  protected readonly canTag = computed(() => this.auth.permissions().includes('asset:create'));
+  /**
+   * Tags and Place for the selection: whoever may upload describes what the family sees, and
+   * everyone their own, a viewer too.
+   */
+  protected readonly canDescribe = computed(
+    () =>
+      this.auth.permissions().includes('asset:create') ||
+      this.store.selectionVisibility().canChange,
+  );
   protected readonly selecting = computed(
     () => this.store.selectedCount() > 0 || this.store.gathering(),
   );

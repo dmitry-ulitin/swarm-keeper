@@ -47,17 +47,16 @@ export const NO_FILTER: TimelineFilter = {
 };
 
 /**
- * The panel's sections of fixed choices, in order; the people and the tags come after them. `uploaders`: of
- * use only to who may upload. `family`: only with others in the family.
+ * The panel's sections of fixed choices, in order; the people and the tags come after them. `family`:
+ * only with others in the family.
  */
 export const FILTER_SECTIONS: readonly {
   key: ChoiceKey;
   values: readonly string[];
-  uploaders?: true;
   family?: true;
 }[] = [
   { key: 'favorite', values: ['yes'] },
-  { key: 'show', values: ['mine', 'private'], uploaders: true, family: true },
+  { key: 'show', values: ['mine', 'private'], family: true },
   { key: 'uploaded', values: ['day', 'week', 'month'] },
   { key: 'kind', values: ['photo', 'video'] },
 ];
