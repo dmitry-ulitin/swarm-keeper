@@ -153,7 +153,7 @@ async function photoByAnother(browser: Browser, lang: Lang, tag: string): Promis
   return name;
 }
 
-test('a viewer selects only to download or star, and has no trash link', async ({
+test('of others’ photos a viewer may only download or star, and their own trash is empty', async ({
   page,
   lang,
   browser,
@@ -174,5 +174,8 @@ test('a viewer selects only to download or star, and has no trash link', async (
   await page.locator(hook('selection-clear')).click();
   await page.locator(hook('user-menu')).click();
   await expect(page.locator(hook('menu-settings'))).toBeVisible();
-  await expect(page.locator(hook('menu-trash'))).toHaveCount(0);
+  // The trash is there for what is the viewer's own: here nothing.
+  await page.locator(hook('menu-trash')).click();
+  await expect(page.locator(hook('trash-empty-state'))).toBeVisible();
+  await expect(page.locator(hook('trash-tile'))).toHaveCount(0);
 });

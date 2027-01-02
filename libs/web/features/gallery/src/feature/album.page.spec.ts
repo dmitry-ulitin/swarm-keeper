@@ -24,9 +24,10 @@ import {
 } from '../data-access';
 import { ConfirmAlbumDeleteDialog, ConfirmTrashDialog, SharePrivateDialog } from '../ui';
 import { AlbumPage } from './album.page';
+import { HidePhotos } from './hide-photos';
 import { PhotoPlacing } from './photo-placing';
 import { PhotoTagging } from './photo-tagging';
-import { FEATURE, UI, anAlbum, fileLoader, literalText, spoken, tile } from './testing';
+import { FEATURE, FakeHider, UI, anAlbum, fileLoader, literalText, spoken, tile } from './testing';
 
 const item = (id: string, change: Partial<AlbumItem> = {}): AlbumItem => ({
   ...tile(id, '2024-07-01T10:00:00.000'),
@@ -82,7 +83,7 @@ function fakeStore(o: {
     removeSelected: vi.fn(async () => [...selected()]),
     deleteSelected: vi.fn(async () => [...selected()]),
     setPhotoVisibility: vi.fn<
-      (v: 'private' | 'family', ids?: readonly string[]) => Promise<string[]>
+      (v: 'private' | 'family', ids?: readonly string[], leaveAlbums?: boolean) => Promise<string[]>
     >(async (_, ids) => [...(ids ?? selected())]),
     patchVisibility: vi.fn(),
     restore: vi.fn(async () => undefined),
@@ -107,6 +108,7 @@ async function render(
     permissions?: string[];
     nextCursor?: string;
     personal?: boolean;
+    hider?: FakeHider;
     /** The ids done with, once Tags has asked. */
     tagging?: (ids: readonly string[]) => Promise<string[]>;
     placing?: (ids: readonly string[]) => Promise<string[]>;
@@ -114,6 +116,7 @@ async function render(
 ) {
   TestBed.resetTestingModule();
   const store = fakeStore(o);
+  const hider = o.hider ?? new FakeHider();
   const answers = [...(o.answers ?? [])];
   const dialog = vi.fn<(component: unknown, config: unknown) => { afterClosed: () => unknown }>(
     () => ({ afterClosed: () => of(answers.shift()) }),
@@ -138,6 +141,7 @@ async function render(
       ]),
       { provide: AlbumStore, useValue: store },
       { provide: MatDialog, useValue: { open: dialog } },
+      { provide: HidePhotos, useValue: hider },
       { provide: MatSnackBar, useValue: { open: snack } },
       { provide: FavoriteMarks, useValue: { set: marks } },
       { provide: PhotoTagging, useValue: { selection: o.tagging ?? (async () => []) } },
@@ -169,7 +173,7 @@ async function render(
     q(test)!.click();
     await settle();
   };
-  return { store, dialog, snack, marks, action, navigate, el, q, click, settle, harness };
+  return { store, hider, dialog, snack, marks, action, navigate, el, q, click, settle, harness };
 }
 
 describe('AlbumPage', () => {
@@ -403,13 +407,11 @@ describe('AlbumPage', () => {
     expect(r.store.setVisibility).toHaveBeenCalledWith('family', true);
   });
 
-  it('Make family keeping photos private sends no share; cancelling sends nothing', async () => {
-    let r = await render({
-      album: anAlbum('a', { visibility: 'private', ownPrivateCount: 1 }),
-      answers: ['keep'],
-    });
+  it('Make family without private photos asks nothing; cancelling the question sends nothing', async () => {
+    let r = await render({ album: anAlbum('a', { visibility: 'private' }) });
     await r.click('album-menu');
     await r.click('album-make-family');
+    expect(r.dialog).not.toHaveBeenCalled();
     expect(r.store.setVisibility).toHaveBeenCalledWith('family', false);
 
     r = await render({
@@ -438,6 +440,22 @@ describe('AlbumPage', () => {
     );
     expect(r.q('album-link-open')).toBeNull();
   });
+
+  it.each([
+    [false, 'The album is private now. The family still sees its photos.'],
+    [
+      true,
+      'The album is private now. The family still sees its photos. The link for friends was closed.',
+    ],
+  ])(
+    'Make private says that the family still sees the photos; a link: %s',
+    async (linkOpen, text) => {
+      const r = await render({ album: anAlbum('a', { count: 2, linkOpen }) });
+      await r.click('album-menu');
+      await r.click('album-make-private');
+      expect(r.snack).toHaveBeenCalledExactlyOnceWith(text, undefined, { duration: 8000 });
+    },
+  );
 
   it('Make private says nothing of a link that was not there, or is still open', async () => {
     let r = await render();
@@ -573,10 +591,75 @@ describe('AlbumPage', () => {
       expect(lock('y')).toBeNull();
       lock('x')!.click();
       await r.settle();
-      expect(r.store.setPhotoVisibility.mock.calls).toEqual([['family', ['x']]]);
+      expect(r.store.setPhotoVisibility.mock.calls).toEqual([['family', ['x'], false]]);
       expect(r.snack).toHaveBeenCalledTimes(1);
       r.action.next();
-      expect(r.store.setPhotoVisibility).toHaveBeenLastCalledWith('private', ['x']);
+      expect(r.store.setPhotoVisibility).toHaveBeenLastCalledWith('private', ['x'], true);
+    });
+
+    describe('hiding photos that are in family albums', () => {
+      const albums = [{ id: 'a', title: 'Album a', assetIds: ['x'] }];
+      const hide = async (o: Partial<FakeHider>) => {
+        const hider = Object.assign(new FakeHider(), o);
+        const r = await entered({ items: [item('x'), item('y')], hider });
+        r.el.querySelector<HTMLElement>('[data-id="x"] [data-test="tile-lock"]')!.click();
+        await r.settle();
+        return r;
+      };
+
+      it('asks first; Undo shows them, puts them back and reads the album again', async () => {
+        const r = await hide({ albums });
+        expect(r.hider.ask).toHaveBeenCalledExactlyOnceWith(['x']);
+        expect(r.store.setPhotoVisibility.mock.calls).toEqual([['private', ['x'], true]]);
+        r.action.next();
+        await r.settle();
+        expect(r.store.setPhotoVisibility).toHaveBeenLastCalledWith('family', ['x'], false);
+        expect(r.hider.putBack).toHaveBeenCalledExactlyOnceWith(albums, ['x']);
+        expect(r.store.reload).toHaveBeenCalledTimes(1);
+      });
+
+      it('changes nothing when cancelled, and the lock works again', async () => {
+        const r = await hide({ albums: null });
+        expect(r.store.setPhotoVisibility).not.toHaveBeenCalled();
+        r.el.querySelector<HTMLElement>('[data-id="x"] [data-test="tile-lock"]')!.click();
+        await r.settle();
+        expect(r.hider.ask).toHaveBeenCalledTimes(2);
+      });
+
+      it('offers no Undo to who could not put them back', async () => {
+        const r = await hide({ albums, mayAdd: false });
+        expect(r.snack).toHaveBeenCalledExactlyOnceWith('1 item is now private', undefined, {
+          duration: 8000,
+        });
+      });
+
+      it('says so when they could not be put back', async () => {
+        const r = await hide({ albums });
+        r.hider.putBack.mockRejectedValueOnce({ status: 404 });
+        r.action.next();
+        await r.settle();
+        expect(r.snack).toHaveBeenLastCalledWith(
+          'Could not change who sees them. Try again',
+          undefined,
+          { duration: 8000 },
+        );
+      });
+
+      it('asks about the whole selection at once', async () => {
+        const r = await render({ items: [item('x'), item('y')] });
+        r.store.toggle('x');
+        r.store.toggle('y');
+        await r.settle();
+        await r.click('selection-more');
+        await r.click('selection-hide');
+        expect(r.hider.ask).toHaveBeenCalledExactlyOnceWith(['x', 'y']);
+        expect(r.store.setPhotoVisibility).toHaveBeenCalledExactlyOnceWith(
+          'private',
+          ['x', 'y'],
+          false,
+        );
+        expect(r.store.selectedCount()).toBe(0);
+      });
     });
 
     it('Select all is in the album menu, for a viewer too, unless the album is empty', async () => {

@@ -253,20 +253,34 @@ describe('AlbumStore', () => {
     const store = setup();
     await store.open('x');
     store.toggle('a');
+    await store.setVisibility('private', false);
     expect(await store.setPhotoVisibility('private')).toEqual(['a']);
-    expect(timeline.setVisibility).toHaveBeenLastCalledWith(['a'], 'private');
+    expect(timeline.setVisibility).toHaveBeenLastCalledWith(['a'], 'private', false);
+    expect(store.items().map((i) => i.visibility)).toEqual(['private', 'family']);
     store.clearSelection();
     expect(await store.setPhotoVisibility('family', ['a'])).toEqual(['a']);
-    expect(timeline.setVisibility).toHaveBeenLastCalledWith(['a'], 'family');
+    expect(timeline.setVisibility).toHaveBeenLastCalledWith(['a'], 'family', false);
     expect(store.items().find((i) => i.id === 'a')?.visibility).toBe('family');
   });
 
   it('follows a visibility change made in the viewer', async () => {
     const store = setup();
     await store.open('x');
-    store.patchVisibility(['b'], 'private');
-    expect(store.items().map((i) => i.visibility)).toEqual(['family', 'private']);
+    store.patchVisibility(['b'], 'family');
+    expect(store.items().map((i) => i.visibility)).toEqual(['family', 'family']);
     expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('photos made private leave a family album, here and from the viewer', async () => {
+    const store = setup();
+    await store.open('x');
+    store.toggle('a');
+    expect(await store.setPhotoVisibility('private', ['a'], true)).toEqual(['a']);
+    expect(timeline.setVisibility).toHaveBeenLastCalledWith(['a'], 'private', true);
+    expect(store.items().map((i) => i.id)).toEqual(['b']);
+    expect(store.selectedCount()).toBe(0);
+    store.patchVisibility(['b'], 'private');
+    expect(store.items()).toEqual([]);
   });
 
   describe('ranges and Select all', () => {

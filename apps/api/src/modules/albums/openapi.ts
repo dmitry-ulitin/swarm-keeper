@@ -73,7 +73,7 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
       share: {
         type: 'boolean',
         description:
-          "With visibility 'family': the caller's own private photos in the album become family too",
+          "With visibility 'family': the caller's own private photos in the album become family too; else they are PRIVATE_PHOTOS",
       },
       coverAssetId: { type: 'string', format: 'uuid' },
     },
@@ -105,7 +105,8 @@ export const ALBUMS_SCHEMAS: Record<string, SchemaObject> = {
       ids: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'string', format: 'uuid' } },
       share: {
         type: 'boolean',
-        description: "On a family album: the caller's own private ones become the family's",
+        description:
+          "On a family album: the caller's own private ones become the family's; else they are PRIVATE_PHOTOS",
       },
     },
   },

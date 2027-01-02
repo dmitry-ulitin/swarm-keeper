@@ -10,18 +10,17 @@ export interface SharePrivateData {
   mode: 'add' | 'album';
 }
 
-/** `share` shows them to the family, `keep` leaves them private; `undefined` cancels. */
-export type SharePrivateResult = 'share' | 'keep' | undefined;
+/** `share` shows them to the family; `undefined` cancels. */
+export type SharePrivateResult = 'share' | undefined;
 
 /**
- * Asks whether the caller's private photos going into a family album should be shown to the
- * family. Nothing becomes visible without this answer.
+ * Says that the caller's private photos going into a family album will be seen by the family.
+ * Nothing becomes visible without this answer.
  */
 @Component({
   selector: 'sk-share-private-dialog',
   imports: [MatButtonModule, MatDialogModule, TranslocoPipe],
   templateUrl: './share-private.dialog.html',
-  styleUrl: './share-private.dialog.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SharePrivateDialog {

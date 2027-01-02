@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Browser, Page } from '@playwright/test';
 import { createMember, signInPage, uniqueEmail } from '../support/api.js';
-import { readyTiles, select, tile } from '../support/archive.js';
+import { pressLock, readyTiles, select, tile } from '../support/archive.js';
 import { type Lang, expect, hook, t, test, text } from '../support/fixtures.js';
 
 const fixture = (name: string) =>
@@ -41,6 +41,77 @@ async function albumMenu(page: Page, item: string): Promise<void> {
   await page.locator(hook('album-menu')).click();
   await page.locator(hook(item)).click();
 }
+
+test('a photo made private leaves the family album, and Undo puts it back', async ({
+  browser,
+  lang,
+}, info) => {
+  const tag = `${info.project.name}-${Date.now()}`;
+  const [first, second] = ['a', 'b'].map((n) => `leaves-${n}-${tag}.jpg`) as [string, string];
+  const title = `Lake ${tag}`;
+  const gallery = text(lang, 'gallery');
+  const a = await member(browser, lang, 'leaves-a');
+  await upload(a, [first, second], tag);
+  await readyTiles(a, [first, second]);
+
+  // Cancelled, the question shows nothing to the family and leaves no empty album.
+  await select(a, [first, second]);
+  const putInto = async (answer: string) => {
+    await a.locator(hook('selection-add')).click();
+    await a.locator(hook('add-new')).click();
+    await a.locator(hook('add-new-title')).fill(title);
+    await a.locator(hook('add-create')).click();
+    await a.locator(hook(answer)).click();
+  };
+  await putInto('share-cancel');
+  await expect(a.locator(hook('share-yes'))).toHaveCount(0);
+  const b = await member(browser, lang, 'leaves-b');
+  await b.goto('/albums');
+  await expect(
+    b
+      .locator(hook('new-album'))
+      .or(b.locator(hook('album-card')))
+      .first(),
+  ).toBeVisible();
+  await expect(card(b, title)).toHaveCount(0);
+  await putInto('share-yes');
+  await a.getByRole('button', { name: t(gallery, 'addToAlbum.open') }).click();
+  await expect(a.locator(hook('photo-link'))).toHaveCount(2);
+
+  /** What B finds in the album. */
+  const seenByB = async (count: number) => {
+    await expect(async () => {
+      await b.goto('/albums');
+      await card(b, title).click();
+      await expect(b.locator(hook('photo-link'))).toHaveCount(count, { timeout: 3000 });
+    }).toPass({ timeout: 20_000 });
+  };
+  await seenByB(2);
+
+  // Hidden from the album's own page: the question names the album, and the photo leaves it.
+  await pressLock(a, second);
+  const question = a.getByRole('alertdialog');
+  await expect(question).toContainText(title);
+  await a.locator(hook('leave-cancel')).click();
+  await expect(question).toHaveCount(0);
+  await expect(a.locator(hook('photo-link'))).toHaveCount(2);
+  await pressLock(a, second);
+  await a.locator(hook('leave-yes')).click();
+  await expect(a.locator(hook('photo-link'))).toHaveCount(1);
+  await seenByB(1);
+  await expect(tile(b, second)).toHaveCount(0);
+
+  // Undo shows a photo to the family again, and in the album too.
+  await pressLock(a, first);
+  await a.locator(hook('leave-yes')).click();
+  await expect(a.locator(hook('photo-link'))).toHaveCount(0);
+  await a.getByRole('button', { name: t(gallery, 'trash.undo') }).click();
+  await expect(tile(a, first)).toHaveCount(1);
+  await seenByB(1);
+
+  await a.context().close();
+  await b.context().close();
+});
 
 test('a member gathers photos into an album, picks a cover, shares and deletes it', async ({
   browser,

@@ -192,6 +192,16 @@ export const AlbumStore = signalStore(
       if (ids.length > 0) await reloadAlbum();
     }
 
+    /** Who sees these photos has changed: the private ones have left a family album. */
+    async function follow(ids: readonly string[], visibility: Visibility): Promise<void> {
+      if (visibility === 'private' && store.album()?.visibility === 'family') return drop(ids);
+      const set = new Set(ids);
+      patchState(store, {
+        items: store.items().map((item) => (set.has(item.id) ? { ...item, visibility } : item)),
+      });
+      await reloadAlbum();
+    }
+
     marks.listen((ids, favorite, step) => {
       const set = new Set(ids);
       const here = store.items().filter((item) => set.has(item.id));
@@ -233,13 +243,9 @@ export const AlbumStore = signalStore(
         await readMore();
       },
 
-      /** The viewer changed who sees these photos: the tiles follow, and so does the count. */
+      /** The viewer changed who sees these photos: the album follows, and so does the count. */
       patchVisibility(ids: readonly string[], visibility: Visibility): void {
-        const set = new Set(ids);
-        patchState(store, {
-          items: store.items().map((item) => (set.has(item.id) ? { ...item, visibility } : item)),
-        });
-        void reloadAlbum();
+        void follow(ids, visibility);
       },
 
       toggle(assetId: string): void {
@@ -314,23 +320,20 @@ export const AlbumStore = signalStore(
 
       /**
        * Changes who sees `ids` (the selection by default; the caller's own photos) and returns
-       * the ids that changed.
+       * the ids that changed. `leaveAlbums`: the person knows that they leave the family albums.
        */
       async setPhotoVisibility(
         visibility: Visibility,
         ids: readonly string[] = [...store.selected()],
+        leaveAlbums = false,
       ): Promise<string[]> {
         const changed: string[] = [];
         try {
           for (const part of chunks(ids, MAX_IDS)) {
-            changed.push(...(await assets.setVisibility(part, visibility)).changed);
+            changed.push(...(await assets.setVisibility(part, visibility, leaveAlbums)).changed);
           }
         } finally {
-          const set = new Set(changed);
-          patchState(store, {
-            items: store.items().map((item) => (set.has(item.id) ? { ...item, visibility } : item)),
-          });
-          await reloadAlbum();
+          await follow(changed, visibility);
         }
         return changed;
       },

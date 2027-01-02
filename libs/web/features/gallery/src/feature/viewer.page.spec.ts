@@ -40,9 +40,10 @@ import { FakePlacesApi, FakeTagsApi } from '../data-access/testing';
 import { LeaveDescriptionDialog } from '../ui';
 import { GALLERY_ROUTES } from './gallery.routes';
 import { PhotoPlacing } from './photo-placing';
-import { FEATURE, FakeTurns, anAlbum, fileLoader, literalText } from './testing';
+import { FEATURE, FakeHider, FakeTurns, anAlbum, fileLoader, literalText } from './testing';
 import { ViewerPage } from './viewer.page';
 import { AddToAlbum } from './add-to-album';
+import { HidePhotos } from './hide-photos';
 
 @Component({ template: '' })
 class Timeline {}
@@ -122,7 +123,11 @@ class FakeApi {
   deleteAssets = vi.fn(async (ids: string[]) => ({ deleted: ids }));
   restoreAssets = vi.fn(async (ids: string[]) => ({ restored: ids, alreadyLive: [] }));
   setVisibility = vi.fn<
-    (ids: string[], visibility: 'private' | 'family') => Promise<{ changed: string[] }>
+    (
+      ids: string[],
+      visibility: 'private' | 'family',
+      leaveAlbums?: boolean,
+    ) => Promise<{ changed: string[] }>
   >(async (ids) => ({ changed: ids }));
   setKind = vi.fn<(ids: string[], kind: 'photo' | 'document') => Promise<{ changed: string[] }>>(
     async (ids) => ({ changed: ids }),
@@ -144,11 +149,13 @@ async function open(
     /** The answer to whether to leave what is typed. */
     leave?: boolean;
     turns?: FakeTurns;
+    hider?: FakeHider;
   } = {},
 ) {
   TestBed.resetTestingModule();
   const api = o.api ?? new FakeApi();
   const turns = o.turns ?? new FakeTurns();
+  const hider = o.hider ?? new FakeHider();
   const undo = new Subject<void>();
   const snack = vi.fn(() => ({ onAction: () => undo, dismiss: vi.fn() }));
   const asked = vi.fn(() => ({ afterClosed: () => of(o.leave ?? false) }));
@@ -246,6 +253,7 @@ async function open(
       { provide: ActionSnackBar, useValue: { open: actions } },
       { provide: TimelineStore, useValue: timeline },
       { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
+      { provide: HidePhotos, useValue: hider },
       {
         provide: AuthService,
         useValue: {
@@ -283,6 +291,7 @@ async function open(
   };
   return {
     api,
+    hider,
     turns,
     asked,
     harness,
@@ -858,7 +867,7 @@ describe('ViewerPage', () => {
       const v = await open('/photos/b', { api });
       (v.q('viewer-share') as HTMLElement).click();
       await v.settle();
-      expect(api.setVisibility).toHaveBeenCalledWith(['b'], 'family');
+      expect(api.setVisibility).toHaveBeenCalledWith(['b'], 'family', false);
       expect(v.q('viewer-share')).toBeNull();
       expect(v.q('viewer-hide')).not.toBeNull();
       expect(v.timeline.patchVisibility).toHaveBeenCalledWith(['b'], 'family');
@@ -867,7 +876,7 @@ describe('ViewerPage', () => {
       });
       v.undo.next();
       await v.settle();
-      expect(api.setVisibility).toHaveBeenLastCalledWith(['b'], 'private');
+      expect(api.setVisibility).toHaveBeenLastCalledWith(['b'], 'private', true);
       expect(v.timeline.patchVisibility).toHaveBeenLastCalledWith(['b'], 'private');
       expect(v.q('viewer-share')).not.toBeNull();
     });
@@ -882,10 +891,94 @@ describe('ViewerPage', () => {
       expect(v.router.url).toBe('/photos/c');
       v.undo.next();
       await v.settle();
-      expect(api.setVisibility).toHaveBeenLastCalledWith(['b'], 'private');
+      expect(api.setVisibility).toHaveBeenLastCalledWith(['b'], 'private', true);
       expect(v.timeline.patchVisibility).toHaveBeenLastCalledWith(['b'], 'private');
       // c, still shown, is untouched.
       expect(v.q('viewer-hide')).not.toBeNull();
+    });
+
+    describe('of a photo in family albums', () => {
+      const here = [{ id: 'a', title: 'Album a', assetIds: ['y'] }];
+      const other = [{ id: 'z', title: 'Lake', assetIds: ['b'] }];
+      const hide = async (url: string, o: Partial<FakeHider>, api = new FakeApi()) => {
+        const v = await open(url, { api, hider: Object.assign(new FakeHider(), o) });
+        (v.q('viewer-hide') as HTMLElement).click();
+        await v.settle();
+        return v;
+      };
+
+      it('asks first, and stays on it in the timeline; Undo puts it back', async () => {
+        const v = await hide('/photos/b', { albums: other });
+        expect(v.hider.ask).toHaveBeenCalledExactlyOnceWith(['b']);
+        expect(v.api.setVisibility).toHaveBeenCalledExactlyOnceWith(['b'], 'private', true);
+        expect(v.router.url).toBe('/photos/b');
+        v.undo.next();
+        await v.settle();
+        expect(v.api.setVisibility).toHaveBeenLastCalledWith(['b'], 'family', false);
+        expect(v.hider.putBack).toHaveBeenCalledExactlyOnceWith(other, ['b']);
+      });
+
+      it('changes nothing when cancelled', async () => {
+        const v = await hide('/photos/b', { albums: null });
+        expect(v.api.setVisibility).not.toHaveBeenCalled();
+        expect(v.q('viewer-hide')).not.toBeNull();
+      });
+
+      it('goes on to the next one in that very album, and Undo brings it back', async () => {
+        const api = new FakeApi();
+        const before = { ...api.albumNeighborsOf };
+        api.setVisibility.mockImplementation(async (ids, visibility) => {
+          const gone = { previous: 'x', next: null, canRemove: true, isCover: false };
+          if (visibility === 'private') api.albumNeighborsOf = { x: before['x']!, z: gone };
+          return { changed: ids };
+        });
+        const v = await hide('/albums/a/photos/y', { albums: here }, api);
+        expect(v.album.patchVisibility).toHaveBeenLastCalledWith(['y'], 'private');
+        expect(v.router.url).toBe('/albums/a/photos/z');
+        v.hider.putBack.mockImplementationOnce(async () => {
+          api.albumNeighborsOf = before;
+        });
+        v.undo.next();
+        await v.settle();
+        expect(v.hider.putBack).toHaveBeenCalledExactlyOnceWith(here, ['y']);
+        expect(v.album.reload).toHaveBeenCalledTimes(1);
+        expect(v.router.url).toBe('/albums/a/photos/y');
+        // The neighbours are read again: it is between the two, as before.
+        await v.key('ArrowRight');
+        expect(v.router.url).toBe('/albums/a/photos/z');
+        await v.key('ArrowLeft');
+        expect(v.router.url).toBe('/albums/a/photos/y');
+      });
+
+      it('closes when it was the only one', async () => {
+        const api = new FakeApi();
+        api.albumNeighborsOf = {
+          y: { previous: null, next: null, canRemove: true, isCover: true },
+        };
+        const v = await hide('/albums/a/photos/y', { albums: here }, api);
+        expect(v.router.url).toBe('/albums/a');
+      });
+
+      it('offers no Undo to who could not put it back', async () => {
+        const v = await hide('/photos/b', { albums: other, mayAdd: false });
+        expect(v.snack).toHaveBeenCalledExactlyOnceWith('1 item is now private', undefined, {
+          duration: 8000,
+        });
+      });
+
+      it('says so when the albums could not be read', async () => {
+        const hider = new FakeHider();
+        hider.ask.mockRejectedValueOnce({ status: 500 });
+        const v = await open('/photos/b', { hider });
+        (v.q('viewer-hide') as HTMLElement).click();
+        await v.settle();
+        expect(v.api.setVisibility).not.toHaveBeenCalled();
+        expect(v.snack).toHaveBeenCalledExactlyOnceWith(
+          'Could not change who sees them. Try again',
+          undefined,
+          { duration: 8000 },
+        );
+      });
     });
 
     it('says nothing when nothing changed', async () => {

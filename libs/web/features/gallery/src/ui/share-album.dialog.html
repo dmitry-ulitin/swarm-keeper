@@ -28,12 +28,7 @@
     }
     @if (link.hidden > 0) {
       <p class="hidden" data-test="share-hidden">
-        {{
-          (data.visibility === 'family'
-            ? 'gallery.share.hiddenOwn'
-            : 'gallery.share.hiddenRelatives'
-          ) | transloco: { count: link.hidden }
-        }}
+        {{ 'gallery.share.hiddenRelatives' | transloco: { count: link.hidden } }}
       </p>
     }
     <p class="opened" data-test="share-opened">

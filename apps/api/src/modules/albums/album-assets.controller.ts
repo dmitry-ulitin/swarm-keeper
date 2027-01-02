@@ -57,7 +57,7 @@ export class AlbumAssetsController {
   })
   @ApiBody({ schema: ref('AddAlbumAssetsInput') })
   @ApiOkResponse({ schema: ref('AddAlbumAssetsResult') })
-  @ApiErrors(400, 403, 404)
+  @ApiErrors(400, 403, 404, 409)
   add(@Family() ctx: FamilyContext, @Param('id') id: string, @Body() body: unknown) {
     return this.contents.add(ctx, id, parseIds(body), parseShare(body));
   }

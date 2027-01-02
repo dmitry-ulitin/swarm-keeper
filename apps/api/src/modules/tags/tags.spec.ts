@@ -10,7 +10,7 @@ import type { Auth } from '../identity/create-auth.js';
 let app: INestApplication;
 let db: Database;
 let auth: Auth;
-const { newFamily, seed, document } = documentKit(() => ({ app, db, auth }));
+const { newFamily, asViewer, seed, document } = documentKit(() => ({ app, db, auth }));
 
 beforeAll(async () => {
   ({ app, db, auth } = await startDocumentsApp());
@@ -161,6 +161,13 @@ describe('POST /assets/tags', () => {
       refusal('FORBIDDEN', { id }),
     );
     expect(await tagsOf(viewer, id)).toEqual(['admin', 'member', 'owner']);
+  });
+
+  it('lets a viewer tag what they brought before (A17)', async () => {
+    const me = await newFamily().person();
+    const ids = [await tagged(me, []), await tagged(me, [], { visibility: 'private' })];
+    await asViewer(me);
+    await change(me, ids, { add: ['дача'] }).expect(200);
   });
 
   it('refuses a malformed request', async () => {

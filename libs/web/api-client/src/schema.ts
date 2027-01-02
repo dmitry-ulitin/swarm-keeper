@@ -146,6 +146,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/assets/family-albums': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** The family albums that the caller’s own photos would leave when made private */
+    post: operations['getFamilyAlbumsOfAssets'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/favorite': {
     parameters: {
       query?: never;
@@ -1777,7 +1794,7 @@ export interface components {
   schemas: {
     AddAlbumAssetsInput: {
       ids: string[];
-      /** @description On a family album: the caller's own private ones become the family's */
+      /** @description On a family album: the caller's own private ones become the family's; else they are PRIVATE_PHOTOS */
       share?: boolean;
     };
     AddAlbumAssetsResult: {
@@ -1872,7 +1889,7 @@ export interface components {
     AlbumPatch: {
       /** Format: uuid */
       coverAssetId?: string;
-      /** @description With visibility 'family': the caller's own private photos in the album become family too */
+      /** @description With visibility 'family': the caller's own private photos in the album become family too; else they are PRIVATE_PHOTOS */
       share?: boolean;
       title?: string;
       /** @enum {string} */
@@ -2322,6 +2339,15 @@ export interface components {
           /** @description The key of a `FaceGroup` */
           group: string;
         };
+    FamilyAlbumsOfAssets: {
+      albums: {
+        /** @description Those of the assets asked about that the album holds */
+        assetIds: string[];
+        /** Format: uuid */
+        id: string;
+        title: string;
+      }[];
+    };
     FamilyMember: {
       /** Format: date-time */
       createdAt: string;
@@ -3046,6 +3072,8 @@ export interface components {
     };
     VisibilityInput: {
       ids: string[];
+      /** @description With private: take the photos out of the family albums they are in; else such a request is IN_FAMILY_ALBUMS */
+      leaveAlbums?: boolean;
       /** @enum {string} */
       visibility: 'private' | 'family';
     };
@@ -3342,6 +3370,15 @@ export interface operations {
           'application/json': components['schemas']['ApiError'];
         };
       };
+      /** @description An error code with params */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
     };
   };
   removeAlbumAssets: {
@@ -3622,6 +3659,38 @@ export interface operations {
       };
       /** @description An error code with params */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+    };
+  };
+  getFamilyAlbumsOfAssets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['IdsInput'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FamilyAlbumsOfAssets'];
+        };
+      };
+      /** @description An error code with params */
+      400: {
         headers: {
           [name: string]: unknown;
         };
@@ -4004,6 +4073,15 @@ export interface operations {
       };
       /** @description An error code with params */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiError'];
+        };
+      };
+      /** @description An error code with params */
+      409: {
         headers: {
           [name: string]: unknown;
         };

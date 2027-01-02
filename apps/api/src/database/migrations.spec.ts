@@ -182,6 +182,78 @@ describe('migrations', () => {
     await expect(run).rejects.toBe(undo);
   });
 
+  it('takes private photos out of family albums as an owner that row security holds back', async () => {
+    const name = '1798841682319_private_out_of_family_albums';
+    const { up } = (await import(new URL(`../../migrations/${name}.ts`, import.meta.url).href)) as {
+      up: (db: unknown) => Promise<void>;
+    };
+    const [familyId, userId] = [randomUUID(), randomUUID()];
+    const undo = new Error('undo');
+    // All of it, the role included, is rolled back.
+    const run = db.transaction().execute(async (trx) => {
+      await sql`insert into organization (id, name, slug, created_at)
+        values (${familyId}, 'x', ${familyId}, now())`.execute(trx);
+      await sql`insert into "user" (id, name, email, email_verified, locale, ui_size)
+        values (${userId}, 'x', ${`${userId}@example.test`}, true, 'en', 'compact')`.execute(trx);
+      const asset = async (visibility: string) => {
+        const id = randomUUID();
+        await sql`insert into blob (id, family_id, sha256, size, mime, storage_key)
+          values (${id}, ${familyId}, ${id.replaceAll('-', '').repeat(2)}, 1, 'image/jpeg', ${id})`.execute(
+          trx,
+        );
+        await sql`insert into asset (id, family_id, owner_id, blob_id, kind, original_name, visibility)
+          values (${id}, ${familyId}, ${userId}, ${id}, 'photo', 'x.jpg', ${visibility})`.execute(
+          trx,
+        );
+        return id;
+      };
+      const [shown, hidden] = [await asset('family'), await asset('private')];
+      const album = async (visibility: string, cover: string) => {
+        const id = randomUUID();
+        await sql`insert into album (id, family_id, author_id, title, visibility, cover_asset_id,
+            updated_at)
+          values (${id}, ${familyId}, ${userId}, 'x', ${visibility}, ${cover},
+            '2026-01-01')`.execute(trx);
+        for (const assetId of [shown, hidden]) {
+          await sql`insert into album_asset (family_id, album_id, asset_id, added_by)
+            values (${familyId}, ${id}, ${assetId}, ${userId})`.execute(trx);
+        }
+        return id;
+      };
+      const mixed = await album('family', hidden);
+      const covered = await album('family', shown);
+      const secret = await album('private', hidden);
+      const links = await sql<{ id: string }>`select id from album_asset
+        where album_id in (${mixed}, ${covered}) and asset_id = ${hidden}`.execute(trx);
+      await sql`create role plain_owner`.execute(trx);
+      await sql`grant usage on schema public to plain_owner`.execute(trx);
+      const tables = ['album', 'album_asset', 'asset', 'tombstone'];
+      for (const table of tables) {
+        await sql.raw(`alter table ${table} owner to plain_owner`).execute(trx);
+      }
+      await sql`set local role plain_owner`.execute(trx);
+      await up(trx);
+      await sql`reset role`.execute(trx);
+
+      const { rows } = await sql<{ id: string; cover: string | null; moved: boolean; n: number }>`
+        select id, cover_asset_id as cover, updated_at > '2026-01-01' as moved,
+          (select count(*)::int from album_asset where album_id = album.id) as n
+        from album where family_id = ${familyId}`.execute(trx);
+      const left = new Map(rows.map(({ id, ...row }) => [id, row]));
+      expect(left.get(mixed)).toEqual({ cover: null, moved: true, n: 1 });
+      expect(left.get(covered)).toEqual({ cover: shown, moved: true, n: 1 });
+      expect(left.get(secret)).toEqual({ cover: hidden, moved: false, n: 2 });
+      const gone = await sql<{ id: string }>`select entity_id as id from tombstone
+        where family_id = ${familyId} and entity_type = 'album_asset'`.execute(trx);
+      expect(gone.rows.map((r) => r.id).sort()).toEqual(links.rows.map((r) => r.id).sort());
+      const forced = await sql<{ name: string }>`select relname as name from pg_class
+        where relname = any(${tables}) and relforcerowsecurity order by relname`.execute(trx);
+      expect(forced.rows.map((r) => r.name)).toEqual(tables);
+      throw undo;
+    });
+    await expect(run).rejects.toBe(undo);
+  });
+
   it('shows uploaded files again, faces in their places, as an owner that row security holds back', async () => {
     const downOf = async (name: string) =>
       (

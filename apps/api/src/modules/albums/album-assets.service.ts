@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { sql } from 'kysely';
-import { type FamilyContext, FamilyDb } from '../../database/index.js';
+import { type Transaction, sql } from 'kysely';
+import { type DB, type FamilyContext, FamilyDb, unlessDeadlocked } from '../../database/index.js';
 import {
   LOCAL_TEXT,
   type TimelineItem,
@@ -18,7 +18,7 @@ import {
 } from '../assets/index.js';
 import { JobsService } from '../jobs/index.js';
 import { albumRights, mayAdd, mayRemove } from './album-rights.js';
-import { AlbumsService, audit, findVisible } from './albums.service.js';
+import { AlbumsService, audit, findVisible, privatePhotos } from './albums.service.js';
 
 export interface AlbumItem extends TimelineItem {
   /** Whether the caller may take it out of the album. */
@@ -143,11 +143,12 @@ export class AlbumAssetsService {
   }
 
   /**
-   * All or nothing: every id must be a photo or video the caller sees. With `share`, on a family
-   * album, the caller's own private ones become the family's in the same transaction.
+   * All or nothing: every id must be a photo or video the caller sees. A family album holds only
+   * what the family sees: the caller's own private ones are PRIVATE_PHOTOS, unless with `share`
+   * they become the family's in the same transaction.
    */
   add(ctx: FamilyContext, albumId: string, ids: string[], share: boolean): Promise<AddResult> {
-    return this.familyDb.run(ctx, async (trx) => {
+    const work = async (trx: Transaction<DB>) => {
       const album = await findVisible(trx, ctx, albumId, { forUpdate: true });
       if (!mayAdd(await albumRights(trx, ctx), ctx, album)) {
         throw new ForbiddenException({ code: 'FORBIDDEN', params: {} });
@@ -157,15 +158,19 @@ export class AlbumAssetsService {
         .where('asset.kind', 'in', ['photo', 'video'])
         .where('asset.id', 'in', ids)
         .select(['asset.id', 'asset.ownerId', 'asset.visibility'])
+        // Locked: one being hidden meanwhile would else be added as the family's.
+        .orderBy('asset.id')
+        .forUpdate()
         .execute();
       const found = new Map(rows.map((r) => [r.id, r]));
       for (const id of ids) if (!found.has(id)) throw notFound(id);
       let shared: string[] = [];
-      if (share && album.visibility === 'family') {
+      if (album.visibility === 'family') {
         const own = ids.filter((id) => {
           const row = found.get(id)!;
           return row.ownerId === ctx.userId && row.visibility === 'private';
         });
+        if (own.length > 0 && !share) throw privatePhotos(own.length);
         if (own.length > 0) shared = await setVisibilityIn(trx, ctx, own, 'family', this.jobs);
       }
       const inserted = await trx
@@ -190,7 +195,9 @@ export class AlbumAssetsService {
       }
       await audit(trx, ctx, album.id, 'album.add', { assetIds: ids, shared });
       return { added: inserted.length, alreadyThere: ids.length - inserted.length, shared };
-    });
+    };
+    // Whoever hides photos locks them before the album.
+    return unlessDeadlocked(() => this.familyDb.run(ctx, work));
   }
 
   /**

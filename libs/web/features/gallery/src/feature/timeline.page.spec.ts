@@ -27,9 +27,10 @@ import { EMPTY, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FavoriteMarks, MapApi, NO_FILTER, TimelineApi, TimelineStore } from '../data-access';
 import { ConfirmTrashDialog } from '../ui';
-import { FEATURE, UI, aPerson, fileLoader, literalText, tile } from './testing';
+import { FEATURE, FakeHider, UI, aPerson, fileLoader, literalText, tile } from './testing';
 import { LONG_PRESS_MS, TimelinePage } from './timeline.page';
 import { AddToAlbum } from './add-to-album';
+import { HidePhotos } from './hide-photos';
 import { PhotoPlacing } from './photo-placing';
 import { PhotoTagging } from './photo-tagging';
 
@@ -109,7 +110,11 @@ function fakeStore(items: TimelineItem[], given: Partial<MonthView>[]) {
       };
     }),
     setVisibility: vi.fn<
-      (ids: readonly string[], visibility: 'private' | 'family') => Promise<string[]>
+      (
+        ids: readonly string[],
+        visibility: 'private' | 'family',
+        leaveAlbums?: boolean,
+      ) => Promise<string[]>
     >(async (ids) => [...ids]),
     patchVisibility: vi.fn(),
     canMakeDocumentSelection: computed(
@@ -210,11 +215,16 @@ async function render(
     tags?: () => Promise<TagList>;
     /** How many photos have a place. */
     placed?: number;
+    hider?: FakeHider;
   } = {},
 ) {
   const store = fakeStore(o.items ?? ITEMS, o.months ?? MONTHS);
   store.loaded.set(!o.loading);
-  const snack = vi.fn(() => ({ onAction: () => of(undefined), dismiss: vi.fn() }));
+  // An action that is offered is taken at once.
+  const snack = vi.fn((_text: string, action?: string) => ({
+    onAction: () => (action ? of(undefined) : EMPTY),
+    dismiss: vi.fn(),
+  }));
   const marks = vi.fn<(ids: readonly string[], favorite: boolean) => Promise<string[]>>(
     async (ids) => [...ids],
   );
@@ -223,6 +233,7 @@ async function render(
   const map = vi.fn(async () => ({ placed: o.placed ?? 0, unplaced: 1, bounds: null }));
   const actions = vi.fn(() => (o.choose === undefined ? EMPTY : of(o.choose)));
   const dialog = vi.fn(() => ({ afterClosed: () => of(o.confirm ?? true) }));
+  const hider = o.hider ?? new FakeHider();
   TestBed.configureTestingModule({
     providers: [
       provideWebCore(),
@@ -251,6 +262,7 @@ async function render(
       { provide: PhotoTagging, useValue: { selection: o.tagging ?? (async () => []) } },
       { provide: PhotoPlacing, useValue: { open: o.placing ?? (async () => []) } },
       { provide: AddToAlbum, useValue: o.add ?? { run: vi.fn(async () => null) } },
+      { provide: HidePhotos, useValue: hider },
     ],
   });
   TestBed.overrideComponent(TimelinePage, {
@@ -273,6 +285,7 @@ async function render(
     tags,
     actions,
     dialog,
+    hider,
     fixture,
     router,
   };
@@ -2468,6 +2481,53 @@ describe('TimelinePage', () => {
         expect(opened.store.undoJoin).not.toHaveBeenCalled();
       });
 
+      describe('a private one among them, so that the document is private', () => {
+        const albums = [{ id: 'trip', title: 'Trip', assetIds: ['c'] }];
+        const joined = async (o: Partial<FakeHider>, choose = 0) => {
+          const hider = Object.assign(new FakeHider(), o);
+          const items = ITEMS.map((item) => ({
+            ...item,
+            visibility: item.id === 'a' ? ('private' as const) : ('family' as const),
+          }));
+          const view = await render({ items, hider, choose });
+          view.store.toggle('a');
+          view.store.toggle('c');
+          await join(view);
+          return view;
+        };
+
+        it('asks before the others leave their family albums, and Undo puts them back', async () => {
+          const { hider, store } = await joined({ albums });
+          expect(hider.ask).toHaveBeenCalledExactlyOnceWith(['a', 'c']);
+          expect(store.joinSelection).toHaveBeenCalledOnce();
+          expect(store.undoJoin).toHaveBeenCalledExactlyOnceWith('doc');
+          expect(hider.putBack).toHaveBeenCalledExactlyOnceWith(albums, ['a', 'c']);
+        });
+
+        it('cancelled, joins nothing and keeps the selection', async () => {
+          const { store, actions } = await joined({ albums: null });
+          expect(store.joinSelection).not.toHaveBeenCalled();
+          expect(store.selectedCount()).toBe(2);
+          expect(actions).not.toHaveBeenCalled();
+        });
+
+        it('takes them apart also for who may not add to albums', async () => {
+          const { hider, store } = await joined({ albums, mayAdd: false });
+          expect(store.undoJoin).toHaveBeenCalledOnce();
+          expect(hider.putBack).not.toHaveBeenCalled();
+        });
+      });
+
+      it('asks nothing when all of them are the family’s', async () => {
+        const items = ITEMS.map((item) => ({ ...item, visibility: 'family' as const }));
+        const view = await render({ items });
+        view.store.toggle('a');
+        view.store.toggle('c');
+        await join(view);
+        expect(view.hider.ask).not.toHaveBeenCalled();
+        expect(view.store.joinSelection).toHaveBeenCalledOnce();
+      });
+
       it('says that there may be 100 pages at most', async () => {
         const view = await render({
           items: Array.from({ length: 101 }, (_, i) => tile(`p${i}`, '2023-12-20T10:00:00.000')),
@@ -2589,13 +2649,14 @@ describe('TimelinePage', () => {
       (document.querySelector('[data-test="selection-share"]') as HTMLElement).click();
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve));
-      expect(store.setVisibility).toHaveBeenCalledWith(['a', 'b'], 'family');
+      expect(store.setVisibility).toHaveBeenCalledWith(['a', 'b'], 'family', false);
       expect(store.selectedCount()).toBe(0);
       expect(snack).toHaveBeenCalledWith('1 item is now visible to the family', 'Undo', {
         duration: 8000,
       });
       // The fake snack-bar presses Undo at once: only what changed goes back.
-      expect(store.setVisibility).toHaveBeenLastCalledWith(['a'], 'private');
+      // It may have been put into an album meanwhile: nothing is asked, and it leaves.
+      expect(store.setVisibility).toHaveBeenLastCalledWith(['a'], 'private', true);
     });
 
     it('the lock on an own tile switches who sees it, with Undo; nothing opens', async () => {
@@ -2604,23 +2665,26 @@ describe('TimelinePage', () => {
         { ...ITEMS[1]!, visibility: 'family' as const, canChangeVisibility: true },
         { ...ITEMS[2]!, visibility: 'family' as const, canChangeVisibility: false },
       ];
-      const { el, store, snack, fixture, router } = await render({ items });
+      const { el, store, snack, fixture, router, hider } = await render({ items });
       const lock = (n: number) =>
         el.querySelector<HTMLElement>(`[data-id="${items[n]!.id}"] [data-test="tile-lock"]`);
       expect(lock(2)).toBeNull();
       lock(0)!.click();
       // Pressed again before the server answers: nothing more is sent.
       lock(0)!.click();
-      expect(store.setVisibility.mock.calls).toEqual([[[items[0]!.id], 'family']]);
+      expect(store.setVisibility.mock.calls).toEqual([[[items[0]!.id], 'family', false]]);
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve));
       expect(snack).toHaveBeenCalledWith('1 item is now visible to the family', 'Undo', {
         duration: 8000,
       });
       // The fake snack-bar presses Undo at once.
-      expect(store.setVisibility).toHaveBeenLastCalledWith([items[0]!.id], 'private');
+      expect(store.setVisibility).toHaveBeenLastCalledWith([items[0]!.id], 'private', true);
       lock(1)!.click();
-      expect(store.setVisibility).toHaveBeenLastCalledWith([items[1]!.id], 'private');
+      lock(1)!.click();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(hider.ask.mock.calls).toEqual([[[items[1]!.id]]]);
+      expect(store.setVisibility).toHaveBeenCalledWith([items[1]!.id], 'private', false);
       expect(router.url).toBe('/');
     });
 
@@ -2643,6 +2707,51 @@ describe('TimelinePage', () => {
       });
     });
 
+    describe('of photos in family albums', () => {
+      const albums = [{ id: 'x', title: 'Lake', assetIds: ['a'] }];
+      const hide = async (o: { albums: typeof albums | null; mayAdd?: boolean }) => {
+        const hider = Object.assign(new FakeHider(), o);
+        const r = await render({ items: [...ITEMS], hider });
+        r.store.toggle('a');
+        r.store.toggle('b');
+        await r.fixture.whenStable();
+        await openMore(r.el, r.fixture);
+        (document.querySelector('[data-test="selection-hide"]') as HTMLElement).click();
+        await r.fixture.whenStable();
+        await new Promise((resolve) => setTimeout(resolve));
+        return r;
+      };
+
+      it('asks first; Undo shows them again and puts them back', async () => {
+        const { store, hider, snack } = await hide({ albums });
+        expect(hider.ask).toHaveBeenCalledExactlyOnceWith(['a', 'b']);
+        // The fake snack-bar presses Undo at once.
+        expect(store.setVisibility.mock.calls).toEqual([
+          [['a', 'b'], 'private', true],
+          [['a', 'b'], 'family', false],
+        ]);
+        expect(hider.putBack).toHaveBeenCalledExactlyOnceWith(albums, ['a', 'b']);
+        expect(snack).toHaveBeenCalledExactlyOnceWith('2 items are now private', 'Undo', {
+          duration: 8000,
+        });
+      });
+
+      it('changes nothing when the question is cancelled', async () => {
+        const { store, snack } = await hide({ albums: null });
+        expect(store.setVisibility).not.toHaveBeenCalled();
+        expect(store.selectedCount()).toBe(2);
+        expect(snack).not.toHaveBeenCalled();
+      });
+
+      it('offers no Undo to who could not put them back', async () => {
+        const { store, snack } = await hide({ albums, mayAdd: false });
+        expect(store.setVisibility).toHaveBeenCalledExactlyOnceWith(['a', 'b'], 'private', true);
+        expect(snack).toHaveBeenCalledExactlyOnceWith('2 items are now private', undefined, {
+          duration: 8000,
+        });
+      });
+    });
+
     it('a failed change says so and keeps the selection', async () => {
       const items = [ITEMS[0]!, ITEMS[1]!, ITEMS[2]!];
       const { el, store, snack, fixture } = await render({ items });
@@ -2653,7 +2762,7 @@ describe('TimelinePage', () => {
       (document.querySelector('[data-test="selection-hide"]') as HTMLElement).click();
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve));
-      expect(store.setVisibility).toHaveBeenCalledWith(['a'], 'private');
+      expect(store.setVisibility).toHaveBeenCalledWith(['a'], 'private', false);
       expect(snack).toHaveBeenCalledWith('Could not change who sees them. Try again', undefined, {
         duration: 8000,
       });

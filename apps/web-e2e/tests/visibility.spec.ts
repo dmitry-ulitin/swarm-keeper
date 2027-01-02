@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Browser, Page } from '@playwright/test';
-import { createMember, signInPage, uniqueEmail } from '../support/api.js';
+import { createMember, signInPage, sql, uniqueEmail } from '../support/api.js';
+import { pressLock, readyTiles, tile } from '../support/archive.js';
 import { type Lang, expect, hook, t, test, text } from '../support/fixtures.js';
 
 const fixture = (name: string) =>
@@ -81,4 +82,45 @@ test('a member keeps an upload private, shows it to the family, hides it again',
 
   await a.context().close();
   await b.context().close();
+});
+
+test('a member made a viewer still hides and deletes what is their own', async ({
+  browser,
+  lang,
+}, info) => {
+  const tag = `${info.project.name}-${Date.now()}`;
+  const names = ['hides', 'deletes'].map((n) => `viewer-${n}-${tag}.jpg`) as [string, string];
+  const context = await browser.newContext({ locale: lang });
+  const page = await context.newPage();
+  const email = uniqueEmail('viewer-own');
+  const password = 'visibility password 2026';
+  await createMember(email, password, lang, 'member');
+  await signInPage(page, email, password);
+  await page.goto('/upload');
+  await page
+    .locator(hook('files-input'))
+    .setInputFiles(
+      names.map((name) => ({ name, mimeType: 'image/jpeg', buffer: uniqueJpeg(name) })),
+    );
+  await page.locator(hook('upload-share')).click({ timeout: 60_000 });
+  await expect(page.locator(hook('upload-share'))).toHaveCount(0);
+
+  await sql(
+    `update member set role = 'viewer' where user_id = (select id from "user" where email = $1)`,
+    [email],
+  );
+  await readyTiles(page, names);
+  const [hides, deletes] = names.map((name) => tile(page, name));
+  await pressLock(page, names[0]);
+  await expect(hides!.locator(`${hook('tile-lock')}:not(.off)`)).toHaveCount(1);
+  await deletes!.click();
+  await page.locator(hook('viewer-delete')).click();
+  await page.locator(hook('viewer-close')).click();
+  await expect(deletes!).toHaveCount(0);
+  await expect(hides!).toHaveCount(1);
+  await page.goto('/trash');
+  await expect(
+    page.locator(hook('trash-tile')).filter({ has: page.locator(`img[alt^="${names[1]},"]`) }),
+  ).toHaveCount(1);
+  await context.close();
 });

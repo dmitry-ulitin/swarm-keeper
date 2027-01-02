@@ -33,10 +33,15 @@ export function mayEdit(r: AlbumRights, ctx: FamilyContext, album: AlbumOwnershi
   return album.visibility === 'family' && r.manage;
 }
 
-/** Open and replace the link that shows it to friends: whoever may rename it. */
-export const mayOpenLink = mayEdit;
+/**
+ * Open and replace the link that shows it to friends: whoever may rename it. It lets new people in,
+ * so a viewer may not, even to an album of their own.
+ */
+export function mayOpenLink(r: AlbumRights, ctx: FamilyContext, album: AlbumOwnership): boolean {
+  return r.create && mayEdit(r, ctx, album);
+}
 
-/** Close that link: the same people, and the author whatever their role. */
+/** Close that link: the same people, and its author as a viewer too. */
 export function mayCloseLink(r: AlbumRights, ctx: FamilyContext, album: AlbumOwnership): boolean {
   return mayOpenLink(r, ctx, album) || isAuthor(ctx, album);
 }

@@ -64,17 +64,18 @@ export class ShownService {
         .execute();
       if (members.length !== 1) throw new ConflictException({ code: 'NOT_ALONE', params: {} });
 
-      const assets = await ownAssets(trx, ctx).orderBy('asset.id').execute();
-      const ids = assets.map((row) => row.id);
-      for (let i = 0; i < ids.length; i += MAX_IDS) {
-        await setVisibilityIn(trx, ctx, ids.slice(i, i + MAX_IDS), 'private', this.jobs);
-      }
-      await hideOwnTrashedIn(trx, ctx, this.jobs);
+      // The albums first: those keep their photos, which leave only albums that stay the family's.
       const albums = await ownAlbums(trx, ctx).orderBy('album.id').forUpdate('album').execute();
       let closedLinks = 0;
       for (const { id } of albums) {
         if (await makeAlbumPrivate(trx, ctx, id)) closedLinks++;
       }
+      const assets = await ownAssets(trx, ctx).orderBy('asset.id').execute();
+      const ids = assets.map((row) => row.id);
+      for (let i = 0; i < ids.length; i += MAX_IDS) {
+        await setVisibilityIn(trx, ctx, ids.slice(i, i + MAX_IDS), 'private', this.jobs, true);
+      }
+      await hideOwnTrashedIn(trx, ctx, this.jobs);
       return { ...(await shown(trx, ctx)), closedLinks };
     };
     return unlessDeadlocked(() => this.familyDb.run(ctx, work));

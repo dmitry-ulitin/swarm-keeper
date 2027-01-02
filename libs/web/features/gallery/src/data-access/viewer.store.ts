@@ -376,14 +376,16 @@ export const ViewerStore = signalStore(
     /**
      * Changes who sees `ids` (the shown asset by default) and returns the ids that changed. The
      * shown details and the cache follow, so paging back does not show the old value.
+     * `leaveAlbums`: the person knows that they leave the family albums.
      */
     async function setVisibility(
       visibility: AssetDetails['visibility'],
       ids: readonly string[] | null = null,
+      leaveAlbums = false,
     ): Promise<string[]> {
       const targets = ids ?? (store.id() ? [store.id()!] : []);
       if (targets.length === 0) return [];
-      const { changed } = await api.setVisibility([...targets], visibility);
+      const { changed } = await api.setVisibility([...targets], visibility, leaveAlbums);
       patchVisibility(changed, visibility);
       return changed;
     }
@@ -393,6 +395,8 @@ export const ViewerStore = signalStore(
       for (const id of ids) patchDetails(id, () => ({ visibility }));
       // Such photos leave a filter by it, or come back.
       if (store.query().visibility) void refreshNeighbors();
+      // Or a family album.
+      else if (store.albumId()) neighborCache.clear();
       if (ids.length > 0) changes.tell();
     }
 

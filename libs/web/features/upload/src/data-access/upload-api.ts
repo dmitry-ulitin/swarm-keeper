@@ -19,8 +19,15 @@ export interface UploadApi {
   status(uploadId: string): Promise<UploadStatus>;
   /** PUTs one part; resolves with its ETag. */
   putPart(url: string, body: Blob, onProgress: (sent: number) => void): Promise<string>;
-  /** Changes who sees the caller's own assets (at most 500 ids). */
-  setVisibility(ids: string[], visibility: 'private' | 'family'): Promise<VisibilityResult>;
+  /**
+   * Changes who sees the caller's own assets (at most 500 ids). Photos that would leave family
+   * albums are refused, unless `leaveAlbums`.
+   */
+  setVisibility(
+    ids: string[],
+    visibility: 'private' | 'family',
+    leaveAlbums: boolean,
+  ): Promise<VisibilityResult>;
   /** Makes the caller's own photos documents, or documents photos (at most 500 ids). */
   setKind(ids: string[], kind: 'document' | 'photo'): Promise<KindResult>;
 }
@@ -50,10 +57,13 @@ export class HttpUploadApi implements UploadApi {
     return firstValueFrom(this.http.get<UploadStatus>(`/api/v1/uploads/${uploadId}`));
   }
 
-  setVisibility(ids: string[], visibility: 'private' | 'family'): Promise<VisibilityResult> {
-    return firstValueFrom(
-      this.http.post<VisibilityResult>('/api/v1/assets/visibility', { ids, visibility }),
-    );
+  setVisibility(
+    ids: string[],
+    visibility: 'private' | 'family',
+    leaveAlbums: boolean,
+  ): Promise<VisibilityResult> {
+    const body = { ids, visibility, ...(leaveAlbums && { leaveAlbums }) };
+    return firstValueFrom(this.http.post<VisibilityResult>('/api/v1/assets/visibility', body));
   }
 
   setKind(ids: string[], kind: 'document' | 'photo'): Promise<KindResult> {

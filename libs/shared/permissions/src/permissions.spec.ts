@@ -15,7 +15,7 @@ const matrix: [row: string, request: Record<string, string[]>, allowed: Allowed]
   [
     'edit and delete own items',
     { asset: ['update', 'delete'], album: ['update', 'delete'] },
-    contributors,
+    everyone,
   ],
   ["edit and delete others' shared items", { asset: ['manage'], album: ['manage'] }, managers],
   [

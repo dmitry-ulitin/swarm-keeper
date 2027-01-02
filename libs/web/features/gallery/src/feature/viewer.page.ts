@@ -43,6 +43,7 @@ import {
 } from '@swarm-keeper/web-core';
 import { firstValueFrom, map } from 'rxjs';
 import {
+  type HoldingAlbum,
   AlbumStore,
   DRAFT,
   type FilterQuery,
@@ -60,6 +61,7 @@ import {
   PhotoTags,
 } from '../ui';
 import { AddToAlbum } from './add-to-album';
+import { HidePhotos } from './hide-photos';
 import { FaceAnswers } from './face-answers';
 import { FavoriteStar } from './favorite-star';
 import { PhotoPlacing } from './photo-placing';
@@ -136,6 +138,7 @@ export class ViewerPage implements MayLeave {
   private readonly actions = inject(ActionSnackBar);
   private readonly transloco = inject(TranslocoService);
   private readonly adder = inject(AddToAlbum);
+  private readonly hider = inject(HidePhotos);
   private readonly favorites = inject(FavoriteStar);
   private readonly auth = inject(AuthService);
   /** Nobody else is in the family: nothing here speaks of private and family. */
@@ -545,32 +548,67 @@ export class ViewerPage implements MayLeave {
     void this.favorites.set([details.id], favorite, leaves);
   }
 
-  /** Shows the asset to the family or makes it private, with an Undo; the timeline follows. */
+  /**
+   * Shows the asset to the family or makes it private, with an Undo; the page beneath follows. One
+   * that leaves the very album it is shown in makes way for the next one.
+   */
   protected async changeVisibility(visibility: 'private' | 'family'): Promise<void> {
-    const changed = await this.applyVisibility(visibility, null);
-    if (changed.length === 0) return;
-    const key = visibility === 'family' ? 'gallery.visibility.shared' : 'gallery.visibility.hidden';
-    // Undo reverts the asset that changed, even when the viewer has paged on since.
-    this.snackBar
-      .open(this.text(key, { count: 1 }), this.text('gallery.trash.undo'), { duration: UNDO_MS })
-      .onAction()
-      .subscribe(
-        () => void this.applyVisibility(visibility === 'family' ? 'private' : 'family', changed),
-      );
+    const id = this.store.id();
+    if (!id || this.removing) return;
+    this.removing = true;
+    try {
+      const left = visibility === 'private' ? await this.hider.ask([id]) : [];
+      if (!left) return;
+      const leaves = this.fromHere(left) && this.id() === id;
+      if (leaves && !(await this.mayLeave())) return;
+      const next = this.store.nextId() ?? this.store.previousId();
+      const changed = await this.applyVisibility([id], visibility, left.length > 0);
+      if (changed.length === 0) return;
+      const key =
+        visibility === 'family' ? 'gallery.visibility.shared' : 'gallery.visibility.hidden';
+      const undo = this.hider.canPutBack(left) ? this.text('gallery.trash.undo') : undefined;
+      // Undo reverts the asset that changed, even when the viewer has paged on since.
+      this.snackBar
+        .open(this.text(key, { count: 1 }), undo, { duration: UNDO_MS })
+        .onAction()
+        .subscribe(() => {
+          const undone =
+            visibility === 'family'
+              ? this.applyVisibility(changed, 'private', true)
+              : this.showAgain(id, left);
+          undone.catch(() => this.say(this.text('gallery.visibility.failed')));
+        });
+      if (!leaves || this.id() !== id) return;
+      if (next) this.go(next);
+      else void this.close();
+    } catch {
+      this.say(this.text('gallery.visibility.failed'));
+    } finally {
+      this.removing = false;
+    }
   }
 
-  /** The ids whose visibility changed (`ids`, or the shown asset); a failure says so. */
+  /** The album the viewer pages through is one of these. */
+  private fromHere(albums: readonly HoldingAlbum[]): boolean {
+    return albums.some((album) => album.id === this.albumId);
+  }
+
+  /** Undoes hiding: the family sees it again, in the albums it has left too. */
+  private async showAgain(id: string, left: readonly HoldingAlbum[]): Promise<void> {
+    await this.applyVisibility([id], 'family', false);
+    await this.hider.putBack(left, [id]);
+    if (!this.fromHere(left)) return;
+    void this.album?.reload();
+    if (this.alive) void this.open(id);
+  }
+
+  /** The ids whose visibility changed; the page beneath follows. */
   private async applyVisibility(
+    ids: readonly string[],
     visibility: 'private' | 'family',
-    ids: readonly string[] | null,
+    leaveAlbums: boolean,
   ): Promise<string[]> {
-    let changed: string[];
-    try {
-      changed = await this.store.setVisibility(visibility, ids);
-    } catch {
-      this.snackBar.open(this.text('gallery.visibility.failed'), undefined, { duration: UNDO_MS });
-      return [];
-    }
+    const changed = await this.store.setVisibility(visibility, ids, leaveAlbums);
     if (changed.length > 0) {
       if (this.album) this.album.patchVisibility(changed, visibility);
       else this.timeline?.patchVisibility(changed, visibility);

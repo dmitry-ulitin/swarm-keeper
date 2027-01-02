@@ -87,6 +87,33 @@ export const ASSETS_SCHEMAS: Record<string, SchemaObject> = {
         items: { type: 'string', format: 'uuid' },
       },
       visibility: { type: 'string', enum: ['private', 'family'] },
+      leaveAlbums: {
+        type: 'boolean',
+        description:
+          'With private: take the photos out of the family albums they are in; else such a request is IN_FAMILY_ALBUMS',
+      },
+    },
+  },
+  FamilyAlbumsOfAssets: {
+    type: 'object',
+    required: ['albums'],
+    properties: {
+      albums: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['id', 'title', 'assetIds'],
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            title: { type: 'string' },
+            assetIds: {
+              type: 'array',
+              items: { type: 'string', format: 'uuid' },
+              description: 'Those of the assets asked about that the album holds',
+            },
+          },
+        },
+      },
     },
   },
   FavoriteInput: {

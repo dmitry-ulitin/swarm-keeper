@@ -256,5 +256,14 @@ export function peopleKit(env: () => { app: INestApplication; db: Database; auth
       }
     });
 
-  return { newFamily, seed, joined, seedPerson, seedFace, seedTags, inFamily };
+  /** Makes somebody who had uploaded a viewer: what they brought stays theirs. */
+  const asViewer = (who: Pick<Person, 'ctx'>) =>
+    env()
+      .db.updateTable('member')
+      .set({ role: 'viewer' })
+      .where('organizationId', '=', who.ctx.familyId)
+      .where('userId', '=', who.ctx.userId)
+      .execute();
+
+  return { newFamily, asViewer, seed, joined, seedPerson, seedFace, seedTags, inFamily };
 }

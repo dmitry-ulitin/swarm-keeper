@@ -8,6 +8,8 @@ import type {
   AlbumNeighbors,
   AlbumPage,
   AlbumPatch,
+  FamilyAlbumsOfAssets,
+  HoldingAlbum,
   RemoveAlbumAssetsResult,
 } from '@swarm-keeper/api-client';
 import { firstValueFrom } from 'rxjs';
@@ -46,6 +48,12 @@ export class AlbumsApi {
 
   neighbors(id: string, assetId: string): Promise<AlbumNeighbors> {
     return firstValueFrom(this.http.get<AlbumNeighbors>(`${base(id)}/assets/${assetId}/neighbors`));
+  }
+
+  /** The family albums that the caller's own photos would leave when made private (at most 500 ids). */
+  async holding(ids: string[]): Promise<HoldingAlbum[]> {
+    const url = '/api/v1/assets/family-albums';
+    return (await firstValueFrom(this.http.post<FamilyAlbumsOfAssets>(url, { ids }))).albums;
   }
 
   add(id: string, ids: string[], share: boolean): Promise<AddAlbumAssetsResult> {

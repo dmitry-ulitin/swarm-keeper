@@ -124,7 +124,7 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 | --- | --- | --- | --- | --- |
 | View the family's shared photos and documents | yes | yes | yes | yes |
 | Upload, create albums | yes | yes | yes | no |
-| Edit and delete own items | yes | yes | yes | no |
+| Edit, hide and delete own items (A17) | yes | yes | yes | yes |
 | Edit and delete others' shared items | yes | yes | no | no |
 | Invite and remove members, change roles | yes | yes | no | no |
 | Empty the trash, export the archive | yes | yes | no | no |
@@ -137,6 +137,8 @@ The plugin has owner, admin and member roles. We add a viewer role and our own r
 | Delete faces on family photos (`face:delete`, A15) | yes | yes | yes | only frames they drew, and faces on their own photos |
 
 **Someone who left (A10b).** A person who left a family or was removed is not a member and has no role there. The `/departed/:familyId` routes let them download the private files they had, until those are erased: they need a session, and the access rule is owning private files marked `trashed_with_member` in that family. The link in the email carries no secret: opened without a session it leads to sign-in and back.
+
+**What is yours is yours, whatever your role (A17).** A role decides whether you may bring in new things (`create`) and change what others brought (`manage`). A viewer usually has nothing of their own; somebody who uploaded and was made a viewer later still hides, shows, describes, turns, deletes and restores their own photos and documents, and runs the albums they made. They cannot upload, create albums, add to any album, or open or replace a link for friends.
 
 **Guest access (A16).** An album opened by a link is shown to anybody who has the link, without an account or a session. Guests are no role: they are in no family and have no permissions.
 
@@ -151,7 +153,7 @@ How the family is found and what the routes answer: [backend.md](backend.md), se
 **Albums** (A7) follow the same matrix, with these rules in the service layer:
 
 - Whoever may create albums (member and above) may add photos they see to any family album; the family's albums are shared work.
-- Renaming an album, picking its cover and deleting it is for its author, or for admins and owners on someone else's family album.
+- Renaming an album, picking its cover and deleting it is for its author, whatever their role, or for admins and owners on someone else's family album.
 - Only the author switches an album between private and family. A family album others have added to cannot become private (`ALBUM_HAS_OTHERS_PHOTOS`).
 - A photo leaves an album by the hand of whoever added it, the album's author, or an admin or owner.
 - A private album, like a private file, is its author's alone: admins and owners don't see it.
@@ -338,11 +340,11 @@ export const roles = {
   owner: ac.newRole({ ...ownerAc.statements, asset: [...statement.asset], album: [...statement.album], face: [...statement.face], archive: ["export", "purge-trash"] }),
   admin: ac.newRole({ ...adminAc.statements, asset: [...statement.asset], album: [...statement.album], face: [...statement.face], archive: ["export", "purge-trash"] }),
   member: ac.newRole({ ...memberAc.statements, asset: ["read", "create", "update", "delete"], album: ["read", "create", "update", "delete"], face: ["name", "delete"] }),
-  viewer: ac.newRole({ asset: ["read"], album: ["read"], face: ["name"] }),
+  viewer: ac.newRole({ asset: ["read", "update", "delete"], album: ["read", "update", "delete"], face: ["name"] }),
 };
 ```
 
-For members, `update` and `delete` apply to their own records; the service layer checks `owner_id`. `manage` is the right to change other people's items.
+`update` and `delete` apply to one's own records, for a viewer too; the service layer checks `owner_id`. `manage` is the right to change other people's items.
 
 ## Operations and security
 

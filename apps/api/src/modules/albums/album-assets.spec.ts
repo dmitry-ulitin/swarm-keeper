@@ -8,7 +8,7 @@ import { type AlbumBody, type Person, albumKit, startAlbumsApp } from './testing
 let app: INestApplication;
 let db: Database;
 let auth: Auth;
-const { newFamily, seed, album } = albumKit(() => ({ app, db, auth }));
+const { newFamily, seed, album, link } = albumKit(() => ({ app, db, auth }));
 
 beforeAll(async () => {
   ({ app, db, auth } = await startAlbumsApp());
@@ -154,7 +154,8 @@ describe('album contents', () => {
     const a = await album(a1);
     const secret = await seed(a1, { visibility: 'private', takenAtLocal: at(1) });
     const open = await seed(a1, { takenAtLocal: at(2) });
-    await a1.post(`/albums/${a.id}/assets`, { ids: [secret.id, open.id] }).expect(200);
+    // No route makes such an album any more (A17); nobody would be told of it anyway.
+    for (const { id } of [secret, open]) await link(a1, a.id, id);
     expect(await ids(a1, a.id)).toEqual([secret.id, open.id]);
     expect(await ids(b, a.id)).toEqual([open.id]);
     expect((await header(b, a.id)).count).toBe(1);
@@ -243,7 +244,11 @@ describe('album contents', () => {
         made.push(p.id);
       } else made.push((await seed(i % 4 === 1 ? other : author)).id);
     }
-    await author.post(`/albums/${a.id}/assets`, { ids: made.slice(0, 100) }).expect(200);
+    await author
+      .post(`/albums/${a.id}/assets`, {
+        ids: made.filter((id) => !privates.includes(id)).slice(0, 100),
+      })
+      .expect(200);
     const res = await author.post(`/albums/${a.id}/assets`, { ids: made, share: true }).expect(200);
     expect(res.body.added).toBe(400);
     expect(res.body.alreadyThere).toBe(100);
@@ -376,7 +381,7 @@ describe('neighbours in an album', () => {
     const d2 = await seed(author, { takenAtLocal: at(2), visibility: 'private' });
     const d3 = await seed(author, { takenAtLocal: at(3) });
     const outside = await seed(author, { takenAtLocal: at(2) });
-    await author.post(`/albums/${a.id}/assets`, { ids: [d3.id, d1.id, d2.id] }).expect(200);
+    for (const { id } of [d3, d1, d2]) await link(author, a.id, id);
     expect(await near(author, a.id, d2.id)).toMatchObject({ previous: d1.id, next: d3.id });
     expect(await near(author, a.id, d1.id)).toMatchObject({ previous: null, next: d2.id });
     expect(await near(other, a.id, d1.id)).toMatchObject({ previous: null, next: d3.id });

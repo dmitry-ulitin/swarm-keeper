@@ -268,7 +268,7 @@ export class UploadQueue {
     return changed;
   }
 
-  /** Undoes a share: makes `ids` private again. */
+  /** Undoes a share: makes `ids` private again, and takes them out of albums they were put in since. */
   async unshare(ids: readonly string[]): Promise<void> {
     await this.setVisibility(ids, 'private');
     this.shared.set(false);
@@ -282,7 +282,8 @@ export class UploadQueue {
     const changed: string[] = [];
     for (let i = 0; i < ids.length; i += MAX_IDS) {
       const part = ids.slice(i, i + MAX_IDS);
-      changed.push(...(await this.api.setVisibility(part, visibility)).changed);
+      const answer = await this.api.setVisibility(part, visibility, visibility === 'private');
+      changed.push(...answer.changed);
     }
     return changed;
   }

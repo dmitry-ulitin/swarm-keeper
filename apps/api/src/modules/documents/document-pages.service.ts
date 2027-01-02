@@ -7,6 +7,7 @@ import {
 import { type Transaction, sql } from 'kysely';
 import { type DB, type FamilyContext, FamilyDb, unlessDeadlocked } from '../../database/index.js';
 import {
+  leaveFamilyAlbums,
   MAX_PAGES,
   type PageBefore,
   type Visibility,
@@ -494,6 +495,8 @@ export class DocumentPagesService {
   ): Promise<void> {
     const changed = assets.filter((asset) => asset.visibility !== to);
     if (changed.length === 0) return;
+    const ids = changed.map((asset) => asset.id);
+    if (to === 'private') await leaveFamilyAlbums(trx, ctx, ids);
     for (const { id, visibility: from } of changed) {
       await recordAuditEvent(trx, {
         familyId: ctx.familyId,
@@ -504,12 +507,7 @@ export class DocumentPagesService {
         params: { from, to },
       });
     }
-    await releaseFaces(
-      trx,
-      this.jobs,
-      ctx.familyId,
-      changed.map((asset) => asset.id),
-    );
+    await releaseFaces(trx, this.jobs, ctx.familyId, ids);
   }
 }
 

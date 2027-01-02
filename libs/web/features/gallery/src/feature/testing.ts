@@ -1,7 +1,7 @@
 // Test helpers for the gallery feature (not exported from the library).
 import { readFileSync } from 'node:fs';
 import { TRANSLOCO_LOADER, type Translation, type TranslocoLoader } from '@jsverse/transloco';
-import type { Album, Person, TimelineItem } from '../data-access';
+import type { Album, HoldingAlbum, Person, TimelineItem } from '../data-access';
 import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
@@ -87,6 +87,18 @@ export const aPerson = (id: string, change: Partial<Person> = {}): Person => ({
   ...{ documentCount: 0, photoCount: 0, faceId: null, faceVersion: 0, userId: null },
   ...change,
 });
+
+/** `HidePhotos` as the pages find it: the test says which albums the photos are in. */
+export class FakeHider {
+  /** What the question gives; null: it was cancelled. */
+  albums: HoldingAlbum[] | null = [];
+  mayAdd = true;
+  ask = vi.fn<(ids: readonly string[]) => Promise<HoldingAlbum[] | null>>(async () => this.albums);
+  putBack = vi.fn<(albums: readonly HoldingAlbum[], ids: readonly string[]) => Promise<void>>(
+    async () => undefined,
+  );
+  canPutBack = (albums: readonly HoldingAlbum[]) => this.mayAdd || albums.length === 0;
+}
 
 /** `PictureTurns` as the viewer finds it: the test says how far each photo is turned. */
 export class FakeTurns {

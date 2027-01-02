@@ -13,7 +13,7 @@
             "type": "array"
           },
           "share": {
-            "description": "On a family album: the caller's own private ones become the family's",
+            "description": "On a family album: the caller's own private ones become the family's; else they are PRIVATE_PHOTOS",
             "type": "boolean"
           }
         },
@@ -300,7 +300,7 @@
             "type": "string"
           },
           "share": {
-            "description": "With visibility 'family': the caller's own private photos in the album become family too",
+            "description": "With visibility 'family': the caller's own private photos in the album become family too; else they are PRIVATE_PHOTOS",
             "type": "boolean"
           },
           "title": {
@@ -1680,6 +1680,42 @@
             "type": "object"
           }
         ]
+      },
+      "FamilyAlbumsOfAssets": {
+        "properties": {
+          "albums": {
+            "items": {
+              "properties": {
+                "assetIds": {
+                  "description": "Those of the assets asked about that the album holds",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "assetIds"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "albums"
+        ],
+        "type": "object"
       },
       "FamilyMember": {
         "properties": {
@@ -4213,6 +4249,10 @@
             "minItems": 1,
             "type": "array"
           },
+          "leaveAlbums": {
+            "description": "With private: take the photos out of the family albums they are in; else such a request is IN_FAMILY_ALBUMS",
+            "type": "boolean"
+          },
           "visibility": {
             "enum": [
               "private",
@@ -4630,6 +4670,16 @@
               }
             },
             "description": "An error code with params"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
           }
         },
         "summary": "Add photos and videos to an album, all or none",
@@ -5010,6 +5060,48 @@
         "summary": "Move assets to the trash, all or none",
         "tags": [
           "trash"
+        ]
+      }
+    },
+    "/api/v1/assets/family-albums": {
+      "post": {
+        "operationId": "getFamilyAlbumsOfAssets",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyAlbumsOfAssets"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          }
+        },
+        "summary": "The family albums that the caller’s own photos would leave when made private",
+        "tags": [
+          "assets"
         ]
       }
     },
@@ -5473,6 +5565,16 @@
             "description": "An error code with params"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error code with params"
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {

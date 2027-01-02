@@ -36,8 +36,8 @@ async function friend(browser: Browser, lang: Lang) {
 }
 
 /**
- * Uploads `files`, shows all but the last one to the family and puts all of them into a new family
- * album, whose page is then open.
+ * Uploads `files` and puts all but the last one, which stays private, into a new family album, whose
+ * page is then open.
  */
 async function gather(page: Page, files: Map<string, Buffer>, title: string): Promise<void> {
   const names = [...files.keys()];
@@ -49,23 +49,19 @@ async function gather(page: Page, files: Map<string, Buffer>, title: string): Pr
   await expect(page.locator(hook('upload-item'))).toHaveCount(0, { timeout: 60_000 });
   await readyTiles(page, names);
 
-  await select(page, names.slice(0, -1));
-  await page.locator(hook('selection-more')).click();
-  await page.locator(hook('selection-share')).click();
-  await expect(page.locator(hook('selection-bar'))).toHaveCount(0);
-
-  await select(page, names);
+  const shown = names.slice(0, -1);
+  await select(page, shown);
   await page.locator(hook('selection-add')).click();
   await page.locator(hook('add-new')).click();
   await page.locator(hook('add-new-title')).fill(title);
   await page.locator(hook('add-create')).click();
-  await page.locator(hook('share-keep')).click();
+  await page.locator(hook('share-yes')).click();
   await expect(page.locator(hook('selection-bar'))).toHaveCount(0);
 
   await page.locator(hook('nav-albums')).click();
   await page.locator(hook('album-card')).filter({ hasText: title }).click();
   await expect(page.locator(hook('album-title'))).toHaveText(title);
-  await expect(page.locator(hook('photo-link'))).toHaveCount(names.length);
+  await expect(page.locator(hook('photo-link'))).toHaveCount(shown.length);
 }
 
 async function showToFriends(page: Page): Promise<void> {
@@ -114,10 +110,9 @@ test('a friend without an account sees an album by its link and downloads it', a
   const names = new Map<string | null, string>();
   for (const name of shown) names.set(await tile(author, name).getAttribute('data-id'), name);
 
-  // The author opens the album: of its three photos the private one stays with them.
+  // The author opens the album.
   await showToFriends(author);
   await author.locator(hook('share-open')).click();
-  await expect(author.locator(hook('share-hidden'))).toContainText('1');
   const address = await copied(author);
   expect(address).toMatch(new RegExp(`^${BASE_URL}/s/[A-Za-z0-9_-]{32}$`));
   const secret = address.split('/').pop()!;
